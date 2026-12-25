@@ -164,6 +164,26 @@ rom3_1bb28(const struct sis_enemy_rec *enemy)
     sis_publish_enemy(enemy);
 }
 
+/* $264AA, THE SIGHT BUILDER: a record pointer and a mode, both pushed
+ * longs, nothing returned. THREE call sites and all three are Atari's,
+ * which is as much traffic as any entry here carries.
+ *
+ * THE MODE ARRIVES AS A LONG and the routine compares it as a word, so
+ * the narrowing happens here rather than inside: $264B6 reads $E(A6),
+ * the low half of the pushed long.
+ *
+ * THE RECORD IS ONE OF THREE TYPES and the mode is what says which, so
+ * the parameter is the prefix all three share. $1281C passes a player
+ * slot with a boolean mode, $150D0 an actor record with mode 2, and
+ * $19E42 a type-$0F record with mode 3. */
+void rom3_264aa(struct sis_mob_head *rec, int32_t mode);
+
+__attribute__((section(".rom3_shim"))) void
+rom3_264aa(struct sis_mob_head *rec, int32_t mode)
+{
+    sis_sight(rec, (int16_t)mode);
+}
+
 /* $13966: one record pointer at $14(SP), nothing returned. TWO call
  * sites, $1365C and $25968, and only the second is ours, so this entry
  * carries Atari's own caller. */

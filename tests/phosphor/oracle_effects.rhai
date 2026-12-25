@@ -394,6 +394,53 @@ let rows = [
         "density": "seven call sites; first fire frame 374 from the census",
     },
     #{
+        // $264AA, the sight builder. ITS CALLER IS ALREADY A ROW above,
+        // and this one is not redundant with it: sis_gate reaches the
+        // port directly, so the row above compares the pair as one
+        // effect, while this plants $264AA alone and sees what it writes
+        // without the gate's own stores on top.
+        //
+        // WHAT IT COMPARES is the three-word triples, which land in the
+        // record below the stack floor, plus sis_sightcur and
+        // sis_probebias. The last of those is the one a wrong port is
+        // most likely to get right by accident: $177F8 reads it, so the
+        // heights come back wrong rather than the bias looking wrong.
+        //
+        // MODE 0 IS WHAT THE PLANT USES, since $1281C passes a boolean
+        // and attract drives slot 0. The mode 2 and mode 3 arms have no
+        // row here and no host group either: their callers are $150D0
+        // and $19E42, neither reached in attract, and the records they
+        // take are the actor and type-$0F arrays rather than a slot.
+        // THE WINDOW IS WHERE IT EMITS, not merely where it is called.
+        // At frame 370 the routine runs on every gate call and reaches
+        // the height probe, but every column falls through without
+        // appending, so six deliberate breaks in the walk left the row
+        // green: the emit order, the blocked column's height, the parity
+        // flip between the two probes, the step pattern's parity arm and
+        // the sis_ram_45c term all passed. A write-watch on the SECOND
+        // word of the first triple, which the clear never touches and
+        // only an append writes, puts the first emit at frame 809 from
+        // $26800, with the column words $50, $58 and $60.
+        "name": "264AA", "at": 0x264AA, "port": "sis_sight",
+        // FRAME 4900 RATHER THAN 800 OR 370, chosen by watching where the
+        // blocked arm fires: $269DE stores the flat shape every other
+        // frame from 4915 to 4963. At 800 only the terrain-list arm runs
+        // and three of the breaks above still passed; at 370 five of six
+        // did. Here five of six fail, which is what makes the row worth
+        // its runtime.
+        //
+        // TWO BREAKS THIS ROW STILL CANNOT SEE, both covered by host
+        // groups instead. Dropping sis_ram_45c from the bitmap base
+        // changes nothing while that cell reads zero, which it does
+        // everywhere the board has been watched: test_sight group L sets
+        // it. And the upper clamp only fires with the marble at the
+        // level's right edge, which this window never reaches: groups M
+        // and N sit on the boundary, where raising $24 to $25 is visible
+        // at all.
+        "nargs": 2, "movie": "full_playthrough", "from": 4900, "probes": 14,
+        "density": "the blocked arm every other frame, 4915 to 4963",
+    },
+    #{
         // $18E6C, the spawn queue. THIRTEEN CALL SITES and attract
         // makes ONE call, which is why the ab_sub row above is thin
         // and why this planted row is where the board checks it: the

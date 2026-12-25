@@ -81,6 +81,13 @@ extern const struct sis_respawn_pt *const
 #define SIS_SIGHTROW_STRIDE 5
 #define SIS_FIRSTBIT_LEN 8
 #define SIS_SIGHTPAIR_LEN 17
+/* A list ends on this in an entry's `row`, as the other ROM lists
+ * here end on a sentinel rather than carrying a count. */
+#define SIS_SIGHT_END 0xFFFFu
+/* The shape a blocked column reports, which $269D4 writes as a bare
+ * literal rather than reading it out of sis_sightshape. It is also
+ * sis_sightshape[0], and romdata.py checks the two agree. */
+#define SIS_SIGHTSHAPE_STEEP 0x6CE0u
 
 /* ONE ENTRY OF A COLUMN'S TERRAIN LIST, and the five-word stride that
  * says it is a struct at all. $26938 reads the words in order and does

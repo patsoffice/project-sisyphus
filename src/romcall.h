@@ -64,20 +64,18 @@
  * and rose_phase before the port existed, so there was no layout left to
  * drag. It is sis_orient in orient.c now. */
 
-/* $12864: `move.l D0,-(SP)`, `move.l A0,-(SP)` then `jsr 0x264aa.l`.
- * TWO arguments, the record first because the last push is the first
- * parameter, and the second INVERTED: $1285C takes `seq` on "neither
- * player slot" and $1285E negates it, so the long is 1 for a record
- * that is NOT one of the two slots.
+/* $264AA HAS GONE THE SAME WAY, and it is the first of these to go
+ * because the routine itself was substituted rather than because its
+ * argument stopped being a problem. sis_gate calls sis_sight directly
+ * now; `make audit` is what insists on it, and rightly, since a ROM-call
+ * declaration for a routine in our own image describes a jump through
+ * the entry patch and back.
  *
- * THE RECORD TYPE IS THE ONE THIS PORT HAS DECLARED, not a restriction
- * the ROM makes: several record kinds reach the builder, and $1281C
- * only ever passes along what it was handed. */
-static inline void sis_rom_264aa(struct sis_player_rec *rec, int32_t notslot)
-{
-    SIS_ROM_FN(0x264AAu,
-               void (*)(struct sis_player_rec *, int32_t))(rec, notslot);
-}
+ * WHAT IT RECORDED AND IS WORTH KEEPING: $12864 pushes `move.l D0,-(SP)`
+ * then `move.l A0,-(SP)`, so the record is the first parameter, and the
+ * second is INVERTED relative to the test that produces it: $1285C takes
+ * `seq` on "neither player slot" and $1285E negates it. That inversion
+ * is in sight.c now, where the call is. */
 
 /* $25922 and $259A6, both `move.l A2,-(SP)` then `jsr`: ONE argument
  * each, the record, and neither answer is read. $2591A's own epilogue is
@@ -133,6 +131,29 @@ static inline void sis_rom_12896(struct sis_drive_rec *rec)
 }
 
 
+/* $177F8, THE HEIGHT PROBE, asked twice per column by $264AA's walk and
+ * not substituted, so both calls cross into Atari's code.
+ *
+ * THREE LONGS, in the order the pushes give them. $26996 pushes
+ * `pea ($2).w` first, then the column, then the row, so the row is the
+ * argument nearest the frame and the mode is the deepest. Each is a
+ * pushed long off a sign-extended word: `ext.l` on both the row and the
+ * column at every call site.
+ *
+ * THE ANSWER IS A WORD. $26938 takes D0 straight into a word slot and
+ * $2699C does `movea.w D0,A1`, so the high half is never read.
+ *
+ * THE MODE IS 0 FOR THE ROW AND 2 FOR THE ROW ABOVE IT, which is the
+ * pair the walk compares to decide a slope. $264AA flips sis_probebias
+ * between the two calls, and $177F8 reads that cell: the second answer
+ * therefore depends on the first call having happened. */
+static inline int16_t sis_rom_177f8(int32_t row, int32_t col, int32_t mode)
+{
+    return SIS_ROM_FN(0x177F8u, int16_t (*)(int32_t, int32_t, int32_t))(
+        row, col, mode);
+}
+
+
 #else /* !__m68k__ */
 
 /* A HOST HAS NO ROM, so these are declared and not defined, and a host
@@ -144,10 +165,10 @@ static inline void sis_rom_12896(struct sis_drive_rec *rec)
  * The board oracle is what checks the real composition: it plants the
  * call from the ROM's own snapshot so both runs enter the genuine
  * callees with identical state. */
-void sis_rom_264aa(struct sis_player_rec *rec, int32_t notslot);
 void sis_rom_158ac(int32_t sound);
 void sis_rom_186ac(void);
 void sis_rom_12896(struct sis_drive_rec *rec);
+int16_t sis_rom_177f8(int32_t row, int32_t col, int32_t mode);
 
 #endif /* __m68k__ */
 

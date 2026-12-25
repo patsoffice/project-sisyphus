@@ -3267,6 +3267,15 @@ CELL_VARS = {
     # here are signed, so i16 is the reading that composes; a reader that
     # sign-extends it would be the evidence either way.
     "sis_h97e": ("i16",),
+    # A LONG, which the cell note above already argued: $26978 is
+    # `eor.l #1,(A5)` on it and $177F8 reads the whole long to index
+    # one table and its low word to nudge a row.
+    "sis_probebias": ("u32",),
+    # A SIGNED WORD, added to $264AA's bitmap base as a BYTE count
+    # rather than a column index: $266E2 sign-extends it and $266F4
+    # adds the whole long to the pointer. Every access to it anywhere
+    # is `move.w`.
+    "sis_ram_45c": ("i16",),
     "sis_norm": ("i16",),
     # UNSIGNED, unlike the published point they come from: $1BB5A and
     # $1BB6A store `pub & 7`, so the value is 0 to 7 whatever the sign

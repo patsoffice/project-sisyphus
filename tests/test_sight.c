@@ -17,15 +17,12 @@
 #include "players.h"
 #include "recmap.h"
 #include "romcall.h"
+#include "level.h"
+#include "romdata.h"
 #include "sight.h"
 
-/* $264AA's prologue calls nothing, so the only stub here is the one
- * sis_gate reaches in the same translation unit. */
-void sis_rom_264aa(struct sis_player_rec *rec, int32_t notslot)
-{
-    (void)rec;
-    (void)notslot;
-}
+/* sis_gate reaches sis_sight directly, so this file stubs only the
+ * height probe, which is below. */
 
 /* MODE 2 DEREFERENCES A POINTER TWICE, so its frame has to live where
  * SIS_OFF and SIS_AT round-trip: inside the image, not on the stack. A
@@ -33,11 +30,89 @@ void sis_rom_264aa(struct sis_player_rec *rec, int32_t notslot)
  * the frame as a local truncates and the port reads somewhere else
  * entirely. The two offsets below are this fixture's own choice and mean
  * nothing on the board. */
-#define IMAGE_LEN 0x400
+#define IMAGE_LEN 0x600
 #define SLOT_AT 0x100  /* holds a long pointing at FRAME_AT */
 #define FRAME_AT 0x200
 static uint8_t image[IMAGE_LEN];
 extern uint8_t *sis_host_image;
+
+
+/* THE HEIGHT PROBE, answered from a table so the slope arms are
+ * reachable. It records the parity it was called under, which is the
+ * only way to see that $264AA flips sis_probebias between the two calls:
+ * the real $177F8 reads that cell, so a port that set it once would
+ * answer the second question under the first question's parity. */
+#define PROBES_MAX 16
+static int16_t probe_answer[PROBES_MAX];
+static int32_t probe_row[PROBES_MAX];
+static int32_t probe_col[PROBES_MAX];
+static int32_t probe_mode[PROBES_MAX];
+static uint32_t probe_bias[PROBES_MAX];
+static int n_probe;
+
+int16_t sis_rom_177f8(int32_t row, int32_t col, int32_t mode)
+{
+    int16_t a = 0;
+
+    if (n_probe < PROBES_MAX) {
+        probe_row[n_probe] = row;
+        probe_col[n_probe] = col;
+        probe_mode[n_probe] = mode;
+        probe_bias[n_probe] = sis_probebias;
+        a = probe_answer[n_probe];
+    }
+    n_probe++;
+    return a;
+}
+
+/* A LEVEL WHOSE COLUMNS ARE ALL FLAT except where a test says otherwise.
+ * The header and the 36 bitmaps live in the image because colbits holds
+ * image offsets, which is the same reason mode 2's frame does. */
+/* A LEVEL WITH NO TERRAIN LISTS IN THE COLUMNS THESE GROUPS WALK.
+ * sis_sightcol[0..12][3] is NULL in the generated directory, so the walk
+ * skips the list and the bitmap scan is what answers. Groups that want
+ * the list arms have to stage a level and column that has one, and none
+ * here do: the list arms are the part of this routine the host cannot
+ * reach, because its data is ROM. */
+#define SIGHT_EMPTY_LEVEL 3
+#define BITS_AT 0x180            /* 36 columns x 30 bytes, to $5B8 */
+#define COL_BYTES 30
+static struct sis_level_header header;
+
+static void stage_level(uint16_t level)
+{
+    int c;
+
+    memset(image, 0, sizeof(image));
+    sis_host_image = image;
+    memset(&header, 0, sizeof(header));
+    for (c = 0; c < 36; c++) {
+        wr_be32(header.colbits[c],
+                (uint32_t)(BITS_AT + c * COL_BYTES));
+    }
+    /* A FLOOR BIT IN EVERY COLUMN, because $26AE2's byte walk has no
+     * bound: it steps forward until a byte is nonzero, so an all-zero
+     * column runs off the end of the bitmap and off the end of this
+     * image. The terrain data is what guarantees a bit; a fixture of
+     * zeros does not, and ASan catches the difference. */
+    for (c = 0; c < 36; c++) {
+        image[BITS_AT + c * COL_BYTES + COL_BYTES - 1] = 0x80u;
+    }
+    sis_lvlrec = &header;
+    sis_level = level;
+    sis_h97e = 0;
+    sis_ram_45c = 0;
+    sis_probebias = 0;
+    n_probe = 0;
+    memset(probe_answer, 0, sizeof(probe_answer));
+}
+
+/* One row's bit in a column's bitmap, as $264AA reads it: byte row >> 3,
+ * bit row & 7, counting from the low bit. */
+static void set_row(int c, int row)
+{
+    image[BITS_AT + c * COL_BYTES + (row >> 3)] |= (uint8_t)(1u << (row & 7));
+}
 
 /* Every triple of every buffer, filled with a pattern no clear produces,
  * so a word that reads back as $5A5A was not written. */
@@ -54,12 +129,19 @@ static void fill(struct sis_sight_tri *t, int n)
     }
 }
 
+static void stage_level(uint16_t level);
+
 /* A player record that passes mode 0's gate, so the tail runs. Its cls
- * is 0, which is the first condition's `on` side. */
+ * is 0, which is the first condition's `on` side.
+ *
+ * IT STAGES THE LEVEL TOO, because the walk reads the header for every
+ * mode that reaches it: a record alone was enough while only the
+ * prologue existed. */
 static struct sis_player_rec *player(uint8_t mode)
 {
     struct sis_player_rec *p = &sis_slots[0];
 
+    stage_level(SIGHT_EMPTY_LEVEL);
     memset(sis_slots, 0, sizeof(sis_slots));
     p->mode = mode;
     fill(p->sight, 5);
@@ -87,9 +169,8 @@ int main(void)
     {
         struct sis_actor_rec *a = &sis_actorrec[2];
 
+        stage_level(1);
         memset(sis_actorrec, 0, sizeof(sis_actorrec));
-        memset(image, 0, sizeof(image));
-        sis_host_image = image;
         wr_be32(&image[SLOT_AT], FRAME_AT);
         a->anim = SLOT_AT;
         fill(a->sight, 5);
@@ -101,6 +182,7 @@ int main(void)
     {
         struct sis_f0f_rec *g = &sis_f0frec[3];
 
+        stage_level(1);
         memset(sis_f0frec, 0, sizeof(sis_f0frec));
         fill(g->sight, 3);
 
@@ -117,7 +199,14 @@ int main(void)
         struct sis_player_rec *p = player(0x01);
         int i;
 
+        /* THROUGH THE GATE'S CLEARING RETURN, so nothing below the clear
+         * has run: the walk emits into this same buffer, and a group
+         * that let it run could not tell a clear from an append. */
+        p->cls = 0x07;
+        p->unk_59 = 0x00;
+        p->shadow = 1;
         sis_sight((struct sis_mob_head *)p, 0);
+        assert(p->shadow == 0);
         for (i = 0; i < 5; i++) {
             assert(p->sight[i].first == 0);
             assert(p->sight[i].unk_02 == FILL);
@@ -139,6 +228,7 @@ int main(void)
         struct sis_f0f_rec *g = &sis_f0frec[3];
         int i;
 
+        stage_level(1);
         memset(sis_f0frec, 0, sizeof(sis_f0frec));
         fill(g->sight, 3);
         memset(sis_f0frec[4].res_00, 0x5A, sizeof(sis_f0frec[4].res_00));
@@ -159,6 +249,8 @@ int main(void)
     {
         struct sis_player_rec *p = player(0x01);
 
+        p->cls = 0x07;      /* the gate's clearing return, as in B */
+        p->unk_59 = 0x00;
         sis_sight((struct sis_mob_head *)p, 0);
         assert(sis_sightcur == (uint16_t *)(void *)&p->sight[0]);
         assert(sis_sightcur != (uint16_t *)(void *)&p->sight[5]);
@@ -249,6 +341,221 @@ int main(void)
             p->shadow = 1;
             sis_sight((struct sis_mob_head *)p, 0);
             assert(p->shadow == 1);
+        }
+    }
+
+
+    /* H: A BLOCKED COLUMN EMITS THE FLAT SHAPE and marks its bit. The
+     * probe answers far above the window's top, which is the first of the
+     * three ways a column reports blocked. A five-wide window with every
+     * column blocked clears the shadow flag.
+     *
+     * MODE 1 RATHER THAN 0, so the terrain lists are still consulted but
+     * the span stays 3 and the record's own mode cannot widen it. */
+    {
+        struct sis_player_rec *p = player(0x01);
+        int i;
+
+        p->trail[0].w.col = 8 * 8;  /* column 8 after the >> 3 */
+        p->trail[0].w.row = 0;
+        for (i = 0; i < 36; i++) {
+            set_row(i, 0);          /* every column answers row 0 */
+        }
+        for (i = 0; i < PROBES_MAX; i++) {
+            probe_answer[i] = 0x400;  /* far above ybound + $10 */
+        }
+        p->shadow = 1;
+
+        sis_sight((struct sis_mob_head *)p, 1);
+
+        /* Three columns, three triples, the steep shape in each. */
+        for (i = 0; i < 3; i++) {
+            assert(p->sight[i].first == SIS_SIGHTSHAPE_STEEP);
+            assert(p->sight[i].unk_02 == (uint16_t)((7 + i) << 3));
+        }
+        /* The window starts one column back from 8 for a span of 3. */
+        assert(p->sight[0].unk_02 == (uint16_t)(7 << 3));
+        /* Every column blocked, so the flag goes. */
+        assert(p->shadow == 0);
+        /* And the cursor advanced three words per column. */
+        assert(sis_sightcur == (uint16_t *)(void *)&p->sight[3]);
+    }
+
+    /* I: ONE COLUMN SHORT OF ALL-FOUND LEAVES THE FLAG. The middle
+     * column answers low enough to fall through every arm, so its bit
+     * stays clear and the all-found test fails. An `|=` that set the bit
+     * regardless, or a test against a constant mask, passes H and fails
+     * here. */
+    {
+        struct sis_player_rec *p = player(0x01);
+        int i;
+
+        p->trail[0].w.col = 8 * 8;
+        p->trail[0].w.row = 0;
+        for (i = 0; i < 36; i++) {
+            set_row(i, 0);
+        }
+        probe_answer[0] = 0x400;   /* column 7 blocked */
+        probe_answer[1] = -0x400;  /* column 8 well below: no report */
+        probe_answer[2] = 0x400;   /* column 9 blocked */
+        p->shadow = 1;
+
+        sis_sight((struct sis_mob_head *)p, 1);
+        assert(p->shadow == 1);
+    }
+
+    /* J: THE PROBE PARITY FLIPS BETWEEN THE TWO CALLS, and the first one
+     * is (row ^ column) & 1. $177F8 reads that cell, so this is a real
+     * input to the answer and not bookkeeping. A port that set the bias
+     * once would show the same parity twice here. */
+    {
+        struct sis_player_rec *p = player(0x01);
+        int i;
+
+        p->trail[0].w.col = 8 * 8;
+        p->trail[0].w.row = 0;
+        for (i = 0; i < 36; i++) {
+            set_row(i, 1);          /* an odd row, so the parity varies */
+        }
+        /* Inside the band, so the second probe is asked. */
+        for (i = 0; i < PROBES_MAX; i++) {
+            probe_answer[i] = 0;
+        }
+
+        sis_sight((struct sis_mob_head *)p, 1);
+
+        assert(n_probe >= 2);
+        assert(probe_row[0] == 1);
+        assert(probe_col[0] == 7);
+        assert(probe_mode[0] == 0);
+        assert(probe_bias[0] == (uint32_t)((1 ^ 7) & 1));
+        /* The second asks the row above, under the opposite parity. */
+        assert(probe_row[1] == 2);
+        assert(probe_col[1] == 7);
+        assert(probe_mode[1] == 2);
+        assert(probe_bias[1] == (probe_bias[0] ^ 1u));
+    }
+
+    /* K: THE BITMAP SCAN WALKS PAST A MASKED BYTE. Starting at row 3
+     * with only row 20 set, the first byte is masked to nothing and the
+     * scan has to step bytes until one is nonzero, then find the bit
+     * inside it. The probe's row argument is what that produced.
+     *
+     * A scan that stopped at the first byte would ask about row 3. */
+    {
+        struct sis_player_rec *p = player(0x01);
+
+        p->trail[0].w.col = 8 * 8;
+        p->trail[0].w.row = 0;
+        set_row(7, 20);
+        set_row(8, 20);
+        set_row(9, 20);
+
+        sis_sight((struct sis_mob_head *)p, 1);
+        assert(n_probe >= 1);
+        assert(probe_row[0] == 20);
+    }
+
+    /* L: SIS_RAM_45C SHIFTS THE TABLE IN BYTES. With it set to one
+     * column's worth, every column reads its neighbor's bitmap, so a
+     * row set only in column 8 answers for column 7. THE CELL IS ZERO
+     * EVERYWHERE THE BOARD HAS BEEN WATCHED, so dropping the term from
+     * the port passes every other group in this file. */
+    {
+        struct sis_player_rec *p = player(0x01);
+
+        p->trail[0].w.col = 8 * 8;
+        p->trail[0].w.row = 0;
+        sis_ram_45c = 4;            /* one long: shift by one column */
+        set_row(8, 20);             /* column 7 will read this */
+        set_row(9, 24);
+        set_row(10, 24);
+
+        sis_sight((struct sis_mob_head *)p, 1);
+        assert(n_probe >= 1);
+        assert(probe_row[0] == 20);
+    }
+
+
+    /* M: THE WINDOW IS CLAMPED AT BOTH ENDS, and neither end is reachable
+     * from the board row. The upper bound only fires with the marble at
+     * the level's right edge, which the oracle's window never visits, so
+     * raising $24 to $25 there leaves the row green.
+     *
+     * COUNTED IN TRIPLES, because the span is otherwise a local: a window
+     * clamped from 3 columns to 1 emits one triple instead of three. */
+    {
+        struct sis_player_rec *p = player(0x01);
+        int i;
+
+        /* ON THE BOUNDARY AND NOT PAST IT. Column 35 steps back to 34,
+         * and 34 + 3 is exactly 37: the first value the test rejects.
+         * A window summing to 38 is clamped whether the threshold reads
+         * $24 or $25, because the subtraction below uses $24 either way,
+         * so a fixture out there cannot see the test at all. */
+        p->trail[0].w.col = 35 * 8;
+        p->trail[0].w.row = 0;
+        for (i = 0; i < 36; i++) {
+            set_row(i, 0);
+        }
+        for (i = 0; i < PROBES_MAX; i++) {
+            probe_answer[i] = 0x400;  /* every column reports blocked */
+        }
+
+        sis_sight((struct sis_mob_head *)p, 1);
+
+        /* 37 > 36, so the span becomes 36 - 34 and two columns report. */
+        assert(sis_sightcur == (uint16_t *)(void *)&p->sight[2]);
+        assert(p->sight[0].unk_02 == (uint16_t)(34 << 3));
+        assert(p->sight[1].unk_02 == (uint16_t)(35 << 3));
+    }
+
+    /* N: AND THE LOW END WALKS THE PATTERN FORWARD. A window starting
+     * before column 0 loses columns off the front, and the step pattern
+     * advances by as many as it lost rather than restarting: $266B8
+     * subtracts the negative column from the pattern cursor. A clamp that
+     * only fixed the column would read the pattern from the wrong place
+     * and pass M. */
+    {
+        struct sis_player_rec *p = player(0x01);
+        int i;
+
+        /* THE SPAN IS THE EASY HALF and the pattern cursor is the other.
+         * Column 0 steps back to -1, so the span drops to 2 and the
+         * cursor advances by the one column that was lost.
+         *
+         * THE PATTERN ONLY SHOWS IN THE STARTING ROW, so this needs a
+         * height above zero: with hsplit floored at zero every pattern
+         * byte produces the same scan and a port that never moved the
+         * cursor would agree. Twenty-five eighths of a unit puts hsplit
+         * at 4, and pos_x stays zero so hjoint matches it and the parity
+         * arm picks pattern 0, { 0, 1, 1, 0, 0 }. */
+        p->pos_y.all = 25L << 19;
+        p->trail[0].w.col = 0;
+        p->trail[0].w.row = 0;
+        for (i = 0; i < 36; i++) {
+            set_row(i, 20);
+        }
+        /* A BIT BETWEEN THE TWO CANDIDATE ROWS. Column 1 starts at 4 when
+         * the cursor advanced and at 5 when it did not, so a bit at 4 is
+         * found in the first case and missed in the second. */
+        set_row(1, 4);
+        probe_answer[0] = 0x400;      /* column 0 blocked: one probe */
+
+        sis_sight((struct sis_mob_head *)p, 1);
+
+        /* Span 3 starting at -1 becomes span 2 starting at 0. */
+        assert(p->sight[0].unk_02 == 0);
+        /* And the cursor landed on the pattern's third byte, a zero, so
+         * column 1 scans from row 4 and finds the bit set there. */
+        assert(n_probe >= 2);
+        assert(probe_col[1] == 1);
+        assert(probe_row[1] == 4);
+        /* AND THE SPAN REALLY DROPPED TO TWO: no column past 1 is ever
+         * probed. Counting emitted triples cannot see this, because the
+         * extra column reports nothing either way. */
+        for (i = 0; i < n_probe && i < PROBES_MAX; i++) {
+            assert(probe_col[i] <= 1);
         }
     }
 

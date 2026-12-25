@@ -1,64 +1,49 @@
-/* $1281C: the shadow gate.
+/* $264AA: the sight builder.
  * Copyright (C) 2026.
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
- * ITS OWN FILE BECAUSE $264AA FOLLOWS IT. The gate decides whether a
- * record casts a shadow and hands the ones that do to the sight builder
- * at $264AA, which is the next routine in this chain and will land
- * beside it. setup.c is $259B4's own work, bringing a slot to its
- * starting state, and this is not that however often $259B4 calls it.
+ * THE GATE THAT CALLS THIS IS IN shadow.c, and it is the one that moved.
+ * $1281C used to have this file, from when $264AA was still Atari's and
+ * all our code here was the gate; now that the builder is ported it is
+ * what the name describes, and a file called sight.c holding only a
+ * caller of the sight routine was the wrong way round.
+ *
+ * THEY ARE APART AND NOT MERELY NAMED APART, for the reason region.c is
+ * its own file: test_setup links the gate to exercise $1281C and stubs
+ * this, which is how it checks the boolean $1281C derives. Linked
+ * together, every group in that file would have to stage a level header,
+ * 36 column bitmaps and a height probe before asserting anything about
+ * $259B4, and the records it stages are not game states: the scan row
+ * below comes from a record's position, so an arbitrary one starts the
+ * scan past the end of its own bitmap and $26AE2's unbounded byte walk
+ * runs off the image.
  */
-
+#include <stddef.h>
 #include <stdint.h>
 
-#include "sight.h"
-
+#include "membus.h"
 #include "mobrec.h"
 #include "players.h"
-#include "romdata.h" /* sis_sightrow, the three step patterns */
-#include "recmap.h" /* the typed cells: sis_slots */
+#include "recmap.h"
 #include "romcall.h"
+#include "romdata.h"
+#include "sight.h"
 
-/* $1281C, tagged for tools/audit.py (FUN_0001281c).
- *
- * Clear the record's shadow flag, decide from its screen y whether it
- * casts one at all, and if it does set the flag and hand the record to
- * the builder.
- *
- * THE WINDOW IS LOPSIDED AND BOTH ENDS ARE OFF BY ONE from the obvious
- * reading. $12830 compares a `moveq -0x10` against the word and takes
- * `bge` OUT, so -$10 itself fails and -$F passes; $12834's `cmpi.w
- * #0x100` with `bge` out puts $FF in and $100 out. Neither end is the
- * inclusive bound it looks like, and a port with one `>=` too many
- * still reads correctly in the middle of the range.
- *
- * THE FLAG IS INVERTED, and reading it as "is a player" is the natural
- * mistake. $12842 and $1284C compare the record against the two player
- * slots and $12856 clears D1 when it is NEITHER; $1285C then takes
- * `seq` on that and $1285E negates, so the long pushed at $12860 is 1
- * for a record that is NOT a player slot and 0 for one that is.
- *
- * $12828's `andi.w #-1` is not modeled: masking a word with $FFFF
- * changes nothing and only sets the flags, which the compare that
- * follows sets again.
- */
-void sis_gate(struct sis_player_rec *rec)
+/* ONE WORD THROUGH THE CURSOR, AND THE CURSOR MOVES. Every append in
+ * $264AA is `move.w D,(A0)+` followed by `move.l A0,(A3)`, so the stored
+ * cursor advances two bytes a word and crosses from one triple into the
+ * next: the walk emits three words per column it reports and the triples
+ * are a consequence of that, not a bound on it. */
+static void sis_sight_emit(uint16_t w)
 {
-    int16_t y;
-
-    /* CLEARED BEFORE THE WINDOW IS READ, in that order: $12820 is the
-     * first instruction after the frame read, so a record that fails
-     * the window comes back clear whatever it held on entry. */
-    rec->shadow = 0;
-
-    y = rec->trail[0].w.row;
-    if (y <= -0x10 || y >= 0x100)
-        return;
-
-    rec->shadow = 1;
-    sis_rom_264aa(rec, rec != &sis_slots[0] && rec != &sis_slots[1]);
+    /* BIG-ENDIAN THROUGH THE CURSOR, because the triples it fills are
+     * declared SIS_BE and a native store would disagree with every field
+     * that reads them back. On the 68010 this is the same `move.w`;
+     * only a host can tell the two apart, which is why nothing on the
+     * board would have caught a native store here. */
+    wr_be16((uint8_t *)sis_sightcur, w);
+    sis_sightcur++;
 }
-
 
 /* $264AA's prologue, tagged for tools/audit.py (FUN_000264aa).
  *
@@ -87,9 +72,13 @@ void sis_sight(struct sis_mob_head *rec, int16_t mode)
     int16_t hsplit;
     int16_t hjoint;
     const uint8_t *step;
+    const uint8_t *bits;
     int32_t pos_x;
     int32_t pos_y;
     int16_t i;
+    int16_t c;
+    uint16_t found;
+    int16_t base;
 
     /* THE MODE CHOOSES THE BUFFER, and each lives in its own record. */
     if (mode < 2) {
@@ -228,11 +217,189 @@ void sis_sight(struct sis_mob_head *rec, int16_t mode)
         span = (int16_t)(0x24 - col);
     }
 
-    /* THE WALK FROM $26706 IS NOT WRITTEN. Everything above is the
-     * window it takes; see sight.h. */
-    (void)step;
-    (void)span;
-    (void)ybound;
-    (void)hjoint;
-    (void)col;
+    /* THE SCROLL BASE the two height answers are measured against, and
+     * the one place the level header's +$10 word is read. */
+    base = (int16_t)(sis_h97e - (int16_t)rd_be16(&sis_lvlrec->res_04[0x0C]));
+    found = 0;
+    /* SIS_RAM_45C SHIFTS THE WHOLE TABLE, in bytes and not in columns:
+     * $266E2 sign-extends the word and $266F4 adds it to the pointer
+     * after the column has already been scaled. IT READS ZERO EVERYWHERE
+     * THIS PORT HAS BEEN WATCHED, which is exactly why it is written out
+     * rather than dropped: a port without it agrees with this one on
+     * every window reachable today. */
+    bits = (const uint8_t *)&sis_lvlrec->colbits[col][0] + sis_ram_45c;
+
+    for (c = col; c < (int16_t)(col + span); c++, step++) {
+        const uint8_t *p;
+        const uint8_t *q;
+        uint16_t mask;
+        uint16_t bit;
+        int16_t row;
+        int16_t h;
+        int16_t h2;
+        int16_t adj;
+        int emitted = 0;
+
+        /* THE ROW THIS COLUMN STARTS AT, the step pattern's byte added to
+         * the split height and floored at zero. */
+        row = (int16_t)(hsplit + (int16_t)*step);
+        if (row < 0) {
+            row = 0;
+        }
+
+        /* THE TERRAIN LIST FIRST, and only for the two player modes.
+         * sis_sightcol is NULL where the ROM's directory word is zero,
+         * which is the same skip without the second indirection. */
+        if (mode < 2) {
+            const struct sis_sight_ent *e = sis_sightcol[c][sis_level];
+
+            for (; e != NULL && e->row != SIS_SIGHT_END; e++) {
+                int16_t at;
+
+                if ((int16_t)e->row < row) {
+                    continue;
+                }
+                /* PAST THE ENTRY'S REACH ENDS THE LIST, it does not skip
+                 * the entry: $26948 branches out of the loop. */
+                if (row < (int16_t)(e->row - e->span)) {
+                    break;
+                }
+
+                at = (int16_t)(base + e->dy);
+
+                if ((int16_t)e->code >= 0 && (int16_t)e->code <= 7) {
+                    if ((int32_t)ylow - (int32_t)e->code <= (int32_t)at) {
+                        goto blocked;
+                    }
+                } else if (e->code == 8) {
+                    if (ybound <= at) {
+                        goto next_column;
+                    }
+                } else if ((int16_t)e->code < 0) {
+                    if (e->code == 0xFFFEu) {
+                        /* THE ONLY ARM THAT READS THE RECORD'S GROUND,
+                         * and it reads the HIGH WORD: $26A18 shifts the
+                         * long right 16 before comparing. */
+                        if (e->value
+                            <= (int16_t)(rec->ground.all >> 16)) {
+                            goto next_column;
+                        }
+                        goto blocked;
+                    }
+                    if (row == (int16_t)e->row
+                        && hjoint == (int16_t)e->row) {
+                        goto next_column;
+                    }
+                } else if (ybound < at) {
+                    /* ABOVE 8 IS A JUMP, not a value: the low byte of
+                     * the code becomes the row the bitmap scan starts
+                     * from, and the list stops being consulted. */
+                    row = (int16_t)(e->code & 0xFFu);
+                    break;
+                }
+
+                sis_sight_emit((uint16_t)e->value);
+                sis_sight_emit((uint16_t)((uint16_t)c << 3));
+                sis_sight_emit((uint16_t)at);
+                goto next_column;
+            }
+        }
+
+        /* THE FIRST SET ROW AT OR AFTER `row`, out of this column's bits.
+         * sis_firstbit masks off the rows already behind the scan. */
+        p = SIS_AS_CONST(uint8_t,
+                         rd_be32(bits + (ptrdiff_t)(c - col) * 4));
+        q = p + (row >> 3);
+        mask = (uint16_t)(*q & sis_firstbit[row & 7]);
+        row = (int16_t)(row & ~7);
+        if (mask == 0) {
+            const uint8_t *r = q;
+
+            /* UNBOUNDED BY DESIGN: $26AE2 walks forward until a byte is
+             * nonzero with no limit, so the data has to guarantee one.
+             * A clamp here would be a guess about terrain this routine
+             * trusts. */
+            do {
+                r++;
+            } while (*r == 0);
+            mask = (uint16_t)(int16_t)(int8_t)*r;
+            row = (int16_t)(row + (int16_t)((r - q) * 8));
+        }
+        for (bit = 1; (bit & mask) == 0; bit = (uint16_t)(bit << 1)) {
+            row++;
+        }
+
+        /* THE PARITY THE HEIGHT PROBE READS, which is why the two calls
+         * below cannot be reordered or hoisted. */
+        sis_probebias = (uint32_t)((int32_t)(row ^ c) & 1);
+        adj = (int16_t)((int16_t)(row * 4) - sis_h97e);
+        h = (int16_t)(sis_rom_177f8(row, c, 0) - adj);
+
+        if ((int32_t)ybound + 0x10 < (int32_t)h) {
+            goto blocked;
+        }
+        if ((int32_t)ylow - 0x10 > (int32_t)h) {
+            goto next_column;
+        }
+
+        sis_probebias ^= 1u;
+        adj = (int16_t)(adj + 4);
+        h2 = (int16_t)(sis_rom_177f8(row + 1, c, 2) - adj);
+
+        if (ylow >= h2 && ylow >= h) {
+            goto next_column;
+        }
+        if (ybound <= h2 && ybound <= h) {
+            goto blocked;
+        }
+
+        /* THE SLOPE, as a shape and an offset off whichever of the two
+         * answers is lower. The parity decides which answer is which, and
+         * the $8000 marks the order rather than being part of the shape:
+         * $26A5C adds it rather than or-ing it, which differ if a shape
+         * ever has its top bit set. */
+        {
+            int odd = (sis_probebias != 0u);
+            int16_t a = (int16_t)(odd ? h : h2);
+            int16_t b = (int16_t)(odd ? h2 : h);
+            int16_t d = (int16_t)((b < a) ? (a - b) : (b - a));
+            int16_t lo = (int16_t)((b < a) ? b : a);
+
+            sis_sight_emit((uint16_t)(sis_sightshape[d]
+                                      + ((b < a) ? 0x8000u : 0u)));
+            sis_sight_emit((uint16_t)((uint16_t)c << 3));
+            sis_sight_emit((uint16_t)(lo + sis_sightdy[d]));
+        }
+        goto next_column;
+
+blocked:
+        /* THE COLUMN IS BLOCKED: mark it found and emit the flat shape.
+         * The bit is indexed from the window's first column, not from
+         * zero, which is what makes the all-found test below work after
+         * the clamp moved `col`. */
+        found = (uint16_t)(found | (uint16_t)(1u << (unsigned)(c - col)));
+        sis_sight_emit(SIS_SIGHTSHAPE_STEEP);
+        sis_sight_emit((uint16_t)((uint16_t)c << 3));
+        sis_sight_emit((uint16_t)(ybound - 0x2F));
+        emitted = 1;
+
+next_column:
+        (void)emitted;
+    }
+
+    /* EVERY COLUMN BLOCKED CLEARS THE SHADOW, and so does the middle
+     * three of a five-wide window on mode 0 alone. A span clamped to
+     * zero satisfies the first test with no columns walked at all, which
+     * is the ROM's own arithmetic and not an edge this port invented. */
+    if (mode < 2) {
+        struct sis_player_rec *p = (struct sis_player_rec *)rec;
+
+        /* ONE TEST RATHER THAN A CHAIN: the two conditions are not
+         * alternatives with different outcomes, they are two ways for
+         * the same thing to be true, and both end in the same store. */
+        if ((int32_t)(int16_t)found == (1L << (unsigned)span) - 1
+            || (mode == 0 && span == 5 && (found & 0x0Eu) == 0x0Eu)) {
+            p->shadow = 0;
+        }
+    }
 }

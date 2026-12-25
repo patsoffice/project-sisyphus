@@ -505,7 +505,7 @@ $(addprefix $(BUILD)/,$(TESTS)): $(MAKEDEPS)
 # src/orient.c IS A REAL CALLEE HERE, not a stub: $259B4 calls $1C014 per
 # slot and that routine is ours now, so the composition runs and group A
 # asserts the four descriptors it leaves behind.
-$(BUILD)/test_setup: tests/test_setup.c src/setup.c src/sight.c \
+$(BUILD)/test_setup: tests/test_setup.c src/setup.c src/shadow.c \
 	src/display_mob.c src/screenpos.c src/orient.c src/romdata.c \
 	| $(BUILD) $(ROMDATA_SRC)
 	$(call hostlink)
@@ -730,7 +730,7 @@ probe: $(ROMSET_STOCK) $(ROMSET_MOD)
 #
 # A returning routine adds itself here along with its shim. See
 # old-ports/README.md for what is in there and the rule for reading it.
-ROM3_SRCS = src/rom3.c src/setup.c src/sight.c src/display_mob.c \
+ROM3_SRCS = src/rom3.c src/setup.c src/sight.c src/shadow.c src/display_mob.c \
 	src/screenpos.c src/orient.c src/heightfield.c src/romdata.c \
 	src/bios.c src/scriptdata.c src/proximity.c src/region.c
 # src/biosabi.S comes with it: bios.c's staged services call

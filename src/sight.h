@@ -1,4 +1,5 @@
-/* $1281C: the shadow gate, and what it hands the sight builder.
+/* The sight builder and the gate in front of it: $264AA in sight.c and
+ * $1281C in shadow.c.
  * Copyright (C) 2026.
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
@@ -16,10 +17,12 @@ struct sis_mob_head;
  * ROM passes neither. */
 void sis_gate(struct sis_player_rec *rec);
 
-/* $264AA, THE SIGHT BUILDER, PARTLY PORTED. The prologue is in sight.c
- * and the column walk is not, so this is NOT substituted and has no
- * shim: rom3.c leaves $264AA to Atari and sis_gate above still reaches
- * it through sis_rom_264aa.
+/* $264AA, THE SIGHT BUILDER. It walks up to five columns across the
+ * marble's path and appends, for each one it can report, a three-word
+ * triple saying what is there: a shape, the column, and a height. What
+ * it finds comes from two sources in order, the level's per-column
+ * terrain list and then the column's row bitmap, and only the player
+ * modes consult the first.
  *
  * TWO ARGUMENTS. $264B2 takes the record off $8(A6) and the mode off
  * $E(A6), and nothing else is pushed. For modes above 2 the cursor comes

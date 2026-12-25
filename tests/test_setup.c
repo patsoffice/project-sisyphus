@@ -184,11 +184,27 @@ uint32_t sis_ground(int32_t rebuild)
 /* $1281C IS OURS NOW, so what this stubs is the builder BEHIND it:
  * sis_gate runs for real and calls this. The flag is recorded because
  * it is the inverted one and worth asserting from the caller's side. */
-void sis_rom_264aa(struct sis_player_rec *rec, int32_t notslot)
+/* THE BUILDER IS OURS NOW, and this stubs the port rather than a ROM
+ * call: sis_gate reaches sis_sight directly, which is why $264AA left
+ * romcall.h. The record and the inverted boolean are what this records,
+ * and asserting them from the caller's side is the whole reason the
+ * builder lives in its own file. */
+void sis_sight(struct sis_mob_head *rec, int16_t mode)
 {
     n_1281c++;
-    last_1281c = rec;
-    last_264aa_notslot = notslot;
+    last_1281c = (struct sis_player_rec *)rec;
+    last_264aa_notslot = mode;
+}
+
+/* $177F8's height probe. sis_gate does not reach it, but sis_sight is in
+ * the same file and the linker wants it either way. Answering zero is
+ * safe because nothing here calls the routine that asks. */
+int16_t sis_rom_177f8(int32_t row, int32_t col, int32_t mode)
+{
+    (void)row;
+    (void)col;
+    (void)mode;
+    return 0;
 }
 
 /* $2591A'S TWO ROM CALLS. The search stub ACTS as well as records, and
