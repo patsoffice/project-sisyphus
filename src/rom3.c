@@ -198,6 +198,7 @@ void rom3_25fc2(struct sis_player_rec *rec);
 void rom3_14966(struct sis_actor_rec *rec);
 void rom3_1493c(void);
 void rom3_15884(void);
+uint32_t rom3_1599a(void);
 void rom3_17934(const struct sis_player_rec *rec);
 
 __attribute__((section(".rom3_shim"))) void
@@ -287,6 +288,14 @@ __attribute__((section(".rom3_shim"))) void
 rom3_1493c(void)
 {
     sis_actor_tick_all();
+}
+
+/* $1599A: no arguments, and the answer is a record address or -1. One
+ * call site, in $15A3C. */
+__attribute__((section(".rom3_shim"))) uint32_t
+rom3_1599a(void)
+{
+    return sis_marble_free();
 }
 
 /* $15884: no arguments. Eighteen call sites, so the entry patch is what

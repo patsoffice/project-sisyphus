@@ -606,6 +606,20 @@ let rows = [
         "from": 2200,
     },
     #{
+        // $1599A, the free marble record. Frame 2200 has record 0 live
+        // and record 1 free, so both sides walk the whole table and
+        // answer on the second entry: the costed path is the one that
+        // tests twice, not an early exit.
+        //
+        // 293 AGAINST 117, WHICH IS 0.39x. Atari's loop keeps the index
+        // in a byte and rebuilds the offset every pass, `ext.w`, `ext.l`
+        // and `asl.l #2` before each `movea.l`, where ours indexes the
+        // table twice from a constant. The harness overhead this row's
+        // $15884 note measures is in the 117.
+        "name": "1599A", "at": 0x1599A, "shim": "rom3_1599a",
+        "from": 2200,
+    },
+    #{
         // The level 5 record walk. Level 5 runs frames 9020 to 13310,
         // measured off the level word, and the first call after a 9040
         // warmup is at frame 9332 - sparse, which is its own reason

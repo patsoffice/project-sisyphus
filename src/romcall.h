@@ -165,16 +165,6 @@ static inline void sis_rom_18f46(int32_t type, int32_t index)
     SIS_ROM_FN(0x18F46u, void (*)(int32_t, int32_t))(type, index);
 }
 
-/* $1599A. NO ARGUMENTS, AND THE ANSWER IS AN ADDRESS: it walks the two
- * entries of sis_extab_t2 and returns the address of a marble record
- * whose status byte is zero, or -1 when both are live. It returns the
- * LAST free one rather than the first, because $159AE overwrites the
- * answer on every match instead of breaking. */
-static inline uint32_t sis_rom_1599a(void)
-{
-    return SIS_ROM_FN(0x1599Au, uint32_t (*)(void))();
-}
-
 /* $159D8. One long, the spawn entry: a predicate, zero meaning the
  * entry may fire. */
 static inline int32_t sis_rom_159d8(const uint8_t *entry)
@@ -232,7 +222,6 @@ void sis_rom_26cfa(void);
 void sis_rom_19e42(struct sis_bird_rec *rec);
 void sis_rom_18f46(int32_t type, int32_t index);
 struct sis_marble_rec;
-uint32_t sis_rom_1599a(void);
 struct sis_actor_rec;
 void sis_rom_15148(struct sis_actor_rec *rec);
 int32_t sis_rom_159d8(const uint8_t *entry);

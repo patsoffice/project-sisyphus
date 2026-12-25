@@ -1,4 +1,5 @@
-/* The two type $02 marble records: $15A12, the spawn on a region move.
+/* The two type $02 marble records: $15A12, the spawn on a region move,
+ * and $1599A, the free record it asks for.
  * Copyright (C) 2026.
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
@@ -22,6 +23,41 @@
 #define SIS_MARBSPAWN_HI 1
 #define SIS_MARBSPAWN_PATH 2
 #define SIS_MARBSPAWN_REGION 6
+
+/* $1599A, tagged for tools/audit.py (FUN_0001599a).
+ *
+ * THE FIRST RECORD NOT IN PLAY, or -1 when both are. $15A12 calls it
+ * once per spawn entry and gives up on the whole list when it answers
+ * -1, so "free" here means only that the liveness byte is zero.
+ *
+ * IT IS THE LAST MATCH AND NOT THE FIRST. The walk keeps going after it
+ * finds one, so record 1 overwrites record 0's answer: with both free
+ * the caller gets record 1. The loop could have stopped and does not,
+ * which is visible at $159CA, where the free arm falls into the
+ * increment rather than branching out.
+ *
+ * IT READS THE POINTERS AND NOT THE STRIDE. $159A8 loads $1EFFE and
+ * indexes it by four, so the two records come out of type $02's entry
+ * table in ROM, while $159D8 four instructions later walks the same two
+ * from $4009A4 by adding $7C. Both reach the same records today. The
+ * table is what this one is written from.
+ */
+uint32_t sis_marble_free(void)
+{
+    uint32_t answer = 0xFFFFFFFFu;
+    uint8_t i;
+
+    for (i = 0; i != SIS_MARBREC_COUNT; i++) {
+        uint32_t at = rd_be32(SIS_AT(SIS_EXTAB_T2_ADDR
+                                     + (uint32_t)i * 4u));
+
+        if (SIS_AS_CONST(struct sis_marble_rec, at)->status == 0) {
+            answer = at;
+        }
+    }
+
+    return answer;
+}
 
 /* $15A12, tagged for tools/audit.py (FUN_00015a12).
  *
@@ -73,7 +109,7 @@ void sis_marble_spawn(int32_t from, int32_t to)
         const uint8_t *entry = SIS_AT(at);
         int8_t lo = (int8_t)entry[SIS_MARBSPAWN_LO];
         int8_t hi = (int8_t)entry[SIS_MARBSPAWN_HI];
-        uint32_t slot = sis_rom_1599a();
+        uint32_t slot = sis_marble_free();
         struct sis_marble_rec *rec;
         uint32_t path;
         const uint8_t *pair;

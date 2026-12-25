@@ -1,4 +1,5 @@
-/* Host groups for $15A12, the marble spawn on a region move.
+/* Host groups for $15A12, the marble spawn on a region move, and
+ * $1599A, the free record it asks for.
  * Copyright (C) 2026.
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
@@ -33,15 +34,6 @@
 #define PATH_AT 0x29000  /* a path of our own */
 static uint8_t image[IMAGE_LEN];
 extern uint8_t *sis_host_image;
-
-static uint32_t alloc_answer;
-static int n_alloc;
-
-uint32_t sis_rom_1599a(void)
-{
-    n_alloc++;
-    return alloc_answer;
-}
 
 static int32_t pred_answer;
 static int n_pred;
@@ -177,10 +169,15 @@ static void reset(void)
     /* The path the routine singles out, staged where the ROM has it. */
     image[SIS_MARBPATH_26E_ADDR] = 0x28;
     image[SIS_MARBPATH_26E_ADDR + 1] = 0x23;
-    alloc_answer = REC_AT;
+    /* TYPE $02'S ENTRY TABLE POINTS AT OUR TWO RECORDS, because that is
+     * where the allocator reads them from, and record 1 is staged in
+     * play so that the free one it answers with is record 0. Both free
+     * and it answers the SECOND, which group F is about. */
+    wr32(SIS_EXTAB_T2_ADDR, REC_AT);
+    wr32(SIS_EXTAB_T2_ADDR + 4u, REC_AT + 0x7Cu);
+    imgrec(1)->status = 1;
     pred_answer = 0;
     ground_answer = 0x1234ABCDu;
-    n_alloc = 0;
     n_pred = 0;
     n_15bd0 = 0;
     n_query = 0;
@@ -208,6 +205,10 @@ int main(void)
          * both passed this group while it only read zeros back out of
          * memory that was already zero. */
         memset(imgrec(0), 0x5A, 0x7C);
+        /* EXCEPT THE LIVENESS BYTE: the allocator reads it, and a $5A
+         * there is a record in play, which leaves the entry nothing to
+         * spawn into. */
+        imgrec(0)->status = 0;
         imgrec(0)->index = 0x9B;
         imgrec(0)->trail[2].all = 0xDEADBEEFu;
 
@@ -353,38 +354,58 @@ int main(void)
 
         /* D2: A FULL ALLOCATOR ENDS THE WHOLE WALK, not just the entry.
          * Three entries, all of which would fire; none does, and the
-         * predicate is never even asked. */
+         * predicate is never even asked. BOTH RECORDS ARE IN PLAY here,
+         * which is what makes the allocator answer -1. */
         reset();
+        imgrec(0)->status = 1;
         entry(0, 0x10, 0x20, PATH_AT, 0x07);
         entry(1, 0x10, 0x20, PATH_AT, 0x07);
         entry(2, 0x10, 0x20, PATH_AT, 0x07);
         endlist(3);
-        alloc_answer = 0xFFFFFFFFu;
         sis_marble_spawn(0x05, 0x10);
-        assert(n_alloc == 1);
         assert(n_pred == 0);
         assert(n_add == 0);
 
-        /* D3: THE ALLOCATOR IS ASKED FOR AN ENTRY THAT WILL NOT FIRE.
-         * Two entries, the first not firing, and it is asked twice. */
+        /* D3: A SPAWN CONSUMES THE RECORD IT WAS GIVEN, so the walk runs
+         * out partway. Two entries that both fire and one free record:
+         * the first spawns, and the second finds the allocator empty
+         * because the spawn wrote the liveness byte the allocator reads.
+         *
+         * THIS IS THE GROUP THE CALL COUNTER USED TO BE. While $1599A
+         * was a stub the fixture could say how many times it was asked,
+         * and that is gone with the stub; what the real allocator gives
+         * back instead is this, which the stub could not stage at all. */
         reset();
-        entry(0, 0x40, 0x50, PATH_AT, 0x07);
+        entry(0, 0x10, 0x20, PATH_AT, 0x07);
         entry(1, 0x10, 0x20, PATH_AT, 0x07);
         endlist(2);
         sis_marble_spawn(0x05, 0x10);
-        assert(n_alloc == 2);
         assert(n_add == 1);
+        assert(imgrec(0)->status == 1);
+
+        /* D4: and with both records free, both entries spawn. */
+        reset();
+        imgrec(1)->status = 0;
+        entry(0, 0x10, 0x20, PATH_AT, 0x07);
+        entry(1, 0x10, 0x20, PATH_AT, 0x07);
+        endlist(2);
+        sis_marble_spawn(0x05, 0x10);
+        assert(n_add == 2);
+        assert(imgrec(0)->status == 1);
+        assert(imgrec(1)->status == 1);
     }
 
     /* ---- E: the walk ------------------------------------------------- */
     {
-        /* E1: AN EMPTY LIST SPAWNS NOTHING and asks for nothing: the
-         * terminator is read before the allocator. */
+        /* E1: AN EMPTY LIST SPAWNS NOTHING. It used to say more, that
+         * the terminator is read before the allocator is asked, and that
+         * was the stub's counter talking; a free record left free says
+         * the same thing only if something would have consumed it. */
         reset();
         endlist(0);
         sis_marble_spawn(0x05, 0x10);
-        assert(n_alloc == 0);
         assert(n_add == 0);
+        assert(imgrec(0)->status == 0);
 
         /* E2: the step is eight bytes. Two entries, the second firing,
          * and its address is what the predicate saw. */
@@ -500,6 +521,42 @@ int main(void)
         assert(n_add == 1);
         assert(imgrec(0)->bound_lo == -16);
         assert(imgrec(0)->bound_hi == -6);
+    }
+
+    /* ---- H: $1599A on its own ---------------------------------------- */
+    {
+        /* H1: BOTH FREE ANSWERS THE SECOND. The walk does not stop at
+         * the one it found, so record 1 replaces record 0's answer. A
+         * port that broke out of the loop returns REC_AT here. */
+        reset();
+        imgrec(1)->status = 0;
+        assert(sis_marble_free() == REC_AT + 0x7Cu);
+
+        /* H2: with the second in play it is the first. */
+        reset();
+        assert(sis_marble_free() == REC_AT);
+
+        /* H3: and with both in play, -1. */
+        reset();
+        imgrec(0)->status = 1;
+        assert(sis_marble_free() == 0xFFFFFFFFu);
+
+        /* H4: THE RECORDS COME OUT OF THE ENTRY TABLE, not off a stride
+         * from $4009A4. Point entry 1 somewhere else entirely and the
+         * answer follows the pointer: a port that walked the base by
+         * $7C answers REC_AT + $7C here, which is in play. */
+        reset();
+        wr32(SIS_EXTAB_T2_ADDR + 4u, REC_AT + 0x400u);
+        imgrec(1)->status = 1;
+        image[REC_AT + 0x400u + 0x18u] = 0;
+        assert(sis_marble_free() == REC_AT + 0x400u);
+
+        /* H5: ONLY THE LIVENESS BYTE DECIDES IT. A record full of
+         * nonzero bytes with that one clear is free. */
+        reset();
+        memset(imgrec(0), 0x5A, 0x7C);
+        imgrec(0)->status = 0;
+        assert(sis_marble_free() == REC_AT);
     }
 
     printf("test_marble: ok\n");

@@ -2319,6 +2319,41 @@ let rows = [
         "probes": 40,
         "density": "19 of 74 calls write nothing; 15 crossed a frame",
     },
+    #{
+        // $1599A, the free marble record. IT WRITES NOTHING AT ALL: two
+        // reads through type $02's entry table and an address in D0, so
+        // `answer` is the whole of what there is to compare and a row
+        // without it could not fail.
+        //
+        // THE ANSWER IS A LONG and the row says so. $15A42's compare is
+        // `cmpi.l #-1`, and the value is a record address, so the high
+        // half is not the leftover this gate's word default exists for.
+        //
+        // WHAT THE WINDOW SUPPLIES, read off the board rather than
+        // guessed: at frame 2200 of all_levels record 0 is live and
+        // record 1 is free, and both are still so at 2350. So the
+        // answer here is record 1's address, and the one combination
+        // the probes do NOT reach is both-free, where the ROM answers
+        // the SECOND record and a port that stopped at the first would
+        // answer the first. Group H of tests/test_marble.c is the whole
+        // cover for that, and H1 is the group that breaks on it.
+        "name": "1599A",
+        "at": 0x1599A,
+        "port": "sis_marble_free",
+        "nargs": 0,
+        "movie": "all_levels",
+        "from": 2200,
+        "probes": 12,
+        "answer": true,
+        "answer_bits": 32,
+        // TEETH, MEASURED: inverting the liveness test fails all 12
+        // probes with "answer $400a20 against $4009a4", which is also
+        // where the window's answer is read off. Returning at the first
+        // free record instead of the last does NOT fail it, for the
+        // reason above, and that is the row's limit rather than its
+        // teeth.
+        "density": "12 probes from 13 calls; 1 crossed a frame",
+    },
 ];
 
 // $15884 CAN NEVER HAVE A ROW HERE, and the row was written and run
