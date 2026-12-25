@@ -1,12 +1,12 @@
-// diff_1493c.rhai - ROM-vs-C differential for $1493C, the foe
-// table walk, ported as sis_foeall. Throws on mismatch.
+// diff_1493c.rhai - ROM-vs-C differential for $1493C, the actor
+// table walk, ported as sis_actor_tick_all. Throws on mismatch.
 //
 // Usage:
 //   phosphor-script run tests/phosphor/diff_1493c.rhai \
 //     --machine marblemadness <roms>
 //
 // WHAT THE ROUTINE OWNS IS ITS ARGUMENTS. $1493C has no state
-// and no answer: it walks the four stride-$60 foe slots from
+// and no answer: it walks the four stride-$60 actor records from
 // $401302 and hands each to $14966, four times, in order. So
 // the only thing a port can get wrong is WHICH addresses it
 // passes and HOW MANY times, which is what this pins.
@@ -16,11 +16,11 @@
 // return address at (a7), then set a7 past both and pc to the
 // return so the callee never runs. That keeps $14966's own work
 // - which has its own differential - out of these vectors
-// entirely, and it means the foe slots need no staging at all.
+// entirely, and it means the records need no staging at all.
 
 import "mach" as h;
 
-const FOES = 0x401302;
+const ACTORS = 0x401302;
 
 let vectors = 0;
 
@@ -55,11 +55,11 @@ m.set_reg(0, "a7", 0x401280);
 m.set_reg(0, "pc", 0x1493C);
 
 // The four calls, each returning to the instruction after the
-// jsr at $14950, with the slot base advancing by $60.
+// jsr at $14950, with the record base advancing by $60.
 for k in 0..4 {
     let arg = through(m, 0x14956, "call " + k);
 
-    want(arg, FOES + k * 0x60, "call " + k + " passes slot " + k);
+    want(arg, ACTORS + k * 0x60, "call " + k + " passes record " + k);
     vectors += 1;
 }
 

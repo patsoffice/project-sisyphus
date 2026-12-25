@@ -2271,6 +2271,36 @@ let rows = [
         "density": "the only sub-op 9 call any recording reaches",
     },
     #{
+        // $1493C, the walk over the four actor records. The ONE THING a
+        // driver can get wrong is which records it visits, and that is
+        // what this row sees: every write the four ticks make, against
+        // Atari's own four.
+        //
+        // A ROW RATHER THAN ONLY A HOST GROUP because the host group
+        // stages the records itself. Here they are whatever the
+        // recording held at the probe frame, so they differ from each
+        // other and from one probe to the next.
+        //
+        // Frame 2200 is $14966's warmup in cycles_planted, read on the
+        // board: record 0 dead, records 1 and 2 at mode 0, record 3 at
+        // mode 3. The dead record is the point, a walk that stops at the
+        // first one writing nothing here at all.
+        //
+        // THIS ROW IS WHAT FOUND THE FIELD $264AA READS FOR ITS COLUMN.
+        // It was written for the walk and failed on the port underneath
+        // it: 40 of 40 probes, up to 42 bytes each, naming $400751 and
+        // $40098B and then the triples of the live records. The row
+        // above is the single-call confirmation of the same thing.
+        "name": "1493C",
+        "at": 0x1493C,
+        "port": "sis_actor_tick_all",
+        "nargs": 0,
+        "movie": "all_levels",
+        "from": 2200,
+        "probes": 40,
+        "density": "every call writes; 71 more dropped for crossing a frame",
+    },
+    #{
         // $14966 ON THE WINDOW THAT CAUGHT THE FIELD BUG, and it had no
         // board oracle at all until then. One call, so the record it
         // gets is whichever the recording's own call passed, and the

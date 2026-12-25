@@ -1,4 +1,5 @@
-/* The type $04 actor tick: $14966, the chase.
+/* The type $04 actors: $14966, the chase, and $1493C, the walk over
+ * all four of them.
  * Copyright (C) 2026.
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
@@ -192,4 +193,25 @@ void sis_actor_tick(struct sis_actor_rec *rec)
     }
 
     sis_actor_sight(rec);
+}
+
+/* $1493C, tagged for tools/audit.py (FUN_0001493c).
+ *
+ * THE DRIVER ABOVE THE TICK, and all of it: four records from $401302
+ * on a $60 stride, each handed to $14966 in turn. No gate, no early
+ * exit, no answer. The status test every record needs is the tick's
+ * own first act, so this walks dead records too and that is the ROM's
+ * arrangement rather than an oversight here.
+ *
+ * The count and the stride are the ROM's literals, `cmpi.b #4` against
+ * a byte counter and `moveq #$60`, and they are the map's row for
+ * sis_actorrec as well, so the walk is the typed array.
+ */
+void sis_actor_tick_all(void)
+{
+    uint8_t i;
+
+    for (i = 0; i < SIS_ACTORREC_COUNT; i++) {
+        sis_actor_tick(&sis_actorrec[i]);
+    }
 }

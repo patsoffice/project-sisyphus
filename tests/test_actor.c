@@ -1,4 +1,5 @@
-/* Host groups for $14966, the type $04 actor tick.
+/* Host groups for $14966, the type $04 actor tick, and $1493C, the
+ * walk over all four records.
  * Copyright (C) 2026.
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
@@ -649,6 +650,64 @@ int main(void)
         assert(sis_save_x == 0x40000);
         assert(n_publish == 2);
         assert(n_ground == 2);
+    }
+
+    /* ---- M: $1493C, the walk over all four records ------------------ */
+    {
+        /* THE RECORDS ARE THE REAL ARRAY HERE, not the scratch record
+         * every group above stages: $1493C loads $401302 as an immediate
+         * and the stride with it, so the only thing a group at a chosen
+         * address could check is that the port agrees with itself.
+         *
+         * Each record gets J1's arrangement, which bumps the counter and
+         * nothing else, and a DISTINCT counter, so a walk that visits
+         * one record four times reads four bumps on record 0 and none on
+         * the rest. The edits that fail this: a bound of 3, a start at
+         * 1, and handing the tick &sis_actorrec[0] every time. */
+        int i;
+
+        memset(image, 0, sizeof image);
+        sis_host_image = image;
+        memset(sis_actorrec, 0, sizeof sis_actorrec);
+        n_sight = 0;
+        n_15148 = 0;
+        n_publish = 0;
+        n_ground = 0;
+        for (i = 0; i < SIS_ACTORREC_COUNT; i++) {
+            sis_actorrec[i].status = 1;
+            sis_actorrec[i].mode = 7;
+            sis_actorrec[i].tick = (uint8_t)i;
+            sis_actorrec[i].rate = 10;
+        }
+
+        sis_actor_tick_all();
+
+        for (i = 0; i < SIS_ACTORREC_COUNT; i++) {
+            assert(sis_actorrec[i].tick == (uint8_t)(i + 1));
+        }
+        /* AND EVERY VISIT REACHED THE BODY. Without this the four bumps
+         * could come from anything that touched the counters. */
+        assert(n_sight == SIS_ACTORREC_COUNT);
+        assert(n_15148 == 0);
+
+        /* A DEAD RECORD DOES NOT STOP THE WALK: the driver has no gate,
+         * so record 3 is still visited with record 1 dead. */
+        memset(sis_actorrec, 0, sizeof sis_actorrec);
+        n_sight = 0;
+        for (i = 0; i < SIS_ACTORREC_COUNT; i++) {
+            sis_actorrec[i].status = (uint8_t)(i == 1 ? 0 : 1);
+            sis_actorrec[i].mode = 7;
+            sis_actorrec[i].tick = 0;
+            sis_actorrec[i].rate = 10;
+        }
+
+        sis_actor_tick_all();
+
+        assert(sis_actorrec[0].tick == 1);
+        assert(sis_actorrec[1].tick == 0);
+        assert(sis_actorrec[2].tick == 1);
+        assert(sis_actorrec[3].tick == 1);
+        assert(n_sight == SIS_ACTORREC_COUNT - 1);
     }
 
     printf("test_actor: ok\n");

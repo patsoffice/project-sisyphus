@@ -503,6 +503,48 @@ let rows = [
                 [0x401358, 0x00], [0x401359, 0x00]],
     },
     #{
+        // $1493C, the driver above it: no arguments, four records.
+        //
+        // THE ARM IS $14966's, FOUR TIMES. It reads 65683 against 55741,
+        // so 0.84x, where the tick's own row reads 0.89x: the four
+        // crossings this closes are the difference.
+        //
+        // WHAT THE ARM BUYS IS THE CHASE, not the walk. Frame 2200 was
+        // read on the board and holds record 0 dead, records 1 and 2
+        // live at mode 0, record 3 live at mode 3, so the unarmed row
+        // measures three pacing blocks and no chase: 27305 against
+        // 18329, which is 0.67x. BOTH NUMBERS ARE REAL WORK and the
+        // arm's job is to make the four calls the same work, since a
+        // row whose records drift apart would report a ratio of two
+        // different jobs. The pacing block is where our C is furthest
+        // ahead, which is why dropping the arm IMPROVES the ratio.
+        //
+        // HERE ATTRACT WOULD NOT HAVE DONE. The census reads `attract
+        // none` for this entry against 61 calls for $28DEA, so the demo
+        // never drives the actor table at all; the movie reaches it from
+        // frame 179. The warmup is $14966's own 2200 because the records
+        // have to be somewhere our arm can find them, and that frame is
+        // where the row above established they are.
+        "name": "1493C", "at": 0x1493C, "shim": "rom3_1493c",
+        "from": 2200,
+        "arm": [[0x40131A, 0x01], [0x40131C, 0x01],
+                [0x401326, 0x00], [0x401327, 0x0A],
+                [0x401329, 0x06],
+                [0x401358, 0x00], [0x401359, 0x00],
+                [0x40137A, 0x01], [0x40137C, 0x01],
+                [0x401386, 0x00], [0x401387, 0x0A],
+                [0x401389, 0x06],
+                [0x4013B8, 0x00], [0x4013B9, 0x00],
+                [0x4013DA, 0x01], [0x4013DC, 0x01],
+                [0x4013E6, 0x00], [0x4013E7, 0x0A],
+                [0x4013E9, 0x06],
+                [0x401418, 0x00], [0x401419, 0x00],
+                [0x40143A, 0x01], [0x40143C, 0x01],
+                [0x401446, 0x00], [0x401447, 0x0A],
+                [0x401449, 0x06],
+                [0x401478, 0x00], [0x401479, 0x00]],
+    },
+    #{
         // $17934, planted on player slot 0 at $400018.
         //
         // NO ARM BUT THE LEVEL. The routine has no early return, so it

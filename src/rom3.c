@@ -195,6 +195,7 @@ void rom3_186ac(void);
 void rom3_15a12(int32_t from, int32_t to);
 void rom3_25fc2(struct sis_player_rec *rec);
 void rom3_14966(struct sis_actor_rec *rec);
+void rom3_1493c(void);
 void rom3_17934(const struct sis_player_rec *rec);
 
 __attribute__((section(".rom3_shim"))) void
@@ -275,6 +276,15 @@ __attribute__((section(".rom3_shim"))) void
 rom3_14966(struct sis_actor_rec *rec)
 {
     sis_actor_tick(rec);
+}
+
+/* $1493C: no arguments. Its one call site is the per-frame dispatch at
+ * $10FE6, and the $14966 it walks is ours, so this closes that call
+ * rather than leaving the driver to re-enter the ROM four times. */
+__attribute__((section(".rom3_shim"))) void
+rom3_1493c(void)
+{
+    sis_actor_tick_all();
 }
 
 /* $17934: one slot record at $4(SP). One call site, in $251DE. */
