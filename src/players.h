@@ -39,6 +39,7 @@
 
 #include "membus.h"  /* sis_ptr, for the animation pointer at +$CC */
 #include "memmap.h"
+#include "mobrec.h"  /* sis_mob_head, which this record shares */
 #include "romabi.h"
 
 /* One entry of a record's screen-position history: a column and a row,
@@ -337,5 +338,12 @@ SIS_CT_ASSERT(sizeof(((struct sis_player_rec *)0)->rose) == 48);
 SIS_CT_ASSERT(sizeof(((struct sis_player_rec *)0)->rose[0]) == 16);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, flag_d8) == 0xD8);
 SIS_CT_ASSERT(sizeof(struct sis_player_rec) == 0xE2);
+
+/* THE PLAYER SHARES THE MOB PREFIX, which is how $264AA can read a
+ * position out of this record and an actor record with the same two
+ * instructions. The player names the first twelve bytes vel_x, vel_y and
+ * unk_08 where the mob records reserve them, and that difference is
+ * below the three fields the head asserts. */
+SIS_MOB_HEAD_AGREES(sis_player_rec);
 
 #endif /* SISYPHUS_PLAYERS_H */

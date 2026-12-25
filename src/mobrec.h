@@ -97,6 +97,57 @@ SIS_CT_ASSERT(offsetof(struct sis_frame, ext_y) == 0x07);
  * are asserted rather than trusted. $1B12A reads these with `movea.l`
  * at an even address, which the 68010 is content with. */
 
+/* THE PREFIX EVERY MOVING THING SHARES, and a type rather than a note
+ * because $264AA is handed records of three different types by its three
+ * callers and reads the position out of all of them before it looks at
+ * the mode that says which it has. Its $2655A reads +$C and +$10
+ * unconditionally; everything type-specific happens in an arm below it.
+ *
+ * $18 BYTES AND NOT ONE MORE. All seven records in this file, and
+ * sis_player_rec in players.h, declare these same twenty-four bytes
+ * identically. At +$18 they stop agreeing on NAMES: the player, marble,
+ * drive and actor records call it `status`, the acid record reserves it
+ * along with $22 more, and the $07 and $0F groups reserve two bytes and
+ * then name +$1A `mode`. The bytes are there in all eight, but a head
+ * that claimed +$18 would be claiming a name that half of them do not
+ * use, so it ends where the agreement ends.
+ *
+ * WHAT IT IS NOT IS A BASE CLASS. Nothing embeds it, because embedding
+ * would rewrite every `rec->pos_x` in the tree as `rec->head.pos_x` and
+ * buy nothing: the ROM has one pointer and a mode, not an inheritance
+ * chain. A routine handed a record whose type its caller chose takes
+ * this, and each arm casts to the record that arm has proven it holds.
+ *
+ * THE ASSERT PER RECORD IS WHAT MAKES THAT CAST SAFE, AND IT CAN FAIL.
+ * Swapping pos_y and ground in any one record below leaves its size
+ * assert green, leaves its pos_x assert green, and five of the seven
+ * never assert `ground` at all, so today that edit is silent and would
+ * feed $264AA a y where it wants a height. That is the edit
+ * SIS_MOB_HEAD_AGREES catches. */
+struct sis_mob_head {
+    uint8_t res_00[0x0C];    /* +$00..$0B  the player names three fixed
+                              * values here, vel_x, vel_y and a third
+                              * cleared with them; the rest reserve them */
+    union sis_fixed pos_x;   /* +$0C */
+    union sis_fixed pos_y;   /* +$10 */
+    union sis_fixed ground;  /* +$14 */
+} SIS_BE_STRUCT;
+
+SIS_CT_ASSERT(sizeof(struct sis_mob_head) == 0x18);
+SIS_CT_ASSERT(offsetof(struct sis_mob_head, pos_x) == 0x0C);
+SIS_CT_ASSERT(offsetof(struct sis_mob_head, pos_y) == 0x10);
+SIS_CT_ASSERT(offsetof(struct sis_mob_head, ground) == 0x14);
+
+/* Used once per record that shares it, below. sis_player_rec asserts it
+ * at the foot of players.h, where that record is declared. */
+#define SIS_MOB_HEAD_AGREES(T)                                            \
+    SIS_CT_ASSERT(offsetof(struct T, pos_x)                               \
+                  == offsetof(struct sis_mob_head, pos_x));               \
+    SIS_CT_ASSERT(offsetof(struct T, pos_y)                               \
+                  == offsetof(struct sis_mob_head, pos_y));               \
+    SIS_CT_ASSERT(offsetof(struct T, ground)                              \
+                  == offsetof(struct sis_mob_head, ground))
+
 /* Type $02: the two marbles, $4009A4 on a $7C stride. $1B12A reads
  * nothing but the position triple, which is why this type has no fields
  * past it. */
@@ -117,6 +168,7 @@ SIS_CT_ASSERT(sizeof(struct sis_marble_rec) == 0x7C);
 SIS_CT_ASSERT(offsetof(struct sis_marble_rec, status) == 0x18);
 SIS_CT_ASSERT(offsetof(struct sis_marble_rec, pos_x) == 0x0C);
 SIS_CT_ASSERT(offsetof(struct sis_marble_rec, ground) == 0x14);
+SIS_MOB_HEAD_AGREES(sis_marble_rec);
 
 /* Types $03, $05, $06, $0A, $0B, $0C and $0D: the drive records,
  * $400A9C on a $56 stride, twenty-five of them. SEVEN KINDS SHARE ONE
@@ -172,6 +224,7 @@ SIS_CT_ASSERT(offsetof(struct sis_drive_rec, mode) == 0x1A);
 SIS_CT_ASSERT(offsetof(struct sis_drive_rec, region) == 0x1B);
 SIS_CT_ASSERT(offsetof(struct sis_drive_rec, flavor) == 0x1F);
 SIS_CT_ASSERT(offsetof(struct sis_drive_rec, script_pc) == 0x36);
+SIS_MOB_HEAD_AGREES(sis_drive_rec);
 
 /* Type $04: the four marble munchers, $401302 on a $60 stride. */
 struct sis_actor_rec {
@@ -189,6 +242,7 @@ SIS_CT_ASSERT(sizeof(struct sis_actor_rec) == 0x60);
 SIS_CT_ASSERT(offsetof(struct sis_actor_rec, status) == 0x18);
 SIS_CT_ASSERT(offsetof(struct sis_actor_rec, pos_x) == 0x0C);
 SIS_CT_ASSERT(offsetof(struct sis_actor_rec, anim) == 0x58);
+SIS_MOB_HEAD_AGREES(sis_actor_rec);
 
 /* Type $0E: the seven acid pools, $401482 on a $42 stride. */
 struct sis_acid_rec {
@@ -204,6 +258,7 @@ struct sis_acid_rec {
 SIS_CT_ASSERT(sizeof(struct sis_acid_rec) == 0x42);
 SIS_CT_ASSERT(offsetof(struct sis_acid_rec, pos_x) == 0x0C);
 SIS_CT_ASSERT(offsetof(struct sis_acid_rec, anim) == 0x3A);
+SIS_MOB_HEAD_AGREES(sis_acid_rec);
 
 /* Types $07, $08 and $09: nine records at $401890 on a $28 stride.
  *
@@ -226,6 +281,7 @@ SIS_CT_ASSERT(sizeof(struct sis_t789_rec) == 0x28);
 SIS_CT_ASSERT(offsetof(struct sis_t789_rec, pos_x) == 0x0C);
 SIS_CT_ASSERT(offsetof(struct sis_t789_rec, mode) == 0x1A);
 SIS_CT_ASSERT(offsetof(struct sis_t789_rec, anim) == 0x1C);
+SIS_MOB_HEAD_AGREES(sis_t789_rec);
 
 /* Type $0F: ten records at $4019F8 on a $38 stride. Same +$1A test as
  * the type $07 group above, and NO FRAME: both arms use fixed numbers,
@@ -243,6 +299,7 @@ struct sis_f0f_rec {
 SIS_CT_ASSERT(sizeof(struct sis_f0f_rec) == 0x38);
 SIS_CT_ASSERT(offsetof(struct sis_f0f_rec, pos_x) == 0x0C);
 SIS_CT_ASSERT(offsetof(struct sis_f0f_rec, mode) == 0x1A);
+SIS_MOB_HEAD_AGREES(sis_f0f_rec);
 
 /* Type $29: thirty-six records at $401650 on a $10 stride, and THE ONLY
  * KIND WITH NO POSITION TRIPLE. $1B272 reaches them directly rather
