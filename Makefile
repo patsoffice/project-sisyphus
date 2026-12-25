@@ -354,7 +354,7 @@ endef
 # A rewritten routine brings a test back with it, written against
 # variables rather than an image, and covering what its board oracle row
 # cannot reach rather than repeating what it can.
-TESTS = test_setup test_heightfield test_orient
+TESTS = test_setup test_heightfield test_orient test_proximity
 
 check: $(MEMMAP_C) $(addprefix run-,$(TESTS))
 ifeq ($(strip $(TESTS)),)
@@ -512,6 +512,16 @@ $(BUILD)/test_setup: tests/test_setup.c src/setup.c src/sight.c \
 
 $(BUILD)/test_heightfield: tests/test_heightfield.c src/heightfield.c \
                            src/romdata.c | $(BUILD)
+	$(call hostlink)
+
+# NO src/setup.c HERE, AND test_setup LINKS NO proximity.c EITHER. The two
+# meet at one call, $262B2 asking the scan about a candidate point, and
+# each side is checked without running the other: test_setup stands in a
+# sis_prox that counts and answers on demand, which is the only way to see
+# that the walk probes the terminator first, and this file runs the real
+# scan over the real record arrays. Linking both would make group P's
+# probe counts depend on where the marbles happen to be.
+$(BUILD)/test_proximity: tests/test_proximity.c src/proximity.c | $(BUILD)
 	$(call hostlink)
 
 # src/romdata.c for sis_sqrttab, which the port indexes and the vectors
@@ -707,7 +717,7 @@ probe: $(ROMSET_STOCK) $(ROMSET_MOD)
 # old-ports/README.md for what is in there and the rule for reading it.
 ROM3_SRCS = src/rom3.c src/setup.c src/sight.c src/display_mob.c \
 	src/screenpos.c src/orient.c src/heightfield.c src/romdata.c \
-	src/bios.c src/scriptdata.c
+	src/bios.c src/scriptdata.c src/proximity.c
 # src/biosabi.S comes with it: bios.c's staged services call
 # bios_perform on m68k, and a blit nobody performs draws nothing.
 # --gc-sections keeps only what the shims reach, as above.

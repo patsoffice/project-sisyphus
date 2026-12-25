@@ -38,6 +38,7 @@
 #include "heightfield.h"
 #include "level.h"
 #include "players.h"
+#include "proximity.h" /* for the stub's prototype: the port is not linked */
 #include "recmap.h"   /* the typed cells the setup reads and writes */
 #include "romcall.h"
 #include "screenpos.h"
@@ -236,14 +237,19 @@ void sis_rom_2637a(struct sis_player_rec *rec)
     sis_respawn_attr = 0x5Au;
 }
 
-/* $17CB8's stub. THE FIRST PROBE AND THE LAST ARE BOTH KEPT, because the
+/* sis_prox's stub ($17CB8), and it is a stub and not the port because
+ * this binary links no proximity.c: the real scan's answer would depend
+ * on where the marbles are, and group P is about the walk. The scan's
+ * own behavior is tests/test_proximity.c's.
+ *
+ * THE FIRST PROBE AND THE LAST ARE BOTH KEPT, because the
  * two things group P has to show are that the walk STARTS on the
  * terminator and that it then runs BACKWARDS: the first x pins the
  * former at 2044 and the last pins which entry matched. cb8_answer lets
  * a case make the scan reject every point, which is the only way to
  * reach the no-match path. */
-int32_t sis_rom_17cb8(struct sis_player_rec *rec, int32_t x, int32_t y,
-                      int32_t radius)
+int32_t sis_prox(const struct sis_player_rec *rec, int32_t x, int32_t y,
+                 int32_t radius)
 {
     (void)rec;
 

@@ -105,24 +105,6 @@ static inline void sis_rom_2637a(struct sis_player_rec *rec)
     SIS_ROM_FN(0x2637Au, void (*)(struct sis_player_rec *))(rec);
 }
 
-/* $17CB8, THE PROXIMITY SCAN. FOUR LONGS, and the call site is what
- * says so: $2632C pushes `pea (0x180).w`, then the y and the x each
- * sign-extended to a long, then the record, and $26346 pops sixteen.
- * The pushes are in reverse, so the record is the first argument.
- *
- * IT ANSWERS A LONG and the caller branches on all of it: $26344 is
- * `tst.l D0`, not a `tst.b`, so a port that narrowed this to a byte
- * would agree with the ROM only while the high bytes stayed clear. The
- * memmap's note on sis_prox_idx reads the return as WHICH array was
- * hit, the index being the only way to learn which entry. */
-static inline int32_t sis_rom_17cb8(struct sis_player_rec *rec, int32_t x,
-                                    int32_t y, int32_t radius)
-{
-    return SIS_ROM_FN(0x17CB8u,
-                      int32_t (*)(struct sis_player_rec *, int32_t, int32_t,
-                                  int32_t))(rec, x, y, radius);
-}
-
 static inline void sis_rom_13966(struct sis_player_rec *rec)
 {
     SIS_ROM_FN(0x13966u, void (*)(struct sis_player_rec *))(rec);
@@ -152,8 +134,6 @@ static inline void sis_rom_158ac(int32_t sound)
  * callees with identical state. */
 void sis_rom_264aa(struct sis_player_rec *rec, int32_t notslot);
 void sis_rom_2637a(struct sis_player_rec *rec);
-int32_t sis_rom_17cb8(struct sis_player_rec *rec, int32_t x, int32_t y,
-                      int32_t radius);
 void sis_rom_13966(struct sis_player_rec *rec);
 void sis_rom_158ac(int32_t sound);
 

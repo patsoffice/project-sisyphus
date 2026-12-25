@@ -3143,6 +3143,12 @@ CELL_VAR_COUNT_IDX = 2
 
 CELL_VARS = {
     "sis_slots": ("arr", "struct sis_player_rec", "SIS_SLOTS_COUNT"),
+    # THE TWO $17CB8 SWEEPS AFTER THE PLAYERS. It walks all three arrays
+    # with the same body, reading pos_x, pos_y and status off each, so
+    # binding these two is what lets the port spell the second and third
+    # loops with the record type rather than a stride.
+    "sis_marbrec": ("arr", "struct sis_marble_rec", "SIS_MARBREC_COUNT"),
+    "sis_actorrec": ("arr", "struct sis_actor_rec", "SIS_ACTORREC_COUNT"),
     # TAGLESS AND TABLELESS, like sis_driverec: the object list is not a
     # record kind reached through the type dispatch, it is a list of
     # handles TO the kinds. The count macro comes from its RECORDS row,
@@ -3164,6 +3170,11 @@ CELL_VARS = {
     # index times 8 plus 4, so it is non-negative by construction. A
     # writer that sign-extended, or a reader that compared it against
     # zero, would be the evidence to flip these; there is none today.
+    # $17CB8 WRITES IT WITH `move.l D0,(A2)` at $17D96, through an address
+    # register it loaded at $17CC8, so it is a long and not the four bytes
+    # memmap.h spelled. Promoted with the scan itself: the port assigns it
+    # once per sweep and there is no reader in the cartridge to disagree.
+    "sis_prox_idx": ("u32",),
     "sis_respawn_x": ("u32",),
     "sis_respawn_y": ("u32",),
     # One byte, and $262CE's `move.b #$FF` sentinel is why it is unsigned:
@@ -3343,7 +3354,7 @@ def emit_cell_vars(lines):
 # tower this replaces declared twenty-two, seventeen of which no live
 # code mentioned, and six hundred lines of field names with no reader
 # read as a finished map rather than an unfinished one.
-LIVE_RECORD_STRUCTS = frozenset({"sis_player_rec"})
+LIVE_RECORD_STRUCTS = frozenset({"sis_player_rec", "sis_marble_rec", "sis_actor_rec"})
 
 # EMPTY, AND THE SEVEN THAT WERE HERE ARE GONE WITH THEIR TARGETS. Each
 # bridged a count this table generates to a hand-written #define of the
@@ -4288,6 +4299,10 @@ def emit_recmap(path):
         "",
         '#include "../src/level.h"',
         '#include "../src/players.h"',
+        # mobrec.h for the marble and actor records, which $17CB8's second
+        # and third sweeps read and CELL_VARS now binds as typed arrays.
+        # The sizeof asserts below need the definition, not the tag.
+        '#include "../src/mobrec.h"',
         '#include "../src/display_mob.h"',
         "",
     ]

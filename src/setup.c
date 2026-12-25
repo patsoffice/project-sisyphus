@@ -52,6 +52,7 @@
 #include "membus.h"  /* rd_be16, for the level header's big-endian fields */
 #include "orient.h"
 #include "players.h"
+#include "proximity.h" /* sis_prox, the scan the fallback walk asks per point */
 #include "recmap.h"   /* the typed cells: sis_slots, sis_nslots, sis_lvlrec */
 #include "romcall.h"
 #include "romdata.h" /* sis_respawntab and sis_respawn_pt, which sis_rfind walks */
@@ -183,7 +184,7 @@ void sis_rfind(struct sis_player_rec *rec)
         int16_t x = (int16_t)(pt->tile_x * 8 + 4);
         int16_t y = (int16_t)(pt->tile_y * 8 + 4);
 
-        if (sis_rom_17cb8(rec, x, y, 0x180) == 0
+        if (sis_prox(rec, x, y, 0x180) == 0
             && (int16_t)pt->attr == group) {
             sis_respawn_x = (uint32_t)(int32_t)x;
             sis_respawn_y = (uint32_t)(int32_t)y;

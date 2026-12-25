@@ -86,10 +86,16 @@ struct sis_marble_rec {
     union sis_fixed pos_x;   /* +$0C */
     union sis_fixed pos_y;   /* +$10 */
     union sis_fixed ground;  /* +$14 */
-    uint8_t res_18[0x64];    /* +$18..$7B */
+    /* THE LIVENESS BYTE, read by $17CB8's second sweep at $17D5E. It
+     * tests `tst.b` and skips the record on zero, exactly as it does for
+     * a player at the same offset, which is what makes this the same
+     * field and not a coincidence of layout. */
+    uint8_t status;          /* +$18 */
+    uint8_t res_19[0x63];    /* +$19..$7B */
 } SIS_BE_STRUCT;
 
 SIS_CT_ASSERT(sizeof(struct sis_marble_rec) == 0x7C);
+SIS_CT_ASSERT(offsetof(struct sis_marble_rec, status) == 0x18);
 SIS_CT_ASSERT(offsetof(struct sis_marble_rec, pos_x) == 0x0C);
 SIS_CT_ASSERT(offsetof(struct sis_marble_rec, ground) == 0x14);
 
@@ -118,12 +124,14 @@ struct sis_actor_rec {
     union sis_fixed pos_x;   /* +$0C */
     union sis_fixed pos_y;   /* +$10 */
     union sis_fixed ground;  /* +$14 */
-    uint8_t res_18[0x40];    /* +$18..$57 */
+    uint8_t status;          /* +$18  $17D9E's third sweep skips on zero */
+    uint8_t res_19[0x3F];    /* +$19..$57 */
     sis_ptr anim SIS_BE;     /* +$58  struct sis_frame ** */
     uint8_t res_5C[4];       /* +$5C..$5F */
 } SIS_BE_STRUCT;
 
 SIS_CT_ASSERT(sizeof(struct sis_actor_rec) == 0x60);
+SIS_CT_ASSERT(offsetof(struct sis_actor_rec, status) == 0x18);
 SIS_CT_ASSERT(offsetof(struct sis_actor_rec, pos_x) == 0x0C);
 SIS_CT_ASSERT(offsetof(struct sis_actor_rec, anim) == 0x58);
 

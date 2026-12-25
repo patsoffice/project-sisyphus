@@ -1792,12 +1792,15 @@ let rows = [
         // SHIM'S MARSHALLING, not the walk.
         //
         // The walk is covered instead by cycles_planted, which plants
-        // the full sweep - 707 ROM cycles against our 705 - and by the
-        // host vectors, which drive all three arrays and each of the
-        // 1, 2, 4 and 0 answers.
+        // the full sweep, and by tests/test_proximity.c, which drives
+        // all three arrays, both window edges, the metric either side
+        // of its exclusive bound, and each of the 1, 2, 4 and 0
+        // answers. THOSE FOUR BREAKS THIS ROW COULD NOT SEE each fail
+        // a named case there, which is the division the row's own note
+        // above asked for.
         "name": "17CB8",
         "at": 0x17CB8,
-        "port": "sis_rprox",
+        "port": "sis_prox",
         "nargs": 4,
         "answer": true,
         "movie": "all_levels",

@@ -30,6 +30,7 @@
  */
 
 #include "heightfield.h"
+#include "proximity.h"
 #include "setup.h"
 #include "sight.h"
 #include "display_mob.h"
@@ -160,6 +161,19 @@ __attribute__((section(".rom3_shim"))) void
 rom3_1bb28(const struct sis_enemy_rec *enemy)
 {
     sis_publish_enemy(enemy);
+}
+
+/* $17CB8: a record pointer and three more longs, answering which array
+ * was hit. FIVE call sites, four of them Atari's, so this entry carries
+ * real traffic rather than existing for the reference image. */
+int32_t rom3_17cb8(const struct sis_player_rec *self, int32_t x, int32_t y,
+                   int32_t radius);
+
+__attribute__((section(".rom3_shim"))) int32_t
+rom3_17cb8(const struct sis_player_rec *self, int32_t x, int32_t y,
+           int32_t radius)
+{
+    return sis_prox(self, x, y, radius);
 }
 
 /* $262B2: a record pointer at $4(SP), nothing returned. ONE call site,
