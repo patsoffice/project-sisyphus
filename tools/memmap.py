@@ -1704,7 +1704,8 @@ CELLS = [
         1,
         RAM,
         "The byte naming how many ten-byte drifting-marble records "
-        "$18DCA walks, three in the attract run and 28 on the "
+        "$18DCA walks: three in the attract state machine's state 2, "
+        "six on the high score entry $11B18 runs, and 28 on the "
         "congratulations screen $18A88 draws. $26F3E reads the same "
         "cell as its nosort flag; both readings are board-confirmed in "
         "their own routine, and whether the cell is dual-purpose or one "

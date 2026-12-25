@@ -21,11 +21,23 @@
  * "bouncing background objects", which this file was called first, was
  * a description of the arithmetic rather than of anything on screen.
  *
- * THE ONE CALLER THAT IS NOT ATTRACT is $18A88, the "CONGRATULATIONS!
- * YOU HAVE COMPLETED THE ULTIMATE RACE!" screen at $2308E, which asks
- * for 28 of them and a fresh scene. The other two are the attract
- * state machine at $11452, which asks for 3 on the credits screen.
- * The name follows the common case and this comment holds the rest.
+ * THREE CALLERS AND ONLY ONE OF THEM IS ATTRACT, which corrects what
+ * this comment said when the file was renamed:
+ *
+ *   - $115B8, in the attract state machine's STATE 2, asks for 3 with
+ *     a kind of $FE. That state resets the positions, calls $11FF8 and
+ *     $17044 and sets a 300 frame timer. It is NOT the credits screen,
+ *     which is state 3 at $11604 and spawns nothing.
+ *   - $11B60, in $11B18, asks for 6 with the player's own index as the
+ *     kind. That routine is the HIGH SCORE ENTRY: it takes the rank
+ *     from $4686, prints "#N NAME" and reads three initials off the
+ *     trackball. A player who places sees these marbles.
+ *   - $18AA2, in $18A88, asks for 28 and a fresh scene, on the
+ *     "CONGRATULATIONS! YOU HAVE COMPLETED THE ULTIMATE RACE!" screen
+ *     whose text is at $2308E.
+ *
+ * So the name follows the state machine the first caller sits in, and
+ * two of the three screens are reached only by playing well.
  *
  * ONE MARBLE, TEN BYTES. $18CD2 writes five words on a stride
  * of ten ($18DB0's `moveq #$A`) and $18DCA, which advances them, reads
