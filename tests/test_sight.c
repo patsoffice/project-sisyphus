@@ -560,6 +560,88 @@ int main(void)
         }
     }
 
+    /* ---- $150D0, sis_actor_sight -----------------------------------
+     *
+     * THE BUILDER IS REAL HERE, not stubbed: it is in this same file's
+     * object. So each group stages a level first and then reads the
+     * projection out of the record, which the builder does not touch. */
+    {
+        struct sis_actor_rec *a = &sis_actorrec[1];
+
+        stage_level(SIGHT_EMPTY_LEVEL);
+        memset(a, 0, sizeof *a);
+        a->pos_x.w.whole = 100;
+        a->pos_y.w.whole = 160;
+        a->ground.w.whole = 7;
+        sis_h97e = 30;
+        sis_pub_x = 0x5A5A;
+        sis_pub_y = 0x5A5A;
+
+        sis_actor_sight(a);
+
+        /* P1: BOTH AXES ARE PUBLISHED, and to the cells rather than to
+         * locals. A port that kept them in registers leaves the poison
+         * here and the rest of the frame reads where the actor WAS. */
+        assert(sis_pub_x == 100);  /* P1 x is published */
+        assert(sis_pub_y == 160);  /* P1 y is published */
+
+        /* P2: THE COLUMN IS y LESS x PLUS $88. Swapping the subtraction
+         * gives -60 + $88 rather than 60 + $88, which is the same
+         * distance the wrong way and is exactly the slip a projection
+         * invites. */
+        assert(a->screen.w.col == (int16_t)(160 - 100 + 0x88));  /* P2 the column is y less x */
+
+        /* P3: THE ROW IS THE SCROLL PLUS THE HEIGHT PLUS $54, LESS THE
+         * MEAN of the two axes. Each term is checked by moving it
+         * below; here the whole sum is pinned once. */
+        assert(a->screen.w.row == (int16_t)(30 + 7 + 0x54 - (160 + 100) / 2));  /* P3 the row is the scroll and height less the mean */
+    }
+    {
+        /* P4: THE HEIGHT MOVES THE ROW AND NOT THE COLUMN, which is
+         * what makes it a height rather than a third axis. */
+        struct sis_actor_rec *a = &sis_actorrec[1];
+        int16_t row0;
+        int16_t col0;
+
+        stage_level(SIGHT_EMPTY_LEVEL);
+        memset(a, 0, sizeof *a);
+        a->pos_x.w.whole = 100;
+        a->pos_y.w.whole = 160;
+        sis_h97e = 0;
+        sis_actor_sight(a);
+        row0 = a->screen.w.row;
+        col0 = a->screen.w.col;
+
+        stage_level(SIGHT_EMPTY_LEVEL);
+        memset(a, 0, sizeof *a);
+        a->pos_x.w.whole = 100;
+        a->pos_y.w.whole = 160;
+        a->ground.w.whole = 11;
+        sis_h97e = 0;
+        sis_actor_sight(a);
+        assert(a->screen.w.row == (int16_t)(row0 + 11));  /* P4 the height moves the row */
+        assert(a->screen.w.col == col0);  /* P4 and leaves the column alone */
+    }
+    {
+        /* P5: THE MEAN IS TAKEN AS A LONG. Two axes near $7FFF sum past
+         * a word; the ROM sign-extends both before adding, so the mean
+         * is 32000-ish and the row is a long way negative. Added as
+         * words the sum wraps to about -$1000 and the mean comes out
+         * NEGATIVE, which makes the row positive instead. The sign of
+         * the answer is the discriminator, so this cannot pass by
+         * accident. */
+        struct sis_actor_rec *a = &sis_actorrec[1];
+
+        stage_level(SIGHT_EMPTY_LEVEL);
+        memset(a, 0, sizeof *a);
+        a->pos_x.w.whole = 32000;
+        a->pos_y.w.whole = 32000;
+        sis_h97e = 0;
+        sis_actor_sight(a);
+        assert(a->screen.w.row == (int16_t)(0x54 - 32000));  /* P5 the mean is summed as a long */
+    }
+
+
     printf("test_sight: ok\n");
     return 0;
 }

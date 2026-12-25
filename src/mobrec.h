@@ -256,7 +256,16 @@ struct sis_actor_rec {
     union sis_fixed pos_y;   /* +$10 */
     union sis_fixed ground;  /* +$14 */
     uint8_t status;          /* +$18  $17D9E's third sweep skips on zero */
-    uint8_t res_19[0x13];    /* +$19..$2B */
+    uint8_t res_19[0x0F];    /* +$19..$27 */
+    /* +$28, THE PROJECTED SCREEN POSITION, and the same packing the
+     * player's trail carries: $1512E builds `(col << 16) | (row &
+     * $FFFF)` and $15130 stores the whole thing as one long, which is
+     * what union sis_screenpos is. $150D0 writes it immediately before
+     * handing the record to the sight builder.
+     *
+     * IT FITS res_19'S TAIL EXACTLY: $19 plus $0F reaches $28, and four
+     * bytes from there end at $2C where the triples begin. */
+    union sis_screenpos screen; /* +$28 */
     /* +$2C, FIVE OF THEM, WHICH IS WHAT MODE 2 CLEARS. $264E0 points
      * the cursor here and $264D4 sets the count to 5. */
     struct sis_sight_tri sight[5]; /* +$2C..$49 */
@@ -265,6 +274,7 @@ struct sis_actor_rec {
     uint8_t res_5C[4];       /* +$5C..$5F */
 } SIS_BE_STRUCT;
 
+SIS_CT_ASSERT(offsetof(struct sis_actor_rec, screen) == 0x28);
 SIS_CT_ASSERT(sizeof(struct sis_actor_rec) == 0x60);
 SIS_CT_ASSERT(offsetof(struct sis_actor_rec, status) == 0x18);
 SIS_CT_ASSERT(offsetof(struct sis_actor_rec, pos_x) == 0x0C);

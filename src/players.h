@@ -42,20 +42,6 @@
 #include "mobrec.h"  /* sis_mob_head, which this record shares */
 #include "romabi.h"
 
-/* One entry of a record's screen-position history: a column and a row,
- * packed into a long. $1B9CC writes it as a long and reads it back as a
- * long to compare, and $12824 reads the row half on its own as a signed
- * word, so both the whole and the halves are live. */
-union sis_screenpos {
-    uint32_t all SIS_BE;
-    struct {
-        int16_t col;        /* the high word: the isometric column */
-        int16_t row;        /* the low word: the display row */
-    } SIS_BE_STRUCT w;
-} SIS_BE_STRUCT;
-
-SIS_CT_ASSERT(sizeof(union sis_screenpos) == 4);
-SIS_CT_ASSERT(offsetof(union sis_screenpos, w.row) == 2);
 
 /* One of the four segment sprites a marble's surface pattern is drawn
  * with. $1C014 projects the eight rose directions to the screen, sorts

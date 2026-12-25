@@ -404,3 +404,63 @@ next_column:
         }
     }
 }
+
+/* $150D0, tagged for tools/audit.py (FUN_000150d0).
+ *
+ * PROJECT AN ACTOR AND ASK FOR ITS SIGHT LIST. One argument, the record,
+ * read off the frame at $150D4. No answer.
+ *
+ * THE PROJECTION IS ISOMETRIC and the two axes come apart cleanly:
+ * $150F0 takes y less x for the column and $1510A takes their mean,
+ * which the height and the scroll then move, for the row. A board turned
+ * 45 degrees is what makes y-x one axis and y+x the other.
+ *
+ * IT PUBLISHES x AND y, into sis_pub_x and sis_pub_y rather than into
+ * locals: $150E8 and $150EE store the two words to $400690 and
+ * $400692. THE PUBLISH IS THE POINT, not the reading back. The cells
+ * are how the rest of the frame sees where this actor was put, and a
+ * port that kept the two axes in registers would leave them stale,
+ * which group P1 catches.
+ *
+ * READING THEM BACK THROUGH THE CELLS, AS BELOW, IS FIDELITY AND NOT A
+ * CHECKABLE FACT, which is worth saying because it looks like one.
+ * Nothing runs between the stores and the reads, so a port that used
+ * the record's own words instead cannot be told apart by any input:
+ * that break was written, run, and ACCEPTED by every group here, which
+ * is the only honest reason to call it equivalent rather than right.
+ *
+ * THE MEAN IS TAKEN AS A LONG, which is the one place the widths matter:
+ * $1510C and $15110 sign-extend both words before $15112 adds them, so
+ * the sum cannot wrap, and $15114's `asr.l` then halves it with the sign
+ * kept. Adding them as words would wrap at $8000 and halve the wrong
+ * number. */
+void sis_actor_sight(struct sis_actor_rec *rec)
+{
+    int16_t col;
+    int16_t row;
+
+    /* $150E4-$150EE. Both are the WHOLE part: the ROM reads the word at
+     * +$0C and +$10, which is the half of the fixed-point pair above
+     * the point. */
+    sis_pub_x = rec->pos_x.w.whole;
+    sis_pub_y = rec->pos_y.w.whole;
+
+    /* $150F0-$150F4. */
+    col = (int16_t)((int16_t)(sis_pub_y - sis_pub_x) + 0x88);
+
+    /* $150F8-$15116. The row starts at the scroll plus the actor's
+     * ground height, then the mean of the two axes comes off it. */
+    row = (int16_t)(sis_h97e + rec->ground.w.whole);
+    row = (int16_t)(row + 0x54);
+    row = (int16_t)(row
+                    - (int16_t)(((int32_t)sis_pub_y + (int32_t)sis_pub_x) >> 1));
+
+    /* $15118-$15130. */
+    rec->screen.w.col = col;
+    rec->screen.w.row = row;
+
+    /* $15134-$1513A. MODE 2, which is what makes the builder read the
+     * animation frame for its window and clear five triples rather than
+     * three. */
+    sis_sight((struct sis_mob_head *)rec, 2);
+}

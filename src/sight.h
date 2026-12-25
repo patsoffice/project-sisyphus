@@ -8,6 +8,8 @@
 
 #include <stdint.h>
 
+#include "mobrec.h"  /* sis_mob_head and sis_actor_rec, both arguments */
+
 struct sis_player_rec;
 struct sis_mob_head;
 
@@ -44,5 +46,10 @@ void sis_gate(struct sis_player_rec *rec);
  * THE MODE IS A WORD read off a pushed long, so int32_t at the boundary
  * and int16_t here; $264CC and the rest compare it as a word. */
 void sis_sight(struct sis_mob_head *rec, int16_t mode);
+
+/* $150D0. One argument, the actor record. It projects the actor to a
+ * screen position, publishes its two axes to sis_pub_x and sis_pub_y,
+ * and calls the builder with mode 2. */
+void sis_actor_sight(struct sis_actor_rec *rec);
 
 #endif /* SISYPHUS_SIGHT_H */

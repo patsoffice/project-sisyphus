@@ -19,6 +19,7 @@
 #ifndef SISYPHUS_ROMABI_H
 #define SISYPHUS_ROMABI_H
 
+#include <stddef.h>
 #include <stdint.h>
 
 /* A compile-time assert that -std=c99 accepts: C11's _Static_assert is
@@ -84,5 +85,26 @@ union sis_fixed {
         uint16_t frac;      /* the fraction below it */
     } SIS_BE_STRUCT w;
 } SIS_BE_STRUCT;
+
+/* One entry of a record's screen-position history: a column and a row,
+ * packed into a long. $1B9CC writes it as a long and reads it back as a
+ * long to compare, and $12824 reads the row half on its own as a signed
+ * word, so both the whole and the halves are live.
+ *
+ * HERE AND NOT IN players.h, WHICH IS WHERE IT WAS. An actor record
+ * carries one at +$28 as well, and players.h INCLUDES mobrec.h, so it
+ * cannot be the file that declares a type mobrec.h needs. It belongs
+ * beside union sis_fixed in any case: both are packed pairs of Atari's
+ * and neither is the player's. */
+union sis_screenpos {
+    uint32_t all SIS_BE;
+    struct {
+        int16_t col;        /* the high word: the isometric column */
+        int16_t row;        /* the low word: the display row */
+    } SIS_BE_STRUCT w;
+} SIS_BE_STRUCT;
+
+SIS_CT_ASSERT(sizeof(union sis_screenpos) == 4);
+SIS_CT_ASSERT(offsetof(union sis_screenpos, w.row) == 2);
 
 #endif /* SISYPHUS_ROMABI_H */
