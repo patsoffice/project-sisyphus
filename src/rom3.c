@@ -44,6 +44,7 @@
 #include "display_mob.h"
 #include "orient.h"
 #include "screenpos.h"
+#include "rng.h"
 #include "sndcue.h"
 #include "spawnpoint.h"
 
@@ -200,6 +201,7 @@ void rom3_14966(struct sis_actor_rec *rec);
 void rom3_1493c(void);
 void rom3_15884(void);
 void rom3_158ac(int32_t cue);
+int16_t rom3_13a98(int32_t bound);
 uint32_t rom3_1599a(void);
 int32_t rom3_159d8(const uint8_t *entry);
 void rom3_15bd0(struct sis_marble_rec *rec, int32_t players, int32_t kill);
@@ -340,6 +342,15 @@ __attribute__((section(".rom3_shim"))) void
 rom3_15884(void)
 {
     sis_15884();
+}
+
+/* $13A98: one long at $4(SP), the bound, and a word answer. TWENTY CALL
+ * SITES, two of which load the address into a register first; those two
+ * arrive at the patched entry like the rest. */
+__attribute__((section(".rom3_shim"))) int16_t
+rom3_13a98(int32_t bound)
+{
+    return sis_rand(bound);
 }
 
 /* $158AC: one long at $4(SP), of which the routine reads the last byte.

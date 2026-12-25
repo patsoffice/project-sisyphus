@@ -8,6 +8,7 @@
 #include "display_mob.h"
 #include "memmap.h"
 #include "recmap.h"
+#include "rng.h"
 #include "romcall.h"
 
 /* $18CD2, tagged for tools/audit.py (FUN_00018cd2).
@@ -60,22 +61,22 @@ void sis_bobj_spawn(int32_t count, int32_t kind)
         int16_t v;
 
         /* $18CFC-$18D10. */
-        b->x = (int16_t)(((sis_rom_13a98(0x100) & 0xFF) + 0x24) * 0x10);
+        b->x = (int16_t)(((sis_rand(0x100) & 0xFF) + 0x24) * 0x10);
 
         /* $18D12-$18D1E. */
-        b->y = (int16_t)((sis_rom_13a98(0x80) + 0x30) * 0x10);
+        b->y = (int16_t)((sis_rand(0x80) + 0x30) * 0x10);
 
         /* $18D22-$18D44. */
-        v = (int16_t)(sis_rom_13a98(0x60) - 0x30);
+        v = (int16_t)(sis_rand(0x60) - 0x30);
         b->dx = (int16_t)(v < 0 ? v - 0x10 : v + 0x10);
 
         /* $18D44-$18D64. */
-        v = (int16_t)(sis_rom_13a98(0x60) - 0x30);
+        v = (int16_t)(sis_rand(0x60) - 0x30);
         b->dy = (int16_t)(v < 0 ? v - 0x10 : v + 0x10);
 
         /* $18D64-$18D90. */
         if (k < 0) {
-            v = (int16_t)sis_rom_13a98(k == (int8_t)0xFF ? 8 : 2);
+            v = (int16_t)sis_rand(k == (int8_t)0xFF ? 8 : 2);
         } else {
             v = (int16_t)k;
         }

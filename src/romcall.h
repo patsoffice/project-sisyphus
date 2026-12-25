@@ -143,14 +143,6 @@ static inline void sis_rom_28dea(void)
     SIS_ROM_FN(0x28DEAu, void (*)(void))();
 }
 
-/* $13A98, THE BOUNDED RANDOM. One long argument, the exclusive bound,
- * and a word answer below it, off the LFSR at $4003A6. $18CD2 calls it
- * four or five times an object. */
-static inline int16_t sis_rom_13a98(int32_t bound)
-{
-    return SIS_ROM_FN(0x13A98u, int16_t (*)(int32_t))(bound);
-}
-
 /* $26CFA, THE SCENE CLEAR. No arguments. $18CD2 calls it for a kind
  * byte of $FF and for no other value. */
 static inline void sis_rom_26cfa(void)
@@ -206,7 +198,6 @@ void sis_rom_23c(int32_t sound);
 void sis_rom_12896(struct sis_drive_rec *rec);
 void sis_rom_26f3e(void);
 void sis_rom_28dea(void);
-int16_t sis_rom_13a98(int32_t bound);
 void sis_rom_26cfa(void);
 struct sis_marble_rec;
 struct sis_actor_rec;

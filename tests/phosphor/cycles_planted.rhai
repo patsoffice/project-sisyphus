@@ -623,6 +623,16 @@ let rows = [
         "from": 2200, "args": [7],
     },
     #{
+        // $13A98, the bounded random, planted with the bound its own
+        // probes carry. THE BOUND IS THE COST: the advance loop runs
+        // once per bit of it, so $100 is nine turns of the LFSR and 4
+        // is three, and a row without `args` would have measured
+        // whatever the stack held. Both legs start from the same seed
+        // because the snapshot is restored between them.
+        "name": "13A98", "at": 0x13A98, "shim": "rom3_13a98",
+        "from": 2200, "args": [0x100],
+    },
+    #{
         // $1599A, the free marble record. Frame 2200 has record 0 live
         // and record 1 free, so both sides walk the whole table and
         // answer on the second entry: the costed path is the one that

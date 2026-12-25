@@ -15,6 +15,7 @@
 #include "players.h"
 #include "recmap.h"
 #include "display_mob.h"
+#include "rng.h"
 #include "romcall.h"
 
 /* THE SIX TABLES LIVE IN THE IMAGE, because the port reaches them where
@@ -32,7 +33,9 @@ static int n_13a98;
 static int16_t rand_answer;
 static int32_t last_bound;
 
-int16_t sis_rom_13a98(int32_t bound)
+/* A PORT NOW, STILL STUBBED: src/rng.c is not linked here, and what
+ * these groups need is a forced answer rather than the real sequence. */
+int16_t sis_rand(int32_t bound)
 {
     n_13a98++;
     last_bound = bound;

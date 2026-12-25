@@ -360,7 +360,7 @@ endef
 # cannot reach rather than repeating what it can.
 TESTS = test_acid test_actor test_anim test_spawnpoint test_bobj test_enemy test_birds \
 	test_marble test_setup test_heightfield test_orient test_proximity \
-        test_region test_sight test_sndcue
+        test_region test_sight test_sndcue test_rng
 
 check: $(MEMMAP_C) $(addprefix run-,$(TESTS))
 ifeq ($(strip $(TESTS)),)
@@ -555,6 +555,13 @@ $(BUILD)/test_enemy: tests/test_enemy.c src/enemy.c | $(BUILD)
 # to make, so the group counts and orders the cues rather than queueing
 # them.
 $(BUILD)/test_sndcue: tests/test_sndcue.c src/sndcue.c | $(BUILD)
+	$(call hostlink)
+
+# THE RANDOM IS A LEAF and its host group can therefore be exhaustive
+# about the one thing a window cannot show: the sequence. Nothing is
+# stubbed here, so a group may assert a run of values and not just a
+# bound.
+$(BUILD)/test_rng: tests/test_rng.c src/rng.c | $(BUILD)
 	$(call hostlink)
 
 $(BUILD)/test_marble: tests/test_marble.c src/marble.c | $(BUILD)
@@ -778,7 +785,7 @@ ROM3_SRCS = src/rom3.c src/setup.c src/acid.c src/actor.c src/anim.c src/bobj.c 
 	src/sight.c src/shadow.c src/display_mob.c \
 	src/screenpos.c src/orient.c src/heightfield.c src/romdata.c \
 	src/bios.c src/scriptdata.c src/proximity.c src/region.c src/spawnpoint.c \
-	src/sndcue.c
+	src/sndcue.c src/rng.c
 # src/biosabi.S comes with it: bios.c's staged services call
 # bios_perform on m68k, and a blit nobody performs draws nothing.
 # --gc-sections keeps only what the shims reach, as above.

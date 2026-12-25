@@ -2515,6 +2515,36 @@ let rows = [
         "also": [[0xFE0000, 0xFE0002]],
         "density": "12 probes, every one cue 7 on the enabled arm",
     },
+    #{
+        // $13A98, the bounded random, and the best-witnessed row in the
+        // file for its size: it writes the seed at $4003A6, which is
+        // ordinary RAM and compared by default, AND answers a word, so
+        // both the sequence and the reduction are on the line. A port
+        // that advanced the right number of times but reduced wrongly
+        // agrees on the cell and differs on the answer.
+        "name": "13A98",
+        "at": 0x13A98,
+        "port": "sis_rand",
+        "nargs": 1,
+        "movie": "all_levels",
+        "from": 2200,
+        "probes": 12,
+        "answer": true,
+        //
+        // TEETH: taking the feedback from bit 7 instead of bit 6 fails
+        // all twelve, one or two seed bytes AND the answer each time,
+        // which is the row doing both of its jobs at once.
+        //
+        // EVERY PROBE CARRIES A BOUND OF $100, so the row witnesses a
+        // nine-step advance and a nine-bit mask and nothing else; the
+        // other bounds the game uses - $80, $60, 8, 4, 2 - are group
+        // C's in tests/test_rng.c. WHICH CALLER supplies it is not
+        // recorded here because it was not measured: the routine has
+        // twenty call sites, a screenshot at this frame shows level 3
+        // under way rather than any of ours, and a plausible guess
+        // about the caller would read like a fact about the window.
+        "density": "12 probes, all bound $100, answer and seed compared",
+    },
 ];
 
 // $15884 HAS NO ROW YET AND IS NOT BLOCKED, which is a correction: this

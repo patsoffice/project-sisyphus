@@ -12,6 +12,7 @@
 #include "mobrec.h"
 #include "players.h"
 #include "recmap.h"
+#include "rng.h"
 #include "romcall.h"
 
 /* $186AC, tagged for tools/audit.py (FUN_000186ac).
@@ -74,7 +75,7 @@ void sis_enemy_arm(void)
 
     if (sis_ram_760 == 0 && armed) {
         /* $18714-$187C2. */
-        int8_t pick = (int8_t)sis_rom_13a98(4);
+        int8_t pick = (int8_t)sis_rand(4);
         uint32_t sel = (uint32_t)((int16_t)pick << 2);
 
         sis_ram_764 = rd_be32(SIS_AT(SIS_LVL3_SEL0_ADDR + sel));

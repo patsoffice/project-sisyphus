@@ -3388,6 +3388,12 @@ CELL_VARS = {
     # state is a negative value rather than a wrap. Read unsigned, the
     # countdown would fire at $FFFF and never at -1.
     "sis_snd_delay": ("i16",),
+    # A WORD FOR THE SAME REASON AS sis_snd_disable BELOW: $13AA2 reads
+    # it with `move.w` and $13AC2 writes it back with one, and the LFSR
+    # shifts through all sixteen bits. Unsigned because it is a bit
+    # pattern: $13ABA's `roxl.w` carries bit 15 out and the feedback bit
+    # in, which a signed cell would describe as a sign change.
+    "sis_rng": ("u16",),
     # A WORD, which its own row has said since before anything read it:
     # $158B0 is a `tst.w` and nothing more, so the cell is tested whole
     # and never arithmetic. Unsigned because the test is against zero.

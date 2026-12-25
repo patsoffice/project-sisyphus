@@ -12,6 +12,7 @@
 #include "display_mob.h"
 #include "memmap.h"
 #include "recmap.h"
+#include "rng.h"
 #include "romcall.h"
 
 /* THE RANDOM IS A SCRIPT, NOT A GENERATOR. The ROM's $13A98 is an LFSR
@@ -30,7 +31,11 @@ static int16_t forced[MAX_CALLS];
 static int n_forced;
 static int n_26cfa;
 
-int16_t sis_rom_13a98(int32_t bound)
+/* A PORT NOW, STILL STUBBED HERE. src/rng.c is not linked into this
+ * test, and should not be: these groups are about what $18CD2 does with
+ * the numbers, so a forced sequence is the point. tests/test_rng.c
+ * holds the generator's own groups. */
+int16_t sis_rand(int32_t bound)
 {
     int16_t v;
 
