@@ -157,14 +157,6 @@ static inline void sis_rom_19e42(struct sis_bird_rec *rec)
     SIS_ROM_FN(0x19E42u, void (*)(struct sis_bird_rec *))(rec);
 }
 
-/* $18F46. Two longs, a type and an index, each read as a byte: the
- * display list's REMOVE, where $18E6C is its add. $186AC calls it for
- * every type $29 record that had detached. */
-static inline void sis_rom_18f46(int32_t type, int32_t index)
-{
-    SIS_ROM_FN(0x18F46u, void (*)(int32_t, int32_t))(type, index);
-}
-
 /* $15148. One actor record. $14966 calls it from three places, and
  * which of the three it was is not visible to it: all three are a bare
  * `jsr` with the record pushed. */
@@ -216,7 +208,6 @@ void sis_rom_28dea(void);
 int16_t sis_rom_13a98(int32_t bound);
 void sis_rom_26cfa(void);
 void sis_rom_19e42(struct sis_bird_rec *rec);
-void sis_rom_18f46(int32_t type, int32_t index);
 struct sis_marble_rec;
 struct sis_actor_rec;
 void sis_rom_15148(struct sis_actor_rec *rec);

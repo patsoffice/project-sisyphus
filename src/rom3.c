@@ -201,6 +201,7 @@ void rom3_15884(void);
 uint32_t rom3_1599a(void);
 int32_t rom3_159d8(const uint8_t *entry);
 void rom3_15bd0(struct sis_marble_rec *rec, int32_t players, int32_t kill);
+void rom3_18f46(int32_t type, int32_t index);
 void rom3_17934(const struct sis_player_rec *rec);
 
 __attribute__((section(".rom3_shim"))) void
@@ -290,6 +291,14 @@ __attribute__((section(".rom3_shim"))) void
 rom3_1493c(void)
 {
     sis_actor_tick_all();
+}
+
+/* $18F46: two longs read as bytes, the type and the index. Ten call
+ * sites. */
+__attribute__((section(".rom3_shim"))) void
+rom3_18f46(int32_t type, int32_t index)
+{
+    sis_mob_remove(type, index);
 }
 
 /* $15BD0: a marble record at $10(SP) and two flags, each the low byte

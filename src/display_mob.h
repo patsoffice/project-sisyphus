@@ -1,4 +1,5 @@
-/* The motion object list: $18E6C, which adds one to it.
+/* The motion object list: $18E6C, which adds one to it, and $18F46,
+ * which takes one away.
  * Copyright (C) 2026.
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
@@ -76,6 +77,12 @@ SIS_CT_ASSERT(offsetof(struct sis_mob, hi) == 0x08);
  * (0xB,A6) and (0xF,A6), the LOW BYTES of the longs at +8 and +$C. The
  * type comes first. */
 void sis_mob_add(int32_t type, int32_t index);
+
+/* $18F46, the same two longs read the same way: the list's REMOVE. It
+ * frees the object carrying that (type, index) pair and closes the gap
+ * its list entry leaves. A pair that is not in the list is no error and
+ * changes nothing. */
+void sis_mob_remove(int32_t type, int32_t index);
 
 /* $1A80A: does `cand` sort before `existing`?
  *

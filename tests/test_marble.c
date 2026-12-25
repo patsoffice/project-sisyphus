@@ -48,12 +48,14 @@ static void hold_path(int i, uint32_t path)
 
 #define MAX_CALLS 8
 
-/* $18F46, the display list's REMOVE: what the kill arm reaches. */
+/* $18F46, the display list's REMOVE: what the kill arm reaches. It is
+ * a port now, sis_mob_remove in display_mob.c, and stubbed here because
+ * linking that file brings the whole display chain with it. */
 static int n_18f46;
 static int32_t f46_type[MAX_CALLS];
 static int32_t f46_index[MAX_CALLS];
 
-void sis_rom_18f46(int32_t type, int32_t index)
+void sis_mob_remove(int32_t type, int32_t index)
 {
     assert(n_18f46 < MAX_CALLS);
     f46_type[n_18f46] = type;

@@ -1,4 +1,4 @@
-/* $18E6C: add a motion object to the list.
+/* $18E6C: add a motion object to the list, and $18F46: take one off.
  * Copyright (C) 2026.
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
@@ -229,6 +229,68 @@ void sis_mob_add(int32_t type, int32_t index)
                 sis_dlist[last + 1] = sis_dlist[last];
     }
     sis_dlist[at] = i;
+}
+
+/* $18F46, tagged for tools/audit.py (FUN_00018f46).
+ *
+ * THE LIST'S REMOVE, and the add's mirror in every structure it
+ * touches: the same two longs read as bytes, the same walk over
+ * sis_dlist bounded at 31, the same table at $1F0E2 that is
+ * `&sis_olist[entry]`.
+ *
+ * WHAT IT FREES IS THE OBJECT, not the entry: $18F9C clears the kind
+ * byte, which is what $18EEA's search for a free one tests. The list
+ * entry is then closed over by shifting the rest down one, so the list
+ * stays a run with a $FF after it.
+ *
+ * A PAIR THAT IS NOT THERE IS NOT AN ERROR. Both exits from the search
+ * fall into the same two tests at $18F8A: off the end, or standing on
+ * the terminator, and either returns having written nothing. Ten call
+ * sites rely on that, including $15BD0's kill arm, which does not ask
+ * whether the record was ever added.
+ *
+ * NO HOST GROUP, AS FOR $18E6C BESIDE IT. Linking this file into a host
+ * test means stubbing the whole display chain it reaches, and what
+ * would be left to check is a list walk the effects oracle watches
+ * directly: its row plants the ROM's own call and compares every byte
+ * of sis_dlist and sis_olist either run writes.
+ */
+void sis_mob_remove(int32_t type, int32_t index)
+{
+    uint8_t kind = (uint8_t)type;
+    uint8_t which = (uint8_t)index;
+    int16_t at;
+    int16_t last;
+
+    for (at = 0;; at++) {
+        struct sis_mob *obj;
+
+        /* THE ROM'S OWN ORDER, and the terminator comes first: $18F5A
+         * reads the entry before $18F64 checks the bound. Both ways out
+         * reach the same pair of tests and return. */
+        if (sis_dlist[at] == 0xFF)
+            return;
+        if (at >= DLIST_SCAN_END)
+            return;
+
+        obj = &sis_olist[sis_dlist[at]];
+        if (obj->kind == kind && obj->index == which) {
+            obj->kind = 0;
+            break;
+        }
+    }
+
+    /* CLOSE THE GAP. $18FA4 walks forward to the terminator, steps back
+     * one, and copies each entry down until the two meet. */
+    for (last = (int16_t)(at + 1);; last++) {
+        if (sis_dlist[last] == 0xFF)
+            break;
+        if (last >= DLIST_SCAN_END)
+            break;
+    }
+    for (last--; at < last; at++)
+        sis_dlist[at] = sis_dlist[at + 1];
+    sis_dlist[at] = 0xFF;
 }
 
 /* THE FRAME-DRIVEN ARMS ALL READ THE SAME FOUR BYTES, which is why this

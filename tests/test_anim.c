@@ -15,6 +15,7 @@
 #include "recmap.h"
 #include "setup.h"
 #include "sndcue.h"
+#include "display_mob.h"
 #include "romcall.h"
 
 /* THE SCRIPTS LIVE IN THE IMAGE at the addresses the map gives them,
@@ -49,7 +50,9 @@ static int n_18f46;
 static int32_t rm_type[MAX_CALLS];
 static int32_t rm_index[MAX_CALLS];
 
-void sis_rom_18f46(int32_t type, int32_t index)
+/* A PORT NOW, STILL STUBBED, as sis_15884 above it: display_mob.c is
+ * not linked here. */
+void sis_mob_remove(int32_t type, int32_t index)
 {
     assert(n_18f46 < MAX_CALLS);
     rm_type[n_18f46] = type;

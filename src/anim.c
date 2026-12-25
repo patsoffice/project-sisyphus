@@ -6,6 +6,7 @@
 #include "anim.h"
 
 #include "cpuops.h"
+#include "display_mob.h"
 #include "membus.h"
 #include "memmap.h"
 #include "players.h"
@@ -156,6 +157,6 @@ void sis_anim_step(struct sis_player_rec *rec)
     }
 
     rec->status = 0;
-    sis_rom_18f46(sis_anim_is_slot(rec) ? 1 : 2,
-                  (int32_t)(int16_t)(int8_t)rec->index);
+    sis_mob_remove(sis_anim_is_slot(rec) ? 1 : 2,
+                   (int32_t)(int16_t)(int8_t)rec->index);
 }

@@ -2435,6 +2435,27 @@ let rows = [
         // players here and the row is not an empty pass.
         "density": "1 call, at frame 6581, the only (1, 1) in either movie",
     },
+    #{
+        // $18F46, the list's REMOVE, and the only cover it has: this
+        // file is not in a host test for the same reason $18E6C is not.
+        // THE WINDOW IS $15BD0'S, and that is not a coincidence: the
+        // frame-8028 despawn is what calls this, so the same warmup
+        // reaches both. A 2000 warmup finds one call and drops it for
+        // crossing a frame, exactly as the despawn row does.
+        //
+        // TEETH: leaving the shift out - copying each entry over itself
+        // - fails both probes, 2 bytes on the first and 1 on the second.
+        // The two calls remove different kinds, (2, 1) and (10, 0), so
+        // the row is not one call twice.
+        "name": "18F46",
+        "at": 0x18F46,
+        "port": "sis_mob_remove",
+        "nargs": 2,
+        "movie": "all_levels",
+        "from": 7950,
+        "probes": 12,
+        "density": "2 calls that write in the window, kinds $02 and $0A",
+    },
 ];
 
 // $15884 CAN NEVER HAVE A ROW HERE, and the row was written and run

@@ -664,11 +664,29 @@ let rows = [
         "from": 9040, "args": [global::T789_REC],
     },
     #{
-        // The display-queue splice. Movie-only like $1953E, and the
-        // ONLY board measurement it has: oracle_effects found no window
-        // supplying a call that writes, so the cost is all there is.
+        // The list's REMOVE. Movie-only like $1953E.
+        //
+        // IT IS NO LONGER THE ONLY MEASUREMENT IT HAS, and this comment
+        // used to say it was: oracle_effects now has a row on frame
+        // 7950, where $15BD0's own despawn supplies two calls that
+        // write. The claim was true when the port was in old-ports and
+        // was not re-checked when it came back.
+        //
+        // THE PAIR DECIDES THE COST, so the row names one: a miss walks
+        // to the terminator and returns, while (1, 0) is the player,
+        // which is in the list whenever a game is running, so the walk,
+        // the free and the shift all happen. Without `args` the planted
+        // call got whatever CALL_SP+4 held, which was (0, 0) and a miss:
+        // 975 against 1073 then, 1107 against 1209 now, so 1.09x.
+        //
+        // THE $1F0E2 TABLE IS NOT WHERE THAT 9% GOES, which was worth
+        // knowing before accepting it: the port reaches the object as
+        // `&sis_olist[entry]` where the ROM reads a long out of the
+        // table, and a version that read the table instead measured
+        // 1199, ten cycles of eleven hundred. The array form stays, as
+        // in $18E6C beside it.
         "name": "18F46", "at": 0x18F46, "shim": "rom3_18f46",
-        "from": 2110,
+        "from": 2110, "args": [1, 0],
     },
     /* THE t789 MOVEMENT FAMILY, all movie-only on $1953E's window, and
      * all of them take a RECORD - which is what forced `args` into this

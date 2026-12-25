@@ -125,7 +125,7 @@ void sis_marble_despawn(struct sis_marble_rec *rec, int32_t players,
 
     if ((int8_t)kill != 0) {
         rec->status = 0;
-        sis_rom_18f46(2, (int32_t)(int16_t)(int8_t)rec->index);
+        sis_mob_remove(2, (int32_t)(int16_t)(int8_t)rec->index);
     }
 
     if ((int8_t)players == 0) {

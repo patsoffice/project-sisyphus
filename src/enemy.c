@@ -5,6 +5,7 @@
 
 #include "enemy.h"
 
+#include "display_mob.h"
 #include "heightfield.h"
 #include "membus.h"
 #include "memmap.h"
@@ -108,7 +109,7 @@ void sis_enemy_arm(void)
             struct sis_enemy_rec *e = &sis_enemyrec[i];
 
             if (e->code == -1) {
-                sis_rom_18f46(0x29, (int32_t)(int16_t)(int8_t)e->index);
+                sis_mob_remove(0x29, (int32_t)(int16_t)(int8_t)e->index);
             }
             e->height = 0;
             e->tile_y = 0;

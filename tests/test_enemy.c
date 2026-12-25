@@ -14,6 +14,7 @@
 #include "mobrec.h"
 #include "players.h"
 #include "recmap.h"
+#include "display_mob.h"
 #include "romcall.h"
 
 /* THE SIX TABLES LIVE IN THE IMAGE, because the port reaches them where
@@ -43,7 +44,10 @@ static int n_remove;
 static int32_t rm_type[MAX_REMOVE];
 static int32_t rm_index[MAX_REMOVE];
 
-void sis_rom_18f46(int32_t type, int32_t index)
+/* NOW A PORT RATHER THAN A ROM CALL, and still stubbed here: linking
+ * display_mob.c would bring the whole display chain in to watch two
+ * numbers go past. */
+void sis_mob_remove(int32_t type, int32_t index)
 {
     assert(n_remove < MAX_REMOVE);
     rm_type[n_remove] = type;
