@@ -671,6 +671,24 @@ let rows = [
         "from": 2200, "args": [],
     },
     #{
+        // $28608, the score add, planted with the slot and the amount
+        // its own probes carry: $400018 is the first player's record
+        // and 10 is what the attract demo awards. Six instructions
+        // against a shim that marshals two arguments, so most of
+        // either figure is the harness and the row is here for the
+        // comparison with $15884's note rather than for its own
+        // number.
+        //
+        // 113 AGAINST 157, WHICH IS 1.38x and the largest ratio here
+        // because the routine is the smallest: $15884's row measured
+        // the harness at 34 cycles, which on a 113-cycle body is a
+        // third of the difference before the first instruction of the
+        // port runs. The guarded shift is most of the rest, and it is
+        // not negotiable - a bare `1u <<` is undefined C.
+        "name": "28608", "at": 0x28608, "shim": "rom3_28608",
+        "from": 2200, "args": [0x400018, 10],
+    },
+    #{
         // $1599A, the free marble record. Frame 2200 has record 0 live
         // and record 1 free, so both sides walk the whole table and
         // answer on the second entry: the costed path is the one that

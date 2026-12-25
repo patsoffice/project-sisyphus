@@ -1035,11 +1035,33 @@ let rows = [
         // is what fixed it. Keep it in mind when adding a row.
         "name": "28608",
         "at": 0x28608,
-        "port": "sis_accum",
+        "port": "sis_score_add",
         "nargs": 2,
         "from": 410,
         "probes": 40,
-        "density": "ab_sub declares +$BC and the request byte",
+        // THE ROW WOKE UP STALE and had to be rewritten rather than
+        // added: it named `sis_accum`, a port that moved to
+        // old-ports/, and sat dormant because nothing substituted
+        // $28608. Substituting it woke the row, which then planted
+        // rom3_28608 (the shim the harness derives from the address)
+        // and reported 34 probes agreeing before anybody had written
+        // a note claiming they did. A dormant row and a passing row
+        // print the same line.
+        //
+        // 34 OF THE 40, the other six being calls whose window crossed
+        // a frame. ALL 34 CARRY THE SAME TWO ARGUMENTS, $400018 and
+        // 10: one slot and one amount, which the gate prints and which
+        // is the honest size of this row. It says the add lands on the
+        // right long and the right bit goes into the request byte, for
+        // the one case attract supplies. It cannot see the amount's
+        // sign, the long's wrap, or any index but 0, and those are
+        // groups C, D and E in tests/test_score.c.
+        //
+        // TEETH: subtracting the amount instead of adding it fails all
+        // 34, probe 1 at four bytes and the rest at one, the
+        // difference being whether 10 against -10 carries out of the
+        // low byte from where that probe's snapshot left the score.
+        "density": "34 probes, all of them slot 0 and amount 10",
     },
     #{
         // $15D10's ab_sub row declares exactly one long, def_cur at

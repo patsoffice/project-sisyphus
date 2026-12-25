@@ -46,6 +46,7 @@
 #include "screenpos.h"
 #include "pace.h"
 #include "rng.h"
+#include "score.h"
 #include "sndcue.h"
 #include "spawnpoint.h"
 
@@ -194,6 +195,7 @@ void rom3_150d0(struct sis_actor_rec *rec);
 void rom3_18cd2(int32_t count, int32_t kind);
 void rom3_26cfa(void);
 void rom3_28dea(void);
+void rom3_28608(struct sis_player_rec *rec, int32_t delta);
 int32_t rom3_175c8(struct sis_player_rec *rec);
 void rom3_19a40(void);
 void rom3_19e42(struct sis_bird_rec *rec);
@@ -262,6 +264,13 @@ __attribute__((section(".rom3_shim"))) void
 rom3_28dea(void)
 {
     sis_frame_wait();
+}
+
+/* $28608. */
+__attribute__((section(".rom3_shim"))) void
+rom3_28608(struct sis_player_rec *rec, int32_t delta)
+{
+    sis_score_add(rec, delta);
 }
 
 /* $175C8. */

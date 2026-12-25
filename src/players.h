@@ -232,7 +232,19 @@ struct sis_player_rec {
      * of the first two. */
     int16_t rose[3][8];      /* +$74..$A3 */
     struct sis_oridesc ori[4]; /* +$A4..$BB */
-    uint8_t res_BC[8];       /* +$BC..$C3 */
+    /* +$BC. THE SCORE, and the pair of routines that settles it is
+     * $28608 and $28624: the first adds an award to this long and then
+     * sets this slot's bit in sis_score_request, and the second walks
+     * the slots and hands THIS LONG to the number printer at $28E3C
+     * for every bit that is set. One writes what the other displays,
+     * which is what rules out an accumulator or a counter.
+     *
+     * A LONG, not the pair of words the printer's arguments might
+     * suggest: $28610 is `add.l D0,$BC(A0)` and $2867E pushes it with
+     * `move.l`. The four bytes after it stay reserved - nothing this
+     * tree has read touches them. */
+    uint32_t score SIS_BE;   /* +$BC */
+    uint8_t res_C0[4];       /* +$C0..$C3 */
     uint16_t score_acc SIS_BE; /* +$C4 */
     uint8_t res_C6[4];       /* +$C6..$C9 */
     /* $1C448 increments this and $1C454 wraps it at 8, one per rose
@@ -347,6 +359,7 @@ SIS_CT_ASSERT(offsetof(struct sis_player_rec, rose_phase) == 0xCA);
 SIS_CT_ASSERT(sizeof(((struct sis_player_rec *)0)->rose) == 48);
 SIS_CT_ASSERT(sizeof(((struct sis_player_rec *)0)->rose[0]) == 16);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, flag_d8) == 0xD8);
+SIS_CT_ASSERT(offsetof(struct sis_player_rec, score) == 0xBC);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, sight) == 0x38);
 SIS_CT_ASSERT(sizeof(struct sis_player_rec) == 0xE2);
 
