@@ -14,6 +14,7 @@
 #include "recmap.h"
 #include "rng.h"
 #include "romcall.h"
+#include "sndcue.h"
 
 /* $186AC, tagged for tools/audit.py (FUN_000186ac).
  *
@@ -120,4 +121,135 @@ void sis_enemy_arm(void)
 
         sis_ram_760 = 0;
     }
+}
+
+/* $1881C, tagged for tools/audit.py (FUN_0001881c).
+ *
+ * WHAT THE MARBLE FINDS UNDER IT. The same 36 records $186AC above
+ * arms, read from the other end: a detached tile is one whose code is
+ * -1, and this asks whether the marble is standing on one. Both gates
+ * are the arm's: the level word at 3 and the latch byte $186AC owns, so
+ * an unarmed level answers 0 without looking at a record.
+ *
+ * TWO TILE PAIRS, AND THEY ARE NOT THE SAME PAIR. $18840 reads the
+ * published tile from the odd bytes of sis_tile_x and sis_tile_y, which
+ * is where the point LAST QUERIED fell; $1884E shifts the saved
+ * position at sis_save_x and sis_save_y right 19 and keeps a byte of
+ * each, which is where the marble WILL BE. The outer test uses the
+ * first and the inner the second, so a record can match the query and
+ * not the destination. Taking either pair for the other collapses the
+ * two arms into one.
+ *
+ * THE POSITION IS WRITTEN FOR EVERY MATCH, hit or miss: $1888C and
+ * $18894 copy both saved longs into the record's +$C and +$10 before
+ * either arm, so even the arm that does nothing else has moved the
+ * marble to the saved point.
+ *
+ * THE LANDING ARM. A record that matches on the destination too, and
+ * whose height equals the marble's whole ground word, lands it: +$8 to
+ * $70000, the ground up by twelve whole units, both velocities halved
+ * and kicked by $6000, the support state to 2 and cue $45.
+ *
+ * AND THE KICKS ARE NOT THE RANDOM'S, WHICH TOOK THE BOARD TO SETTLE.
+ * $13A98 writes only the LOW WORD of D0: `move.w $4003A6,D0w` at
+ * $13AA2, and nothing in it touches the high half. $188D4 and $188FA
+ * then test the WHOLE LONG with `tst.l`. So each kick is decided by the
+ * answer sitting in the low word of whatever the caller last left in
+ * D0, which is:
+ *
+ *   - FOR THE FIRST DRAW, $FFFF in the high word, every time. $1886E
+ *     is `moveq #-1,D0` at the head of each iteration, for the code
+ *     comparison, and $188AC overwrites only the low word with the
+ *     record's height. A long with $FFFF up top is never zero, so the
+ *     first kick is ALWAYS +$6000 and the first draw's answer is
+ *     DISCARDED. The draw still happens: it advances the LFSR, and a
+ *     port that skipped it would leave every later draw in the frame
+ *     one step out of phase.
+ *
+ *   - FOR THE SECOND, the x velocity this arm just stored, because
+ *     $188EE wrote it from D0. Its high word joins the second answer in
+ *     the test, so a marble moving fast enough in x gets +$6000 in y
+ *     whatever the draw says, and only a small x velocity lets the
+ *     answer decide.
+ *
+ * THE ORACLE IS WHAT CAUGHT THIS. The first port read both kicks off
+ * the answers, and the probe at frame 7658 disagreed by exactly $C000
+ * on vel_x: the stock machine's D0 held $FFFF0000 after a draw that
+ * answered zero. Nothing in the C could have shown it, and no host
+ * group would have asked.
+ *
+ * THE BOUNCE ARM, which is everything else and is not a landing at all:
+ * when the marble's ground sits within twelve units above the tile's
+ * height, both velocities are negated and nothing else changes. $18942
+ * is `cmp.l` against 12 with `ble`, so a difference of exactly twelve
+ * does NOT bounce.
+ *
+ * THE ANSWER IS SET BY EITHER ARM and by the arm that does neither:
+ * $18956 sets it for any record that matched the published tile. A port
+ * that answered only on a landing would read as a near miss, and the
+ * caller tests it. */
+int32_t sis_enemy_land(struct sis_player_rec *rec)
+{
+    uint8_t found = 0;
+    uint8_t tx;
+    uint8_t ty;
+    int8_t px;
+    int8_t py;
+    uint8_t i;
+
+    if (sis_level != 3)
+        return 0;
+    if (sis_ram_760 == 0)
+        return 0;
+
+    tx = (uint8_t)sis_tile_x;
+    ty = (uint8_t)sis_tile_y;
+    px = (int8_t)((int32_t)sis_save_x >> 19);
+    py = (int8_t)((int32_t)sis_save_y >> 19);
+
+    for (i = 0; i != 0x24u; i++) {
+        const struct sis_enemy_rec *e = &sis_enemyrec[i];
+
+        if (e->code != -1)
+            continue;
+        if (tx != (uint8_t)e->tile_x)
+            continue;
+        if (ty != (uint8_t)e->tile_y)
+            continue;
+
+        rec->pos_x.all = sis_save_x;
+        rec->pos_y.all = sis_save_y;
+
+        if (px == e->tile_x && py == e->tile_y
+            && e->height == rec->ground.w.whole) {
+            rec->unk_08.all = 0x70000u;
+            rec->ground.all += 0xC0000u;
+            {
+                uint32_t vx;
+                uint32_t seen;
+
+                /* THE FIRST KICK IS NOT RANDOM. See the note above:
+                 * the draw is taken, and discarded. */
+                (void)sis_rand(2);
+                vx = (uint32_t)(((int32_t)rec->vel_x.all >> 1) + 0x6000);
+                rec->vel_x.all = vx;
+
+                /* AND THE SECOND IS THE WHOLE LONG. The x velocity just
+                 * stored is what the ROM left in D0, so its high word
+                 * joins the answer in the test. */
+                seen = (vx & 0xFFFF0000u) | (uint16_t)sis_rand(2);
+                rec->vel_y.all =
+                    (uint32_t)(((int32_t)rec->vel_y.all >> 1)
+                               + (seen != 0u ? 0x6000 : -0x6000));
+            }
+            rec->support_state = 2;
+            sis_sound_request(0x45);
+        } else if ((int32_t)rec->ground.w.whole - (int32_t)e->height < 12) {
+            rec->vel_x.all = (uint32_t)(-(int32_t)rec->vel_x.all);
+            rec->vel_y.all = (uint32_t)(-(int32_t)rec->vel_y.all);
+        }
+        found = 1;
+    }
+
+    return found;
 }

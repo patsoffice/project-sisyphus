@@ -214,6 +214,7 @@ void rom3_158ac(int32_t cue);
 void rom3_288f8(void);
 void rom3_12f44(struct sis_drive_rec *rec, int32_t op, int32_t arg);
 void rom3_1924e(struct sis_player_rec *rec);
+int32_t rom3_1881c(struct sis_player_rec *rec);
 int16_t rom3_13a98(int32_t bound);
 uint32_t rom3_1599a(void);
 int32_t rom3_159d8(const uint8_t *entry);
@@ -422,6 +423,14 @@ __attribute__((section(".rom3_shim"))) void
 rom3_288f8(void)
 {
     sis_288f8();
+}
+
+/* $1881C: one player record at $4(SP), answering 0 or 1. ONE call site,
+ * in $121B8, four instructions before the one $1924E takes. */
+__attribute__((section(".rom3_shim"))) int32_t
+rom3_1881c(struct sis_player_rec *rec)
+{
+    return sis_enemy_land(rec);
 }
 
 /* $1924E: one player record at $4(SP). ONE call site, in $121B8, which

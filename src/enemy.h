@@ -6,10 +6,25 @@
 #ifndef SISYPHUS_ENEMY_H
 #define SISYPHUS_ENEMY_H
 
+#include <stdint.h>
+
+#include "players.h"
+
 /* $186AC. No arguments, no answer. A latch on level 3: it fills the 36
  * records when a marble reaches region 4 or 5 and clears them when none
  * is there, and does nothing on the frames in between. enemy.c has the
  * detail. */
 void sis_enemy_arm(void);
+
+/* $1881C. ONE ARGUMENT, the player record, and an answer of 0 or 1: did
+ * the marble land on a detached tile? Both the level and the latch
+ * $186AC owns gate it, so on any other level it answers 0 without
+ * reading a record.
+ *
+ * THE ANSWER IS A LONG, sign-extended twice at $18968 and $1896A from a
+ * byte that only ever holds 0 or 1. It says a tile was UNDER the
+ * marble, not that anything happened to it: a record can match and leave
+ * the marble untouched. */
+int32_t sis_enemy_land(struct sis_player_rec *rec);
 
 #endif /* SISYPHUS_ENEMY_H */

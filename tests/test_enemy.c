@@ -17,6 +17,7 @@
 #include "display_mob.h"
 #include "rng.h"
 #include "romcall.h"
+#include "sndcue.h"
 
 /* THE SIX TABLES LIVE IN THE IMAGE, because the port reaches them where
  * the ROM does: through SIS_AT off the map's own addresses. On the board
@@ -40,6 +41,20 @@ int16_t sis_rand(int32_t bound)
     n_13a98++;
     last_bound = bound;
     return rand_answer;
+}
+
+/* $158AC, stubbed as it was before it was ours: linking src/sndcue.c
+ * would bring the suppression word and the BIOS hop in to watch one
+ * number. The landing's cue is the only output of its arm that is not a
+ * field, so the count and the id are both read below. */
+static int n_cue;
+static int32_t cue[8];
+
+void sis_sound_request(int32_t id)
+{
+    if (n_cue < (int)(sizeof cue / sizeof cue[0]))
+        cue[n_cue] = id;
+    n_cue++;
 }
 
 #define MAX_REMOVE 64
@@ -136,6 +151,44 @@ static void reset(void)
     n_publish = 0;
     rand_answer = 0;
     last_bound = -1;
+    n_cue = 0;
+    memset(cue, 0, sizeof cue);
+    sis_tile_x = 0;
+    sis_tile_y = 0;
+    sis_save_x = 0;
+    sis_save_y = 0;
+}
+
+/* One detached tile at a tile pair, with a height: the shape $1881C
+ * looks for. Its code is -1, which $186AC's own groups above show is
+ * what a detached record holds. */
+static struct sis_enemy_rec *detached(int i, int8_t tx, int8_t ty,
+                                      int16_t h)
+{
+    struct sis_enemy_rec *e = &sis_enemyrec[i];
+
+    e->code = -1;
+    e->tile_x = tx;
+    e->tile_y = ty;
+    e->height = h;
+    return e;
+}
+
+/* The marble over a point: the published tile pair and the saved
+ * position the landing arm shifts down to a tile. 19 bits is 16 of
+ * fraction and 3 from pixels to tiles, so a tile of n is n << 19. */
+static struct sis_player_rec *over(int8_t tx, int8_t ty, int16_t ground)
+{
+    struct sis_player_rec *p = &sis_slots[0];
+
+    sis_tile_x = (uint16_t)(uint8_t)tx;
+    sis_tile_y = (uint16_t)(uint8_t)ty;
+    sis_save_x = (uint32_t)((int32_t)tx << 19);
+    sis_save_y = (uint32_t)((int32_t)ty << 19);
+    p->ground.w.whole = ground;
+    p->vel_x.all = 0x4000;
+    p->vel_y.all = 0x8000;
+    return p;
 }
 
 /* EVERY FIELD THE TWO ARMS WRITE, still holding the poison. Checking
@@ -373,6 +426,217 @@ int main(void)
                    == (int16_t)(0x7000 + arm * 12));
             assert(sis_ram_764 == (uint32_t)(ARM1_AT + (uint32_t)arm * 0x18u));
         }
+    }
+
+    /* ---- H: $1881C's two gates ------------------------------------- */
+    {
+        uint16_t lv;
+
+        /* H1: ANY LEVEL BUT 3 ANSWERS 0 and reads no record. The level
+         * word is zero based, so this is level 4 on the screen, the one
+         * $186AC arms for. */
+        for (lv = 0; lv < 6u; lv++) {
+            struct sis_player_rec *p;
+
+            reset();
+            sis_ram_760 = 1;
+            detached(0, 5, 7, 0x20);
+            p = over(5, 7, 0x20);
+            sis_level = lv;
+            assert(sis_enemy_land(p) == (lv == 3u ? 1 : 0));
+        }
+
+        /* H2: AND SO DOES AN UNARMED LEVEL 3. The latch byte $186AC
+         * owns gates the whole body: without it the records are stale
+         * paint rather than tiles, which is the map's note for
+         * sis_ram_760 from the other side. */
+        {
+            struct sis_player_rec *p;
+
+            reset();
+            sis_ram_760 = 0;
+            detached(0, 5, 7, 0x20);
+            p = over(5, 7, 0x20);
+            assert(sis_enemy_land(p) == 0);
+            assert(p->support_state == 0);
+            assert(n_cue == 0);
+        }
+    }
+
+    /* ---- I: which records match ------------------------------------ */
+    {
+        struct sis_player_rec *p;
+
+        /* I1: A RECORD THAT HAS NOT DETACHED IS SKIPPED, whatever tile
+         * it sits on. $1886E tests the code against -1 before either
+         * tile byte, and a code of 0 is what a cleared record holds. */
+        reset();
+        sis_ram_760 = 1;
+        detached(0, 5, 7, 0x20)->code = 0;
+        p = over(5, 7, 0x20);
+        assert(sis_enemy_land(p) == 0);
+
+        /* I2: AND SO IS ONE ON ANOTHER TILE, in either axis. */
+        reset();
+        sis_ram_760 = 1;
+        detached(0, 6, 7, 0x20);
+        p = over(5, 7, 0x20);
+        assert(sis_enemy_land(p) == 0);
+
+        reset();
+        sis_ram_760 = 1;
+        detached(0, 5, 8, 0x20);
+        p = over(5, 7, 0x20);
+        assert(sis_enemy_land(p) == 0);
+
+        /* I3: ALL 36 ARE WALKED. A match in the last record answers 1,
+         * which a loop bounded at 35 would miss. */
+        reset();
+        sis_ram_760 = 1;
+        detached(0x23, 5, 7, 0x20);
+        p = over(5, 7, 0x20);
+        assert(sis_enemy_land(p) == 1);
+    }
+
+    /* ---- J: the landing arm ---------------------------------------- */
+    {
+        struct sis_player_rec *p;
+
+        reset();
+        sis_ram_760 = 1;
+        rand_answer = 1;
+        detached(4, 5, 7, 0x20);
+        p = over(5, 7, 0x20);
+
+        assert(sis_enemy_land(p) == 1);
+
+        /* J1: THE POSITION COMES FROM THE SAVED PAIR, not from the
+         * marble's own, and both longs go across whole. */
+        assert(p->pos_x.all == sis_save_x);
+        assert(p->pos_y.all == sis_save_y);
+
+        /* J2: AND THE REST OF THE ARM. +$8 to $70000, the ground up by
+         * twelve whole units, the support state to 2 and one cue. */
+        assert(p->unk_08.all == 0x70000u);
+        assert(p->ground.all == (uint32_t)(0x20u << 16) + 0xC0000u);
+        assert(p->support_state == 2);
+        assert(n_cue == 1 && cue[0] == 0x45);
+
+        /* J3: THE VELOCITIES ARE HALVED AND KICKED, and TWO DRAWS ARE
+         * TAKEN even though the first answer decides nothing. $4000 asr
+         * 1 is $2000 and $8000 asr 1 is $4000, each plus $6000. The
+         * count is what pins the discarded draw: a port that skipped it
+         * would agree on both velocities here and leave every later
+         * draw in the frame one step out of phase. */
+        assert(p->vel_x.all == 0x2000u + 0x6000u);
+        assert(p->vel_y.all == 0x4000u + 0x6000u);
+        assert(n_13a98 == 2);
+        assert(last_bound == 2);
+
+        /* J4: AN ANSWER OF ZERO STILL KICKS X UP. This is the half of
+         * the ROM's dirty-register quirk that a host can stage: the
+         * first `tst.l` sees $FFFF in D0's high word from the loop's
+         * own `moveq #-1`, so the first kick never goes negative. A
+         * port that read the answer fails here, and the board's probe
+         * at frame 7658 is where that was found. */
+        reset();
+        sis_ram_760 = 1;
+        rand_answer = 0;
+        detached(4, 5, 7, 0x20);
+        p = over(5, 7, 0x20);
+        assert(sis_enemy_land(p) == 1);
+        assert(p->vel_x.all == 0x2000u + 0x6000u);
+
+        /* J5: AND THE Y KICK FOLLOWS THE WHOLE LONG. With the answer at
+         * zero and the stored x velocity's high word zero too, the test
+         * is zero and y goes down. */
+        assert(p->vel_y.all == (uint32_t)(0x4000 - 0x6000));
+
+        /* J6: A BIG X VELOCITY OVERRIDES THE ANSWER. $40000 asr 1 plus
+         * the kick is $26000, whose high word is 2, so the second
+         * `tst.l` is non-zero however the draw came out and y goes up.
+         * A port testing the answer alone fails this and nothing else
+         * in the suite. */
+        reset();
+        sis_ram_760 = 1;
+        rand_answer = 0;
+        detached(4, 5, 7, 0x20);
+        p = over(5, 7, 0x20);
+        p->vel_x.all = 0x40000;
+        assert(sis_enemy_land(p) == 1);
+        assert(p->vel_x.all == 0x20000u + 0x6000u);
+        assert(p->vel_y.all == 0x4000u + 0x6000u);
+    }
+
+    /* ---- K: the bounce arm, and what sends a match to it ----------- */
+    {
+        struct sis_player_rec *p;
+
+        /* K1: A HEIGHT THAT DOES NOT MATCH BOUNCES INSTEAD. The tile
+         * pairs agree, so this is the third test alone: the record's
+         * height against the marble's whole ground word. */
+        reset();
+        sis_ram_760 = 1;
+        detached(4, 5, 7, 0x21);
+        p = over(5, 7, 0x20);
+        assert(sis_enemy_land(p) == 1);
+        assert(p->support_state == 0);
+        assert(n_cue == 0);
+        assert(p->vel_x.all == (uint32_t)-0x4000);
+        assert(p->vel_y.all == (uint32_t)-0x8000);
+
+        /* K2: AND SO DOES A DESTINATION TILE THAT DOES NOT. Here the
+         * published tile matches and the saved position names another,
+         * which is the pair of pairs the port has to keep apart: a port
+         * reading the published tile for both lands here. */
+        reset();
+        sis_ram_760 = 1;
+        detached(4, 5, 7, 0x20);
+        p = over(5, 7, 0x20);
+        sis_save_x = (uint32_t)(6 << 19);
+        assert(sis_enemy_land(p) == 1);
+        assert(p->support_state == 0);
+        assert(n_cue == 0);
+
+        /* K3: TWELVE UNITS ABOVE DOES NOT BOUNCE. $18942 is `ble` on 12
+         * against the difference, so 11 bounces and 12 does not: the
+         * record matched, the answer is still 1, and nothing moved. */
+        reset();
+        sis_ram_760 = 1;
+        detached(4, 5, 7, 0x20);
+        p = over(5, 7, (int16_t)(0x20 + 11));
+        assert(sis_enemy_land(p) == 1);
+        assert(p->vel_x.all == (uint32_t)-0x4000);
+
+        reset();
+        sis_ram_760 = 1;
+        detached(4, 5, 7, 0x20);
+        p = over(5, 7, (int16_t)(0x20 + 12));
+        assert(sis_enemy_land(p) == 1);
+        assert(p->vel_x.all == 0x4000u);
+        assert(p->support_state == 0);
+
+        /* K4: AND A MARBLE BELOW THE TILE BOUNCES, because the
+         * difference is signed: the ROM sign-extends both words before
+         * subtracting, so anything negative is under twelve. */
+        reset();
+        sis_ram_760 = 1;
+        detached(4, 5, 7, 0x20);
+        p = over(5, 7, (int16_t)(0x20 - 40));
+        assert(sis_enemy_land(p) == 1);
+        assert(p->vel_x.all == (uint32_t)-0x4000);
+
+        /* K5: THE POSITION IS WRITTEN EVEN BY A MATCH THAT DOES
+         * NEITHER. $1888C runs before the arms, so the saved pair lands
+         * in the record whatever follows. */
+        reset();
+        sis_ram_760 = 1;
+        detached(4, 5, 7, 0x20);
+        p = over(5, 7, (int16_t)(0x20 + 12));
+        p->pos_x.all = 0x11111111u;
+        sis_save_x = (uint32_t)(5 << 19);
+        assert(sis_enemy_land(p) == 1);
+        assert(p->pos_x.all == sis_save_x);
     }
 
     printf("test_enemy: ok\n");

@@ -1229,6 +1229,36 @@ let rows = [
         "from": 9620, "args": [0x400018],
     },
     #{
+        /* The level-4 landing scan. Thirty-six records, each a word
+         * test and then two byte compares, so the cost is the walk.
+         *
+         * 7231 IS $1BB28's FRAME AND FOR ITS REASON: the enemy records
+         * are built only while the level word is 3 and a live slot
+         * carries region 4 or 5, and by 9040 they are torn down. A row
+         * at 9040 would walk 36 records whose code is 0 and report the
+         * `bne` and nothing else.
+         *
+         * 7240 AND NOT 7231, WHICH IS $1BB28's OWN FRAME. The second
+         * gate is the latch at $400760, and a breakpoint on $1883E -
+         * the first instruction past both gates - first lands at frame
+         * 7234. At 7231 the planted call returned in 259 ROM cycles
+         * having tested two things, which is the same trap the $1924E
+         * row above records and is why the number is written down here
+         * rather than quietly replaced.
+         *
+         * At 7240 record 0 is the one detached of the 36, its code
+         * $FFFF and its tile ($45,$37), so the walk runs to 36 and one
+         * iteration takes the tile compares.
+         *
+         * 2669 AGAINST 2567, WHICH IS 0.96x. The gated call at 7231 was
+         * 259 against 241: the same 0.93x on a tenth of the work, which
+         * is what a cost row for a gated routine reports when the gate
+         * is shut, and why the ratio alone never says the window is
+         * right. */
+        "name": "1881C", "at": 0x1881C, "shim": "rom3_1881c",
+        "from": 7240, "args": [0x400018],
+    },
+    #{
         /* The level-4 hole trigger. Ten type-$0F records, each a status
          * test and then four box compares against the display pair.
          *

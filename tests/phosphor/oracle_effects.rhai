@@ -1884,6 +1884,42 @@ let rows = [
         "density": "9 probes from 900, all sub-op 1, all flavor 6",
     },
     #{
+        // $1881C, the level-4 landing scan. It writes only for a record
+        // whose tile the marble is published on, so the window needs
+        // the marble standing on a detached tile and not merely the
+        // records being armed: cycles_planted's row for the same
+        // address carries how the armed window was found, and this one
+        // starts where that one does.
+        "name": "1881C",
+        "at": 0x1881C,
+        "port": "sis_enemy_land",
+        "nargs": 1,
+        "movie": "all_levels",
+        "from": 7655,
+        "probes": 12,
+        // 7650 AND NOT 7234, WHERE THE RECORDS ARE ARMED. A row there
+        // found 163 calls and not one that wrote: armed is not the same
+        // as stood on. A breakpoint on $1888C, the position store
+        // reached by any tile match, first lands at frame 7658, which
+        // is where this window starts.
+        //
+        // A MATCH ALONE IS INVISIBLE HERE, which is worth knowing before
+        // widening the window: the only thing a match without an arm
+        // writes is the position, and the caller $121B8 saved that
+        // position from the record itself four instructions earlier, so
+        // the store puts back what is already there. This oracle
+        // compares STATE, not writes, so those calls report as writing
+        // nothing. The 12 probes below are landings.
+        //
+        // THIS ROW FOUND THE DIRTY-REGISTER QUIRK and is the reason
+        // enemy.c has twenty lines about D0. The first port read both
+        // kicks off $13A98's answer; probe 1 disagreed by exactly $C000
+        // on vel_x, which is two kicks' worth, and the stock machine's
+        // D0 after that draw was $FFFF0000. TEETH: putting the answer
+        // back in charge of the first kick fails probe 1 at 3 bytes.
+        "density": "12 probes from 7655, all of them landings",
+    },
+    #{
         // $1493C, the type-4 walk. No arguments - the record base and
         // the tick context are the board's own - and it ticks all four
         // Munchers, so it writes on most calls. First entered at 179.
