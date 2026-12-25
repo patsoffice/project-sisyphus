@@ -30,13 +30,14 @@
  * pass every test here and reset the machine in about a third of a
  * second.
  *
- * WHAT CHECKS IT: check-phosphor, which replays a recording through
- * the substituted image. There is no host group, and the reason is the
- * routine rather than an omission - a spin that only an interrupt ends
- * cannot terminate on a host, so a group could only call it after
- * staging something the port does not read. The failure mode is a hang
- * rather than a red line, which is worth knowing when a gate stops
- * reporting: look here first.
+ * WHAT CHECKS IT: check-sub, whose $28DEA row pairs 60 live calls and
+ * catches a dropped spin, and check-phosphor, which replays a
+ * recording through the substituted image. There is no host group, and
+ * the reason is the routine rather than an omission - a spin that only
+ * an interrupt ends cannot terminate on a host, so a group could only
+ * call it after staging something the port does not read. One failure
+ * mode here is a hang rather than a red line, which is worth knowing
+ * when a gate stops reporting: look here first.
  */
 void sis_frame_wait(void)
 {

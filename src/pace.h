@@ -14,7 +14,17 @@
  * never leaves it. That is why no planted-call row exists for it in
  * tests/phosphor, and why one must not be written: check-effects and
  * check-cycles-planted both call with interrupts off, so a row here
- * would hang the gate rather than fail it. */
+ * would hang the gate rather than fail it.
+ *
+ * check-sub IS A DIFFERENT GATE AND IT DOES COVER THIS. Its rows run
+ * on a live machine with interrupts on, and routines.rhai has carried
+ * one for $28DEA since before this port: 60 paired calls from frame
+ * 305, witnessing the tick ON THE WAY IN and the heartbeat pair after.
+ * Its own note records four breaks it catches, the dropped spin among
+ * them; those were measured against an earlier port, so this one was
+ * re-checked by dropping the heartbeat bump, which failed 60 of 60.
+ * The commit that landed this file said there was no phosphor row at
+ * all, which was wrong about that gate. */
 void sis_frame_wait(void);
 
 #endif /* SISYPHUS_PACE_H */
