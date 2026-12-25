@@ -1,5 +1,5 @@
 // diff_14966.rhai - ROM-vs-C differential for $14966, the
-// per-foe driver, ported as sis_foetick. Throws on mismatch.
+// type $04 actor tick, ported as sis_actor_tick. Throws on mismatch.
 //
 // Usage:
 //   phosphor-script run tests/phosphor/diff_14966.rhai \
@@ -218,7 +218,7 @@ print("j10 ok");
 //
 // THE GROUND IS MEASURED AND NOT PREDICTED. $14A6E writes
 // (hop << 16) + ground to the foe's +0x14 BEFORE the match is
-// tested, and with a +0x27 of 6 the hop byte is sis_foehop[0], which
+// tested, and with a +0x27 of 6 the hop byte is sis_acthop[0], which
 // is 0 - so the long it leaves there IS the ground. A failed match
 // clears the velocity longs, so the foe cannot move and the probe is
 // repeatable.

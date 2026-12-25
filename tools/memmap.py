@@ -479,7 +479,7 @@ CELLS = [
         "$400A9C, where sis_driverec begins.",
     ),
     (
-        "sis_foehop",
+        "sis_acthop",
         0x2255A,
         0x20,
         ROM,
@@ -3325,6 +3325,10 @@ CELL_VARS = {
     "sis_acidrec": ("arr", "struct sis_acid_rec", "SIS_ACIDREC_COUNT"),
     # $186AC fills all 36 and clears all 36, reaching five fields.
     "sis_enemyrec": ("arr", "struct sis_enemy_rec", "SIS_ENEMYREC_COUNT"),
+    # $14966 saves both position longs here before a provisional move
+    # and reads them back when the arc changed, with move.l either way.
+    "sis_save_x": ("u32",),
+    "sis_save_y": ("u32",),
     # $186AC's latch, and the table pointer it swaps halfway through.
     "sis_ram_760": ("u8",),
     "sis_ram_764": ("u32",),

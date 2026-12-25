@@ -1,0 +1,656 @@
+/* Host groups for $14966, the type $04 actor tick.
+ * Copyright (C) 2026.
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
+
+#include <assert.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "actor.h"
+#include "heightfield.h"
+#include "membus.h"
+#include "memmap.h"
+#include "mobrec.h"
+#include "players.h"
+#include "recmap.h"
+#include "romcall.h"
+#include "sight.h"
+
+/* THE NUMBERS IN GROUP J ARE THE BOARD'S, not this file's: they are
+ * diff_14966.rhai's J11 through J18, which planted the ROM's own
+ * routine on a stock machine and read the velocity longs back. A host
+ * group computing its own expectations would agree with a port that got
+ * the score formula, the truncation and the divide's overflow all wrong
+ * in the same way. These do not. */
+
+#define IMAGE_LEN 0x24000
+#define SEQ_AT 0x21000   /* a sequence table of our own */
+#define TGT_AT 0x22000   /* the record the actor chases */
+static uint8_t image[IMAGE_LEN];
+extern uint8_t *sis_host_image;
+
+static int n_15148;
+static uint32_t seen_15148[8];
+
+/* cppcheck-suppress constParameterPointer */
+void sis_rom_15148(struct sis_actor_rec *rec)
+{
+    if (n_15148 < 8) {
+        seen_15148[n_15148] = SIS_OFF(rec);
+    }
+    n_15148++;
+}
+
+static int n_sight;
+
+void sis_actor_sight(struct sis_actor_rec *rec)
+{
+    (void)rec;
+    n_sight++;
+}
+
+static int n_publish;
+static uint32_t pub_x[8];
+
+/* cppcheck-suppress constParameterPointer */
+void sis_publish_point(const struct sis_player_rec *rec)
+{
+    const struct sis_actor_rec *a =
+        (const struct sis_actor_rec *)(const void *)rec;
+
+    if (n_publish < 8) {
+        pub_x[n_publish] = a->pos_x.all;
+    }
+    n_publish++;
+}
+
+/* The arc the routine measures. The second call can be made to answer
+ * something else, which is the whole of the revert test. */
+static int n_ground;
+static uint32_t ground_first;
+static uint32_t ground_second;
+/* BOTH ARGUMENTS, NOT THE LAST ONE. A single slot reads whatever the
+ * second call passed, so changing the first call's argument was
+ * invisible: the break was written and passed. */
+static int32_t ground_arg[4];
+
+uint32_t sis_ground(int32_t rebuild)
+{
+    if (n_ground < 4) {
+        ground_arg[n_ground] = rebuild;
+    }
+    n_ground++;
+    return n_ground == 1 ? ground_first : ground_second;
+}
+
+static void wr32(uint32_t at, uint32_t v)
+{
+    image[at] = (uint8_t)(v >> 24);
+    image[at + 1] = (uint8_t)(v >> 16);
+    image[at + 2] = (uint8_t)(v >> 8);
+    image[at + 3] = (uint8_t)v;
+}
+
+static struct sis_actor_rec *actor(void)
+{
+    return (struct sis_actor_rec *)(void *)&image[0x20000];
+}
+
+static struct sis_player_rec *target(void)
+{
+    return (struct sis_player_rec *)(void *)&image[TGT_AT];
+}
+
+/* diff_14966.rhai's stage_foe: a live actor with the pacing block
+ * disarmed, the counter well under its limit. */
+static void stage(uint8_t mode)
+{
+    struct sis_actor_rec *a;
+    int k;
+
+    memset(image, 0, sizeof image);
+    sis_host_image = image;
+    a = actor();
+    a->status = 1;
+    a->mode = mode;
+    a->tick = 0;
+    a->rate = 10;
+    a->step = 1;
+    a->phase = 0;
+    a->anim = SEQ_AT;
+    a->anim_home = SEQ_AT;
+    for (k = 0; k < 8; k++) {
+        wr32(SEQ_AT + (uint32_t)k * 4u, (uint32_t)(0x1000 + k));
+    }
+    /* sis_extab_t1[0] names our target. */
+    wr32(SIS_EXTAB_T1_ADDR, TGT_AT);
+    n_15148 = 0;
+    n_sight = 0;
+    n_publish = 0;
+    n_ground = 0;
+    ground_first = 0x30000;
+    ground_second = 0x30000;
+    ground_arg[0] = -1;
+    ground_arg[1] = -1;
+    sis_save_x = 0;
+    sis_save_y = 0;
+}
+
+/* diff_14966.rhai's stage_target, with the arc the fixture answers. */
+static void stage_target(uint32_t dx, uint32_t dy)
+{
+    struct sis_player_rec *t = target();
+
+    t->status = 1;
+    t->mode = 0;
+    t->region = 0;
+    t->support_state = 0;
+    t->ground.all = ground_first;
+    t->pos_x.all = dx;
+    t->pos_y.all = dy;
+}
+
+static void stage_chase(uint8_t mode)
+{
+    stage(mode);
+    actor()->phase = 6;
+    actor()->target = 0;
+}
+
+int main(void)
+{
+    struct sis_actor_rec *a;
+
+    /* ---- J0: a dead record returns before the counter is bumped ----- */
+    {
+        stage(1);
+        a = actor();
+        a->status = 0;
+        a->tick = 3;
+        sis_actor_tick(a);
+        assert(a->tick == 3);
+        assert(n_15148 == 0);
+        /* AND THE SIGHT CALL IS INSIDE THE GATE, which is the one thing
+         * a reader of the decompile would put outside it. */
+        assert(n_sight == 0);
+    }
+
+    /* ---- J1: under the limit, a mode that is not 2 ------------------ */
+    {
+        stage(7);
+        a = actor();
+        a->tick = 3;
+        a->rate = 10;
+        sis_actor_tick(a);
+        assert(a->tick == 4);
+        assert(a->anim == SEQ_AT);
+        assert(n_15148 == 0);
+        /* BUT THE SIGHT CALL STILL RUNS: it is outside every block. */
+        assert(n_sight == 1);
+    }
+
+    /* ---- J1a: THE HOLD TEST IS SIGNED -------------------------------- */
+    {
+        /* A rate of $FF is -1, which no tick is below, so the sequence
+         * steps at once. Reading the pair unsigned holds the frame for
+         * 255 calls, and every other group here uses small rates, so
+         * that break passed until this case existed. */
+        stage(7);
+        a = actor();
+        a->tick = 0;
+        a->rate = 0xFF;
+        a->step = 1;
+        sis_actor_tick(a);
+        assert(a->tick == 0);
+        assert(a->anim == SEQ_AT + 4u);
+    }
+
+    /* ---- J1b: under the limit with mode 2 DOES step the machine ----- */
+    {
+        stage(2);
+        a = actor();
+        a->tick = 3;
+        sis_actor_tick(a);
+        assert(a->tick == 4);
+        assert(a->anim == SEQ_AT);
+        assert(n_15148 == 1);
+        assert(seen_15148[0] == SIS_OFF(a));
+    }
+
+    /* ---- J2: the limit clears the counter and advances the pointer -- */
+    {
+        stage(7);
+        a = actor();
+        a->tick = 9;
+        a->rate = 10;
+        a->step = 1;
+        sis_actor_tick(a);
+        assert(a->tick == 0);
+        assert(a->anim == SEQ_AT + 4u);
+        /* ENTRY 1 IS NEITHER A TERMINATOR NOR HOME, so no rewind and no
+         * call: this is the arm that does nothing but advance. */
+        assert(n_15148 == 0);
+    }
+
+    /* ---- J3: a terminator rewinds ------------------------------------ */
+    {
+        stage(7);
+        a = actor();
+        a->tick = 9;
+        a->step = 2;
+        wr32(SEQ_AT + 8u, 0xFFFFFFFFu);
+        sis_actor_tick(a);
+        assert(a->anim == SEQ_AT);
+        assert(n_15148 == 1);
+    }
+
+    /* ---- J4: a step of 0 lands on home, the other rewind ------------- */
+    {
+        stage(7);
+        a = actor();
+        a->tick = 9;
+        a->step = 0;
+        sis_actor_tick(a);
+        assert(a->anim == SEQ_AT);
+        assert(n_15148 == 1);
+    }
+
+    /* ---- J5: a positive step that rewound folds the velocity --------- */
+    {
+        stage(0);
+        a = actor();
+        a->tick = 9;
+        a->step = 2;
+        wr32(SEQ_AT + 8u, 0xFFFFFFFFu);
+        a->vel_x.all = 0x10000;
+        a->pos_x.all = 0x40000;
+        sis_actor_tick(a);
+        assert(a->pos_x.all == 0x50000);
+
+        /* J5b: THE STEP OF ZERO IN J4 IS NOT POSITIVE, so that rewind
+         * must not fold. */
+        stage(0);
+        a = actor();
+        a->tick = 9;
+        a->step = 0;
+        a->vel_x.all = 0x10000;
+        a->pos_x.all = 0x40000;
+        sis_actor_tick(a);
+        assert(a->pos_x.all == 0x40000);
+
+        /* J5c: A NEGATIVE STEP DOES NOT FOLD EITHER, and it is a
+         * negative step that proves +$26 is signed: as an unsigned byte
+         * $FE would be positive and advance the pointer 1016 bytes. */
+        stage(0);
+        a = actor();
+        a->tick = 9;
+        a->step = -2;
+        a->anim = SEQ_AT + 8u;
+        wr32(SEQ_AT, 0xFFFFFFFFu);
+        a->vel_x.all = 0x10000;
+        a->pos_x.all = 0x40000;
+        sis_actor_tick(a);
+        assert(a->anim == SEQ_AT);
+        assert(a->pos_x.all == 0x40000);
+
+        /* J5d: AND MODE 3 FOLDS WHERE MODE 7 DOES NOT. */
+        stage(3);
+        a = actor();
+        a->tick = 9;
+        a->step = 2;
+        wr32(SEQ_AT + 8u, 0xFFFFFFFFu);
+        a->vel_y.all = 0x10000;
+        a->pos_y.all = 0x40000;
+        sis_actor_tick(a);
+        assert(a->pos_y.all == 0x50000);
+
+        stage(7);
+        a = actor();
+        a->tick = 9;
+        a->step = 2;
+        wr32(SEQ_AT + 8u, 0xFFFFFFFFu);
+        a->vel_y.all = 0x10000;
+        a->pos_y.all = 0x40000;
+        sis_actor_tick(a);
+        assert(a->pos_y.all == 0x40000);
+
+        /* J5e: AND MODE 1 DOES NOT FOLD EITHER, which needs saying
+         * separately because mode 1 is a chaser: with the phase at 0 the
+         * chase window is shut, so the position this checks is not one
+         * the chase could have written. Widening the fold's gate to
+         * include mode 1 passed every other group here. */
+        stage(1);
+        a = actor();
+        a->tick = 9;
+        a->step = 2;
+        a->phase = 0;
+        wr32(SEQ_AT + 8u, 0xFFFFFFFFu);
+        a->vel_y.all = 0x10000;
+        a->pos_y.all = 0x40000;
+        sis_actor_tick(a);
+        assert(a->pos_y.all == 0x40000);
+    }
+
+    /* ---- J6, J7: the chase's window ---------------------------------- */
+    {
+        /* J6: a phase of 5 is rejected from below, and the velocity is
+         * LEFT rather than cleared. */
+        stage(1);
+        a = actor();
+        a->phase = 5;
+        a->vel_x.all = 0x1234;
+        sis_actor_tick(a);
+        assert(a->vel_x.all == 0x1234);
+        /* AND THE PHASE STILL COUNTS UP: the bump is outside the
+         * window's gate but inside the mode's. */
+        assert(a->phase == 6);
+
+        /* J7: a phase of $26 is rejected from above. */
+        stage(1);
+        a = actor();
+        a->phase = 0x26;
+        a->vel_x.all = 0x1234;
+        sis_actor_tick(a);
+        assert(a->vel_x.all == 0x1234);
+        assert(a->phase == 0x27);
+
+        /* J7b: $25 is the last one inside. */
+        stage(1);
+        a = actor();
+        a->phase = 0x25;
+        a->target = 0;
+        a->vel_x.all = 0x1234;
+        sis_actor_tick(a);
+        assert(a->vel_x.all == 0);
+    }
+
+    /* ---- J8, J9, J10: which modes chase ------------------------------ */
+    {
+        static const uint8_t chasers[] = {1, 5, 6};
+        static const uint8_t idle[] = {0, 2, 3, 4, 7};
+        unsigned k;
+
+        /* J8/J9: a failed match CLEARS the velocity, which is what makes
+         * a rejected chase different from a skipped one. */
+        for (k = 0; k < 3; k++) {
+            stage_chase(chasers[k]);
+            a = actor();
+            a->vel_x.all = 0x1234;
+            target()->status = 0;
+            sis_actor_tick(a);
+            assert(a->vel_x.all == 0);
+            assert(a->phase == 7);
+        }
+
+        /* J10: any other mode skips the chase AND the phase bump. */
+        for (k = 0; k < sizeof idle / sizeof idle[0]; k++) {
+            stage_chase(idle[k]);
+            a = actor();
+            a->vel_x.all = 0x1234;
+            sis_actor_tick(a);
+            assert(a->vel_x.all == 0x1234);
+            assert(a->phase == 6);
+        }
+    }
+
+    /* ---- J11 to J14: the arithmetic, against the board's numbers ----- */
+    {
+        /* J11: dx $10000 and dy $8000. Magnitudes $10 and 8, and $10
+         * beats 8 UNSIGNED, so the score is $10 + 3*(8>>3) = 19. The
+         * wrong arm answers 8 + 3*($10>>3) = 14, so this one vector
+         * decides the formula. */
+        stage_chase(1);
+        stage_target(0x10000, 0x8000);
+        sis_actor_tick(actor());
+        assert(actor()->vel_x.all == 17764);
+        assert(actor()->vel_y.all == 8880);
+
+        /* J12: the other arm, deliberately at a different score (27) so
+         * the two cases cannot agree by symmetry. */
+        stage_chase(1);
+        stage_target(0x8000, 0x18000);
+        sis_actor_tick(actor());
+        assert(actor()->vel_x.all == 6836);
+        assert(actor()->vel_y.all == 20512);
+
+        /* J13: A SCORE OF ZERO STILL BLENDS. The quotients are cleared
+         * and the code falls into the blend, so each long becomes seed
+         * plus ((0 - seed) >> 5) rather than zero. A port that returned
+         * early here passes J8 and plays wrong. */
+        stage_chase(1);
+        stage_target(0x800, 0x400);
+        sis_actor_tick(actor());
+        assert(actor()->vel_x.all == 124);
+        assert(actor()->vel_y.all == 62);
+
+        /* J14: THE DIVIDE OVERFLOWS AND THE 68010 KEEPS ITS DESTINATION.
+         * A dx of $10000000 truncates to a magnitude of ZERO on the word
+         * cut, so the y delta sets the score by itself at 5, and
+         * $10000000/5 needs 26 bits. The board answers $F80000, which is
+         * the blend on a quotient read as the dividend's low word, zero.
+         * A truncating divide lands on 16305356. */
+        stage_chase(1);
+        stage_target(0x10000000, 0x5000);
+        sis_actor_tick(actor());
+        assert(actor()->vel_x.all == 0xF80000);
+        assert(actor()->vel_y.all == 17624);
+    }
+
+    /* ---- J14b: negative deltas, and the unsigned score ---------------- */
+    {
+        /* THE MAGNITUDES ARE ABSOLUTE. Every vector above chases a
+         * target that is up and to the right, so dropping the negation
+         * passed all of them. Mirroring J11 through both axes must give
+         * J11's numbers negated: the score is built from magnitudes and
+         * the quotients carry the sign.
+         *
+         * The actor sits at $20000 on both axes so the target can be
+         * below it without the deltas wrapping. */
+        stage_chase(1);
+        stage_target(0x10000, 0x8000);
+        actor()->pos_x.all = 0x20000;
+        actor()->pos_y.all = 0x20000;
+        target()->pos_x.all = 0x20000 - 0x10000;
+        target()->pos_y.all = 0x20000 - 0x8000;
+
+        sis_actor_tick(actor());
+
+        assert((int32_t)actor()->vel_x.all == -17764);
+        assert((int32_t)actor()->vel_y.all == -8880);
+
+        /* AND THE SCORE'S COMPARE IS UNSIGNED WHILE THE DIVIDE IS NOT.
+         * A dx of $8000000 shifts to a magnitude of exactly $8000.
+         * Compared unsigned it beats the y magnitude of $10, giving a
+         * score of $8000 + 3*($10>>3) = $8006; compared signed it is
+         * -32768 and loses, giving $10 + 3*($8000>>3) = $3010.
+         *
+         * THEN $8006 GOES INTO divs.w AS A NEGATIVE DIVISOR, because
+         * that instruction reads its word operand signed whatever the
+         * score arithmetic did with it. $8000000 over -32762 is -4096,
+         * so the actor is steered AWAY from a target it is chasing, and
+         * the velocity comes out
+         * $800000 + ((-524288 - $800000) >> 5) = 8110080. The signed
+         * reading of the compare would land on 8170092 instead, by way
+         * of a positive quotient.
+         *
+         * NEITHER DIVIDE OVERFLOWS, so the two readings differ in the
+         * answer and not in a fault: this vector is about the compare,
+         * and J14 above is about the overflow. */
+        stage_chase(1);
+        stage_target(0x8000000, 0x10000);
+        sis_actor_tick(actor());
+        assert((int32_t)actor()->vel_x.all == 8110080);
+    }
+
+    /* ---- J15 to J18: the other four ways to fail the match ----------- */
+    {
+        /* J8 fails it on the status alone, so a port that dropped any of
+         * the rest would still pass it. */
+        stage_chase(1);
+        stage_target(0x10000, 0x8000);
+        target()->region = 1;       /* the actor's is 0 */
+        sis_actor_tick(actor());
+        assert(actor()->vel_x.all == 0);
+
+        stage_chase(1);
+        stage_target(0x10000, 0x8000);
+        target()->support_state = 1;
+        sis_actor_tick(actor());
+        assert(actor()->vel_x.all == 0);
+
+        stage_chase(1);
+        stage_target(0x10000, 0x8000);
+        target()->ground.all = ground_first + 1u;
+        sis_actor_tick(actor());
+        assert(actor()->vel_x.all == 0);
+
+        stage_chase(1);
+        stage_target(0x10000, 0x8000);
+        target()->mode = 2;         /* 0, 1, 5 and 7 pass */
+        sis_actor_tick(actor());
+        assert(actor()->vel_x.all == 0);
+
+        /* THE STATUS IS THE FIFTH, and it needs a FULL target to say
+         * anything: J8 kills the status of a target whose other fields
+         * are all zero, so the ground gate fails too and dropping the
+         * status test outright still cleared the velocity. */
+        stage_chase(1);
+        stage_target(0x10000, 0x8000);
+        target()->status = 0;
+        sis_actor_tick(actor());
+        assert(actor()->vel_x.all == 0);
+
+        /* AND ALL FOUR PASSING MODES DO PASS. */
+        {
+            static const uint8_t ok[] = {0, 1, 5, 7};
+            unsigned k;
+
+            for (k = 0; k < 4; k++) {
+                stage_chase(1);
+                stage_target(0x10000, 0x8000);
+                target()->mode = ok[k];
+                sis_actor_tick(actor());
+                assert(actor()->vel_x.all == 17764);
+            }
+        }
+    }
+
+    /* ---- K: the ground, the hop table and the target index ----------- */
+    {
+        /* K1: the record's ground is the hop byte in the high word plus
+         * the measured arc, and the arc is asked for with a 1. */
+        stage_chase(1);
+        stage_target(0x10000, 0x8000);
+        image[SIS_ACTHOP_ADDR] = 0x05;
+        ground_first = 0x30000;
+        ground_second = 0x30000;
+        target()->ground.all = 0x30000;
+        sis_actor_tick(actor());
+        assert(actor()->ground.all == 0x50000u + 0x30000u);
+        assert(ground_arg[0] == 1);
+        assert(ground_arg[1] == 1);
+
+        /* K2: THE HOP BYTE IS SIGNED, so a table entry of $FF lowers the
+         * record by a whole unit instead of raising it by 255. */
+        stage_chase(1);
+        stage_target(0x10000, 0x8000);
+        image[SIS_ACTHOP_ADDR] = 0xFF;
+        sis_actor_tick(actor());
+        assert(actor()->ground.all == (uint32_t)(-0x10000 + 0x30000));
+
+        /* K3: THE TABLE IS INDEXED BY THE PHASE LESS SIX. A phase of 8
+         * reads entry 2. */
+        stage_chase(1);
+        actor()->phase = 8;
+        stage_target(0x10000, 0x8000);
+        image[SIS_ACTHOP_ADDR + 2u] = 0x07;
+        sis_actor_tick(actor());
+        assert(actor()->ground.all == 0x70000u + 0x30000u);
+
+        /* K4: AND THE TARGET COMES THROUGH THE EXTENT TABLE at the word
+         * index in +$56. Entry 1 names a record that is dead, so the
+         * chase fails where entry 0's would have succeeded. */
+        stage_chase(1);
+        stage_target(0x10000, 0x8000);
+        wr32(SIS_EXTAB_T1_ADDR + 4u, TGT_AT + 0x200u);
+        actor()->target = 1;
+        sis_actor_tick(actor());
+        assert(actor()->vel_x.all == 0);
+
+        /* K5: THE INDEX IS A WHOLE WORD. An index of $100 reads entry
+         * 256, far past the table, where nothing matches; read as a byte
+         * it would be entry 0, which is the live target staged above.
+         * Nothing else here can tell the two readings apart, every other
+         * index being 0 or 1. */
+        stage_chase(1);
+        stage_target(0x10000, 0x8000);
+        actor()->target = 0x100;
+        sis_actor_tick(actor());
+        assert(actor()->vel_x.all == 0);
+    }
+
+    /* ---- L: the provisional move -------------------------------------- */
+    {
+        /* L1: THE MOVE STICKS when the arc does not change, and the two
+         * saved cells hold where it came from. */
+        stage_chase(1);
+        stage_target(0x10000, 0x8000);
+        actor()->pos_x.all = 0x40000;
+        actor()->pos_y.all = 0x20000;
+        /* The target's deltas are relative to these, so restage. */
+        target()->pos_x.all = 0x40000 + 0x10000;
+        target()->pos_y.all = 0x20000 + 0x8000;
+
+        sis_actor_tick(actor());
+
+        assert(sis_save_x == 0x40000);
+        assert(sis_save_y == 0x20000);
+        assert(actor()->pos_x.all == 0x40000u + 17764u);
+        assert(actor()->pos_y.all == 0x20000u + 8880u);
+
+        /* L2: AND IT IS TAKEN BACK when the second arc differs, which is
+         * the only thing the saved cells are for. */
+        stage_chase(1);
+        stage_target(0x10000, 0x8000);
+        actor()->pos_x.all = 0x40000;
+        actor()->pos_y.all = 0x20000;
+        target()->pos_x.all = 0x40000 + 0x10000;
+        target()->pos_y.all = 0x20000 + 0x8000;
+        ground_second = 0x30001;
+
+        sis_actor_tick(actor());
+
+        assert(actor()->pos_x.all == 0x40000);
+        assert(actor()->pos_y.all == 0x20000);
+        /* THE VELOCITY IS NOT TAKEN BACK: only the position is. */
+        assert(actor()->vel_x.all == 17764);
+
+        /* L3: THE POINT IS PUBLISHED TWICE, before each measurement, and
+         * the second time with the moved position. */
+        stage_chase(1);
+        stage_target(0x10000, 0x8000);
+        actor()->pos_x.all = 0x40000;
+        target()->pos_x.all = 0x40000 + 0x10000;
+        target()->pos_y.all = 0x8000;
+        sis_actor_tick(actor());
+        assert(n_publish == 2);
+        assert(pub_x[0] == 0x40000);
+        assert(pub_x[1] == 0x40000u + 17764u);
+
+        /* L4: A FAILED MATCH STILL MOVES AND STILL MEASURES, with a
+         * velocity of zero: the save, the add and the second arc are
+         * outside the match, not inside it. */
+        stage_chase(1);
+        target()->status = 0;
+        actor()->pos_x.all = 0x40000;
+        sis_actor_tick(actor());
+        assert(sis_save_x == 0x40000);
+        assert(n_publish == 2);
+        assert(n_ground == 2);
+    }
+
+    printf("test_actor: ok\n");
+    return 0;
+}

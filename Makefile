@@ -358,7 +358,8 @@ endef
 # A rewritten routine brings a test back with it, written against
 # variables rather than an image, and covering what its board oracle row
 # cannot reach rather than repeating what it can.
-TESTS = test_acid test_anim test_bobj test_enemy test_f0f test_marble test_setup test_heightfield test_orient test_proximity \
+TESTS = test_acid test_actor test_anim test_bobj test_enemy test_f0f \
+	test_marble test_setup test_heightfield test_orient test_proximity \
         test_region test_sight
 
 check: $(MEMMAP_C) $(addprefix run-,$(TESTS))
@@ -554,6 +555,9 @@ $(BUILD)/test_marble: tests/test_marble.c src/marble.c | $(BUILD)
 	$(call hostlink)
 
 $(BUILD)/test_anim: tests/test_anim.c src/anim.c | $(BUILD)
+	$(call hostlink)
+
+$(BUILD)/test_actor: tests/test_actor.c src/actor.c | $(BUILD)
 	$(call hostlink)
 
 # NOTHING BUT THE PORT. $18CD2's three callees are all the ROM's, so the
@@ -760,7 +764,8 @@ probe: $(ROMSET_STOCK) $(ROMSET_MOD)
 #
 # A returning routine adds itself here along with its shim. See
 # old-ports/README.md for what is in there and the rule for reading it.
-ROM3_SRCS = src/rom3.c src/setup.c src/acid.c src/anim.c src/bobj.c src/enemy.c src/f0f.c src/marble.c \
+ROM3_SRCS = src/rom3.c src/setup.c src/acid.c src/actor.c src/anim.c src/bobj.c src/enemy.c src/f0f.c \
+	src/marble.c \
 	src/sight.c src/shadow.c src/display_mob.c \
 	src/screenpos.c src/orient.c src/heightfield.c src/romdata.c \
 	src/bios.c src/scriptdata.c src/proximity.c src/region.c

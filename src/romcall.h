@@ -182,6 +182,15 @@ static inline int32_t sis_rom_159d8(const uint8_t *entry)
     return SIS_ROM_FN(0x159D8u, int32_t (*)(const uint8_t *))(entry);
 }
 
+/* $15148. One actor record. $14966 calls it from three places, and
+ * which of the three it was is not visible to it: all three are a bare
+ * `jsr` with the record pushed. */
+struct sis_actor_rec;
+static inline void sis_rom_15148(struct sis_actor_rec *rec)
+{
+    SIS_ROM_FN(0x15148u, void (*)(struct sis_actor_rec *))(rec);
+}
+
 /* $15884. No arguments and nothing read back: $260F6 is a bare `jsr`
  * between a stage test and a sub-op call. */
 static inline void sis_rom_15884(void)
@@ -232,6 +241,8 @@ void sis_rom_18f46(int32_t type, int32_t index);
 struct sis_marble_rec;
 uint32_t sis_rom_1599a(void);
 void sis_rom_15884(void);
+struct sis_actor_rec;
+void sis_rom_15148(struct sis_actor_rec *rec);
 int32_t sis_rom_159d8(const uint8_t *entry);
 void sis_rom_15bd0(struct sis_marble_rec *rec, int32_t a, int32_t b);
 

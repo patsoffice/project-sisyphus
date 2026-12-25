@@ -306,12 +306,31 @@ SIS_MOB_HEAD_AGREES(sis_drive_rec);
 
 /* Type $04: the four marble munchers, $401302 on a $60 stride. */
 struct sis_actor_rec {
-    uint8_t res_00[0x0C];    /* +$00..$0B */
+    union sis_fixed vel_x;   /* +$00  $149CA folds it into pos_x */
+    union sis_fixed vel_y;   /* +$04 */
+    uint8_t res_08[4];       /* +$08..$0B */
     union sis_fixed pos_x;   /* +$0C */
     union sis_fixed pos_y;   /* +$10 */
     union sis_fixed ground;  /* +$14 */
     uint8_t status;          /* +$18  $17D9E's third sweep skips on zero */
-    uint8_t res_19[0x0F];    /* +$19..$27 */
+    uint8_t index;           /* +$19 */
+    uint8_t mode;            /* +$1A  $14A0A dispatches on it */
+    uint8_t region;          /* +$1B  matched against the target's */
+    uint8_t res_1C[8];       /* +$1C..$23 */
+    /* +$24 AND +$25 PACE THE SEQUENCE, the pair $25FC2 spells +$5F and
+     * +$60 on a player: $14976 adds one to the first and $1497E steps
+     * when the second is no longer greater. */
+    uint8_t tick;            /* +$24 */
+    uint8_t rate;            /* +$25 */
+    /* +$26. HOW MANY ENTRIES A STEP MOVES, SIGNED and scaled by four:
+     * $1498A sign-extends it and $14992 shifts left two. Zero is a step
+     * that lands back where it was, which is one of the two ways to
+     * rewind. */
+    int8_t step;             /* +$26 */
+    /* +$27. The chase's own phase, counted up once a frame while the
+     * mode allows it: $14A28 opens the chase on 6 through $25 and
+     * $14A58 uses it, less 6, to index sis_acthop. */
+    uint8_t phase;           /* +$27 */
     /* +$28, THE PROJECTED SCREEN POSITION, and the same packing the
      * player's trail carries: $1512E builds `(col << 16) | (row &
      * $FFFF)` and $15130 stores the whole thing as one long, which is
@@ -324,9 +343,16 @@ struct sis_actor_rec {
     /* +$2C, FIVE OF THEM, WHICH IS WHAT MODE 2 CLEARS. $264E0 points
      * the cursor here and $264D4 sets the count to 5. */
     struct sis_sight_tri sight[5]; /* +$2C..$49 */
-    uint8_t res_4A[0x0E];    /* +$4A..$57 */
+    uint8_t res_4A[0x0C];    /* +$4A..$55 */
+    /* +$56. WHICH RECORD THIS ONE CHASES, as a WORD index into
+     * sis_extab_t1: $14A72 reads it with `move.w` and $14A78 scales by
+     * four. A byte here would read the wrong half. */
+    int16_t target SIS_BE;   /* +$56 */
     sis_ptr anim SIS_BE;     /* +$58  struct sis_frame ** */
-    uint8_t res_5C[4];       /* +$5C..$5F */
+    /* +$5C. WHERE THE SEQUENCE REWINDS TO, and also the second of the
+     * two rewind tests: $149A8 compares the advanced pointer against it
+     * and $149AE stores it back. */
+    sis_ptr anim_home SIS_BE; /* +$5C */
 } SIS_BE_STRUCT;
 
 SIS_CT_ASSERT(offsetof(struct sis_actor_rec, screen) == 0x28);
@@ -334,6 +360,10 @@ SIS_CT_ASSERT(sizeof(struct sis_actor_rec) == 0x60);
 SIS_CT_ASSERT(offsetof(struct sis_actor_rec, status) == 0x18);
 SIS_CT_ASSERT(offsetof(struct sis_actor_rec, pos_x) == 0x0C);
 SIS_CT_ASSERT(offsetof(struct sis_actor_rec, anim) == 0x58);
+SIS_CT_ASSERT(offsetof(struct sis_actor_rec, tick) == 0x24);
+SIS_CT_ASSERT(offsetof(struct sis_actor_rec, phase) == 0x27);
+SIS_CT_ASSERT(offsetof(struct sis_actor_rec, target) == 0x56);
+SIS_CT_ASSERT(offsetof(struct sis_actor_rec, anim_home) == 0x5C);
 SIS_CT_ASSERT(offsetof(struct sis_actor_rec, sight) == 0x2C);
 SIS_MOB_HEAD_AGREES(sis_actor_rec);
 

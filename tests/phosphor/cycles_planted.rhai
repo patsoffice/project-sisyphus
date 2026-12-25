@@ -468,6 +468,31 @@ let rows = [
                 [0x400077, 0x00], [0x400078, 0x01]],
     },
     #{
+        // $14966, planted on actor record 0 at $401302.
+        //
+        // THE ARM DRIVES THE CHASE, which is the block worth measuring:
+        // the pacing block is a counter and a compare, and the chase is
+        // two publishes, two ground queries and a divide. Mode 1 at
+        // $40131C, a phase of 6 at $401329 so the window is open, a tick
+        // under its limit at $401326 and $401327 so the sequence does
+        // not step, and a target index of 0 at $401358.
+        //
+        // IT READS 13,231 AGAINST 11,887, so 0.89x, and each part of the
+        // arm was dropped in turn: 151 cycles with no status, where the
+        // record is dead and the routine leaves at once, and about 9,050
+        // either without the mode or with the phase outside the window,
+        // where the pacing block runs and the chase does not. That last
+        // pair is the measurement worth having: a row that armed neither
+        // would have reported two thirds of the cost as if it were the
+        // whole routine.
+        "name": "14966", "at": 0x14966, "shim": "rom3_14966",
+        "from": 2200, "args": [0x401302],
+        "arm": [[0x40131A, 0x01], [0x40131C, 0x01],
+                [0x401326, 0x00], [0x401327, 0x0A],
+                [0x401329, 0x06],
+                [0x401358, 0x00], [0x401359, 0x00]],
+    },
+    #{
         "name": "177F8", "at": 0x177F8, "shim": "rom3_177f8",
         "from": 4900,
     },
