@@ -510,6 +510,31 @@ let rows = [
         "nargs": 2, "from": 370, "probes": 1,
         "density": "thirteen call sites; one call in attract, at frame 374",
     },
+    // $18CD2 HAS NO ROW HERE AND THE REASON IS MEASURED, not assumed.
+    // Every call to it crosses a frame boundary, which this oracle
+    // drops on purpose: the vblank handler's writes are not the
+    // routine's, and a probe that includes them compares two things.
+    //
+    // THE CALL SITS AT THE SAME PLACE IN THE FRAME EVERY TIME. A
+    // breakpoint on $18CD2 found attract's call 116,203 cycles into
+    // frame 1341 and the full-playthrough movie's 116,167 cycles into
+    // frame 212, and then ran 8,000 further frames of the movie
+    // without a second one. A frame is about 119,000 cycles, so the
+    // routine enters with roughly 2,800 left and cannot finish: this
+    // is not a window that was picked badly, it is the only phase the
+    // game ever calls it at.
+    //
+    // AND THE COST ROW SAYS WHY IT CANNOT FIT. cycles_planted measures
+    // 20,047 cycles for THREE objects; the site that actually runs at
+    // frame 1341 asks for 28 and the scene clear as well. There is no
+    // phase of any frame this call could complete inside.
+    //
+    // WHAT COVERS IT INSTEAD: fifteen host groups in tests/test_bobj.c,
+    // all fifteen breaks caught, including the three the board would
+    // have been best at (the random's bounds and their order, which
+    // the shared LFSR would have made visible). The cost is in
+    // cycles_planted.rhai, which plants the call and so is not subject
+    // to the frame it would otherwise have landed in.
     #{
         // $1B12A from attract, which is the SAME narrow window the
         // ab_sub row sits in: kind $1, index $0, 60 calls. It is here

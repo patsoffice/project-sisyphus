@@ -312,6 +312,32 @@ let rows = [
         // instructions with four ways out and most of the cost is the
         // tilemap extract, which is the same handful of table reads
         // whichever arm follows it.
+        // $18CD2's cost, and the only gate that can take it: every
+        // real call crosses a frame, which the effects oracle drops
+        // and ab_cycles would charge the interrupt to whichever side
+        // the phase put it in. Planted, both sides enter at the same
+        // point with the same LFSR.
+        //
+        // THE ARGUMENTS ARE A REAL CALL SITE'S, $115B4's: three objects
+        // of kind $FE. WITHOUT THEM THE ROW MEASURED NOTHING - the
+        // stack above the sentinel reads zero, the loop runs no
+        // iterations, and the first run of this row reported 223
+        // cycles against 271 for a routine whose whole cost is its
+        // loop. $18AA2 pushes $1C and $FF instead, which is 28 objects
+        // AND the scene clear: $26CFA is 4,818 bytes of someone else's
+        // work and would bury what this measures. $115B4 is the site
+        // that exercises the loop and the random without it.
+        "name": "18CD2", "at": 0x18CD2, "shim": "rom3_18cd2",
+        //
+        // IT READS 20,047 AGAINST 20,033, so 0.99x: ours is marginally
+        // the faster, which at three objects is 14 cycles in 20,000 and
+        // means the two are the same work. Most of that figure is not
+        // this routine at all - $13A98 four times and $18E6C once per
+        // object - which is the right thing for a cost row to include,
+        // since the ROM pays it too.
+        "from": 1300, "args": [3, 0xFFFFFFFE],
+    },
+    #{
         "name": "177F8", "at": 0x177F8, "shim": "rom3_177f8",
         "from": 4900,
     },

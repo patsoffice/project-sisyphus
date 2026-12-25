@@ -3839,6 +3839,17 @@ NO_ROW = {
     "expression there with one type; what that type was called is not "
     "recoverable, but that it existed is. SIS_MOB_HEAD_AGREES is what keeps "
     "it honest, and it fails on a pos_y/ground swap in any of the eight",
+    "sis_bobj": "OVERLAY: ten-byte records $18CD2 writes and $18DCA walks, "
+    "at sis_driverec's base, which already has a row for the 25 drive records "
+    "on a $56 stride. The region carries a third view as well, the terrain "
+    "grid at a stride of $B0 that $1A452 and $1A5E4 establish, and Atari "
+    "reuses it between scenes on purpose. NO CELL CAN BE SIZED BY THIS "
+    "STRUCT: $866 does not divide by ten, and the walk is bounded by "
+    "sis_bobj_count rather than by the region, so a count here would be the "
+    "port's invention and not the ROM's. Same shape of reason as "
+    "sis_mob_head above, an overlay rather than an embedding, but for a "
+    "different reason: that one has no array anywhere, this one has an array "
+    "whose extent is a byte in RAM",
     "sis_script_stream": "MIGRATED: the whole $1D40C..$1DEC0 script region is "
     "one C object, emitted by tools/scriptgen.py and checked byte for byte "
     "by `make check-scriptdata`. Its three internal jumps are real pointers "

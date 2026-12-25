@@ -173,9 +173,26 @@ def rank_callers(inventory, owned, callees, callers, limit):
     print("  `python3 tools/callsites.py <addr>` and `make candidates`.")
 
 
-def check(inventory, owned, callees):
-    """Fail if romcall.h and the ROM disagree about the frontier."""
+def check(inventory, owned, callees, indirect):
+    """Fail if romcall.h and the ROM disagree about the frontier.
+
+    AN ADDRESS A SUBSTITUTED ROUTINE TAKES IS NOT A STALE DECLARATION.
+    $18CD2 reaches $13A98 through `movea.l #$13A98,A3` and four
+    `jsr (A3)`, which the direct-call walk cannot see at all, so the
+    declaration it needs looked like a leftover. Counting those targets
+    as accounted for is what lets a routine that calls through a
+    register be substituted without the gate objecting.
+
+    THE CHECK STILL FAILS ON A REAL LEFTOVER. A declaration whose
+    address is neither called directly nor taken anywhere is still
+    reported: delete the `movea.l` from the port's reach and this comes
+    back. What it stops doing is reporting a declaration the ROM's own
+    instruction asks for.
+    """
     front = frontier_of(owned, callees)
+    reached = set()
+    for a in owned:
+        reached |= indirect.get(a, set())
     have = declared()
     errors = []
     for a in sorted(front - have):
@@ -186,7 +203,7 @@ def check(inventory, owned, callees):
             + " but src/romcall.h declares no sis_rom_"
             + f"{a:x}"
         )
-    for a in sorted(have - front):
+    for a in sorted(have - front - reached):
         errors.append(
             f"src/romcall.h declares sis_rom_{a:x} but no substituted "
             f"routine calls ${a:05X}; the declaration is stale"
@@ -199,9 +216,16 @@ def check(inventory, owned, callees):
             "graph and src/romcall.h"
         )
         return 1
+    taken = sorted((have & reached) - front)
     print(
         f"frontier ok: {len(front)} routine(s) on the boundary, each declared "
         "in src/romcall.h and no declaration stale"
+        + (
+            f"; {len(taken)} more declared for an address a port TAKES rather "
+            "than calls directly (" + ", ".join(f"${a:05X}" for a in taken) + ")"
+            if taken
+            else ""
+        )
     )
     return 0
 
@@ -228,7 +252,7 @@ def main():
     callees, callers, indirect = call_graph(inventory)
 
     if args.check:
-        return check(inventory, owned, callees)
+        return check(inventory, owned, callees, indirect)
 
     report_frontier(inventory, owned, callees, indirect)
     if args.callers:
