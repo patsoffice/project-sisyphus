@@ -50,10 +50,12 @@ static int sis_prox_near(int16_t rx, int16_t ry, int16_t x, int16_t y,
     int16_t dy = (int16_t)(ry - y);
     uint16_t adx = (uint16_t)(dx < 0 ? -dx : dx);
     uint16_t ady = (uint16_t)(dy < 0 ? -dy : dy);
-    uint16_t a;
-    uint16_t b;
     uint32_t d;
 
+    /* THE WINDOW IS THIS ROUTINE'S AND NOT THE METRIC'S. $2637A computes
+     * the same distance with no window at all, which is why the two are
+     * separate functions here: the early exits are $17D04 and $17D1A,
+     * inside this routine, and nothing in $2637A corresponds to them. */
     if ((uint16_t)(adx >> 3) > 3u) {
         return 0;
     }
@@ -61,14 +63,7 @@ static int sis_prox_near(int16_t rx, int16_t ry, int16_t x, int16_t y,
         return 0;
     }
 
-    a = (uint16_t)(adx << 4);
-    b = (uint16_t)(ady << 4);
-
-    if (a > b) {
-        d = (uint32_t)a + ((uint32_t)b >> 3) * 3u;
-    } else {
-        d = (uint32_t)b + ((uint32_t)a >> 3) * 3u;
-    }
+    d = sis_prox_metric(adx, ady);
 
     /* $17D8A SIGN-EXTENDS THE RADIUS AND $17D8C COMPARES LONGS, then
      * $17D8E branches away on unsigned less-or-same. So a negative

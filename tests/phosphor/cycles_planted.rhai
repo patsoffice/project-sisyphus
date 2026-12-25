@@ -596,7 +596,15 @@ let rows = [
          * is the walk over that level's point list - 144 entries on
          * level 5, the longest - each one a group compare and, on a
          * match, a proximity scan. Level word 4 is in effect at 9040,
-         * so this times the level-4 list. */
+         * so this times the level-4 list.
+         *
+         * 0.97x, AND IT WAS 1.06x FIRST. The metric compiled to a 16-bit
+         * shift widened afterwards with `andi.l #$FFFF`, six bytes per
+         * point where $26418 widens before shifting and spends none;
+         * writing the pick and the sum as separate statements got the
+         * ROM's order back and 816 cycles with it. The shape of that fix
+         * is in proximity.h, since $17CB8 shares the metric and is
+         * unchanged at 0.92x either way. */
         "name": "2637A", "at": 0x2637A, "shim": "rom3_2637a",
         "from": 9040, "args": [0x400018],
     },
@@ -605,15 +613,17 @@ let rows = [
          * only walks when that found nothing - so this times BOTH
          * passes, and is the honest cost of a respawn point lookup.
          *
-         * 1.00x, AND THE ROW ABOVE IS WHY. $2637A is Atari's in both
-         * legs and is almost the whole figure: 118,611 against 118,841
-         * here, where the forward pass alone measures within a few
-         * hundred cycles of the same. OUR CODE IS THE DIFFERENCE, about
-         * 230 cycles of clears and an early return, because the walk
-         * this routine exists for is not entered on this input - see
-         * oracle_effects.rhai's note, which found no recording that
-         * enters it at all. Read a change in this number as a change in
-         * $2637A's input, not in the port. */
+         * 0.89x, AND BOTH PASSES ARE NOW OURS. It read 1.00x while
+         * $2637A was Atari's and almost the whole figure; substituting
+         * the forward pass and the scan under it took 118,841 to
+         * 106,305 against an unchanged ROM leg of 118,611.
+         *
+         * THE SAVING IS THE SCAN'S, NOT THIS ROUTINE'S. The walk here is
+         * not entered on this input - see oracle_effects.rhai's note,
+         * which found no recording that enters it at all - so what this
+         * row times is the forward pass plus about 230 cycles of clears
+         * and an early return. A change in the number is a change in
+         * $17CB8 or $2637A before it is a change in this port. */
         "name": "262B2", "at": 0x262B2, "shim": "rom3_262b2",
         "from": 9040, "args": [0x400018],
     },

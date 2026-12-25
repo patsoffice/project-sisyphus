@@ -202,8 +202,7 @@ void sis_rom_264aa(struct sis_player_rec *rec, int32_t notslot)
  * OLD position; the requester runs last, so it must see every field this
  * routine sets. Those two observations pin the first and last of the
  * seven calls, and nothing else in the group can. */
-static int n_2637a, n_13966;
-static uint32_t b2637_saw_pos_x;
+static int n_13966;
 static uint32_t r13966_saw_ground, r13966_saw_pos_x;
 static uint8_t r13966_saw_cls, r13966_saw_attr;
 
@@ -220,48 +219,49 @@ static int n_17cb8;
 static int32_t cb8_answer;
 static int32_t cb8_first_x, cb8_first_y, cb8_last_x, cb8_last_y;
 static int32_t cb8_last_radius;
-
-static int r2637_finds = 1;
-
-void sis_rom_2637a(struct sis_player_rec *rec)
-{
-    n_2637a++;
-    b2637_saw_pos_x = rec->pos_x.all;
-
-    if (r2637_finds == 0) {
-        return;             /* leaves the $FF sentinel, so the walk runs */
-    }
-
-    sis_respawn_x = 300u;
-    sis_respawn_y = 164u;
-    sis_respawn_attr = 0x5Au;
-}
+static int32_t cb8_reject_x, cb8_reject_y;
+static uint32_t cb8_saw_pos_x;
 
 /* sis_prox's stub ($17CB8), and it is a stub and not the port because
  * this binary links no proximity.c: the real scan's answer would depend
- * on where the marbles are, and group P is about the walk. The scan's
- * own behavior is tests/test_proximity.c's.
+ * on where the marbles are, and these groups are about the two searches.
+ * The scan's own behavior is tests/test_proximity.c's.
+ *
+ * IT IS ALSO WHERE THE SEARCH ITSELF IS NOW WATCHED. $2637A used to be a
+ * ROM call with a stub of its own, which is what counted entries and read
+ * the record it was handed; the port took its place, so the nearest thing
+ * still observable from outside is its first probe. cb8_saw_pos_x
+ * therefore carries what b2637_saw_pos_x did, and keeps N7's ordering
+ * check intact.
  *
  * THE FIRST PROBE AND THE LAST ARE BOTH KEPT, because the
  * two things group P has to show are that the walk STARTS on the
  * terminator and that it then runs BACKWARDS: the first x pins the
  * former at 2044 and the last pins which entry matched. cb8_answer lets
  * a case make the scan reject every point, which is the only way to
- * reach the no-match path. */
+ * reach the no-match path.
+ *
+ * cb8_reject_x REJECTS ONE POINT RATHER THAN ALL OF THEM, which is what
+ * separates "the occupied point was skipped" from "the search gave up":
+ * with cb8_answer alone every case that reaches the scan rejects
+ * everything, and a port that lowered its best-so-far BEFORE asking would
+ * agree with that. */
 int32_t sis_prox(const struct sis_player_rec *rec, int32_t x, int32_t y,
                  int32_t radius)
 {
-    (void)rec;
-
     if (n_17cb8 == 0) {
         cb8_first_x = x;
         cb8_first_y = y;
+        cb8_saw_pos_x = rec->pos_x.all;
     }
     cb8_last_x = x;
     cb8_last_y = y;
     cb8_last_radius = radius;
     n_17cb8++;
 
+    if (cb8_reject_x != 0 && x == cb8_reject_x && y == cb8_reject_y) {
+        return 1;
+    }
     return cb8_answer;
 }
 
@@ -1566,7 +1566,9 @@ static void group_n_respawn_slot(void)
     struct sis_player_rec *r = &sis_slots[0];
 
     reset(1, 1);
-    n_2637a = 0;
+    n_17cb8 = 0;
+    cb8_answer = 0;
+    cb8_reject_x = 0;
     n_13966 = 0;
     n_1bab2 = 0;
     n_1cc62 = 0;
@@ -1599,16 +1601,24 @@ static void group_n_respawn_slot(void)
     r->trail[1].all = 0xBBBBBBBBu;
     r->trail[2].all = 0xCCCCCCCCu;
     r->rose_phase = 7;
+    /* POISONED BECAUSE THE REAL ANSWER IS ZERO. The forward pass finds an
+     * attr-0 point here, and a zeroed record already holds zero, so
+     * without this the copy below could be deleted and N1 would pass. */
+    r->spawn_attr = 0x77;
 
     sis_rsetup(r);
 
     /* N1: THE POSITION, from the two cells the search answered with.
-     * $25928 reads the long and $25930 shifts it left sixteen, so 300
-     * becomes $012C0000 and not $0000012C: the cell is the whole part and
-     * the fraction below it is zero. */
-    check(r->pos_x.all == 0x012C0000u, "N1 pos_x is respawn_x in the high half");
-    check(r->pos_y.all == 0x00A40000u, "N1 and pos_y is respawn_y");
-    check(r->spawn_attr == 0x5Au, "N1 the attribute came across");
+     * $25928 reads the long and $25930 shifts it left sixteen, so 116
+     * becomes $00740000 and not $00000074: the cell is the whole part and
+     * the fraction below it is zero.
+     *
+     * 116 AND 92 ARE THE REAL LIST'S. Level 1's nearest group-0 point to
+     * tile (0,0) is (14,11), which is 14*8+4 and 11*8+4. The stub this
+     * replaced answered 300 and 164, numbers no list holds. */
+    check(r->pos_x.all == 0x00740000u, "N1 pos_x is respawn_x in the high half");
+    check(r->pos_y.all == 0x005C0000u, "N1 and pos_y is respawn_y");
+    check(r->spawn_attr == 0, "N1 the attribute came across");
     check(r->ground.all == GROUND_ANSWER, "N1 ground takes 1cc62's answer");
 
     /* N2: THE CLEARS. Five longs and three bytes, and the three bytes are
@@ -1659,21 +1669,21 @@ static void group_n_respawn_slot(void)
     /* N7: THE CALL COUNTS AND THE ORDER. Two queries because
      * sis_screen_track makes one of its own on top of $25954's; one
      * ground; one search; one requester. */
-    check(n_2637a == 1 && n_13966 == 1,
-          "N7 the search and the requester ran once each");
+    check(n_17cb8 == 5 && n_13966 == 1,
+          "N7 the search probed all five group-0 points, the requester ran once");
     check(n_1bab2 == 2, "N7 the point was published twice, once by the tracker");
     check(n_1cc62 == 1, "N7 and the ground was queried once");
 
     /* THE SEARCH RAN FIRST: it saw the position the record came in with,
      * so $25922 precedes $25932. Reversing those two makes this read
-     * $012C0000. */
-    check(b2637_saw_pos_x == 0xDEADBEEFu,
+     * $00740000, the position the search is about to produce. */
+    check(cb8_saw_pos_x == 0xDEADBEEFu,
           "N7 the search saw the old position, so it ran before the store");
 
     /* AND THE REQUESTER RAN LAST, seeing all four of these set. */
-    check(r13966_saw_pos_x == 0x012C0000u
+    check(r13966_saw_pos_x == 0x00740000u
               && r13966_saw_ground == GROUND_ANSWER
-              && r13966_saw_cls == 0 && r13966_saw_attr == 0x5Au,
+              && r13966_saw_cls == 0 && r13966_saw_attr == 0,
           "N7 the requester saw the finished record");
 }
 
@@ -1749,13 +1759,13 @@ static void group_o_spawn_planter(void)
      * stubbed, so the two ROM calls it makes are the evidence it ran;
      * group N above is what says those calls mean what they mean. */
     reset(1, 1);
-    n_2637a = 0;
+    n_17cb8 = 0;
     n_13966 = 0;
     n_158ac = 0;
     r->countdown = 0;
     r->losses = 0x1234;
     sis_rspawn(r, 4);
-    check(n_2637a == 1 && n_13966 == 1, "O6 sub-op 4 ran the slot setup");
+    check(n_17cb8 == 5 && n_13966 == 1, "O6 sub-op 4 ran the slot setup");
     check(r->script_5A == 0, "O6 and clears the script rather than setting it");
     check(r->mode == 4, "O6 and sets mode 4");
     check(r->losses == 0x1235, "O6 and counts the lost marble");
@@ -1787,9 +1797,9 @@ static void group_o_spawn_planter(void)
           "O8 $102 takes the sub-op 2 arm");
 
     reset(1, 1);
-    n_2637a = 0;
+    n_17cb8 = 0;
     sis_rspawn(r, -256 + 4);
-    check(r->mode == 4 && n_2637a == 1,
+    check(r->mode == 4 && n_17cb8 == 5,
           "O8 and a negative long with low byte 4 takes the setup arm");
 }
 
@@ -1810,20 +1820,23 @@ static void group_p_spawn_search(void)
 {
     struct sis_player_rec *r = &sis_slots[0];
 
-    /* P1: THE EARLY RETURN. A search that answers leaves the sentinel
-     * cleared, and then nothing is probed at all. Deleting the `return`
-     * makes this read 2 and overwrites the answer. */
+    /* P1: THE EARLY RETURN. The forward pass answers here, so the
+     * sentinel is gone and the backward walk never runs. Level 0's
+     * nearest group-0 point to tile (0,0) is (10,22), and 23 probes is
+     * that group's whole population: the walk would add 60 more and
+     * overwrite the answer with (484,460), which is what deleting the
+     * `return` produces. */
     memset(r, 0, sizeof(*r));
     sis_level = 0;
-    n_2637a = 0;
     n_17cb8 = 0;
     cb8_answer = 0;
-    r2637_finds = 1;
+    cb8_reject_x = 0;
     sis_rfind(r);
-    check(n_2637a == 1, "P1 the nearest-point search ran");
-    check(n_17cb8 == 0, "P1 and a found point skips the walk entirely");
-    check(sis_respawn_x == 300u && sis_respawn_attr == 0x5Au,
-          "P1 and its answer is left alone");
+    check(sis_respawn_x == 84u && sis_respawn_y == 180u,
+          "P1 the forward pass answered with its nearest point");
+    check(sis_respawn_attr == 0, "P1 and published that point's attr");
+    check(n_17cb8 == 23,
+          "P1 and only the forward pass probed, so the walk was skipped");
 
     /* P2: THE CLEARS HAPPEN BEFORE THE CALL. $262C2 and $262C8 zero the
      * two position cells and $262CE puts $FF in the attr, all before
@@ -1834,11 +1847,10 @@ static void group_p_spawn_search(void)
     sis_respawn_y = 0x5678u;
     sis_respawn_attr = 0x11u;
     sis_level = 0;
-    n_2637a = 0;
     n_17cb8 = 0;
     cb8_answer = 1;              /* the scan rejects every point */
-    r2637_finds = 0;             /* and the nearest-point search finds none */
-    r->respawn_group = 100;      /* a group no list holds */
+    cb8_reject_x = 0;
+    r->respawn_group = 100;      /* a group no list holds, in either pass */
     sis_rfind(r);
     check(sis_respawn_x == 0 && sis_respawn_y == 0,
           "P2 both position cells were cleared first");
@@ -1870,14 +1882,17 @@ static void group_p_spawn_search(void)
     sis_level = 0;
     n_17cb8 = 0;
     cb8_answer = 0;
-    r2637_finds = 0;
+    cb8_reject_x = 0;
     r->respawn_group = 5;
     sis_rfind(r);
     check(sis_respawn_x == 612u && sis_respawn_y == 556u,
           "P5 group 5 found the last attr-4 point, so it walked backwards");
     check(sis_respawn_attr == 4u, "P5 and published that point's attr");
-    check(n_17cb8 == 2,
-          "P5 the terminator was probed, then the match, and no more");
+    /* FOUR PROBES, NOT TWO: the forward pass asks about both of level
+     * 0's group-5 points before failing on range, and only then does the
+     * walk probe the terminator and the match. */
+    check(n_17cb8 == 4,
+          "P5 both passes probed, the walk stopping at its first match");
 
     /* P6: GROUP ZERO IS NOT DECREMENTED. $2630E branches past the subq
      * when the byte is zero, so group 0 searches attr 0 rather than -1.
@@ -1887,7 +1902,7 @@ static void group_p_spawn_search(void)
     sis_level = 4;
     n_17cb8 = 0;
     cb8_answer = 0;
-    r2637_finds = 0;
+    cb8_reject_x = 0;
     r->respawn_group = 0;
     sis_rfind(r);
     check(sis_respawn_x == 1044u && sis_respawn_y == 948u,
@@ -1901,12 +1916,13 @@ static void group_p_spawn_search(void)
     sis_level = 4;
     n_17cb8 = 0;
     cb8_answer = 1;
-    r2637_finds = 0;
+    cb8_reject_x = 0;
     r->respawn_group = 0;
     sis_rfind(r);
     check(sis_respawn_attr == 0xFFu,
           "P7 a nonzero scan answer rejects the point");
-    check(n_17cb8 == 105, "P7 and the whole list was walked");
+    check(n_17cb8 == 138,
+          "P7 and both passes walked their whole lists, 33 then 105");
 
     /* P8: THE GROUP BYTE IS SIGNED. $26306 is a `move.b` into a word
      * that $2630A sign-extends, so $FF is -1 and -1 is not zero: the
@@ -1919,11 +1935,168 @@ static void group_p_spawn_search(void)
     sis_level = 0;
     n_17cb8 = 0;
     cb8_answer = 0;
-    r2637_finds = 0;
+    cb8_reject_x = 0;
     r->respawn_group = -1;
     sis_rfind(r);
     check(sis_respawn_attr == 0xFFu, "P8 group -1 matches nothing");
     check(n_17cb8 == 60, "P8 and it walked every point looking");
+}
+
+/* GROUP Q: $2637A, the forward pass, driven directly.
+ *
+ * GROUP P REACHES IT THROUGH $262B2 AND CANNOT SEE MOST OF IT. There the
+ * forward pass either answers or does not, and every case that gets as
+ * far as the backward walk is one where it answered nothing, so the
+ * reasons it declines are invisible. These drive it on its own.
+ *
+ * LEVEL 0'S GROUP 5 IS THE SUBJECT throughout, because it holds exactly
+ * two points, (61,64) and (62,65), and two is the smallest population any
+ * group on any level has. One point could not show that the NEAREST wins;
+ * three would let a case pass on the wrong one by coincidence. */
+static void group_q_forward_pass(void)
+{
+    struct sis_player_rec *r = &sis_slots[0];
+
+    /* Q1: $300 IS A RANGE LIMIT. From tile (109,64) the far point is at
+     * exactly $300 and the near one at $2F6, so the bound admits one of
+     * the two; one tile further out puts both past it and the pass
+     * declines with the cells untouched. The probe count is 2 either way,
+     * which is what says the difference is the bound and not the walk
+     * stopping early.
+     *
+     * IT ALSO PINS THE BOUND AS EXCLUSIVE. $2645C's `bcc` skips on
+     * equal, so the point sitting at exactly $300 is refused; a `bhi`
+     * there would take it and answer (492,516) instead. */
+    memset(r, 0, sizeof(*r));
+    sis_level = 0;
+    sis_respawn_attr = 0xFFu;
+    sis_respawn_x = 0;
+    sis_respawn_y = 0;
+    n_17cb8 = 0;
+    cb8_answer = 0;
+    cb8_reject_x = 0;
+    r->respawn_group = 5;
+    r->last_tile_x = 109;
+    r->last_tile_y = 64;
+    sis_rnear(r);
+    check(sis_respawn_x == 500u && sis_respawn_y == 524u,
+          "Q1 the point inside $300 was taken and the one at $300 was not");
+    check(sis_respawn_attr == 5u, "Q1 and its attr is the group, undecremented");
+    check(n_17cb8 == 2, "Q1 both points were probed");
+
+    memset(r, 0, sizeof(*r));
+    sis_level = 0;
+    sis_respawn_attr = 0xFFu;
+    sis_respawn_x = 0;
+    sis_respawn_y = 0;
+    n_17cb8 = 0;
+    r->respawn_group = 5;
+    r->last_tile_x = 110;
+    r->last_tile_y = 64;
+    sis_rnear(r);
+    check(sis_respawn_attr == 0xFFu,
+          "Q1 one tile further out puts both past the bound");
+    check(sis_respawn_x == 0 && sis_respawn_y == 0,
+          "Q1 and a declining pass writes nothing at all");
+    check(n_17cb8 == 2, "Q1 having probed both of them anyway");
+
+    /* Q2: THE NEAREST WINS, NOT THE FIRST. Standing on the second of the
+     * two points makes it the answer at a distance of zero while the
+     * first, listed earlier, is 22 away. A pass that kept its first
+     * acceptable match would answer (492,516). */
+    memset(r, 0, sizeof(*r));
+    sis_level = 0;
+    sis_respawn_attr = 0xFFu;
+    n_17cb8 = 0;
+    r->respawn_group = 5;
+    r->last_tile_x = 62;
+    r->last_tile_y = 65;
+    sis_rnear(r);
+    check(sis_respawn_x == 500u && sis_respawn_y == 524u,
+          "Q2 the later point won because it was nearer");
+
+    /* Q3: THE SCAN IS ASKED BEFORE THE DISTANCE IS COMPARED. Standing on
+     * the FIRST point makes it the answer at zero, after which no second
+     * point can improve on it. $2644E still calls the scan about that
+     * second point, and $2645C compares only afterwards, so the count is
+     * 2 and not 1. Testing `d < best` first would be faster, would read
+     * 1 here, and would stop writing sis_prox_idx for points it skips. */
+    memset(r, 0, sizeof(*r));
+    sis_level = 0;
+    sis_respawn_attr = 0xFFu;
+    n_17cb8 = 0;
+    r->respawn_group = 5;
+    r->last_tile_x = 61;
+    r->last_tile_y = 64;
+    sis_rnear(r);
+    check(sis_respawn_x == 492u && sis_respawn_y == 516u,
+          "Q3 the nearer first point held its place");
+    check(n_17cb8 == 2,
+          "Q3 and the farther one was probed before being dismissed");
+
+    /* Q4: AN OCCUPIED POINT IS SKIPPED WITHOUT LOWERING THE BEST. The
+     * same case with the winner occupied: the runner-up is 22 away, which
+     * only passes if the zero was never recorded. A port that assigned
+     * its best before asking the scan would carry 0 forward and refuse
+     * the runner-up, leaving the sentinel. */
+    memset(r, 0, sizeof(*r));
+    sis_level = 0;
+    sis_respawn_attr = 0xFFu;
+    n_17cb8 = 0;
+    cb8_reject_x = 492;
+    cb8_reject_y = 516;
+    r->respawn_group = 5;
+    r->last_tile_x = 61;
+    r->last_tile_y = 64;
+    sis_rnear(r);
+    cb8_reject_x = 0;
+    check(sis_respawn_x == 500u && sis_respawn_y == 524u,
+          "Q4 the occupied winner was skipped and the runner-up taken");
+    check(sis_respawn_attr == 5u, "Q4 and the runner-up's attr published");
+
+    /* Q5: THE GROUP IS NOT DECREMENTED. Group 4 from this same spot finds
+     * its own nearest point, (65,72), at 524 and 580. $262B2's walk
+     * subtracts one before matching and this pass does not, so a port
+     * that shared one group value between them would search attr 3 here
+     * and answer (532,460) after 10 probes instead of 8. Both halves are
+     * checked because either alone could be reached another way. */
+    memset(r, 0, sizeof(*r));
+    sis_level = 0;
+    sis_respawn_attr = 0xFFu;
+    n_17cb8 = 0;
+    r->respawn_group = 4;
+    r->last_tile_x = 61;
+    r->last_tile_y = 64;
+    sis_rnear(r);
+    check(sis_respawn_x == 524u && sis_respawn_y == 580u,
+          "Q5 group 4 searched attr 4 and not attr 3");
+    check(sis_respawn_attr == 4u, "Q5 and published attr 4");
+    check(n_17cb8 == 8, "Q5 having probed group 4's eight points");
+
+    /* Q6: A TIE GOES TO THE EARLIER POINT. At tile (61,65) the two are
+     * equidistant, one a tile away on each axis, so both come out at 16.
+     * $2645C skips on `bcc`, carry-clear, which is unsigned
+     * greater-or-EQUAL, so the second cannot displace the first. `bhi`
+     * there, or a `<=` here, answers (500,524) instead.
+     *
+     * Q3 PINS THE SAME BRANCH LESS SHARPLY: there the loser was farther
+     * away and would be refused by either spelling. This is the case that
+     * separates them.
+     *
+     * THE UNITS ARE PINNED BY Q1 AND NOT HERE. A pass that read these two
+     * fields as pixels would multiply every distance by eight and put
+     * Q1's near point at $17B0, far outside the bound, so that case fails
+     * first; a case of its own would be a second witness to one edit. */
+    memset(r, 0, sizeof(*r));
+    sis_level = 0;
+    sis_respawn_attr = 0xFFu;
+    n_17cb8 = 0;
+    r->respawn_group = 5;
+    r->last_tile_x = 61;
+    r->last_tile_y = 65;
+    sis_rnear(r);
+    check(sis_respawn_x == 492u && sis_respawn_y == 516u,
+          "Q6 the earlier of two equidistant points kept the answer");
 }
 
 int main(void)
@@ -1944,6 +2117,7 @@ int main(void)
     group_n_respawn_slot();
     group_o_spawn_planter();
     group_p_spawn_search();
+    group_q_forward_pass();
 
     if (fails != 0) {
         printf("test_setup: %d failure(s)\n", fails);

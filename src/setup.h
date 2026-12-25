@@ -28,11 +28,20 @@ void sis_rose_seed(struct sis_player_rec *rec);
  * A2. The five cells it works through - sis_respawn_x, sis_respawn_y,
  * sis_respawn_attr, sis_tile_x and sis_tile_y - are absolutes in the
  * body, so they are variables here and not parameters. */
+/* $2637A, the forward pass: the nearest free point of the record's own
+ * group, within $300 of where it last was.
+ *
+ * CONST BECAUSE IT ONLY READS THE RECORD: the group at +$1D and the two
+ * tile words at +$32 and +$34, and nothing else. The answer leaves
+ * through the same three map cells $262B2 uses, and leaving them alone
+ * is how it reports that it found nothing. */
+void sis_rnear(const struct sis_player_rec *rec);
+
 /* $262B2, the spawn-point search. It answers through sis_respawn_x,
  * sis_respawn_y and sis_respawn_attr rather than a return value, which
  * is the ROM's own interface and the reason sis_rsetup reads those three
  * cells back on the next three lines. */
-void sis_rfind(struct sis_player_rec *rec);
+void sis_rfind(const struct sis_player_rec *rec);
 
 void sis_rsetup(struct sis_player_rec *rec);
 

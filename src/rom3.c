@@ -176,14 +176,25 @@ rom3_17cb8(const struct sis_player_rec *self, int32_t x, int32_t y,
     return sis_prox(self, x, y, radius);
 }
 
+/* $2637A: a record pointer at $8(A6) under its own link, nothing
+ * returned. ONE call site, $2644E in $262B2, and that routine is ours
+ * too, so this entry exists for Atari's image rather than for traffic. */
+void rom3_2637a(const struct sis_player_rec *rec);
+
+__attribute__((section(".rom3_shim"))) void
+rom3_2637a(const struct sis_player_rec *rec)
+{
+    sis_rnear(rec);
+}
+
 /* $262B2: a record pointer at $4(SP), nothing returned. ONE call site,
  * $25922 in $2591A, and that routine is ours, so in ROM3 the caller
  * reaches sis_rfind directly and this entry is left for Atari's own
  * image to resolve against. */
-void rom3_262b2(struct sis_player_rec *rec);
+void rom3_262b2(const struct sis_player_rec *rec);
 
 __attribute__((section(".rom3_shim"))) void
-rom3_262b2(struct sis_player_rec *rec)
+rom3_262b2(const struct sis_player_rec *rec)
 {
     sis_rfind(rec);
 }

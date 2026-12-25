@@ -145,7 +145,24 @@ struct sis_player_rec {
      * history being dropped without disturbing where the record
      * currently is. */
     union sis_screenpos trail[3]; /* +$1E..$29 */
-    uint8_t res_2A[12];      /* +$2A..$35 */
+    uint8_t res_2A[8];       /* +$2A..$31 */
+    /* WHERE THE MARBLE LAST WAS, IN TILES, and the origin $2637A
+     * measures its spawn-point search from.
+     *
+     * $253BC writes both, from the fixed-point position at +$C and +$10
+     * shifted right by $13: sixteen to drop the fraction and three more
+     * to go from pixels to tiles. It writes them ONLY while
+     * support_state is zero, so this is the last position the marble
+     * held in its ordinary state rather than its position now. The same
+     * guarded copy takes +$14 into +$2A and the spawn group from +$1B
+     * into +$1D, which is why those three move together.
+     *
+     * SIGNED, because $263D2 and $263EC subtract the point's tile from
+     * them with `sub.w` and test the result with `tst.w`/`bge`: the
+     * difference is read as signed, and a tile index is only 0..255, so
+     * the sign has to come from these. */
+    int16_t last_tile_x;     /* +$32 */
+    int16_t last_tile_y;     /* +$34 */
     uint8_t support_state;   /* +$36 */
     uint8_t res_37[31];      /* +$37..$55 */
     uint8_t drag;            /* +$56 */
@@ -264,6 +281,12 @@ SIS_CT_ASSERT(offsetof(struct sis_player_rec, spawn_attr) == 0x1B);
  * trail[1] at +$22's low half while the base assert stayed green. */
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, trail) == 0x1E);
 SIS_CT_ASSERT(sizeof ((struct sis_player_rec *)0)->trail == 12);
+/* BOTH, because splitting a reserved run can put the pair at the right
+ * stride and the wrong place: an res_2A of 9 would leave last_tile_y at
+ * +$35 with last_tile_x still correct, and $2637A would read a byte of
+ * each. */
+SIS_CT_ASSERT(offsetof(struct sis_player_rec, last_tile_x) == 0x32);
+SIS_CT_ASSERT(offsetof(struct sis_player_rec, last_tile_y) == 0x34);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, support_state) == 0x36);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, drag) == 0x56);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, countdown) == 0x57);

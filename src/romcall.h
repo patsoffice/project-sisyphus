@@ -94,17 +94,6 @@ static inline void sis_rom_264aa(struct sis_player_rec *rec, int32_t notslot)
  * $13966 IS THE REQUESTER and is called last, after everything this
  * routine sets. It reads sis_level and gates on 4, so it is a
  * level-dependent tail rather than part of the placement. */
-/* $2637A, THE NEAREST-POINT SEARCH, and sis_rfind's first call. One
- * argument, a player record: $26382 is `movea.l (0x8,A6),A2` under a
- * link. It walks the same sis_respawntab list FORWARDS, keeps the
- * nearest entry whose attr matches the record's respawn_group, and
- * answers through the same three map cells, so this is void for the
- * reason $262B2's shim was. */
-static inline void sis_rom_2637a(struct sis_player_rec *rec)
-{
-    SIS_ROM_FN(0x2637Au, void (*)(struct sis_player_rec *))(rec);
-}
-
 static inline void sis_rom_13966(struct sis_player_rec *rec)
 {
     SIS_ROM_FN(0x13966u, void (*)(struct sis_player_rec *))(rec);
@@ -133,7 +122,6 @@ static inline void sis_rom_158ac(int32_t sound)
  * call from the ROM's own snapshot so both runs enter the genuine
  * callees with identical state. */
 void sis_rom_264aa(struct sis_player_rec *rec, int32_t notslot);
-void sis_rom_2637a(struct sis_player_rec *rec);
 void sis_rom_13966(struct sis_player_rec *rec);
 void sis_rom_158ac(int32_t sound);
 

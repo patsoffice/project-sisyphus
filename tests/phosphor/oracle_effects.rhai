@@ -1846,9 +1846,13 @@ let rows = [
         //
         // THE TEETH NOTE THAT STOOD HERE WAS FOR THE RETIRED PORT. It
         // cited inverting the group compare at $263B6, which is inside
-        // $2637A: Atari's code now, so that break is not ours to make
-        // and said nothing about this port. Breaking $263B6 today
-        // changes both legs equally.
+        // $2637A, and said nothing about this port while that routine
+        // was Atari's in both legs.
+        //
+        // $2637A IS OURS AGAIN NOW, so that break is ours to make once
+        // more - and it fails the $2637A row below rather than this one,
+        // which is the same division as before: this row sees that the
+        // call happened, the row below sees what it answered.
         "density": "1 call in frame 943; proves only that $2637A is" +
                    " called with this record",
     },
@@ -1857,6 +1861,23 @@ let rows = [
         // finds a CLOSER point than the best so far, so it is sparser
         // than $262B2 above and worth having anyway: the row above
         // cannot tell which of the two passes produced a result.
+        //
+        // ONE PROBE, AND IT IS LIVE. Decrementing the group fails it with
+        // 9 bytes differing, which is all three answer cells: the pass
+        // finds a point at frame 943, so this row compares a real answer
+        // rather than an untouched set of cells.
+        //
+        // WHAT IT CANNOT SEE IS HOW THE ANSWER WAS REACHED. Two further
+        // breaks pass it untouched. Seeding the best-so-far with
+        // $FFFFFFFF instead of $300 removes the range limit, and at this
+        // frame the found point is well inside it either way. Comparing
+        // the distance BEFORE asking the scan skips probes the ROM makes,
+        // and the cell those probes would write, sis_prox_idx, ends on the
+        // same value because nothing was near the points that got
+        // skipped. Both fail several named cases in group Q of
+        // tests/test_setup.c, which is where the mechanism lives: the
+        // range limit, the tie, the probe order and the occupied-point
+        // skip are all host cases, and this row is the answer's.
         "name": "2637A",
         "at": 0x2637A,
         "port": "sis_rnear",
@@ -1864,8 +1885,7 @@ let rows = [
         "movie": "all_levels",
         "from": 943,
         "probes": 1,
-        // Same single call and the same teeth result as $262B2 above.
-        "density": "1 call in frame 943",
+        "density": "1 call in frame 943; the answer, not the search",
     },
     #{
         // $1BB28, the enemy-record publish. One pointer, and it writes

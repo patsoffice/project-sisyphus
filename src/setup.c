@@ -117,6 +117,86 @@ void sis_rose_seed(struct sis_player_rec *rec)
     }
 }
 
+/* $2637A: the nearest free spawn point of the record's group
+ * (FUN_0002637a).
+ *
+ * THE FIRST OF THE TWO SEARCHES. It walks sis_respawntab forwards from
+ * the base, keeps the nearest point whose attr equals the record's spawn
+ * group and that no record is standing on, and writes the three answer
+ * cells only when it improves on what it has. $262B2 clears the sentinel
+ * before calling and reads it back after, so leaving the cells alone is
+ * how this reports failure.
+ *
+ * $300 IS A RANGE LIMIT, NOT AN INITIAL VALUE. $263AA seeds the
+ * best-so-far with it and $2645C keeps only a strictly smaller distance,
+ * so a point farther than $300 in the metric is never taken however
+ * empty the list is. On level 0 a marble asking for group 4 from tile
+ * (0,0) probes all eight of that group's points and accepts none of
+ * them: the whole group is out of range. THAT IS WHY $262B2 HAS A
+ * FALLBACK AT ALL, and a port that treated $300 as a mere starting
+ * sentinel would answer where the ROM declines to.
+ *
+ * THE SCAN IS ASKED BEFORE THE DISTANCE IS COMPARED. $2644E calls
+ * $17CB8, $26454 tests its answer and $2645A skips the point, and only
+ * then does $2645C compare the distance. So every attr match costs a
+ * full three-array sweep even when it is farther than the best already
+ * found, and each one that is near something leaves sis_prox_idx behind.
+ * Testing the cheap comparison first would be faster and would both
+ * change that cell and cut the routine's cost.
+ *
+ * THE DISTANCE IS IN TILES AND THE SCAN IS ASKED IN PIXELS. $263D2
+ * subtracts the point's tile index from last_tile_x, while $2642C turns
+ * the same index into a pixel with `asl.l #3` and `addq.w #4`. Both are
+ * the same point; only the units differ, and the metric's $300 therefore
+ * bounds a distance in tiles.
+ *
+ * THE GROUP IS NOT DECREMENTED HERE. $2639A sign-extends respawn_group
+ * and $263BC compares it against the zero-extended attr as it stands.
+ * $262B2's own walk subtracts one first, which is the off-by-one
+ * recorded there; a port that shared one group value between the two
+ * searches would break whichever it did not match. A negative group
+ * matches no attr, since the compare is against a byte widened to a
+ * word.
+ */
+void sis_rnear(const struct sis_player_rec *rec)
+{
+    const struct sis_respawn_pt *pt = sis_respawntab[sis_level];
+    int16_t group = (int16_t)rec->respawn_group;
+    uint32_t best = 0x300u;
+
+    for (; pt->tile_x != 0xFFu; ++pt) {
+        int16_t dx;
+        int16_t dy;
+        int16_t x;
+        int16_t y;
+        uint32_t d;
+
+        if ((int16_t)pt->attr != group) {
+            continue;
+        }
+
+        dx = (int16_t)(rec->last_tile_x - (int16_t)pt->tile_x);
+        dy = (int16_t)(rec->last_tile_y - (int16_t)pt->tile_y);
+        d = sis_prox_metric((uint16_t)(dx < 0 ? -dx : dx),
+                            (uint16_t)(dy < 0 ? -dy : dy));
+
+        x = (int16_t)(pt->tile_x * 8 + 4);
+        y = (int16_t)(pt->tile_y * 8 + 4);
+
+        if (sis_prox(rec, x, y, 0x180) != 0) {
+            continue;
+        }
+        if (d >= best) {
+            continue;
+        }
+
+        best = d;
+        sis_respawn_x = (uint32_t)(int32_t)x;
+        sis_respawn_y = (uint32_t)(int32_t)y;
+        sis_respawn_attr = pt->attr;
+    }
+}
+
 /* $262B2: find a spawn point for one slot (FUN_000262b2).
  *
  * TWO SEARCHES, AND THIS IS THE SECOND. It clears the three answer cells,
@@ -149,7 +229,7 @@ void sis_rose_seed(struct sis_player_rec *rec)
  * Nothing reads them in between, so the order is not observable through
  * the cells; it is observable in the write log the effects oracle keeps,
  * which is the only reason to spell it the ROM's way. */
-void sis_rfind(struct sis_player_rec *rec)
+void sis_rfind(const struct sis_player_rec *rec)
 {
     const struct sis_respawn_pt *pt;
     const struct sis_respawn_pt *before;
@@ -159,7 +239,7 @@ void sis_rfind(struct sis_player_rec *rec)
     sis_respawn_x = 0;
     sis_respawn_attr = 0xFFu;
 
-    sis_rom_2637a(rec);
+    sis_rnear(rec);
     if (sis_respawn_attr != 0xFFu) {
         return;
     }
