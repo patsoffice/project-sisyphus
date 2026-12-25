@@ -242,6 +242,29 @@ extern const uint32_t sis_birdsound[SIS_BIRDSPAWN_COUNT];
 SIS_CT_ASSERT(sizeof(sis_birdspawn) == SIS_BIRDSPAWN_COUNT * 2);
 SIS_CT_ASSERT(sizeof(sis_birdsound) == SIS_BIRDSPAWN_COUNT * 4);
 
+/* $20BB4, THE ATTRACT MARBLES' COLORS. Eight palette banks, two sets
+ * per bank and three words per set: $26CFA picks between the sets with
+ * a coin flip and writes the winner after two fixed words.
+ *
+ * SHAPED, NOT FLAT, and the ROM's own arithmetic is why: $26D0C
+ * multiplies the bank by six and $26D10 doubles it, which is the
+ * twelve-byte stride of a [2][3] of words, and $26D2C's `addq.l #6`
+ * steps to the second set. A flat array here would put those two
+ * multiplies back into the C as literals. */
+#define SIS_SCENEPAL_BANKS 8
+#define SIS_SCENEPAL_VARIANTS 2
+#define SIS_SCENEPAL_WORDS 3
+
+extern const uint16_t sis_scenepal[SIS_SCENEPAL_BANKS][SIS_SCENEPAL_VARIANTS]
+                                  [SIS_SCENEPAL_WORDS];
+
+/* NAME THE EDIT: drop a dimension, or read the sets as pairs. Either
+ * changes this sizeof, and tools/romdata.py checks the same shape
+ * against the cartridge from the other side. */
+SIS_CT_ASSERT(sizeof(sis_scenepal)
+              == SIS_SCENEPAL_BANKS * SIS_SCENEPAL_VARIANTS
+                 * SIS_SCENEPAL_WORDS * 2);
+
 /* $224CA, THE ANIMATION $19A40 HANDS EVERY RECORD IT PLACES. An address
  * and not a table: $19B44 stores this literal into the record's +$1C,
  * so what the port writes is the number itself. */

@@ -6,14 +6,25 @@
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "attract.h"
 #include "display_mob.h"
+#include "membus.h"
 #include "memmap.h"
 #include "recmap.h"
 #include "rng.h"
 #include "romcall.h"
+#include "romdata.h"
+
+/* AN IMAGE THAT REACHES THE COLOR RAM, which this file did not need
+ * until $26CFA became ours: the palette is at $B00000, so the buffer
+ * has to span eleven megabytes to let SIS_AT reach the last bank. On
+ * the heap rather than in BSS, as membus.h asks, so that ASan's
+ * redzones still catch a bank index that runs off the end. */
+#define IMAGE_LEN (SIS_PALETTE_ADDR + SIS_PALETTE_LEN)
+static uint8_t *image;
 
 /* THE RANDOM IS A SCRIPT, NOT A GENERATOR. The ROM's $13A98 is an LFSR
  * and what matters here is not which numbers come out but WHICH BOUND
@@ -29,7 +40,6 @@ static int32_t seen_bound[MAX_CALLS];
 static int n_rand;
 static int16_t forced[MAX_CALLS];
 static int n_forced;
-static int n_26cfa;
 
 /* A PORT NOW, STILL STUBBED HERE. src/rng.c is not linked into this
  * test, and should not be: these groups are about what $18CD2 does with
@@ -49,9 +59,22 @@ int16_t sis_rand(int32_t bound)
     return v;
 }
 
-void sis_rom_26cfa(void)
+/* THE SCENE CLEAR IS A PORT NOW TOO, and it is in the same file as the
+ * spawn, so this counts what it DID rather than that it was called:
+ * every bank it paints begins with the fixed $AFFF, and reset() leaves
+ * the color RAM zero. A clear that was hoisted out of the $FF test
+ * paints eight banks where this expects none. */
+static int painted(void)
 {
-    n_26cfa++;
+    int i;
+    int n = 0;
+
+    for (i = 0; i != SIS_SCENEPAL_BANKS; i++)
+        if (at_u16(SIS_PALETTE_ADDR + SIS_SCENEPAL_AT
+                   + (uint32_t)i * SIS_SCENEPAL_STRIDE)
+            == SIS_SCENEPAL_FIXED0)
+            n++;
+    return n;
 }
 
 /* $18E6C's two arguments, recorded in order. */
@@ -74,9 +97,9 @@ static void reset(void)
     n_rand = 0;
     n_forced = 0;
     n_add = 0;
-    n_26cfa = 0;
     memset(seen_bound, 0, sizeof seen_bound);
     memset(forced, 0, sizeof forced);
+    memset(SIS_AT(SIS_PALETTE_ADDR), 0, SIS_PALETTE_LEN);
 }
 
 static void force(const int16_t *vals, int n)
@@ -91,6 +114,10 @@ static void force(const int16_t *vals, int n)
 int main(void)
 {
     struct sis_attract_marble *b = sis_attract_all();
+
+    image = calloc(1, IMAGE_LEN);
+    assert(image != NULL);
+    sis_host_image = image;
 
     /* ---- A: the fields, each at the top of its own bound ---------- */
     {
@@ -122,7 +149,7 @@ int main(void)
         /* A5: a non-negative kind is taken as given, shifted by 11,
          * and asks the random for nothing. */
         assert(b[0].kind == (int16_t)(3u << 11));
-        assert(n_26cfa == 0);
+        assert(painted() == 0);
     }
 
     /* ---- B: the velocity is pushed AWAY from zero ------------------ */
@@ -150,12 +177,19 @@ int main(void)
 
     /* ---- C: the three arms of the kind byte ------------------------ */
     {
-        /* C1: $FF clears the scene and draws from EIGHT. */
+        /* C1: $FF REPAINTS THE PALETTES AND DRAWS FROM EIGHT, and the
+         * random's bounds are what put the two in order: eight 2s for
+         * the eight banks come FIRST, then the four position bounds,
+         * then the kind. A port that repainted after the record loop
+         * would leave the same palettes and a different bound order. */
         reset();
         sis_attract_spawn(1, 0xFF);
-        assert(n_26cfa == 1);
-        assert(n_rand == 5);
-        assert(seen_bound[4] == 8);
+        assert(painted() == SIS_SCENEPAL_BANKS);
+        assert(n_rand == SIS_SCENEPAL_BANKS + 5);
+        assert(seen_bound[0] == 2);
+        assert(seen_bound[SIS_SCENEPAL_BANKS - 1] == 2);
+        assert(seen_bound[SIS_SCENEPAL_BANKS] == 0x100);
+        assert(seen_bound[SIS_SCENEPAL_BANKS + 4] == 8);
         assert(b[0].kind == (int16_t)(7u << 11));
     }
     {
@@ -165,7 +199,7 @@ int main(void)
          * $FF test gives a count of 1. */
         reset();
         sis_attract_spawn(1, 0xFE);
-        assert(n_26cfa == 0);
+        assert(painted() == 0);
         assert(n_rand == 5);
         assert(seen_bound[4] == 2);
         assert(b[0].kind == (int16_t)(1u << 11));
@@ -176,8 +210,8 @@ int main(void)
          * the whole long would miss it. */
         reset();
         sis_attract_spawn(1, 0x1FF);
-        assert(n_26cfa == 1);
-        assert(seen_bound[4] == 8);
+        assert(painted() == SIS_SCENEPAL_BANKS);
+        assert(seen_bound[SIS_SCENEPAL_BANKS + 4] == 8);
     }
 
     /* ---- D: the walk, the stride and the count --------------------- */
@@ -227,8 +261,8 @@ int main(void)
          * between the clear sitting outside the loop and inside it. */
         reset();
         sis_attract_spawn(0, 0xFF);
-        assert(n_26cfa == 1);
-        assert(n_rand == 0);
+        assert(painted() == SIS_SCENEPAL_BANKS);
+        assert(n_rand == SIS_SCENEPAL_BANKS);
     }
 
     /* ---- F: the count argument is a byte too ----------------------- */
@@ -240,6 +274,89 @@ int main(void)
         sis_attract_spawn(0x103, 1);
         assert(n_add == 3);
         assert(sis_attract_count[0] == 3);
+    }
+
+    /* ---- G: $26CFA, the palette repaint ---------------------------- */
+    {
+        int i;
+        int w;
+
+        /* G1: EVERY BANK GETS FIVE WORDS, the first two fixed and the
+         * last three from the table, at a stride of $20. Forcing every
+         * flip to 0 pins which of the two sets each bank takes. */
+        reset();
+        {
+            static const int16_t zeros[SIS_SCENEPAL_BANKS] = { 0 };
+
+            force(zeros, SIS_SCENEPAL_BANKS);
+        }
+        sis_attract_palettes();
+        for (i = 0; i != SIS_SCENEPAL_BANKS; i++) {
+            uint32_t at = SIS_PALETTE_ADDR + SIS_SCENEPAL_AT
+                          + (uint32_t)i * SIS_SCENEPAL_STRIDE;
+
+            assert(at_u16(at) == SIS_SCENEPAL_FIXED0);
+            assert(at_u16(at + 2u) == SIS_SCENEPAL_FIXED1);
+            for (w = 0; w != SIS_SCENEPAL_WORDS; w++)
+                assert(at_u16(at + 4u + (uint32_t)w * 2u)
+                       == sis_scenepal[i][0][w]);
+        }
+
+        /* G2: AND THE STRIDE LEAVES THE GAP ALONE. $26D3C steps by $16
+         * past the ten bytes written, so the eleventh byte of a bank is
+         * untouched: a port writing the five words contiguously across
+         * banks would fill this. */
+        assert(at_u16(SIS_PALETTE_ADDR + SIS_SCENEPAL_AT + 10u) == 0);
+
+        /* G3: ONE FLIP PER BANK, in bank order. Forcing the flip for
+         * bank 2 alone takes that bank's SECOND set and leaves its
+         * neighbors on the first. */
+        reset();
+        {
+            static const int16_t one_at_two[SIS_SCENEPAL_BANKS] = {
+                0, 0, 1, 0, 0, 0, 0, 0
+            };
+
+            force(one_at_two, SIS_SCENEPAL_BANKS);
+        }
+        sis_attract_palettes();
+        assert(n_rand == SIS_SCENEPAL_BANKS);
+        for (i = 0; i != SIS_SCENEPAL_BANKS; i++) {
+            uint32_t at = SIS_PALETTE_ADDR + SIS_SCENEPAL_AT
+                          + (uint32_t)i * SIS_SCENEPAL_STRIDE;
+            int v = i == 2 ? 1 : 0;
+
+            for (w = 0; w != SIS_SCENEPAL_WORDS; w++)
+                assert(at_u16(at + 4u + (uint32_t)w * 2u)
+                       == sis_scenepal[i][v][w]);
+        }
+
+        /* G4: THE FLIP IS INVISIBLE ON BANKS 0 AND 1 and visible on the
+         * other six, which is Atari's table and not this port. It is
+         * also why G3 picked bank 2: the same group written against
+         * bank 0 would pass with the flip removed entirely. */
+        for (i = 0; i != SIS_SCENEPAL_BANKS; i++) {
+            int same = 1;
+
+            for (w = 0; w != SIS_SCENEPAL_WORDS; w++)
+                if (sis_scenepal[i][0][w] != sis_scenepal[i][1][w])
+                    same = 0;
+            assert(same == (i == 0 || i == 1));
+        }
+
+        /* G5: EVERY BOUND IS 2. A port asking for 8, as the kind draw
+         * does, would index the same two sets and pass G1 and G3. */
+        reset();
+        sis_attract_palettes();
+        for (i = 0; i != SIS_SCENEPAL_BANKS; i++)
+            assert(seen_bound[i] == 2);
+
+        /* G6: AND NOTHING BELOW THE FIRST BANK IS TOUCHED. $B00200 is
+         * the word before, which a port that started at the bank
+         * boundary rather than at $202 would write. */
+        reset();
+        sis_attract_palettes();
+        assert(at_u16(SIS_PALETTE_ADDR + SIS_SCENEPAL_AT - 2u) == 0);
     }
 
     printf("test_attract: ok\n");

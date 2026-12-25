@@ -2643,6 +2643,48 @@ let rows = [
         // authority rather than either test.
         "density": "4 probes, one of them the removal",
     },
+    #{
+        // $26CFA, THE SCENE PALETTES, and the window took a search
+        // rather than a guess. $18CD2 calls it for a kind byte of $FF
+        // and for no other value, and of the three screens that spawn
+        // these marbles only ONE passes $FF: the congratulations screen
+        // at $18A88. Attract's state 2 passes $FE and the high score
+        // entry passes a player index, so neither reaches this at all,
+        // and a row pointed at attract would have found no call.
+        //
+        // ONE PROBE, AT THE END OF A PLAYTHROUGH. A breakpoint on
+        // $26CFA over the full-playthrough recording first hits at
+        // frame 13687, with D3 at $1C and D2 at $FFFF - 28 marbles and
+        // the $FF - and does not hit again in the 400 frames after it.
+        // The screen is drawn once when the player finishes the game,
+        // so one call is all there is to compare; asking for more would
+        // report a count the recording cannot reach.
+        //
+        // THE WITNESS IS THE COLOR RAM, WHICH IS WRITE-ONLY HARDWARE
+        // and therefore outside what this gate compares by default:
+        // without the `also` below the row would run, find no writes
+        // and be rejected for having no witness, which is the gate
+        // working rather than a surprise. The range covers the eight
+        // banks the routine paints, $B00202 through the last word of
+        // bank 7 at $B00300.
+        //
+        // TEETH: taking set 0 for every bank, rather than the one the
+        // random picks, fails the probe at 9 bytes. Six of the banks hold
+        // two DIFFERENT color sets, so eight coin flips landing all
+        // zero is the only way that break could pass, and the board
+        // disagreed as soon as it ran. The two banks that hold
+        // identical sets, 0 and 1, are why group G3 in
+        // tests/test_attract.c samples bank 2 instead.
+        "name": "26CFA",
+        "at": 0x26CFA,
+        "port": "sis_attract_palettes",
+        "nargs": 0,
+        "movie": "full_playthrough",
+        "from": 13685,
+        "probes": 1,
+        "also": [[0xB00202, 0xB00302]],
+        "density": "1 probe: the congratulations screen, drawn once",
+    },
 ];
 
 // $15884 HAS NO ROW YET AND IS NOT BLOCKED, which is a correction: this

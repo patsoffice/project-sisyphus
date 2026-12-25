@@ -42,6 +42,9 @@
 /* $19A40's five candidate tiles and their sounds. */
 #include "../atari-assets/romdata_birds.h"
 
+/* $26CFA's eight pairs of color sets for the attract marbles. */
+#include "../atari-assets/romdata_scenepal.h"
+
 /* The trig table, computed rather than copied: see src/romdata.h. Same
  * .h-not-.c reasoning as above, and it includes romdata.h itself so it
  * stands alone on a host link line.

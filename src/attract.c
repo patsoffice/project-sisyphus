@@ -54,7 +54,7 @@ void sis_attract_spawn(int32_t count, int32_t kind)
 
     /* $18CE4-$18CEA. Before the loop, and only for $FF. */
     if (k == (int8_t)0xFF) {
-        sis_rom_26cfa();
+        sis_attract_palettes();
     }
 
     for (i = 0; i != n; i++) {
@@ -95,4 +95,49 @@ void sis_attract_spawn(int32_t count, int32_t kind)
     /* $18DBE. The count last, after every record is written: a reader
      * that saw it early would walk records not yet filled in. */
     sis_attract_count[0] = (uint8_t)n;
+}
+
+/* $26CFA, tagged for tools/audit.py (FUN_00026cfa).
+ *
+ * REPAINT THE EIGHT MARBLE PALETTES, which is what $18CD2's kind of
+ * $FF asks for before it spawns: the marbles are drawn in eight
+ * colorings and this chooses them afresh, so two consecutive scenes
+ * are not the same picture.
+ *
+ * FIVE COLORS A BANK AND THE FIRST TWO ARE FIXED. $26D2E and $26D32
+ * write $AFFF and $CFC0 as literals and the last three come from the
+ * table; $26D3C then steps the cursor by $16, which with the ten bytes
+ * just written is the 32-byte stride of a bank.
+ *
+ * THE DESTINATION IS THE COLOR RAM, $B00202, and the offset is what
+ * says which banks: $202 is word 257 of sis_palette, which is color 1
+ * of bank 16, so this paints colors 1 through 5 of banks 16 to 23 and
+ * never touches a color 0.
+ *
+ * ONE COIN FLIP A BANK. $26D26 tests the random's answer as a LONG,
+ * which here is the same question as testing the word: the bound is 2,
+ * so the answer is 0 or 1 and $13A98's own path leaves the high half
+ * of D0 clear for any bound that small.
+ *
+ * THE TWO SETS OF BANKS 0 AND 1 ARE IDENTICAL in Atari's table, so the
+ * flip is invisible on those two and visible on the other six. A port
+ * that never flipped would still paint banks 0 and 1 correctly, which
+ * is what a row covering only the first bank would miss.
+ */
+void sis_attract_palettes(void)
+{
+    uint8_t i;
+
+    for (i = 0; i != SIS_SCENEPAL_BANKS; i++) {
+        uint32_t at = SIS_PALETTE_ADDR + SIS_SCENEPAL_AT
+                      + (uint32_t)i * SIS_SCENEPAL_STRIDE;
+        const uint16_t *set = sis_scenepal[i][sis_rand(2) != 0 ? 1 : 0];
+        uint8_t w;
+
+        at_put16(at, SIS_SCENEPAL_FIXED0);
+        at_put16(at + 2u, SIS_SCENEPAL_FIXED1);
+        for (w = 0; w != SIS_SCENEPAL_WORDS; w++) {
+            at_put16(at + 4u + (uint32_t)w * 2u, set[w]);
+        }
+    }
 }

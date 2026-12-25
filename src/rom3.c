@@ -191,6 +191,7 @@ void rom3_177f8(int32_t row, int32_t col, int32_t dir);
 void rom3_28ca6(void);
 void rom3_150d0(struct sis_actor_rec *rec);
 void rom3_18cd2(int32_t count, int32_t kind);
+void rom3_26cfa(void);
 int32_t rom3_175c8(struct sis_player_rec *rec);
 void rom3_19a40(void);
 void rom3_19e42(struct sis_bird_rec *rec);
@@ -245,6 +246,13 @@ __attribute__((section(".rom3_shim"))) void
 rom3_18cd2(int32_t count, int32_t kind)
 {
     sis_attract_spawn(count, kind);
+}
+
+/* $26CFA. */
+__attribute__((section(".rom3_shim"))) void
+rom3_26cfa(void)
+{
+    sis_attract_palettes();
 }
 
 /* $175C8. */

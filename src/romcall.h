@@ -143,13 +143,6 @@ static inline void sis_rom_28dea(void)
     SIS_ROM_FN(0x28DEAu, void (*)(void))();
 }
 
-/* $26CFA, THE SCENE CLEAR. No arguments. $18CD2 calls it for a kind
- * byte of $FF and for no other value. */
-static inline void sis_rom_26cfa(void)
-{
-    SIS_ROM_FN(0x26CFAu, void (*)(void))();
-}
-
 /* $15148. One actor record. $14966 calls it from three places, and
  * which of the three it was is not visible to it: all three are a bare
  * `jsr` with the record pushed. */
@@ -198,7 +191,6 @@ void sis_rom_23c(int32_t sound);
 void sis_rom_12896(struct sis_drive_rec *rec);
 void sis_rom_26f3e(void);
 void sis_rom_28dea(void);
-void sis_rom_26cfa(void);
 struct sis_marble_rec;
 struct sis_actor_rec;
 void sis_rom_15148(struct sis_actor_rec *rec);

@@ -10,9 +10,11 @@
 #include <stdint.h>
 
 #include "membus.h"
+#include "memmap.h"  /* SIS_PALETTE_ADDR, where $26CFA paints */
 #include "mobrec.h"
 #include "recmap.h"  /* sis_driverec, whose storage this shares */
 #include "romabi.h"
+#include "romdata.h" /* sis_scenepal, the colors it paints with */
 
 /* WHAT THESE ARE, since the name went through two wrong ones before
  * somebody looked at the screen: the marbles that drift across the
@@ -88,5 +90,25 @@ static inline struct sis_attract_marble *sis_attract_all(void)
  * what kind each is. A kind of $FF asks for a fresh scene and a random
  * kind per object; any other negative asks for a random one of two. */
 void sis_attract_spawn(int32_t count, int32_t kind);
+
+/* WHERE $26CFA PAINTS, as three facts from its instructions rather
+ * than three numbers in the C: $26CFE's `movea.l #$00B00202` is the
+ * first color, $26D3C's `moveq #$16` plus the ten bytes written is the
+ * stride, and $26D2E and $26D32 are the two fixed words. */
+#define SIS_SCENEPAL_AT 0x202u
+#define SIS_SCENEPAL_STRIDE 0x20u
+#define SIS_SCENEPAL_FIXED0 0xAFFFu
+#define SIS_SCENEPAL_FIXED1 0xCFC0u
+
+/* THE EIGHT BANKS HAVE TO FIT THE COLOR RAM, which is the one check
+ * available on an address this file spells out: the last word written
+ * is at $202 + 7 * $20 + 8, and SIS_PALETTE_LEN is the hardware's. */
+SIS_CT_ASSERT(SIS_SCENEPAL_AT + (SIS_SCENEPAL_BANKS - 1) * SIS_SCENEPAL_STRIDE
+                  + (2 + SIS_SCENEPAL_WORDS) * 2
+              <= SIS_PALETTE_LEN);
+
+/* $26CFA. No arguments and no answer: it reaches the color RAM and the
+ * table by address, and the random by call. */
+void sis_attract_palettes(void);
 
 #endif /* SISYPHUS_ATTRACT_H */

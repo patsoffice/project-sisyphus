@@ -263,6 +263,7 @@ ROMDATA_SRC = $(ATARI_ASSETS)/romdata_respawn.h \
               $(ATARI_ASSETS)/romdata_sndcue.h \
               $(ATARI_ASSETS)/romdata_height.h \
               $(ATARI_ASSETS)/romdata_birds.h \
+              $(ATARI_ASSETS)/romdata_scenepal.h \
               $(BUILD)/romdata_sine.h \
               $(BUILD)/romdata_sqrttab.h \
               $(BUILD)/romdata_oritab.h \
@@ -580,7 +581,9 @@ $(BUILD)/test_spawnpoint: tests/test_spawnpoint.c src/spawnpoint.c | $(BUILD)
 # test stubs $13A98, $26CFA and $18E6C and reads the bounds each was
 # handed: what this routine decides is which bound, which arm and which
 # order, and a stub is how a group can see that.
-$(BUILD)/test_attract: tests/test_attract.c src/attract.c | $(BUILD)
+# src/romdata.c for sis_scenepal, the color sets $26CFA paints from.
+$(BUILD)/test_attract: tests/test_attract.c src/attract.c src/romdata.c \
+	| $(BUILD) $(ROMDATA_SRC)
 	$(call hostlink)
 
 # src/romdata.c for sis_sightrow, which the prologue picks a step pattern

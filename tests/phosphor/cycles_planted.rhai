@@ -650,6 +650,27 @@ let rows = [
         "from": 10783, "args": [],
     },
     #{
+        // $26CFA, the scene palettes. NO ARGUMENTS AND NO STATE: eight
+        // banks, every one of them painted on every call, and the only
+        // thing the snapshot supplies is the random seed, which the
+        // restore gives both legs identically. That makes this one of
+        // the few rows where the frame does not matter, so it takes
+        // the same 2200 the rows above use rather than the frame
+        // 13687 its effects row had to search for.
+        //
+        // THE WORK IS EIGHT CALLS INTO $13A98, and that routine
+        // measured 1.30x on its own row with a bound of $100. A bound
+        // of 2 is one turn of the LFSR rather than nine, so this row
+        // carries eight of the cheapest version of that call plus the
+        // forty words it writes.
+        //
+        // 4465 AGAINST 4767, WHICH IS 1.06x, and the eight calls are
+        // where to look before the loop: at 1.30x each they account
+        // for the whole of the gap on their own.
+        "name": "26CFA", "at": 0x26CFA, "shim": "rom3_26cfa",
+        "from": 2200, "args": [],
+    },
+    #{
         // $1599A, the free marble record. Frame 2200 has record 0 live
         // and record 1 free, so both sides walk the whole table and
         // answer on the second entry: the costed path is the one that
