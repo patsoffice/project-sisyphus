@@ -646,6 +646,25 @@ let rows = [
         "from": 9340,
     },
     #{
+        // The bird projection, planted on a bird. $4019F8 is record 0
+        // of the ten, which the effects row's own probes show the game
+        // passing at 10750; the arithmetic runs whatever is in it, and
+        // which arm follows depends on the record's tile column, so the
+        // cost is of one of the two and the row says which: the effects
+        // row reports this record on the SIGHT arm, which is the arm
+        // that does the work.
+        //
+        // TEN THOUSAND CYCLES IS NOT THIS ROUTINE, and reading 0.92x as
+        // a figure for the projection would be wrong: $264AA is most of
+        // it and $264AA is already ours, so what the row measures is a
+        // dozen instructions of arithmetic in front of a walk that both
+        // legs run the same port of. It still has to be measured, since
+        // the arithmetic could have cost a software divide; what it
+        // cannot do is attribute the gain.
+        "name": "19E42", "at": 0x19E42, "shim": "rom3_19e42",
+        "from": 10750, "args": [0x4019F8],
+    },
+    #{
         // The level 4 wave driver, gated on the level word holding 3
         // AND the arm byte at $400760. Level 4 runs 6160 to 9020.
         "name": "1844A", "at": 0x1844A, "shim": "rom3_1844a",

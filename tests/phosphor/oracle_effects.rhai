@@ -2456,6 +2456,28 @@ let rows = [
         "probes": 12,
         "density": "2 calls that write in the window, kinds $02 and $0A",
     },
+    #{
+        // $19E42, the bird projection. Level 5's band, where $19BAA
+        // calls it on every live record as it moves, so the window is
+        // the spawn's own: the level word reaches 4 at frame 9020 of
+        // all_levels and $400762 opens at 10737.
+        "name": "19E42",
+        "at": 0x19E42,
+        "port": "sis_bird_project",
+        "nargs": 1,
+        "movie": "all_levels",
+        //
+        // BOTH ARMS, SIX PROBES EACH, and the window was chosen for it:
+        // never entering the sight walk fails probes 1, 3, 5, 7, 9 and
+        // 11 at 8 bytes, and writing 1 rather than 0 in the clear loop
+        // fails 2, 4, 6, 8, 10 and 12 at 3, one low byte per triple.
+        // That second break is the one worth keeping in mind, because a
+        // clear of an already-clear triple is invisible to a comparison
+        // of state: the six that take it are writing over something.
+        "from": 10750,
+        "probes": 12,
+        "density": "6 probes sight, 6 clear, over 4 records",
+    },
 ];
 
 // $15884 CAN NEVER HAVE A ROW HERE, and the row was written and run

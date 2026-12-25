@@ -1,4 +1,5 @@
-/* The type $0F records, level 5's birds: $19A40, which spawns them.
+/* The type $0F records, level 5's birds: $19A40, which spawns them,
+ * and $19E42, which projects one.
  * Copyright (C) 2026.
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
@@ -12,6 +13,7 @@
 #include "recmap.h"
 #include "romcall.h"
 #include "romdata.h"
+#include "sight.h"
 
 /* $19A40, tagged for tools/audit.py (FUN_00019a40).
  *
@@ -148,10 +150,68 @@ void sis_bird_spawn(void)
             slot->vel_y.all = 0xFFFC0000u;
 
             /* $19B54-$19B88. */
-            sis_rom_19e42(slot);
+            sis_bird_project(slot);
             sis_mob_add(0x0F, (int32_t)(int16_t)(int8_t)slot->index);
             sis_rom_158ac((int32_t)sis_birdsound[cand]);
             break;
         }
+    }
+}
+
+/* $19E42, tagged for tools/audit.py (FUN_00019e42).
+ *
+ * PROJECT ONE BIRD AND DECIDE WHETHER IT CASTS A SHADOW. $19A40 calls
+ * it on every record it places, before the display list is told, and
+ * $19BAA calls it on every live record as it moves.
+ *
+ * THE PROJECTION IS $1B9CC'S, to the constant: $19E66 adds $88 to
+ * `y - x` for the column and $19E78 adds $54 to the height for the row
+ * before taking off half the sum of the axes. What this one does NOT
+ * do is the class nudge or the trail, so it is not that routine with an
+ * argument; the shared part is four instructions long and spelling it
+ * out here is what the ROM does.
+ *
+ * THE HALF IS TAKEN ON A LONG. $19E7E and $19E82 widen both axes before
+ * the add, so a pair that would overflow a word is still halved
+ * correctly, and the `asr.l` keeps the sign.
+ *
+ * THREE TILE COLUMNS AND A ROW BOUND is the whole of the condition:
+ * $39, $31 and $29, which is every eighth column, with the row at $34
+ * or beyond. The comparisons are on BYTES taken from the axis words
+ * shifted down three, and $19ED2's `blt` makes the row test SIGNED.
+ * Everywhere else the record's sight triples are cleared instead, so
+ * the bird that is not over that stretch casts nothing.
+ */
+void sis_bird_project(struct sis_bird_rec *rec)
+{
+    int16_t col;
+    int16_t row;
+    int8_t tx;
+    int8_t ty;
+    uint8_t i;
+
+    sis_pub_x = rec->pos_x.w.whole;
+    sis_pub_y = rec->pos_y.w.whole;
+
+    col = (int16_t)(sis_pub_y - sis_pub_x + 0x88);
+    row = (int16_t)(sis_h97e + rec->ground.w.whole + 0x54);
+    row = (int16_t)(row - (int16_t)(((int32_t)sis_pub_x
+                                     + (int32_t)sis_pub_y) >> 1));
+
+    /* ONE LONG, AS $19EA2 WRITES IT: the column assembled into the high
+     * half and the row into the low. */
+    rec->screen.all = ((uint32_t)(uint16_t)col << 16)
+                      | (uint32_t)(uint16_t)row;
+
+    tx = (int8_t)(rec->pos_x.w.whole >> 3);
+    ty = (int8_t)(rec->pos_y.w.whole >> 3);
+
+    if ((tx == 0x39 || tx == 0x31 || tx == 0x29) && ty >= 0x34) {
+        sis_sight((struct sis_mob_head *)(void *)rec, 3);
+        return;
+    }
+
+    for (i = 0; i != 3; i++) {
+        rec->sight[i].first = 0;
     }
 }

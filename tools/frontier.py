@@ -27,6 +27,17 @@ only thing between that and a forward call graph is asking which routine
 contains a site, which is an interval lookup over the sorted entries. So
 nothing is disassembled here that was not already being disassembled.
 
+A SITE IS CHARGED TO THE NEAREST ENTRY AT OR BELOW IT, which is exact
+only where the inventory names every routine. It does not: Ghidra makes a
+function where something references one, so code nothing references is
+not in the list and its calls land on whichever named routine precedes
+it. $19E42 inherited three that way, $142, $1A236 and $28C7E, all of them
+from an unreferenced routine at $19FF4 that begins after a word table
+sitting between the two. tools/rom_functions.txt carries a hand-added
+entry for $19FF4 for exactly that reason, and a gap of the same shape
+elsewhere will read as a substituted routine calling something it does
+not: check the disassembly before declaring the call.
+
 WHAT THE GRAPH CANNOT SEE, and it matters for the ranking rather than
 the check: a routine reached only through a register. `movea.l #FUN,An`
 followed by a `jsr (An)` elsewhere is a call this walk cannot attribute,

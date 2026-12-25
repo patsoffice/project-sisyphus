@@ -14,6 +14,7 @@
 #include "recmap.h"
 #include "romcall.h"
 #include "romdata.h"
+#include "sight.h"
 
 /* THE EXTENT TABLE, WHICH ON A HOST CANNOT POINT AT THE REAL RECORDS.
  * $19AB2 reads a long out of $1F0BA and dereferences it, so the table
@@ -38,8 +39,15 @@ static struct sis_bird_rec *imgrec(int i)
            &image[IMGREC_AT + (unsigned)i * SIS_BIRDREC_STRIDE];
 }
 
+/* THE COUNTER MOVED DOWN A LEVEL. It used to count calls into Atari's
+ * $19E42; that routine is sis_bird_project in birds.c now and this file
+ * links it, so what the spawn groups watch is the sight walk the
+ * projection reaches, $264AA, and the projection's own writes. Nothing
+ * else in birds.c calls $264AA, so a nonzero count here is still the
+ * spawn having projected a record. */
 static int n_19e42;
 static const struct sis_bird_rec *last_19e42;
+static int16_t last_sight_mode;
 static int n_add;
 static int32_t last_type;
 static int32_t last_index;
@@ -47,10 +55,11 @@ static int n_sound;
 static int32_t last_sound;
 
 /* cppcheck-suppress constParameterPointer */
-void sis_rom_19e42(struct sis_bird_rec *rec)
+void sis_sight(struct sis_mob_head *rec, int16_t mode)
 {
     n_19e42++;
-    last_19e42 = rec;
+    last_19e42 = (const struct sis_bird_rec *)(const void *)rec;
+    last_sight_mode = mode;
 }
 
 void sis_mob_add(int32_t type, int32_t index)
@@ -125,6 +134,22 @@ static int live_count(void)
     return n;
 }
 
+/* HOW THE SPAWN GROUPS SEE THE PROJECTION now that it is ours and not a
+ * stub: $19E42 writes the screen pair, which reset() leaves zero and
+ * which no other part of the spawn touches. The column alone is $88
+ * plus a difference, so a projected record cannot read back as zero
+ * unless the row cancels it exactly, and no candidate's does. */
+static int projected_count(void)
+{
+    int i;
+    int n = 0;
+
+    for (i = 0; i < SIS_BIRDREC_COUNT; i++)
+        if (sis_birdrec[i].screen.all != 0)
+            n++;
+    return n;
+}
+
 int main(void)
 {
     const int8_t x0 = (int8_t)sis_birdspawn[0][0];
@@ -138,7 +163,7 @@ int main(void)
         /* A1: ONE PER PASS, so two in all. A port that placed one per
          * candidate would place ten. */
         assert(live_count() == 2);
-        assert(n_19e42 == 2);
+        assert(projected_count() == 2);
         assert(n_add == 2);
         assert(n_sound == 2);
 
@@ -218,7 +243,7 @@ int main(void)
          * against 2 rather than the pass number would place one. */
         assert(live_count() == 10);
         assert(n_add == 0);
-        assert(n_19e42 == 0);
+        assert(projected_count() == 0);
     }
 
     /* ---- D: the distance rule, and that it is SIGNED ---------------- */
@@ -318,7 +343,7 @@ int main(void)
 
         sis_bird_spawn();
         assert(n_add == 0);
-        assert(n_19e42 == 0);
+        assert(projected_count() == 0);
 
         /* F1: AND THE FIRST PASS'S RECORD IS STILL PLACED when there is
          * exactly one slot. The second pass then finds none and
@@ -342,7 +367,8 @@ int main(void)
 
         sis_bird_spawn();
         assert(n_add == 1);
-        assert(last_19e42 == &sis_birdrec[4]);
+        assert(projected_count() == 1);
+        assert(sis_birdrec[4].screen.all != 0);
         assert(sis_birdrec[4].mode == 1);
 
         /* G1: A STATUS THAT IS NEITHER 0 NOR 1 COUNTS AS FREE, because
@@ -353,7 +379,8 @@ int main(void)
             live(i, 1, 1);
         sis_birdrec[7].status = 2;
         sis_bird_spawn();
-        assert(last_19e42 == &sis_birdrec[7]);
+        assert(projected_count() == 1);
+        assert(sis_birdrec[7].screen.all != 0);
     }
 
     /* ---- H: the column scan tests the tile, not the position -------- */
@@ -402,6 +429,124 @@ int main(void)
         assert(n_add >= 1);
         assert(sis_birdrec[0].status == 1);
         assert(sis_birdrec[0].pos_x.w.whole == (int16_t)(x0 * 8 + 4));
+    }
+
+    /* ---- J: the projection, $19E42, on its own ---------------------- */
+    {
+        struct sis_bird_rec *rec = &sis_birdrec[0];
+
+        /* J1: THE PAIR IS $1B9CC'S ARITHMETIC. x $100, y $180 and a
+         * height of $20 with sis_h97e at $10 gives a column of
+         * $180 - $100 + $88 and a row of $10 + $20 + $54 - $140. Both
+         * halves are asserted, so swapping them fails, and so does
+         * dropping either constant. */
+        reset();
+        sis_h97e = 0x10;
+        rec->pos_x.w.whole = 0x100;
+        rec->pos_y.w.whole = 0x180;
+        rec->ground.w.whole = 0x20;
+        sis_bird_project(rec);
+        assert(rec->screen.w.col == (int16_t)(0x180 - 0x100 + 0x88));
+        assert(rec->screen.w.row == (int16_t)(0x10 + 0x20 + 0x54 - 0x140));
+
+        /* J2: AND IT PUBLISHES THE AXES, which is the part the sight
+         * walk reads rather than the record. */
+        assert(sis_pub_x == 0x100);
+        assert(sis_pub_y == 0x180);
+
+        /* J3: THE HALF IS TAKEN ON A LONG AND KEEPS ITS SIGN. $7000 and
+         * $7800 sum to $E800, which is negative as a word: halving the
+         * truncated word would subtract $F400 and move the row UP by
+         * three thousand pixels instead of down. */
+        reset();
+        sis_h97e = 0;
+        rec->pos_x.w.whole = 0x7000;
+        rec->pos_y.w.whole = 0x7800;
+        sis_bird_project(rec);
+        assert(rec->screen.w.row == (int16_t)(0x54 - 0x7400));
+
+        /* J4: OUTSIDE THE THREE COLUMNS THE TRIPLES ARE CLEARED and the
+         * sight walk is not entered. All three, and a port clearing one
+         * or walking the wrong stride leaves one set. */
+        reset();
+        rec->sight[0].first = 0x1111;
+        rec->sight[1].first = 0x2222;
+        rec->sight[2].first = 0x3333;
+        rec->sight[1].unk_02 = 0x4444;
+        rec->pos_x.w.whole = 0x30 * 8;
+        rec->pos_y.w.whole = 0x40 * 8;
+        sis_bird_project(rec);
+        assert(n_19e42 == 0);
+        assert(rec->sight[0].first == 0);
+        assert(rec->sight[1].first == 0);
+        assert(rec->sight[2].first == 0);
+
+        /* J5: AND ONLY THE FIRST WORD OF EACH, which is all $264F6
+         * clears. A port clearing the whole triple wipes this. */
+        assert(rec->sight[1].unk_02 == 0x4444);
+
+        /* J6: THE THREE COLUMNS, each over the row bound, reach the
+         * sight walk with mode 3 and leave the triples alone. */
+        {
+            const int8_t cols[3] = { 0x29, 0x31, 0x39 };
+            int k;
+
+            for (k = 0; k < 3; k++) {
+                reset();
+                rec->sight[0].first = 0x1111;
+                rec->pos_x.w.whole = (int16_t)(cols[k] * 8);
+                rec->pos_y.w.whole = 0x34 * 8;
+                sis_bird_project(rec);
+                assert(n_19e42 == 1);
+                assert(last_19e42 == rec);
+                assert(last_sight_mode == 3);
+                assert(rec->sight[0].first == 0x1111);
+            }
+        }
+
+        /* J7: THE COLUMN BETWEEN TWO OF THEM IS NOT ONE. $2D is inside
+         * the span and fails, so the test is three values and not a
+         * range. */
+        reset();
+        rec->pos_x.w.whole = 0x2D * 8;
+        rec->pos_y.w.whole = 0x34 * 8;
+        sis_bird_project(rec);
+        assert(n_19e42 == 0);
+
+        /* J8: THE ROW BOUND IS $34 AND INCLUSIVE. One tile short of it
+         * clears instead, which is the edit $19ED2's `blt` makes: a
+         * port writing `>` rather than `>=` fails exactly here. */
+        reset();
+        rec->pos_x.w.whole = 0x31 * 8;
+        rec->pos_y.w.whole = 0x33 * 8;
+        sis_bird_project(rec);
+        assert(n_19e42 == 0);
+
+        /* J9: AND IT IS SIGNED. A row of $50 tiles is $280, whose byte
+         * after the shift is $50 and positive, so it passes; a row of
+         * $90 tiles shifts to $90, which is NEGATIVE as a byte and
+         * fails. An unsigned comparison would accept it. */
+        reset();
+        rec->pos_x.w.whole = 0x31 * 8;
+        rec->pos_y.w.whole = 0x50 * 8;
+        sis_bird_project(rec);
+        assert(n_19e42 == 1);
+
+        reset();
+        rec->pos_x.w.whole = 0x31 * 8;
+        rec->pos_y.w.whole = (int16_t)(0x90 * 8);
+        sis_bird_project(rec);
+        assert(n_19e42 == 0);
+
+        /* J10: THE COLUMN TEST IS ON A BYTE TOO. Tile column $129 is
+         * $948 pixels in, and its low byte after the shift is $29, so
+         * the ROM accepts it: the `cmpi.b` compares what is left after
+         * the truncation and a port comparing words would reject it. */
+        reset();
+        rec->pos_x.w.whole = (int16_t)(0x129 * 8);
+        rec->pos_y.w.whole = 0x34 * 8;
+        sis_bird_project(rec);
+        assert(n_19e42 == 1);
     }
 
     printf("test_birds: ok\n");

@@ -1,4 +1,5 @@
-/* The type $0F records, level 5's birds: $19A40, which spawns them.
+/* The type $0F records, level 5's birds: $19A40, which spawns them,
+ * and $19E42, which projects one.
  * Copyright (C) 2026.
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
@@ -10,5 +11,12 @@
  * tiles, placing at most one record a pass, with a crowding rule per
  * tile column that the pass number relaxes. birds.c has the detail. */
 void sis_bird_spawn(void);
+
+struct sis_bird_rec;
+
+/* $19E42. One bird record: it publishes the record's axes, writes the
+ * projected screen pair those give, and then either runs the sight
+ * walk over the three triples or clears them. birds.c has the detail. */
+void sis_bird_project(struct sis_bird_rec *rec);
 
 #endif /* SISYPHUS_BIRDS_H */

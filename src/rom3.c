@@ -192,6 +192,7 @@ void rom3_150d0(struct sis_actor_rec *rec);
 void rom3_18cd2(int32_t count, int32_t kind);
 int32_t rom3_175c8(struct sis_player_rec *rec);
 void rom3_19a40(void);
+void rom3_19e42(struct sis_bird_rec *rec);
 void rom3_186ac(void);
 void rom3_15a12(int32_t from, int32_t to);
 void rom3_25fc2(struct sis_player_rec *rec);
@@ -254,6 +255,13 @@ __attribute__((section(".rom3_shim"))) void
 rom3_19a40(void)
 {
     sis_bird_spawn();
+}
+
+/* $19E42. */
+__attribute__((section(".rom3_shim"))) void
+rom3_19e42(struct sis_bird_rec *rec)
+{
+    sis_bird_project(rec);
 }
 
 /* $186AC. */
