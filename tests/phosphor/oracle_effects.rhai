@@ -2354,6 +2354,31 @@ let rows = [
         // teeth.
         "density": "12 probes from 13 calls; 1 crossed a frame",
     },
+    #{
+        // $159D8, the path test that goes with it. It writes nothing
+        // either, so the row is another `answer` one; the answer is a
+        // byte widened twice at $15A08, which is a word's worth.
+        //
+        // THE WINDOW ANSWERS BOTH WAYS OR IT SAYS NOTHING, and this is
+        // where the two routines differ: $1599A's answer is settled by
+        // the liveness pair alone, while this one depends on the entry
+        // it is handed. At frame 2200 record 0 is live and holds a path,
+        // so the entries that name it answer 1 and the rest answer 0.
+        // The density line below is measured, not assumed.
+        "name": "159D8",
+        "at": 0x159D8,
+        "port": "sis_marble_path_taken",
+        "nargs": 1,
+        "movie": "all_levels",
+        "from": 2200,
+        "probes": 12,
+        "answer": true,
+        // TEETH, AND THEY MEASURE THE WINDOW AS WELL AS THE PORT: a
+        // port that always answered 0 fails 7 of the 12 probes, so 7
+        // calls here answer 1 and 5 answer 0. BOTH ARMS ARE REACHED,
+        // which is the thing a one-sided window would be lying about.
+        "density": "7 of 12 probes answer 1; 2 more calls crossed a frame",
+    },
 ];
 
 // $15884 CAN NEVER HAVE A ROW HERE, and the row was written and run

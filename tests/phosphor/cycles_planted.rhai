@@ -620,6 +620,24 @@ let rows = [
         "from": 2200,
     },
     #{
+        // $159D8, the path test. ITS ARGUMENT IS A SPAWN ENTRY and the
+        // planted call has to supply one, so this row names the entry
+        // the oracle's probes record the game passing here: $2272E,
+        // bounds $0F and $28 on path $227C2. RECORD 0 HOLDS THAT PATH
+        // at frame 2200, both read off the board, so the costed call is
+        // the one that MATCHES and returns on the first record.
+        //
+        // AN ENTRY THAT MATCHES NOTHING COSTS MORE, and the first
+        // version of this row had one: $22766 is the list's $FFFF
+        // terminator, whose path is 0, and the full walk it forces came
+        // out at 235 against 147. The matching call below is 159
+        // against 125, so 0.78x: a shorter path for both, and ours
+        // keeps less of its lead because the harness overhead the
+        // $15884 note measures is a fixed part of a smaller number.
+        "name": "159D8", "at": 0x159D8, "shim": "rom3_159d8",
+        "from": 2200, "args": [0x2272E],
+    },
+    #{
         // The level 5 record walk. Level 5 runs frames 9020 to 13310,
         // measured off the level word, and the first call after a 9040
         // warmup is at frame 9332 - sparse, which is its own reason

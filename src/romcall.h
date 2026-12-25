@@ -165,13 +165,6 @@ static inline void sis_rom_18f46(int32_t type, int32_t index)
     SIS_ROM_FN(0x18F46u, void (*)(int32_t, int32_t))(type, index);
 }
 
-/* $159D8. One long, the spawn entry: a predicate, zero meaning the
- * entry may fire. */
-static inline int32_t sis_rom_159d8(const uint8_t *entry)
-{
-    return SIS_ROM_FN(0x159D8u, int32_t (*)(const uint8_t *))(entry);
-}
-
 /* $15148. One actor record. $14966 calls it from three places, and
  * which of the three it was is not visible to it: all three are a bare
  * `jsr` with the record pushed. */
@@ -224,7 +217,6 @@ void sis_rom_18f46(int32_t type, int32_t index);
 struct sis_marble_rec;
 struct sis_actor_rec;
 void sis_rom_15148(struct sis_actor_rec *rec);
-int32_t sis_rom_159d8(const uint8_t *entry);
 void sis_rom_15bd0(struct sis_marble_rec *rec, int32_t a, int32_t b);
 
 #endif /* __m68k__ */

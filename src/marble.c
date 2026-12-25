@@ -1,5 +1,6 @@
 /* The two type $02 marble records: $15A12, the spawn on a region move,
- * and $1599A, the free record it asks for.
+ * $1599A, the free record it asks for, and $159D8, the path test that
+ * goes with it.
  * Copyright (C) 2026.
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
@@ -57,6 +58,40 @@ uint32_t sis_marble_free(void)
     }
 
     return answer;
+}
+
+/* $159D8, tagged for tools/audit.py (FUN_000159d8).
+ *
+ * IS THIS ENTRY'S PATH ALREADY SPOKEN FOR? One if a record in play
+ * holds it at +$72, zero otherwise, and $15A12 passes the entry by on
+ * the one. The record's OTHER copy of the path, at +$6E, is not what is
+ * compared: the spawn writes both and whatever advances a marble along
+ * its waypoints moves +$6E, which is why the test is against the copy
+ * that stays put.
+ *
+ * IT STOPS AT THE FIRST MATCH, where $1599A beside it does not, and the
+ * answer is a byte widened twice at $15A08.
+ *
+ * IT WALKS THE BASE AND NOT THE TABLE. $159E0 is
+ * `movea.l #$004009A4,A1` with `adda.l #$7C` at $159FE, so this one
+ * reaches the records by stride where $1599A reads type $02's entry
+ * table for the same pair. Both are the ROM's and the port keeps each
+ * as it is: sis_marbrec here, the table there.
+ */
+int32_t sis_marble_path_taken(const uint8_t *entry)
+{
+    uint32_t path = rd_be32(&entry[SIS_MARBSPAWN_PATH]);
+    uint8_t i;
+
+    for (i = 0; i != SIS_MARBREC_COUNT; i++) {
+        const struct sis_marble_rec *rec = &sis_marbrec[i];
+
+        if (rec->status != 0 && rec->path_start == path) {
+            return 1;
+        }
+    }
+
+    return 0;
 }
 
 /* $15A12, tagged for tools/audit.py (FUN_00015a12).
@@ -123,7 +158,7 @@ void sis_marble_spawn(int32_t from, int32_t to)
             return;
         }
         rec = SIS_AS(struct sis_marble_rec, slot);
-        if (sis_rom_159d8(entry) != 0) {
+        if (sis_marble_path_taken(entry) != 0) {
             continue;
         }
         if (b != lo && b != hi) {

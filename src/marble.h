@@ -1,5 +1,6 @@
 /* The two type $02 marble records: $15A12, the spawn on a region move,
- * and $1599A, the free record it asks for.
+ * $1599A, the free record it asks for, and $159D8, the path test that
+ * goes with it.
  * Copyright (C) 2026.
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
@@ -19,5 +20,9 @@ void sis_marble_spawn(int32_t from, int32_t to);
  * $FFFFFFFF when both are: an address rather than a pointer because the
  * ROM's own answer for neither is -1, and $15A42 compares against it. */
 uint32_t sis_marble_free(void);
+
+/* $159D8. One spawn entry. Nonzero when a marble already in play holds
+ * the path that entry names, which is $15A12's reason to pass it by. */
+int32_t sis_marble_path_taken(const uint8_t *entry);
 
 #endif /* SISYPHUS_MARBLE_H */

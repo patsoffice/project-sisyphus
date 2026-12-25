@@ -1,5 +1,5 @@
-/* Host groups for $15A12, the marble spawn on a region move, and
- * $1599A, the free record it asks for.
+/* Host groups for $15A12, the marble spawn on a region move, $1599A,
+ * the free record it asks for, and $159D8, its path test.
  * Copyright (C) 2026.
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
@@ -35,17 +35,15 @@
 static uint8_t image[IMAGE_LEN];
 extern uint8_t *sis_host_image;
 
-static int32_t pred_answer;
-static int n_pred;
-static uint32_t pred_saw[16];
-
-int32_t sis_rom_159d8(const uint8_t *entry)
+/* THE PREDICATE IS THE PORT NOW, and a group that wants it to answer
+ * one stages a record in play holding the path in question. It reads
+ * the REAL sis_marbrec array, which the first pass cannot reach on a
+ * host, so staging it there says nothing about the spawn's own writes.
+ */
+static void hold_path(int i, uint32_t path)
 {
-    if (n_pred < 16) {
-        pred_saw[n_pred] = SIS_OFF(entry);
-    }
-    n_pred++;
-    return pred_answer;
+    sis_marbrec[i].status = 1;
+    sis_marbrec[i].path_start = path;
 }
 
 #define MAX_CALLS 8
@@ -176,9 +174,7 @@ static void reset(void)
     wr32(SIS_EXTAB_T2_ADDR, REC_AT);
     wr32(SIS_EXTAB_T2_ADDR + 4u, REC_AT + 0x7Cu);
     imgrec(1)->status = 1;
-    pred_answer = 0;
     ground_answer = 0x1234ABCDu;
-    n_pred = 0;
     n_15bd0 = 0;
     n_query = 0;
     n_ground = 0;
@@ -341,21 +337,28 @@ int main(void)
 
     /* ---- D: the predicate and the allocator ------------------------- */
     {
-        /* D1: A NONZERO PREDICATE SKIPS THE ENTRY, and it is handed the
-         * entry's own address. */
+        /* D1: AN ENTRY WHOSE PATH IS ALREADY HELD IS SKIPPED, and the
+         * entry would otherwise fire. */
         reset();
         entry(0, 0x10, 0x20, PATH_AT, 0x07);
         endlist(1);
-        pred_answer = 1;
+        hold_path(0, PATH_AT);
         sis_marble_spawn(0x05, 0x10);
-        assert(n_pred == 1);
-        assert(pred_saw[0] == LIST_AT);
         assert(n_add == 0);
+
+        /* D1b: AND IT IS THAT ENTRY'S OWN PATH THAT IS COMPARED. The
+         * same record holding a different path leaves the entry alone. */
+        reset();
+        entry(0, 0x10, 0x20, PATH_AT, 0x07);
+        endlist(1);
+        hold_path(0, PATH_AT + 1u);
+        sis_marble_spawn(0x05, 0x10);
+        assert(n_add == 1);
 
         /* D2: A FULL ALLOCATOR ENDS THE WHOLE WALK, not just the entry.
          * Three entries, all of which would fire; none does, and the
-         * predicate is never even asked. BOTH RECORDS ARE IN PLAY here,
-         * which is what makes the allocator answer -1. */
+         * predicate cannot save it. BOTH RECORDS ARE IN PLAY here, which
+         * is what makes the allocator answer -1. */
         reset();
         imgrec(0)->status = 1;
         entry(0, 0x10, 0x20, PATH_AT, 0x07);
@@ -363,7 +366,6 @@ int main(void)
         entry(2, 0x10, 0x20, PATH_AT, 0x07);
         endlist(3);
         sis_marble_spawn(0x05, 0x10);
-        assert(n_pred == 0);
         assert(n_add == 0);
 
         /* D3: A SPAWN CONSUMES THE RECORD IT WAS GIVEN, so the walk runs
@@ -407,15 +409,30 @@ int main(void)
         assert(n_add == 0);
         assert(imgrec(0)->status == 0);
 
-        /* E2: the step is eight bytes. Two entries, the second firing,
-         * and its address is what the predicate saw. */
+        /* E2: THE STEP IS EIGHT BYTES, and the predicate is asked about
+         * the entry it has reached rather than the first. The two
+         * entries name different paths and the live record holds the
+         * SECOND one's, which is the entry that would otherwise fire: a
+         * port reading the path from a fixed entry spawns here. */
         reset();
         entry(0, 0x40, 0x50, PATH_AT, 0x07);
+        entry(1, 0x10, 0x20, PATH_AT + 0x10u, 0x07);
+        endlist(2);
+        hold_path(0, PATH_AT + 0x10u);
+        sis_marble_spawn(0x05, 0x10);
+        assert(n_add == 0);
+
+        /* AND WITH THE PATHS THE OTHER WAY ROUND it fires, which is
+         * what says the group above turned on the entry's own path and
+         * not on there being a live record at all. */
+        reset();
+        entry(0, 0x40, 0x50, PATH_AT + 0x10u, 0x07);
         entry(1, 0x10, 0x20, PATH_AT, 0x07);
         endlist(2);
+        hold_path(0, PATH_AT + 0x10u);
         sis_marble_spawn(0x05, 0x10);
-        assert(n_pred == 2);
-        assert(pred_saw[1] == LIST_AT + 8u);
+        assert(n_add == 1);
+        assert(imgrec(0)->path_start == PATH_AT);
 
         /* E3: THE LEVEL CHOOSES THE LIST, by four times the level word.
          * Level 3's long points somewhere else, which is empty. */
@@ -557,6 +574,55 @@ int main(void)
         memset(imgrec(0), 0x5A, 0x7C);
         imgrec(0)->status = 0;
         assert(sis_marble_free() == REC_AT);
+    }
+
+    /* ---- I: $159D8 on its own ---------------------------------------- */
+    {
+        const uint8_t *e = &image[LIST_AT];
+
+        /* I1: nothing in play, nothing holds the path. */
+        reset();
+        entry(0, 0x10, 0x20, PATH_AT, 0x07);
+        assert(sis_marble_path_taken(e) == 0);
+
+        /* I2: a record in play holding it answers one. */
+        reset();
+        entry(0, 0x10, 0x20, PATH_AT, 0x07);
+        hold_path(0, PATH_AT);
+        assert(sis_marble_path_taken(e) == 1);
+
+        /* I3: THE LIVENESS BYTE IS TESTED FIRST. The same record with
+         * the same path and status zero answers nothing. */
+        reset();
+        entry(0, 0x10, 0x20, PATH_AT, 0x07);
+        hold_path(0, PATH_AT);
+        sis_marbrec[0].status = 0;
+        assert(sis_marble_path_taken(e) == 0);
+
+        /* I4: BOTH RECORDS ARE WALKED, so the second one holding it is
+         * found too. A port that looked at record 0 alone answers 0. */
+        reset();
+        entry(0, 0x10, 0x20, PATH_AT, 0x07);
+        hold_path(1, PATH_AT);
+        assert(sis_marble_path_taken(e) == 1);
+
+        /* I5: IT IS +$72 THAT IS COMPARED, NOT +$6E. The record holds
+         * the entry's path in the field the game advances and something
+         * else in the one that stays put: that is not a match. The two
+         * are equal on a fresh spawn, which is why a port can read
+         * either and pass everything but this. */
+        reset();
+        entry(0, 0x10, 0x20, PATH_AT, 0x07);
+        hold_path(0, PATH_AT + 0x20u);
+        sis_marbrec[0].path = PATH_AT;
+        assert(sis_marble_path_taken(e) == 0);
+
+        /* I6: and the entry's path is read as a long out of +$2. One
+         * byte short of it is a different path. */
+        reset();
+        entry(0, 0x10, 0x20, PATH_AT, 0x07);
+        hold_path(0, PATH_AT >> 8);
+        assert(sis_marble_path_taken(e) == 0);
     }
 
     printf("test_marble: ok\n");
