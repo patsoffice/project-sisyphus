@@ -128,6 +128,50 @@ int main(void)
         assert(cue[0] == (int32_t)0xFFFFFF80);
     }
 
+    /* ---- F: $288F8's three arms ------------------------------------ */
+    {
+        /* F1: THE TWO BOUNDARIES, FROM BOTH SIDES. 24 and 23 separate
+         * the first arm from the second, 12 and 11 the second from the
+         * third. Reading the ROM's `cmp.w timer,D0` plus `bgt` as
+         * `count > 24` moves both by one and fails here, which is the
+         * whole reason the group is written as four calls and not two.
+         */
+        static const struct {
+            int16_t count;
+            int32_t want;
+        } steps[] = {
+            { 25, 0x67 }, { 24, 0x67 }, { 23, 0x65 }, { 13, 0x65 },
+            { 12, 0x65 }, { 11, 0x61 }, { 0, 0x61 },
+        };
+        unsigned k;
+
+        for (k = 0; k != sizeof steps / sizeof steps[0]; k++) {
+            n_cue = 0;
+            sis_snd_disable = 0;
+            sis_snd_timer = steps[k].count;
+            sis_288f8();
+            assert(n_cue == 1);
+            assert(cue[0] == steps[k].want);
+        }
+
+        /* F2: AND IT ALWAYS ASKS FOR EXACTLY ONE. A port that fell
+         * through from one arm to the next would leave two cues here;
+         * the ROM's three `bra`s are what rule that out. */
+        n_cue = 0;
+        sis_snd_timer = 24;
+        sis_288f8();
+        assert(n_cue == 1);
+
+        /* F3: A NEGATIVE COUNT TAKES THE LAST ARM, because both
+         * comparisons are signed. An unsigned read would see $FFFF as
+         * 65535 and ask for $67, which is the loudest of the three. */
+        n_cue = 0;
+        sis_snd_timer = -1;
+        sis_288f8();
+        assert(n_cue == 1);
+        assert(cue[0] == 0x61);
+    }
+
     printf("test_sndcue: ok\n");
     return 0;
 }

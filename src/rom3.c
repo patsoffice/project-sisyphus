@@ -209,6 +209,7 @@ void rom3_14966(struct sis_actor_rec *rec);
 void rom3_1493c(void);
 void rom3_15884(void);
 void rom3_158ac(int32_t cue);
+void rom3_288f8(void);
 int16_t rom3_13a98(int32_t bound);
 uint32_t rom3_1599a(void);
 int32_t rom3_159d8(const uint8_t *entry);
@@ -410,6 +411,13 @@ __attribute__((section(".rom3_shim"))) void
 rom3_158ac(int32_t cue)
 {
     sis_sound_request(cue);
+}
+
+/* $288F8. */
+__attribute__((section(".rom3_shim"))) void
+rom3_288f8(void)
+{
+    sis_288f8();
 }
 
 /* $17934: one slot record at $4(SP). One call site, in $251DE. */

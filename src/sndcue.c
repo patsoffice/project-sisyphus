@@ -64,3 +64,40 @@ void sis_sound_request(int32_t cue)
 
     sis_rom_23c((int32_t)(int16_t)(int8_t)cue);
 }
+
+/* $288F8, tagged for tools/audit.py (FUN_000288f8).
+ *
+ * ONE OF THREE CUES BY WHERE A COUNT STANDS. Eighteen instructions and
+ * no state of its own: 24 and over asks for $67, 12 through 23 for
+ * $65, and anything below for $61. The thresholds are two units and
+ * one of the twelfths the map's note for sis_snd_timer works out, so
+ * the three cues are a count at two units, at one, and spent.
+ *
+ * SIGNED, AND THE ROM SAYS SO TWICE. $288FA and $28914 both compare
+ * with `cmp.w` against a literal in a data register, and both branch
+ * on `bgt`, so a negative count takes the last arm. Group F3 stages
+ * one; nothing in the game has been seen to.
+ *
+ * THE COMPARISON IS THE OTHER WAY ROUND FROM THE C. `moveq #$18,D0`
+ * then `cmp.w timer,D0` computes 24 minus the count, so `bgt` leaves
+ * the first arm when 24 is GREATER, which is the count being under 24.
+ * Reading it as `count > 24` moves both boundaries by one, and the
+ * group pairs at 24/23 and 12/11 are what catch that.
+ *
+ * WHY IT WAS BACKED OUT ONCE. Atari's copy writes no work RAM at all:
+ * the cue goes to $FE0000, which is write-only hardware, and the
+ * witness-sharing test in tests/phosphor/routines.rhai turned it down
+ * for having nothing to compare. check-effects can name that latch
+ * with `also`, which is the gate that did not exist then. */
+void sis_288f8(void)
+{
+    int16_t count = (int16_t)sis_snd_timer;
+
+    if (count >= 24) {
+        sis_sound_request(0x67);
+    } else if (count >= 12) {
+        sis_sound_request(0x65);
+    } else {
+        sis_sound_request(0x61);
+    }
+}

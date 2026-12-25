@@ -20,4 +20,11 @@ void sis_15884(void);
  * LOW BYTE is read, sign-extended on the way out. */
 void sis_sound_request(int32_t cue);
 
+/* $288F8. No arguments, no answer: one of three cues, chosen by where
+ * sis_snd_timer stands. NAMED FOR ITS ADDRESS for the same reason
+ * $15884 is, and for one more: the word it reads is a quantity whose
+ * unit the map calls unsettled, so a name like "low time" would be
+ * claiming what nobody has established. */
+void sis_288f8(void);
+
 #endif /* SISYPHUS_SNDCUE_H */

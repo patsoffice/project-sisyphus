@@ -2747,6 +2747,36 @@ let rows = [
         "probes": 40,
         "density": "40 probes, 3 with a request bit set",
     },
+    #{
+        // $288F8, the three-way cue, AND THE ROUTINE THE WITNESS-SHARING
+        // TEST TURNED DOWN. routines.rhai records it: Atari's copy
+        // changes no work RAM at all, so an ab_sub row had nothing to
+        // compare and the candidate was backed out. The cue goes to
+        // $FE0000, write-only hardware, and `also` is how a row names
+        // it - the same mechanism $158AC's row below uses, and the
+        // reason this address is portable now when it was not then.
+        "name": "288F8",
+        "at": 0x288F8,
+        "port": "sis_288f8",
+        "nargs": 0,
+        "movie": "all_levels",
+        "from": 190,
+        "probes": 1,
+        "also": [[0xFE0000, 0xFE0002]],
+        // ONE PROBE, AND IT TAKES THE FIRST ARM. The call is at frame
+        // 204, from $288CA inside the deadman $28788, with the count at
+        // $30 - 48, two units of twelve and then some, so the cue is
+        // $67. THERE IS NO SECOND CALL THROUGH FRAME 11,203, which a
+        // breakpoint over the movie settles rather than an estimate:
+        // one call, then eleven thousand frames of nothing. So the
+        // window is one call wide however it is widened, and the other
+        // two arms are group F1's to cover, not this row's.
+        //
+        // TEETH: asking for $66 instead of $67 fails this probe at 1
+        // byte, so the cue id itself is compared and not merely the
+        // fact that something was written.
+        "density": "1 probe, the first arm, count 48",
+    },
 ];
 
 // $15884 HAS NO ROW YET AND IS NOT BLOCKED, which is a correction: this

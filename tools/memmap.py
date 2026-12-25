@@ -3396,6 +3396,12 @@ CELL_VARS = {
     # pattern: $13ABA's `roxl.w` carries bit 15 out and the feedback bit
     # in, which a signed cell would describe as a sign change.
     "sis_rng": ("u16",),
+    # A SIGNED WORD, which both its readers spell out: $288FA and $28914
+    # compare it with `cmp.w` against a literal and branch on `bgt`, and
+    # $282CE divides it by 12 with `divs.w`. A negative value therefore
+    # takes $288F8's last arm rather than its first, which is a
+    # different answer than an unsigned read would give.
+    "sis_snd_timer": ("i16",),
     # A LONG, AND EVERY READER AGREES. $104CC clears it with `clr.l`,
     # $1411C masks it with 7 after a `move.l`, and $19BC2 does the same
     # thing again for the bird tick's every-eighth-frame gate. A byte

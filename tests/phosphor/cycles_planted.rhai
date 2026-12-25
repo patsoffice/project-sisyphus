@@ -718,6 +718,29 @@ let rows = [
         "from": 2200, "args": [],
     },
     #{
+        // $288F8, the three-way cue. NO ARGUMENTS, and the arm it takes
+        // is whatever sis_snd_timer holds in the snapshot: at frame
+        // 2200 that is the attract count, so both sides walk the same
+        // two comparisons and raise the same cue.
+        //
+        // THIS IS A COST ROW FOR A ROUTINE WHOSE LIVE CALLS ARE 3,000
+        // FRAMES APART, which is the case check-cycles cannot measure
+        // at all: its twelve paired calls never arrive. Most of what it
+        // reports is $158AC's work below, since the cue it raises is
+        // most of the cycles either way.
+        //
+        // 347 AGAINST 321, WHICH IS 0.92x: ours is the faster of the
+        // two, and the reason is in the ROM's shape rather than in
+        // ours. Atari pushes the cue as a long with `pea` and cleans
+        // the stack after each of three calls; our two arms compile to
+        // a compare, a branch and a move into D0, and the call below is
+        // already ours. A win this small on a body this small is not
+        // worth defending, but it is worth recording, because the next
+        // reader will otherwise assume the row was never measured.
+        "name": "288F8", "at": 0x288F8, "shim": "rom3_288f8",
+        "from": 2200, "args": [],
+    },
+    #{
         // $1599A, the free marble record. Frame 2200 has record 0 live
         // and record 1 free, so both sides walk the whole table and
         // answer on the second entry: the costed path is the one that
