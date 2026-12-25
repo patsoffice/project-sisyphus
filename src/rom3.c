@@ -44,6 +44,7 @@
 #include "display_mob.h"
 #include "orient.h"
 #include "screenpos.h"
+#include "pace.h"
 #include "rng.h"
 #include "sndcue.h"
 #include "spawnpoint.h"
@@ -192,6 +193,7 @@ void rom3_28ca6(void);
 void rom3_150d0(struct sis_actor_rec *rec);
 void rom3_18cd2(int32_t count, int32_t kind);
 void rom3_26cfa(void);
+void rom3_28dea(void);
 int32_t rom3_175c8(struct sis_player_rec *rec);
 void rom3_19a40(void);
 void rom3_19e42(struct sis_bird_rec *rec);
@@ -253,6 +255,13 @@ __attribute__((section(".rom3_shim"))) void
 rom3_26cfa(void)
 {
     sis_attract_palettes();
+}
+
+/* $28DEA. */
+__attribute__((section(".rom3_shim"))) void
+rom3_28dea(void)
+{
+    sis_frame_wait();
 }
 
 /* $175C8. */

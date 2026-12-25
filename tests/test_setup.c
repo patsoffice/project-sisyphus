@@ -37,6 +37,7 @@
  * the declaration -Wmissing-prototypes is what notices. */
 #include "heightfield.h"
 #include "level.h"
+#include "pace.h"      /* the same, for $28DEA's: a spin cannot run here */
 #include "players.h"
 #include "proximity.h" /* for the stub's prototype: the port is not linked */
 #include "region.h"  /* the same, for $13966's */
@@ -328,7 +329,11 @@ void sis_rom_26f3e(void)
     n_26f3e++;
 }
 
-void sis_rom_28dea(void)
+/* A PORT NOW, STILL STUBBED HERE, and for this one the stub is not a
+ * convenience: src/pace.c spins until a vblank interrupt clears its
+ * cell, and nothing on a host ever will. Counting the call is all a
+ * host group can do with it. */
+void sis_frame_wait(void)
 {
     n_28dea++;
 }

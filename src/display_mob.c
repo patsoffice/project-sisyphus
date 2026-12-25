@@ -9,6 +9,7 @@
 
 #include "membus.h"  /* at_u32 and SIS_AS_CONST, for the pointer tables */
 #include "mobrec.h"  /* the per-kind record types $1B12A reads */
+#include "pace.h"    /* sis_frame_wait, which $28CA6 ends on */
 #include "players.h"
 #include "recmap.h" /* the typed cells: sis_dlist, sis_olist */
 #include "romcall.h"
@@ -375,7 +376,7 @@ void sis_mob_reset(void)
     /* $28CEE-$28CF6. Ask for the staged display values to be latched on
      * the next frame, then hand off. */
     sis_frame_latch = 1;
-    sis_rom_28dea();
+    sis_frame_wait();
 }
 
 /* $1B12A, tagged for tools/audit.py (FUN_0001b12a).

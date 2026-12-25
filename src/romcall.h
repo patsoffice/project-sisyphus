@@ -138,11 +138,6 @@ static inline void sis_rom_26f3e(void)
     SIS_ROM_FN(0x26F3Eu, void (*)(void))();
 }
 
-static inline void sis_rom_28dea(void)
-{
-    SIS_ROM_FN(0x28DEAu, void (*)(void))();
-}
-
 /* $15148. One actor record. $14966 calls it from three places, and
  * which of the three it was is not visible to it: all three are a bare
  * `jsr` with the record pushed. */
@@ -190,7 +185,6 @@ static inline void sis_rom_285b0(struct sis_player_rec *rec, int32_t seq)
 void sis_rom_23c(int32_t sound);
 void sis_rom_12896(struct sis_drive_rec *rec);
 void sis_rom_26f3e(void);
-void sis_rom_28dea(void);
 struct sis_marble_rec;
 struct sis_actor_rec;
 void sis_rom_15148(struct sis_actor_rec *rec);

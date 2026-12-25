@@ -371,6 +371,19 @@ static inline uint8_t at_b(uint32_t a)
     return *SIS_AT(a);
 }
 
+/* at_b FOR A CELL AN INTERRUPT WRITES, and the only reason it is a
+ * second entry is that `volatile` is the whole point: $28DEA clears
+ * sis_tick and spins until the vblank handler puts it back, so the
+ * read inside that loop is the one load a compiler must not lift out.
+ * With at_b the loop is `tst` once and `bra` for ever.
+ *
+ * NOT at_rd16_io, which discards what it read: this is a value the
+ * caller tests. */
+static inline uint8_t at_b_live(uint32_t a)
+{
+    return *(const volatile uint8_t *)SIS_AT(a);
+}
+
 static inline void at_put16(uint32_t a, uint16_t v)
 {
     wr_be16(SIS_AT(a), v);
