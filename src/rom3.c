@@ -173,6 +173,18 @@ rom3_2591a(struct sis_player_rec *rec)
     sis_rsetup(rec);
 }
 
+/* $25BAE: a record pointer at $4(SP) and a long at $8(SP) whose LOW
+ * BYTE is the sub-op. Fourteen call sites plus one `movea`, so like
+ * $1B9CC below this one keeps its entry JMP for the reference
+ * substitute.py cannot rewrite. */
+void rom3_25bae(struct sis_player_rec *rec, int32_t subop);
+
+__attribute__((section(".rom3_shim"))) void
+rom3_25bae(struct sis_player_rec *rec, int32_t subop)
+{
+    sis_rspawn(rec, subop);
+}
+
 /* $1B9CC: a record pointer at $4(SP) and a long at $8(SP) that the
  * routine reads as a byte. Six call sites, five of them Atari's, plus
  * one `movea.l #$1b9cc,A3` at $253F4 that substitute.py cannot rewrite:

@@ -225,6 +225,19 @@ void sis_rom_13966(struct sis_player_rec *rec)
     r13966_saw_attr = rec->spawn_attr;
 }
 
+/* $158AC's stub. THE LAST ID AND THE COUNT ARE BOTH KEPT because the
+ * two things group O has to separate are "asked for the wrong sound"
+ * and "asked at all": sub-op 9 must make no request, and sub-op 4 must
+ * make exactly one of two. */
+static int n_158ac;
+static int32_t s158ac_saw;
+
+void sis_rom_158ac(int32_t sound)
+{
+    n_158ac++;
+    s158ac_saw = sound;
+}
+
 /* $1B12A'S STUB IS GONE, and with it the two counters group A used to
  * read. The stub wrote a cube from numbers a vector set, which let group
  * I steer the insertion scan without a box; the port derives the box
@@ -1615,6 +1628,122 @@ static void group_n_respawn_slot(void)
           "N7 the requester saw the finished record");
 }
 
+/* $25BAE, the spawn planter. THREE ARMS AND A DEFAULT, and the board
+ * oracle can only reach the ones a running game asks for, so the arm
+ * selection is the host's job here. */
+static void group_o_spawn_planter(void)
+{
+    struct sis_player_rec *r = &sis_slots[0];
+
+    /* O1: THE CLEARS ARE ABOVE THE DISPATCH. $25BBA and $25BBE run
+     * before the first `cmpi.b`, so a sub-op that matches no arm still
+     * loses both velocities and changes nothing else. NAME THE EDIT:
+     * move either clear inside the three arms and this fails alone. */
+    reset(1, 1);
+    n_158ac = 0;
+    r->vel_x.all = 0x11112222u;
+    r->vel_y.all = 0x33334444u;
+    r->mode = 0x5A;
+    r->script_5A = 0x99999999u;
+    sis_rspawn(r, 0x7F);
+    check(r->vel_x.all == 0 && r->vel_y.all == 0,
+          "O1 an unmatched sub-op still clears both velocities");
+    check(r->mode == 0x5A && r->script_5A == 0x99999999u,
+          "O1 and takes no arm");
+    check(n_158ac == 0, "O1 and asks for no sound");
+
+    /* O2: MODE 6 IS PROMOTED TO STATUS 3, and that test is also above
+     * the dispatch, so it applies to the default arm too. $25BC0
+     * compares +$1A against 6 and $25BC8 stores 3 into +$18. */
+    reset(1, 1);
+    r->mode = 6;
+    r->status = 1;
+    sis_rspawn(r, 0x7F);
+    check(r->status == 3, "O2 mode 6 becomes status 3 with no arm taken");
+
+    /* O3: AND ONLY MODE 6. Any other mode leaves status alone, which is
+     * what makes O2 a test of the compare rather than of the store. */
+    reset(1, 1);
+    r->mode = 5;
+    r->status = 1;
+    sis_rspawn(r, 0x7F);
+    check(r->status == 1, "O3 mode 5 leaves status alone");
+
+    /* O4: SUB-OP 2. Six writes and a sound: $25BE2 asks for $38 before
+     * any of them. drag is set here and in no other arm. */
+    reset(1, 1);
+    n_158ac = 0;
+    s158ac_saw = 0;
+    r->drag = 0x77;
+    sis_rspawn(r, 2);
+    check(r->unk_5F == 0 && r->unk_60 == 2, "O4 sub-op 2 parks the pair");
+    check(r->script_5A == 0x20FDEu, "O4 and points the script at $20FDE");
+    check(r->drag == 2 && r->mode == 2, "O4 and sets drag and mode to 2");
+    check(n_158ac == 1 && s158ac_saw == 0x38, "O4 and asks for sound $38");
+
+    /* O5: SUB-OP 9 IS NOT SUB-OP 2, field by field. It parks the same
+     * pair with a DIFFERENT second value, points at a different script,
+     * sets a different mode, asks for NO sound, and does not touch drag.
+     * NAME THE EDIT: fold the two arms together and every line here
+     * moves. */
+    reset(1, 1);
+    n_158ac = 0;
+    r->drag = 0x77;
+    sis_rspawn(r, 9);
+    check(r->unk_5F == 0 && r->unk_60 == 4, "O5 sub-op 9 parks 4, not 2");
+    check(r->script_5A == 0x21062u, "O5 and points the script at $21062");
+    check(r->mode == 9, "O5 and sets mode 9");
+    check(r->drag == 0x77, "O5 and leaves drag alone");
+    check(n_158ac == 0, "O5 and asks for no sound");
+
+    /* O6: SUB-OP 4 RUNS THE WHOLE SETUP UNDER IT. sis_rsetup is not
+     * stubbed, so the two ROM calls it makes are the evidence it ran;
+     * group N above is what says those calls mean what they mean. */
+    reset(1, 1);
+    n_262b2 = 0;
+    n_13966 = 0;
+    n_158ac = 0;
+    r->countdown = 0;
+    r->losses = 0x1234;
+    sis_rspawn(r, 4);
+    check(n_262b2 == 1 && n_13966 == 1, "O6 sub-op 4 ran the slot setup");
+    check(r->script_5A == 0, "O6 and clears the script rather than setting it");
+    check(r->mode == 4, "O6 and sets mode 4");
+    check(r->losses == 0x1235, "O6 and counts the lost marble");
+
+    /* O7: THE SOUND IS CHOSEN BY countdown. $25C3A compares +$57 with
+     * $65: equal asks $3C, anything else $3D. Both values are exercised
+     * because one alone agrees with a port that ignores the compare. */
+    reset(1, 1);
+    n_158ac = 0;
+    r->countdown = 0x65;
+    sis_rspawn(r, 4);
+    check(n_158ac == 1 && s158ac_saw == 0x3C, "O7 countdown $65 asks for $3C");
+
+    reset(1, 1);
+    n_158ac = 0;
+    r->countdown = 0x64;
+    sis_rspawn(r, 4);
+    check(n_158ac == 1 && s158ac_saw == 0x3D, "O7 and $64 asks for $3D");
+
+    /* O8: THE SUB-OP IS A BYTE, which is the one thing the wide
+     * parameter makes easy to get wrong. $25BB4 reads `(0xf,SP)`, the
+     * low byte of the long, so $102 is sub-op 2 and $204 is sub-op 4.
+     * NAME THE EDIT: compare the int32_t instead of narrowing it, and
+     * both of these fall through to the default arm. */
+    reset(1, 1);
+    n_158ac = 0;
+    sis_rspawn(r, 0x102);
+    check(r->mode == 2 && r->script_5A == 0x20FDEu,
+          "O8 $102 takes the sub-op 2 arm");
+
+    reset(1, 1);
+    n_262b2 = 0;
+    sis_rspawn(r, -256 + 4);
+    check(r->mode == 4 && n_262b2 == 1,
+          "O8 and a negative long with low byte 4 takes the setup arm");
+}
+
 int main(void)
 {
     group_a_one_live_slot();
@@ -1631,6 +1760,7 @@ int main(void)
     group_l_screen_track();
     group_m_mob_box();
     group_n_respawn_slot();
+    group_o_spawn_planter();
 
     if (fails != 0) {
         printf("test_setup: %d failure(s)\n", fails);

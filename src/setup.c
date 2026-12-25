@@ -186,6 +186,81 @@ void sis_rsetup(struct sis_player_rec *rec)
     sis_rom_13966(rec);
 }
 
+/* $25BAE, tagged for tools/audit.py (FUN_00025bae).
+ *
+ * The spawn planter: clear the velocities, then run ONE of three arms
+ * chosen by a sub-op. Fourteen call sites, so it is the common way a
+ * slot is put into a state, and sis_rsetup above is what its sub-op 4
+ * arm runs.
+ *
+ * THE SUB-OP IS A LONG ON THE STACK AND A BYTE IN THE ROUTINE. $25BB4 is
+ * `move.b (0xf,SP),D0b`, the LOW byte of the second long argument, so
+ * the parameter is int32_t here and only its bottom eight bits decide
+ * anything. Passing 0x102 must take the sub-op 2 arm, which is what G7
+ * in tests/test_setup.c holds this to.
+ *
+ * NO ARM IS THE DEFAULT. A sub-op that is none of 2, 9 and 4 still
+ * clears the velocities and may still set status, then returns: $25C30's
+ * `bne.b` falls to the epilogue. That is why the two clears sit above
+ * the dispatch rather than inside each arm.
+ *
+ * $25BD4 AND $25BD8 ARE DEAD AND ARE NOT PORTED. They read +$20 into
+ * D0w and `andi.w #-0x1` it, which is an AND against $FFFF: it cannot
+ * change the value, nothing branches on the flags it sets, and the `pea`
+ * two instructions later clobbers them. The read also destroys the
+ * sub-op in D0, which is safe only because the arm is already chosen.
+ * They write nothing, so the effects oracle cannot see their absence;
+ * what would see it is an A/B row comparing READS, and there is none. */
+void sis_rspawn(struct sis_player_rec *rec, int32_t subop)
+{
+    uint8_t op = (uint8_t)subop;
+
+    rec->vel_y.all = 0;
+    rec->vel_x.all = 0;
+
+    if (rec->mode == 6) {
+        rec->status = 3;
+    }
+
+    if (op == 2) {
+        sis_rom_158ac(0x38);
+        rec->unk_5F = 0;
+        rec->unk_60 = 2;
+        rec->script_5A = 0x20FDEu;
+        rec->drag = 2;
+        rec->mode = 2;
+    } else if (op == 9) {
+        rec->unk_5F = 0;
+        rec->unk_60 = 4;
+        rec->script_5A = 0x21062u;
+        rec->mode = 9;
+    } else if (op == 4) {
+        sis_rsetup(rec);
+
+        /* THE SOUND IS CHOSEN BEFORE THE STACK IS CLEANED, and the
+         * order matters only to a reader: $25C3A compares +$57 against
+         * $65 and $25C40 pops sis_rsetup's argument between the compare
+         * and the branch, so the condition is read off the record as it
+         * stands AFTER that call. countdown is not one of the fields
+         * sis_rsetup writes, but a port that hoisted this compare above
+         * the call would still be wrong the day one is added.
+         *
+         * THE CALLER IS WHAT MAKES IT $3C. $253EC's mode 4 and mode $B
+         * arms both store $65 into countdown and then call this with
+         * sub-op 4, so the lost-marble path arrives with the compare
+         * already true; $3D is for a caller that did not stage it. */
+        if (rec->countdown == 0x65) {
+            sis_rom_158ac(0x3C);
+        } else {
+            sis_rom_158ac(0x3D);
+        }
+
+        rec->script_5A = 0;
+        rec->mode = 4;
+        rec->losses = (uint16_t)(rec->losses + 1u);
+    }
+}
+
 /* $259B4, tagged for tools/audit.py (FUN_000259b4). The tag goes on the
  * function and not in the file header: audit attributes one to the next
  * declaration below it, so a header tag would claim whatever came

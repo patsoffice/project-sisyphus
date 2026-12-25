@@ -105,6 +105,16 @@ static inline void sis_rom_13966(struct sis_player_rec *rec)
     SIS_ROM_FN(0x13966u, void (*)(struct sis_player_rec *))(rec);
 }
 
+/* $158AC, the gated sound request. A LONG IS PUSHED, not a byte: every
+ * call site spells it `pea (0xNN).l`, and the routine's own read is
+ * `move.b (0x7,SP)` off that long, so the argument is int32_t here and
+ * the ROM narrows it. It returns a value that $25BAE discards at all
+ * three of its call sites, which is why this is declared void. */
+static inline void sis_rom_158ac(int32_t sound)
+{
+    SIS_ROM_FN(0x158ACu, void (*)(int32_t))(sound);
+}
+
 
 #else /* !__m68k__ */
 
@@ -120,6 +130,7 @@ static inline void sis_rom_13966(struct sis_player_rec *rec)
 void sis_rom_264aa(struct sis_player_rec *rec, int32_t notslot);
 void sis_rom_262b2(struct sis_player_rec *rec);
 void sis_rom_13966(struct sis_player_rec *rec);
+void sis_rom_158ac(int32_t sound);
 
 #endif /* __m68k__ */
 

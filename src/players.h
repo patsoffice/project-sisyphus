@@ -138,7 +138,16 @@ struct sis_player_rec {
     uint8_t cls;             /* +$58 */
     uint8_t unk_59;          /* +$59  cleared with cls above level 2 */
     uint32_t script_5A SIS_BE; /* +$5A */
-    uint8_t res_5E[9];       /* +$5E..$66 */
+    uint8_t res_5E[1];       /* +$5E */
+    /* THE PAIR $25BAE PARKS BESIDE script_5A, and the only reason they
+     * are named is that it writes them: its sub-op 2 arm clears +$5F and
+     * stores 2 in +$60, its sub-op 9 arm clears +$5F and stores 4, and
+     * both do it in the same breath as the script pointer above. What
+     * CONSUMES them is not read yet, so they keep the file's unk_
+     * spelling rather than a name that would be a guess about pacing. */
+    uint8_t unk_5F;          /* +$5F  $25BBE and $25C12 clear it */
+    uint8_t unk_60;          /* +$60  2 for sub-op 2, 4 for sub-op 9 */
+    uint8_t res_61[6];       /* +$61..$66 */
     uint8_t effect_on;       /* +$67 */
     uint8_t res_68[2];       /* +$68..$69 */
     uint16_t bonus_units SIS_BE; /* +$6A  survives above level 2 */
@@ -189,7 +198,38 @@ struct sis_player_rec {
     sis_ptr anim SIS_BE;     /* +$CC */
     uint8_t res_D0[1];       /* +$D0 */
     uint8_t unk_D1;          /* +$D1  cleared with the flags */
-    uint8_t res_D2[6];       /* +$D2..$D7 */
+    /* A WORD, AND THE INSTRUCTION IS WHAT SAYS SO: $25C6C is
+     * `addq.w #0x1,(0xd2,A2)`, a 16-bit increment, so the two bytes this
+     * file reserved at +$D2 and +$D3 are one counter.
+     *
+     * WHAT IT COUNTS COMES FROM THE WRITERS, AND THEY AGREE. Five
+     * instructions in the cartridge carry a $00D2 displacement: $10466
+     * clears it, $18BBC reads it, and three `addq.w #1` raise it, at
+     * $25C6C here and at $25356 and $256C0 in $251DE and $253EC. All
+     * three increments sit in the SAME five-instruction tail, which is
+     * $25BAE's sub-op 4 arm written out:
+     *
+     *     pea $3C / jsr $158AC   the sound
+     *     clr.l   ($5A,A2)       the script
+     *     move.b  #4,($1A,A2)    the mode
+     *     addq.w  #1,($D2,A2)    this
+     *     move.b  #$65,($57,A2)  the countdown
+     *
+     * and the paths into it are $13ADE, which re-forms the marble after
+     * a FALL, and $13D38, the marble being EATEN. So it counts the
+     * times this slot's marble was lost and rebuilt, by either route.
+     *
+     * $18A88, the end-of-level bonus screen, is the only reader, and it
+     * spends the count:
+     *
+     *     bonus = bonus_units * 1000 + 20000 - losses * 1000
+     *
+     * capped first at $14, so the deduction can never exceed the 20,000
+     * allowance it comes out of. The screen prints the count and its
+     * thousand-fold beside the units, then pays the total out $FA at a
+     * time through $28608. */
+    uint16_t losses SIS_BE;  /* +$D2 */
+    uint8_t res_D4[4];       /* +$D4..$D7 */
     uint8_t flag_d8;         /* +$D8 */
     uint8_t res_D9[9];       /* +$D9..$E1 */
 } SIS_BE_STRUCT;
@@ -224,6 +264,9 @@ SIS_CT_ASSERT(offsetof(struct sis_player_rec, anim) == 0xCC);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, unk_71) == 0x71);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, unk_CB) == 0xCB);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, unk_D1) == 0xD1);
+SIS_CT_ASSERT(offsetof(struct sis_player_rec, unk_5F) == 0x5F);
+SIS_CT_ASSERT(offsetof(struct sis_player_rec, unk_60) == 0x60);
+SIS_CT_ASSERT(offsetof(struct sis_player_rec, losses) == 0xD2);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, score_acc) == 0xC4);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, shadow) == 0x1C);
 /* $12824's word, now reached through the array. Spelled as the whole

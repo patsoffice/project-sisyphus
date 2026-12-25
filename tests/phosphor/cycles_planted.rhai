@@ -158,6 +158,32 @@ let rows = [
         "from": 370, "args": [0x400018],
     },
     #{
+        // $25BAE, the spawn planter that calls $2591A above. PLANTED
+        // WITH SUB-OP 4 BECAUSE THAT IS THE EXPENSIVE ARM: the other
+        // two are six and four stores, while this one runs the whole
+        // slot setup, so costing 2 or 9 would report the dispatch and
+        // call it the routine.
+        //
+        // READ IT AGAINST $2591A's ROW ABOVE, which is nearly all of
+        // this figure. What is left over is the prologue, the two
+        // clears, the mode test, three compares and the sound request,
+        // and the sound is Atari's $158AC on both sides.
+        //
+        // 0.95x IS THE SETUP UNDER IT, NOT THIS ROUTINE. Subtracting
+        // that row leaves about 592 ROM cycles against 612 of ours, so
+        // the dispatch we actually replaced is roughly 1.03x: SLOWER.
+        // Twenty cycles on a path that runs once per plant is not worth
+        // chasing, but the headline figure would have hidden the sign
+        // of it, which is the reason both rows exist.
+        //
+        // THE ARM IS CHOSEN BY THE ARGUMENT, so unlike every other row
+        // here this one's `args` picks the path. The low byte is what
+        // the routine reads: $25BB4 is `move.b (0xf,SP)`, and the ROM's
+        // own sites push it with `pea (0x4).w`.
+        "name": "25BAE", "at": 0x25BAE, "shim": "rom3_25bae",
+        "from": 370, "args": [0x400018, 4],
+    },
+    #{
         // $1BB50, the quantize. COSTED HERE AND NOT BY ab_cycles
         // because its caller $1BAB2 is substituted: in ROM3 that caller
         // reaches sis_quantize as a C call inside one file and never

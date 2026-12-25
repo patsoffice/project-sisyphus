@@ -9,6 +9,8 @@
 #ifndef SISYPHUS_SETUP_H
 #define SISYPHUS_SETUP_H
 
+#include <stdint.h>   /* sis_rspawn's sub-op is a long on the ROM's stack */
+
 /* NO ARGUMENTS, which is Atari's own arity and not a simplification:
  * Ghidra reads $259B4 as `undefined FUN_000259b4(void)` and the routine
  * reads nothing off its frame. Everything it works from is a named cell
@@ -27,5 +29,9 @@ void sis_rose_seed(struct sis_player_rec *rec);
  * sis_respawn_attr, sis_tile_x and sis_tile_y - are absolutes in the
  * body, so they are variables here and not parameters. */
 void sis_rsetup(struct sis_player_rec *rec);
+
+/* $25BAE. The sub-op is a LONG on the ROM's stack and a byte in the
+ * routine, so the parameter is wide and the port narrows it. */
+void sis_rspawn(struct sis_player_rec *rec, int32_t subop);
 
 #endif /* SISYPHUS_SETUP_H */
