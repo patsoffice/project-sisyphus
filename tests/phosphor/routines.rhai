@@ -720,7 +720,7 @@ fn routines(AT, LEN) {
         "control": 0x18DCA,
         "port": "sis_18dca",
         "nargs": 0,
-        "inputs": [[AT.sis_bobj_count, 1]],
+        "inputs": [[AT.sis_attract_count, 1]],
         "outputs": [],
         "after": [[AT.sis_driverec, 4], [AT.sis_driverec + 4, 4],
                   [AT.sis_driverec + 10, 4], [AT.sis_driverec + 14, 4],

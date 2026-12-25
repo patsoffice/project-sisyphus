@@ -1,9 +1,9 @@
-/* The bouncing background objects: $18CD2, which spawns them.
+/* The attract screens' drifting marbles: $18CD2, which spawns them.
  * Copyright (C) 2026.
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
 
-#include "bobj.h"
+#include "attract.h"
 
 #include "display_mob.h"
 #include "memmap.h"
@@ -13,7 +13,7 @@
 
 /* $18CD2, tagged for tools/audit.py (FUN_00018cd2).
  *
- * SPAWN THE BOUNCING BACKGROUND OBJECTS. Two long arguments, each read
+ * SPAWN THE DRIFTING MARBLES. Two long arguments, each read
  * as its LOW BYTE: $18CD6 takes (0x1B,SP) and $18CDA takes (0x1F,SP),
  * which with 20 bytes of registers pushed are the last bytes of the two
  * longs the caller put at (4,SP) and (8,SP).
@@ -45,9 +45,9 @@
  * without that step an object could be given a velocity of nearly zero
  * and would sit still. Signing it the other way would pull every slow
  * object through zero and reverse it. */
-void sis_bobj_spawn(int32_t count, int32_t kind)
+void sis_attract_spawn(int32_t count, int32_t kind)
 {
-    struct sis_bobj *b = sis_bobj_all();
+    struct sis_attract_marble *b = sis_attract_all();
     int8_t n = (int8_t)count;
     int8_t k = (int8_t)kind;
     int8_t i;
@@ -94,5 +94,5 @@ void sis_bobj_spawn(int32_t count, int32_t kind)
 
     /* $18DBE. The count last, after every record is written: a reader
      * that saw it early would walk records not yet filled in. */
-    sis_bobj_count[0] = (uint8_t)n;
+    sis_attract_count[0] = (uint8_t)n;
 }

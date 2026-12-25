@@ -37,7 +37,7 @@
 #include "acid.h"
 #include "actor.h"
 #include "anim.h"
-#include "bobj.h"
+#include "attract.h"
 #include "enemy.h"
 #include "birds.h"
 #include "marble.h"
@@ -243,7 +243,7 @@ rom3_150d0(struct sis_actor_rec *rec)
 __attribute__((section(".rom3_shim"))) void
 rom3_18cd2(int32_t count, int32_t kind)
 {
-    sis_bobj_spawn(count, kind);
+    sis_attract_spawn(count, kind);
 }
 
 /* $175C8. */

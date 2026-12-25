@@ -1358,7 +1358,7 @@ CELLS = [
         RAM,
         "Two cells named together because they ABUT THEIR NEIGHBOURS "
         "EXACTLY: sis_dlist's 32 bytes end at $4003DB and "
-        "sis_bobj_count begins at $4003E2, so $4003DC through $4003E1 "
+        "sis_attract_count begins at $4003E2, so $4003DC through $4003E1 "
         "is the whole gap. $4003DC is read by $10456 at $104DA and by "
         "$10504 twice, and written by $1464A at $1489E; $4003E0 is "
         "cleared by $10456 at $104C6 and read, written and read-"
@@ -1699,12 +1699,13 @@ CELLS = [
         "spells it .flag in the uploader's context.",
     ),
     (
-        "sis_bobj_count",
+        "sis_attract_count",
         0x4003E2,
         1,
         RAM,
-        "The byte naming how many ten-byte bouncing-object records "
-        "$18DCA walks, three in the attract run. $26F3E reads the same "
+        "The byte naming how many ten-byte drifting-marble records "
+        "$18DCA walks, three in the attract run and 28 on the "
+        "congratulations screen $18A88 draws. $26F3E reads the same "
         "cell as its nosort flag; both readings are board-confirmed in "
         "their own routine, and whether the cell is dual-purpose or one "
         "of the names is loose is not settled. Nothing depends on "
@@ -3997,13 +3998,13 @@ NO_ROW = {
     "expression there with one type; what that type was called is not "
     "recoverable, but that it existed is. SIS_MOB_HEAD_AGREES is what keeps "
     "it honest, and it fails on a pos_y/ground swap in any of the eight",
-    "sis_bobj": "OVERLAY: ten-byte records $18CD2 writes and $18DCA walks, "
+    "sis_attract_marble": "OVERLAY: ten-byte records $18CD2 writes and $18DCA walks, "
     "at sis_driverec's base, which already has a row for the 25 drive records "
     "on a $56 stride. The region carries a third view as well, the terrain "
     "grid at a stride of $B0 that $1A452 and $1A5E4 establish, and Atari "
     "reuses it between scenes on purpose. NO CELL CAN BE SIZED BY THIS "
     "STRUCT: $866 does not divide by ten, and the walk is bounded by "
-    "sis_bobj_count rather than by the region, so a count here would be the "
+    "sis_attract_count rather than by the region, so a count here would be the "
     "port's invention and not the ROM's. Same shape of reason as "
     "sis_mob_head above, an overlay rather than an embedding, but for a "
     "different reason: that one has no array anywhere, this one has an array "

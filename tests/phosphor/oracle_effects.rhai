@@ -551,7 +551,7 @@ let rows = [
     // frame 1341 asks for 28 and the scene clear as well. There is no
     // phase of any frame this call could complete inside.
     //
-    // WHAT COVERS IT INSTEAD: fifteen host groups in tests/test_bobj.c,
+    // WHAT COVERS IT INSTEAD: fifteen host groups in tests/test_attract.c,
     // all fifteen breaks caught, including the three the board would
     // have been best at (the random's bounds and their order, which
     // the shared LFSR would have made visible). The cost is in

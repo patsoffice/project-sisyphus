@@ -358,7 +358,7 @@ endef
 # A rewritten routine brings a test back with it, written against
 # variables rather than an image, and covering what its board oracle row
 # cannot reach rather than repeating what it can.
-TESTS = test_acid test_actor test_anim test_spawnpoint test_bobj test_enemy test_birds \
+TESTS = test_acid test_actor test_anim test_spawnpoint test_attract test_enemy test_birds \
 	test_marble test_setup test_heightfield test_orient test_proximity \
         test_region test_sight test_sndcue test_rng
 
@@ -580,7 +580,7 @@ $(BUILD)/test_spawnpoint: tests/test_spawnpoint.c src/spawnpoint.c | $(BUILD)
 # test stubs $13A98, $26CFA and $18E6C and reads the bounds each was
 # handed: what this routine decides is which bound, which arm and which
 # order, and a stub is how a group can see that.
-$(BUILD)/test_bobj: tests/test_bobj.c src/bobj.c | $(BUILD)
+$(BUILD)/test_attract: tests/test_attract.c src/attract.c | $(BUILD)
 	$(call hostlink)
 
 # src/romdata.c for sis_sightrow, which the prologue picks a step pattern
@@ -780,7 +780,7 @@ probe: $(ROMSET_STOCK) $(ROMSET_MOD)
 #
 # A returning routine adds itself here along with its shim. See
 # old-ports/README.md for what is in there and the rule for reading it.
-ROM3_SRCS = src/rom3.c src/setup.c src/acid.c src/actor.c src/anim.c src/bobj.c src/enemy.c src/birds.c \
+ROM3_SRCS = src/rom3.c src/setup.c src/acid.c src/actor.c src/anim.c src/attract.c src/enemy.c src/birds.c \
 	src/marble.c \
 	src/sight.c src/shadow.c src/display_mob.c \
 	src/screenpos.c src/orient.c src/heightfield.c src/romdata.c \

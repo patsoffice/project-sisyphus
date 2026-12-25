@@ -1,10 +1,10 @@
-/* The bouncing background objects: $18CD2, which spawns them.
+/* The attract screens' drifting marbles: $18CD2, which spawns them.
  * Copyright (C) 2026.
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
 
-#ifndef SISYPHUS_BOBJ_H
-#define SISYPHUS_BOBJ_H
+#ifndef SISYPHUS_ATTRACT_H
+#define SISYPHUS_ATTRACT_H
 
 #include <stddef.h>
 #include <stdint.h>
@@ -14,7 +14,20 @@
 #include "recmap.h"  /* sis_driverec, whose storage this shares */
 #include "romabi.h"
 
-/* ONE BOUNCING OBJECT, TEN BYTES. $18CD2 writes five words on a stride
+/* WHAT THESE ARE, since the name went through two wrong ones before
+ * somebody looked at the screen: the marbles that drift across the
+ * attract mode's text screens and bounce off the edges. $18DCA is what
+ * bounces them. They are not creatures and not playfield objects, and
+ * "bouncing background objects", which this file was called first, was
+ * a description of the arithmetic rather than of anything on screen.
+ *
+ * THE ONE CALLER THAT IS NOT ATTRACT is $18A88, the "CONGRATULATIONS!
+ * YOU HAVE COMPLETED THE ULTIMATE RACE!" screen at $2308E, which asks
+ * for 28 of them and a fresh scene. The other two are the attract
+ * state machine at $11452, which asks for 3 on the credits screen.
+ * The name follows the common case and this comment holds the rest.
+ *
+ * ONE MARBLE, TEN BYTES. $18CD2 writes five words on a stride
  * of ten ($18DB0's `moveq #$A`) and $18DCA, which advances them, reads
  * the same five back.
  *
@@ -23,7 +36,7 @@
  * random into the whole part and leaves the fraction zero. The two
  * velocities are NOT shifted, so they are fractions of a cell per
  * frame, which is what makes the objects drift rather than jump. */
-struct sis_bobj {
+struct sis_attract_marble {
     int16_t x SIS_BE;       /* +$0, 16.4 */
     int16_t y SIS_BE;       /* +$2, 16.4 */
     int16_t dx SIS_BE;      /* +$4, 16.4 */
@@ -35,8 +48,8 @@ struct sis_bobj {
     int16_t kind SIS_BE;
 } SIS_BE_STRUCT;
 
-SIS_CT_ASSERT(sizeof(struct sis_bobj) == 10);
-SIS_CT_ASSERT(offsetof(struct sis_bobj, kind) == 8);
+SIS_CT_ASSERT(sizeof(struct sis_attract_marble) == 10);
+SIS_CT_ASSERT(offsetof(struct sis_attract_marble, kind) == 8);
 
 /* THE SAME BYTES AS THE DRIVE RECORDS, WHICH IS ATARI'S DOING AND NOT
  * A MISTAKE HERE. $18CF0 points at $400A9C, and so do the 25 records on
@@ -52,16 +65,16 @@ SIS_CT_ASSERT(offsetof(struct sis_bobj, kind) == 8);
  * AND THE ARRAY HAS NO LENGTH OF ITS OWN. A count derived from the
  * region, sizeof sis_driverec over ten, stood here and was deleted: 214
  * is a number this port would have invented. The ROM bounds the walk by
- * sis_bobj_count, which $18CD2 writes and $18DCA reads, and the region
+ * sis_attract_count, which $18CD2 writes and $18DCA reads, and the region
  * does not even divide by the stride. */
-static inline struct sis_bobj *sis_bobj_all(void)
+static inline struct sis_attract_marble *sis_attract_all(void)
 {
-    return (struct sis_bobj *)(void *)sis_driverec;
+    return (struct sis_attract_marble *)(void *)sis_driverec;
 }
 
 /* $18CD2. Two longs, each read as its low byte: how many to spawn, and
  * what kind each is. A kind of $FF asks for a fresh scene and a random
  * kind per object; any other negative asks for a random one of two. */
-void sis_bobj_spawn(int32_t count, int32_t kind);
+void sis_attract_spawn(int32_t count, int32_t kind);
 
-#endif /* SISYPHUS_BOBJ_H */
+#endif /* SISYPHUS_ATTRACT_H */

@@ -1,4 +1,4 @@
-/* Host groups for $18CD2, the bouncing-object spawn.
+/* Host groups for $18CD2, the attract marbles' spawn.
  * Copyright (C) 2026.
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
@@ -8,7 +8,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "bobj.h"
+#include "attract.h"
 #include "display_mob.h"
 #include "memmap.h"
 #include "recmap.h"
@@ -70,7 +70,7 @@ void sis_mob_add(int32_t type, int32_t index)
 static void reset(void)
 {
     memset(sis_driverec, 0x5A, sizeof sis_driverec);
-    sis_bobj_count[0] = 0x5A;
+    sis_attract_count[0] = 0x5A;
     n_rand = 0;
     n_forced = 0;
     n_add = 0;
@@ -90,12 +90,12 @@ static void force(const int16_t *vals, int n)
 
 int main(void)
 {
-    struct sis_bobj *b = sis_bobj_all();
+    struct sis_attract_marble *b = sis_attract_all();
 
     /* ---- A: the fields, each at the top of its own bound ---------- */
     {
         reset();
-        sis_bobj_spawn(1, 3);
+        sis_attract_spawn(1, 3);
 
         /* A1: THE FOUR POSITION BOUNDS, IN ORDER. This is the group that
          * catches a transposed pair: swapping the x and y calls leaves
@@ -143,7 +143,7 @@ int main(void)
 
         reset();
         force(v, 4);
-        sis_bobj_spawn(1, 0);
+        sis_attract_spawn(1, 0);
         assert(b[0].dx == (int16_t)-0x40);
         assert(b[0].dy == (int16_t)0x10);
     }
@@ -152,7 +152,7 @@ int main(void)
     {
         /* C1: $FF clears the scene and draws from EIGHT. */
         reset();
-        sis_bobj_spawn(1, 0xFF);
+        sis_attract_spawn(1, 0xFF);
         assert(n_26cfa == 1);
         assert(n_rand == 5);
         assert(seen_bound[4] == 8);
@@ -164,7 +164,7 @@ int main(void)
          * gives a bound of 8 here, and hoisting the clear out of the
          * $FF test gives a count of 1. */
         reset();
-        sis_bobj_spawn(1, 0xFE);
+        sis_attract_spawn(1, 0xFE);
         assert(n_26cfa == 0);
         assert(n_rand == 5);
         assert(seen_bound[4] == 2);
@@ -175,7 +175,7 @@ int main(void)
          * byte, so $1FF must clear the scene too; a port that compared
          * the whole long would miss it. */
         reset();
-        sis_bobj_spawn(1, 0x1FF);
+        sis_attract_spawn(1, 0x1FF);
         assert(n_26cfa == 1);
         assert(seen_bound[4] == 8);
     }
@@ -185,7 +185,7 @@ int main(void)
         int i;
 
         reset();
-        sis_bobj_spawn(3, 1);
+        sis_attract_spawn(3, 1);
 
         /* D1: three records on a stride of ten, each written whole. */
         assert(n_rand == 4 * 3);
@@ -210,23 +210,23 @@ int main(void)
         }
 
         /* D4: the count is the spawn count. */
-        assert(sis_bobj_count[0] == 3);
+        assert(sis_attract_count[0] == 3);
     }
 
     /* ---- E: a count of zero writes nothing but the count ----------- */
     {
         reset();
-        sis_bobj_spawn(0, 1);
+        sis_attract_spawn(0, 1);
         assert(n_rand == 0);
         assert(n_add == 0);
         assert(b[0].x == (int16_t)0x5A5A);
-        assert(sis_bobj_count[0] == 0);
+        assert(sis_attract_count[0] == 0);
 
         /* E1: AND $FF STILL CLEARS AT A COUNT OF ZERO, because the test
          * is before the loop. This is the one observable difference
          * between the clear sitting outside the loop and inside it. */
         reset();
-        sis_bobj_spawn(0, 0xFF);
+        sis_attract_spawn(0, 0xFF);
         assert(n_26cfa == 1);
         assert(n_rand == 0);
     }
@@ -237,11 +237,11 @@ int main(void)
          * The loop compares bytes ($18DB8's `cmp.b`), so a port that
          * counted the long would spawn 259 and run off the region. */
         reset();
-        sis_bobj_spawn(0x103, 1);
+        sis_attract_spawn(0x103, 1);
         assert(n_add == 3);
-        assert(sis_bobj_count[0] == 3);
+        assert(sis_attract_count[0] == 3);
     }
 
-    printf("test_bobj: ok\n");
+    printf("test_attract: ok\n");
     return 0;
 }
