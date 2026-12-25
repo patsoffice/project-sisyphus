@@ -2006,6 +2006,55 @@ let rows = [
         "density": "every call writes; the level-entry arm fires in" +
                    " frame 944",
     },
+    #{
+        // $25BAE's SUB-OP 2 ARM, which the row above cannot reach. The
+        // all-levels movie is a full five-level game to game over and
+        // takes sub-op 4 every time: a watch on the low half of the
+        // script pointer, $400074 equal to $0FDE, fires NOT ONCE in its
+        // 13,400 frames, on either slot. The full playthrough writes it
+        // at frames 3632, 6962 and 11836, all slot 0, from $25BF2.
+        //
+        // WATCH THE WIDTH WHEN REPEATING THAT SEARCH. `move.l` reaches
+        // the bus as two word writes, so a 4-byte watch with `equals`
+        // $20FDE matches nothing and reports a clean absence. The low
+        // word is what distinguishes the two arms; the high word is
+        // $0002 for both.
+        "name": "25BAE_SUBOP2",
+        "at": 0x25BAE,
+        "port": "sis_rspawn",
+        "shim": "rom3_25bae",
+        "nargs": 2,
+        "movie": "full_playthrough",
+        "from": 3631,
+        "probes": 40,
+        // ONE PROBE, AND IT IS THE RIGHT ARM. Setting unk_60 to 3 in the
+        // sub-op 2 arm fails this row and reports `args [4194328, 2]`,
+        // slot 0 and the sub-op, while 25BAE and 25BAE_SUBOP9 both stay
+        // green. That is what a single probe has to earn: the row is
+        // thin, not vacuous.
+        "density": "the script-parking arm; first of three at 3632",
+    },
+    #{
+        // $25BAE's SUB-OP 9 ARM. One call site in the cartridge passes
+        // 9, $17692, and this is the only frame any recording on hand
+        // reaches it: $400074 takes $1062 once, in frame 4144, from
+        // $25C1C. A margin of one call is thin, so if this row ever
+        // reports zero probes, re-run the watch before editing the
+        // port: the frame moves when anything upstream changes speed.
+        "name": "25BAE_SUBOP9",
+        "at": 0x25BAE,
+        "port": "sis_rspawn",
+        "shim": "rom3_25bae",
+        "nargs": 2,
+        "movie": "full_playthrough",
+        "from": 4143,
+        "probes": 40,
+        // Teeth, the same way: unk_60 5 instead of 4 in the sub-op 9
+        // arm fails this row with `args [4194328, 9]` and leaves
+        // 25BAE_SUBOP2 passing, so the two rows cover different arms
+        // rather than both landing on whatever call comes first.
+        "density": "the only sub-op 9 call any recording reaches",
+    },
 ];
 
 // $158CC HAS NO ROW YET, but it is no longer blocked. The reason was
