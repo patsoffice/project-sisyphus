@@ -648,7 +648,7 @@ let rows = [
          * THE ENEMIES ARE TORN DOWN BY 9040 and the bytes at $401650 are
          * stale, which does not matter HERE and would matter in the
          * effects row: $186AC builds them only while the level word is 3
-         * and a live slot carries spawn_attr 4 or 5, and this warmup is
+         * and a live slot carries region 4 or 5, and this warmup is
          * on level 4. The cost survives it because the routine is
          * branchless, and that is measured rather than assumed - a row
          * aimed at 7231, where the enemies are live and the ROM's own call
@@ -670,7 +670,7 @@ let rows = [
          * to nine whether or not anything is in reach.
          *
          * 9620, NOT THE 9040 THE ROWS ABOVE USE, and the frame is the
-         * whole measurement. $19262 gates on the record's spawn_attr
+         * whole measurement. $19262 gates on the record's region
          * being 1 and at 9040 that byte is $0C, so the planted call
          * returned in 185 ROM cycles having tested two things - a
          * number that says nothing about the walk. A watch on $400033

@@ -99,9 +99,13 @@ struct sis_player_rec {
      * assigns it constantly and the spawn point supplies only the first
      * one.
      *
-     * RENAMING IT TO region IS ITS OWN COMMIT, since the name reaches 79
-     * sites across fifteen files including two generators. */
-    uint8_t spawn_attr;      /* +$1B */
+     * IT WAS CALLED spawn_attr UNTIL $1365C WAS READ, which is the name
+     * that produced the wrong comment: given the initializer's name, a
+     * per-spawn reading of the field follows, and nothing in the field's
+     * own declaration contradicts it. sis_respawn_attr keeps that name
+     * and is right to, holding the attr byte of whichever spawn list
+     * entry the search chose: the seed, written once. */
+    uint8_t region;      /* +$1B */
     /* THE SHADOW FLAG. $12820 clears it before the window is even
      * read and $1283A sets it to 1 for a slot inside, so a slot that
      * fails the window comes back clear whatever it held before. */
@@ -285,7 +289,7 @@ SIS_CT_ASSERT(offsetof(struct sis_player_rec, pos_y) == 0x10);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, ground) == 0x14);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, status) == 0x18);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, index) == 0x19);
-SIS_CT_ASSERT(offsetof(struct sis_player_rec, spawn_attr) == 0x1B);
+SIS_CT_ASSERT(offsetof(struct sis_player_rec, region) == 0x1B);
 /* THE ARRAY'S BASE AND ITS STRIDE, which are two separate facts and
  * both come from $1BA84's scaled index. The base alone would still hold
  * if the entries were words, and a stride that drifted to 2 would put

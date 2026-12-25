@@ -1055,9 +1055,14 @@ CELLS = [
         "$262DA tests it against $FF to decide whether the search "
         "already succeeded. $FF IS THE SENTINEL, which is why the "
         "routine clears it before searching and the caller tests it "
-        "after. $2591A copies it to the slot's +$1B, which "
-        "records.h already calls spawn_attr - the same byte the "
-        "spawn list carries. `.g472` in the wiring.",
+        "after. $2591A copies it to the slot's +$1B, the same byte the "
+        "spawn list carries, which players.h calls region. THIS CELL "
+        "KEEPS ITS OWN NAME because attr is what it holds: the third "
+        "byte of whichever table entry the search settled on. It is the "
+        "region's SEED and not the region, which is the distinction "
+        "$1365C draws by overwriting +$1B on every crossing while "
+        "nothing writes here again. old-ports/records.h calls the field "
+        "spawn_attr, as this note did. `.g472` in the wiring.",
     ),
     (
         "sis_respawntab",

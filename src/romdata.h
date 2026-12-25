@@ -37,13 +37,13 @@ extern const struct sis_respawn_pt *const
 
 /* $13966'S SPAWN-CUE SOUNDS, and the reason it is declared here rather
  * than by the map: its bytes are not its own. The routine computes
- * $1EF42 + (spawn_attr - $1E) * 4 and reads a long there, and every
- * spawn_attr the board reaches is well under $1E, so the read lands
+ * $1EF42 + (region - $1E) * 4 and reads a long there, and every
+ * region the board reaches is well under $1E, so the read lands
  * BELOW Atari's table - on the module tags, on sis_respawntab above, or
  * on sis_ringoffs. A map cell would have to claim bytes two other cells
  * already own.
  *
- * INDEXED BY (int8_t)spawn_attr + $80, the ROM's arithmetic with the
+ * INDEXED BY (int8_t)region + $80, the ROM's arithmetic with the
  * bias folded in. $13A64 sign-extends, so the index runs from attr $80
  * reading 632 bytes below Atari's table to attr $7F reading 388 above
  * it; 256 entries from $1ECCA span exactly that and no index leaves the
@@ -188,9 +188,9 @@ SIS_CT_ASSERT(sizeof(sis_oritab) == SIS_ORITAB_LEN);
  * list follows it. The coordinates are TILE INDICES: both readers
  * compute `index * 8 + 4` to get the tile's center in world units.
  *
- * THE ATTRIBUTE IS THE RECORD'S spawn_attr. $2591A copies this byte
+ * THE ATTRIBUTE IS THE RECORD'S region. $2591A copies this byte
  * to the respawning record's +$1B, which sis_player_rec calls
- * spawn_attr, and $262B2 only accepts an entry whose attribute
+ * region, and $262B2 only accepts an entry whose attribute
  * matches the record's own +$1D less one.
  *
  * THE TWO READERS DO NOT COMPARE THE SAME THING, and the difference is
@@ -210,7 +210,7 @@ SIS_CT_ASSERT(sizeof(sis_oritab) == SIS_ORITAB_LEN);
 struct sis_respawn_pt {
     uint8_t tile_x;         /* +$0  $FF terminates the array */
     uint8_t tile_y;         /* +$1 */
-    uint8_t attr;           /* +$2  -> the record's spawn_attr */
+    uint8_t attr;           /* +$2  -> the record's region */
     uint8_t pad;            /* +$3  zero in every entry read */
 };
 

@@ -86,7 +86,7 @@ static struct sis_player_rec *reset(uint16_t level, uint8_t attr)
     n_12896 = 0;
     saw_12896 = NULL;
     memset(snd, 0, sizeof snd);
-    r->spawn_attr = attr;
+    r->region = attr;
     return r;
 }
 
@@ -232,13 +232,13 @@ static void group_d_walk(void)
      * skipped: a port missing any one of them would call $12896 here. */
     sis_driverec[0].status = 0;             /* mode and attr right */
     sis_driverec[0].mode = 4;
-    sis_driverec[0].spawn_attr = 0x0A;
+    sis_driverec[0].region = 0x0A;
     sis_driverec[1].status = 1;             /* status and attr right */
     sis_driverec[1].mode = 3;
-    sis_driverec[1].spawn_attr = 0x0A;
+    sis_driverec[1].region = 0x0A;
     sis_driverec[2].status = 1;             /* status and mode right */
     sis_driverec[2].mode = 4;
-    sis_driverec[2].spawn_attr = 0x0B;
+    sis_driverec[2].region = 0x0B;
     sis_region_entered(r);
     check(n_12896 == 0, "D1 a record failing any one gate is skipped");
 
@@ -247,7 +247,7 @@ static void group_d_walk(void)
     r = reset(3, 0x0A);
     sis_driverec[7].status = 1;
     sis_driverec[7].mode = 4;
-    sis_driverec[7].spawn_attr = 0x0A;
+    sis_driverec[7].region = 0x0A;
     sis_region_entered(r);
     check(n_12896 == 1, "D2 a record passing all three is handed on");
     check(saw_12896 == &sis_driverec[7], "D2 and it is handed its own record");
@@ -257,7 +257,7 @@ static void group_d_walk(void)
     r = reset(3, 0x0A);
     sis_driverec[SIS_DRIVEREC_COUNT - 1].status = 1;
     sis_driverec[SIS_DRIVEREC_COUNT - 1].mode = 4;
-    sis_driverec[SIS_DRIVEREC_COUNT - 1].spawn_attr = 0x0A;
+    sis_driverec[SIS_DRIVEREC_COUNT - 1].region = 0x0A;
     sis_region_entered(r);
     check(n_12896 == 1, "D3 the last record is reached");
 
@@ -265,10 +265,10 @@ static void group_d_walk(void)
     r = reset(3, 0x0A);
     sis_driverec[1].status = 1;
     sis_driverec[1].mode = 4;
-    sis_driverec[1].spawn_attr = 0x0A;
+    sis_driverec[1].region = 0x0A;
     sis_driverec[9].status = 1;
     sis_driverec[9].mode = 4;
-    sis_driverec[9].spawn_attr = 0x0A;
+    sis_driverec[9].region = 0x0A;
     sis_region_entered(r);
     check(n_12896 == 2, "D4 both matching records are handed on");
 }
@@ -280,7 +280,7 @@ static void group_e_flavor(void)
 
     sis_driverec[0].status = 1;
     sis_driverec[0].mode = 4;
-    sis_driverec[0].spawn_attr = 0x0A;
+    sis_driverec[0].region = 0x0A;
     sis_driverec[0].flavor = 0x0B;
     sis_driverec[0].script_pc = 0xDEADu;
     sis_region_entered(r);
@@ -290,7 +290,7 @@ static void group_e_flavor(void)
     r = reset(3, 0x0A);
     sis_driverec[0].status = 1;
     sis_driverec[0].mode = 4;
-    sis_driverec[0].spawn_attr = 0x0A;
+    sis_driverec[0].region = 0x0A;
     sis_driverec[0].flavor = 0x0D;
     sis_driverec[0].script_pc = 0xDEADu;
     sis_region_entered(r);
@@ -303,7 +303,7 @@ static void group_e_flavor(void)
     r = reset(3, 0x0A);
     sis_driverec[0].status = 1;
     sis_driverec[0].mode = 4;
-    sis_driverec[0].spawn_attr = 0x0A;
+    sis_driverec[0].region = 0x0A;
     sis_driverec[0].flavor = 0x0C;
     sis_driverec[0].script_pc = 0xDEADu;
     sis_region_entered(r);
@@ -329,7 +329,7 @@ static void group_f_table(void)
 
     sis_driverec[0].status = 1;
     sis_driverec[0].mode = 4;
-    sis_driverec[0].spawn_attr = 0x0A;
+    sis_driverec[0].region = 0x0A;
     sis_region_entered(r);
     check(n_158ac == 1, "F1 the walk's own request is the only one");
     check(snd[0] == (int32_t)0x2E9A0002,
@@ -348,7 +348,7 @@ static void group_f_table(void)
     r = reset(3, 0x14);
     sis_driverec[0].status = 1;
     sis_driverec[0].mode = 4;
-    sis_driverec[0].spawn_attr = 0x14;
+    sis_driverec[0].region = 0x14;
     sis_region_entered(r);
     check(snd[0] == 0x0F, "F2 attr $14 still fires its cue first");
     check(snd[1] == (int32_t)0x0001F1D8,
@@ -360,7 +360,7 @@ static void group_f_table(void)
     r = reset(3, 0x1E);
     sis_driverec[0].status = 1;
     sis_driverec[0].mode = 4;
-    sis_driverec[0].spawn_attr = 0x1E;
+    sis_driverec[0].region = 0x1E;
     sis_region_entered(r);
     check(snd[0] == 0x47, "F3 attr $1E reads Atari's first entry, $47");
 
@@ -378,7 +378,7 @@ static void group_f_table(void)
     r = reset(3, 0x80);
     sis_driverec[0].status = 1;
     sis_driverec[0].mode = 4;
-    sis_driverec[0].spawn_attr = 0x80;
+    sis_driverec[0].region = 0x80;
     sis_region_entered(r);
     check(snd[0] == (int32_t)sis_sndcue[0],
           "F4 attr $80 indexes the bottom of the table, not the top");
@@ -386,7 +386,7 @@ static void group_f_table(void)
     r = reset(3, 0x00);
     sis_driverec[0].status = 1;
     sis_driverec[0].mode = 4;
-    sis_driverec[0].spawn_attr = 0x00;
+    sis_driverec[0].region = 0x00;
     sis_region_entered(r);
     check(snd[0] == (int32_t)sis_sndcue[SIS_SNDCUE_BIAS],
           "F4 attr $00 indexes the middle, where the bias puts it");

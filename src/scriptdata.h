@@ -115,11 +115,11 @@
 
 /* $11: save this opcode's OWN address and drop to mode 4, so whatever
  * resumes the record re-executes it. The operand is a low byte into
- * spawn_attr. */
+ * region. */
 #define SCR_SLEEP(attr) 0x0011, (uint16_t)(attr)
 
 /* $12: a guard word, then a long target taken when no live player
- * record shares this record's spawn_attr. */
+ * record shares this record's region. */
 #define SCR_IF_ALONE(guard, target)                                   \
     0x0012, (uint16_t)(guard), SCR_LONG(target)
 
@@ -347,7 +347,7 @@ struct sis_spawn_entry {
     uint8_t lo;              /* +$0  trigger span, -> +$76 */
     uint8_t hi;              /* +$1  trigger span, -> +$78 */
     uint8_t def[4];          /* +$2  the graph, -> +$6E and +$72 */
-    uint8_t attr;            /* +$6  -> +$1B spawn_attr */
+    uint8_t attr;            /* +$6  -> +$1B region */
     uint8_t pad;             /* +$7  always zero in every list */
 };
 

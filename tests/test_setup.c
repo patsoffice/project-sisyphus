@@ -277,7 +277,7 @@ void sis_region_entered(const struct sis_player_rec *rec)
     r13966_saw_ground = rec->ground.all;
     r13966_saw_pos_x = rec->pos_x.all;
     r13966_saw_cls = rec->cls;
-    r13966_saw_attr = rec->spawn_attr;
+    r13966_saw_attr = rec->region;
 }
 
 /* $158AC's stub. THE LAST ID AND THE COUNT ARE BOTH KEPT because the
@@ -1599,7 +1599,7 @@ static void group_n_respawn_slot(void)
     r->pos_x.all = 0xDEADBEEFu;
     r->pos_y.all = 0xFEEDFACEu;
     r->ground.all = 0;
-    r->spawn_attr = 0;
+    r->region = 0;
     r->drag = 0x77;
     r->support_state = 0x88;
     r->cls = 0x99;
@@ -1610,7 +1610,7 @@ static void group_n_respawn_slot(void)
     /* POISONED BECAUSE THE REAL ANSWER IS ZERO. The forward pass finds an
      * attr-0 point here, and a zeroed record already holds zero, so
      * without this the copy below could be deleted and N1 would pass. */
-    r->spawn_attr = 0x77;
+    r->region = 0x77;
 
     sis_rsetup(r);
 
@@ -1624,7 +1624,7 @@ static void group_n_respawn_slot(void)
      * replaced answered 300 and 164, numbers no list holds. */
     check(r->pos_x.all == 0x00740000u, "N1 pos_x is respawn_x in the high half");
     check(r->pos_y.all == 0x005C0000u, "N1 and pos_y is respawn_y");
-    check(r->spawn_attr == 0, "N1 the attribute came across");
+    check(r->region == 0, "N1 the attribute came across");
     check(r->ground.all == GROUND_ANSWER, "N1 ground takes 1cc62's answer");
 
     /* N2: THE CLEARS. Five longs and three bytes, and the three bytes are

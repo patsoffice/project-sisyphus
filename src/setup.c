@@ -328,7 +328,7 @@ void sis_rsetup(struct sis_player_rec *rec)
     sis_query_point(rec);
     rec->ground.all = sis_ground(0);
 
-    rec->spawn_attr = sis_respawn_attr;
+    rec->region = sis_respawn_attr;
 
     rec->unk_08.all = 0;
     rec->vel_y.all = 0;
@@ -490,7 +490,7 @@ void sis_setup(void)
         rec->ground.all = sis_ground(0);
 
         rec->score_acc = 0;
-        rec->spawn_attr = 0;
+        rec->region = 0;
         rec->unk_08.all = 0;
         rec->vel_y.all = 0;
         rec->vel_x.all = 0;

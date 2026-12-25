@@ -3205,7 +3205,7 @@ fn routines(AT, LEN) {
         // agreed about nothing at all.
         //
         // THE WITNESSES ARE BOTH RECORDS, four windows each: the
-        // status/index/mode/spawn_attr run at +$18, the position
+        // status/index/mode/region run at +$18, the position
         // pair the spawn writes at +$0C, the two graph pointers at
         // +$6E, and the trigger span at +$76. The span matters
         // twice over - it is what the kill sweep queries, and
@@ -3245,7 +3245,7 @@ fn routines(AT, LEN) {
         //
         // THREE OF THE FOUR RECORDS ARE WITNESSED, which is what
         // level 2's list holds. Four windows each: the
-        // status/index/mode/spawn_attr run at +$18, the position
+        // status/index/mode/region run at +$18, the position
         // pair at +$0C, the two graph pointers at +$4A, and the
         // trigger span at +$52. MODE IS PART OF THE FIRST WINDOW on
         // purpose - $14D1E clears it on every plant, and that is the

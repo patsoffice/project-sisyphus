@@ -40,7 +40,7 @@
  */
 void sis_region_entered(const struct sis_player_rec *rec)
 {
-    uint8_t attr = rec->spawn_attr;
+    uint8_t attr = rec->region;
     uint8_t i;
 
     if (sis_level == 4) {
@@ -80,7 +80,7 @@ void sis_region_entered(const struct sis_player_rec *rec)
         /* THREE GATES, AND THE THIRD IS THE PAIRING. $13A3A compares the
          * record's spawn attribute against the marble's, so a drive
          * record only answers the marble it belongs to. */
-        if (d->status != 1u || d->mode != 4u || d->spawn_attr != attr) {
+        if (d->status != 1u || d->mode != 4u || d->region != attr) {
             continue;
         }
 

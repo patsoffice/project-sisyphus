@@ -1981,7 +1981,7 @@ let rows = [
         // found nothing that writes.
         //
         // TWO WATCHES FOUND IT INSTEAD. A write watch on $400033 for the
-        // value 1 - the record's spawn_attr, which $19262 demands - fires
+        // value 1 - the record's region, which $19262 demands - fires
         // at 1801, 4930, 9615 and 9617, and only the last pair lands with
         // the level word at 4. Breaking on $192E2, the `move.b #2,(0x1a,
         // A3)` inside the arm, then gives the frames a capture actually

@@ -132,11 +132,11 @@ struct sis_drive_rec {
     uint8_t res_19;          /* +$19 */
     uint8_t mode;            /* +$1A */
     /* THE SPAWN ATTRIBUTE, AND IT PAIRS WITH THE PLAYER'S. $13A3A
-     * compares this byte against sis_player_rec's spawn_attr at the same
+     * compares this byte against sis_player_rec's region at the same
      * +$1B, which is how a drive record is matched to the marble that
      * woke it. $13A60 then reads it AGAIN as the sound table's index,
      * signed: see sis_sndcue in romdata.h for what that index reaches. */
-    uint8_t spawn_attr;      /* +$1B */
+    uint8_t region;      /* +$1B */
     uint8_t res_1C[3];       /* +$1C..$1E */
     /* THE FLAVOR, the byte that picks a script. $13A40 and $13A50 test
      * it against $0B and $0D and write script_pc below from it, which is
@@ -169,7 +169,7 @@ SIS_CT_ASSERT(offsetof(struct sis_drive_rec, anim) == 0x3E);
  * else asserts. */
 SIS_CT_ASSERT(offsetof(struct sis_drive_rec, status) == 0x18);
 SIS_CT_ASSERT(offsetof(struct sis_drive_rec, mode) == 0x1A);
-SIS_CT_ASSERT(offsetof(struct sis_drive_rec, spawn_attr) == 0x1B);
+SIS_CT_ASSERT(offsetof(struct sis_drive_rec, region) == 0x1B);
 SIS_CT_ASSERT(offsetof(struct sis_drive_rec, flavor) == 0x1F);
 SIS_CT_ASSERT(offsetof(struct sis_drive_rec, script_pc) == 0x36);
 

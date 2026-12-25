@@ -7,7 +7,7 @@
  * the per-level boundary table at $1EB16 whenever the marble's tile
  * changes, and its last act is
  *
- *     if (saved == rec->spawn_attr) { return; }
+ *     if (saved == rec->region) { return; }
  *     FUN_00013966(rec);
  *
  * so this routine runs ONLY on the frame that byte takes a new value.
@@ -16,10 +16,10 @@
  * per crossing while the bits stop a second crossing repeating it.
  *
  * +$1B IS THE REGION, NOT A SPAWN ATTRIBUTE. The spawn point supplies
- * its first value and $1365C assigns every one after that; see the
- * corrected note on the field in players.h. The name spawn_attr there
- * describes the initializer and is wrong for the field, which is a
- * rename this header does not reach.
+ * its first value and $1365C assigns every one after that; see the note
+ * on the field in players.h. It was called spawn_attr until this
+ * routine's caller was read, which named the initializer and not the
+ * field. sis_respawn_attr keeps its own name, being the seed.
  *
  * LEVELS 3 AND 4 ONLY. $1397C and $139C0 compare the level word against
  * 4 and then 3, so only those two levels have regions with anything
