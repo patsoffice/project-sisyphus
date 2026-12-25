@@ -109,4 +109,9 @@ void sis_mob_sortpass(int32_t gap);
  * reads. The entry is written in place. */
 void sis_mob_box(struct sis_mob *e);
 
+/* $28CA6. No arguments and no answer: it frees all 31 object slots, puts
+ * the terminator in the first 31 of the display list's 32 bytes, drives
+ * the display twice and asks for a latch. */
+void sis_mob_reset(void);
+
 #endif /* SISYPHUS_DISPLAY_MOB_H */

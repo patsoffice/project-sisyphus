@@ -178,6 +178,7 @@ rom3_1bb28(const struct sis_enemy_rec *enemy)
  * $19E42 a type-$0F record with mode 3. */
 void rom3_264aa(struct sis_mob_head *rec, int32_t mode);
 void rom3_177f8(int32_t row, int32_t col, int32_t dir);
+void rom3_28ca6(void);
 
 __attribute__((section(".rom3_shim"))) void
 rom3_264aa(struct sis_mob_head *rec, int32_t mode)
@@ -194,6 +195,13 @@ __attribute__((section(".rom3_shim"))) void
 rom3_177f8(int32_t row, int32_t col, int32_t dir)
 {
     sis_height(row, col, dir);
+}
+
+/* $28CA6. */
+__attribute__((section(".rom3_shim"))) void
+rom3_28ca6(void)
+{
+    sis_mob_reset();
 }
 
 /* $13966: one record pointer at $14(SP), nothing returned. TWO call

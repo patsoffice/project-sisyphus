@@ -266,6 +266,56 @@ static sis_ptr sis_mob_rec(uint32_t table, int8_t index)
     return at_u32(table + (uint32_t)((int32_t)index * 4));
 }
 
+/* $28CA6, tagged for tools/audit.py (FUN_00028ca6).
+ *
+ * THE RESET BOTH LISTS GET BETWEEN SCENES. Thirty-one object slots are
+ * marked free and given a fresh box, thirty-one display-list bytes are
+ * filled with the terminator, and the display is then driven twice
+ * before a latch is asked for.
+ *
+ * NO ARGUMENTS AND NO ANSWER: every address in it is an immediate.
+ *
+ * THIRTY-ONE AND NOT THIRTY-TWO, which is the one count here worth
+ * stating twice. $28CD0 loads $1F and $28CD4 branches while the counter
+ * differs, so the body runs for 0 through 30. sis_olist has exactly 31
+ * records, so the object walk ends on its last one; sis_dlist is 32
+ * bytes, so its LAST BYTE IS NOT WRITTEN. That asymmetry is Atari's and
+ * not a transcription slip: the two walks share one counter and the
+ * list the terminator belongs to is one byte longer than the array
+ * driving the loop.
+ *
+ * THE BOX IS FILLED AFTER THE SLOT IS FREED, in that order, and the
+ * pointer handed over is the one from BEFORE the stride is added:
+ * $28CBA saves it, $28CBE advances the register, and $28CC0 pushes the
+ * saved copy. A port that passed the advanced pointer would box the
+ * next slot and run one past the end on the last pass. */
+void sis_mob_reset(void)
+{
+    int16_t i;
+
+    for (i = 0; i != 31; i++) {
+        /* $28CB8: kind zero IS free, as struct sis_mob's own note says. */
+        sis_olist[i].kind = 0;
+        sis_mob_box(&sis_olist[i]);
+        sis_dlist[i] = 0xFFu;
+    }
+
+    /* $28CD6-$28CE8. TWICE, with a heartbeat bump before each: $26F3E
+     * is the display driver and the counter at sis_heartbeat is what
+     * $28788 watches to decide the machine is still running. Two passes
+     * with the counter moving between them is what the ROM does, and
+     * collapsing them to one call with two bumps would not be. */
+    sis_heartbeat[0]++;
+    sis_rom_26f3e();
+    sis_heartbeat[0]++;
+    sis_rom_26f3e();
+
+    /* $28CEE-$28CF6. Ask for the staged display values to be latched on
+     * the next frame, then hand off. */
+    sis_frame_latch = 1;
+    sis_rom_28dea();
+}
+
 /* $1B12A, tagged for tools/audit.py (FUN_0001b12a).
  *
  * Work out a display-list entry's bounding box from the record behind

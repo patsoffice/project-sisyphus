@@ -131,6 +131,19 @@ static inline void sis_rom_12896(struct sis_drive_rec *rec)
 }
 
 
+/* $26F3E and $28DEA, both `jsr` with nothing pushed and nothing read
+ * off the frame: $26F3E is 4,818 bytes and $28CA6 calls it twice in a
+ * row with only a heartbeat bump between, $28DEA once at the end. */
+static inline void sis_rom_26f3e(void)
+{
+    SIS_ROM_FN(0x26F3Eu, void (*)(void))();
+}
+
+static inline void sis_rom_28dea(void)
+{
+    SIS_ROM_FN(0x28DEAu, void (*)(void))();
+}
+
 /* $177F8 HAS GONE THE SAME WAY, and for the same reason `make audit`
  * gave for $264AA: it is substituted, so a ROM-call declaration for it
  * describes a jump out to the entry patch and back into our own image.
@@ -157,6 +170,8 @@ static inline void sis_rom_12896(struct sis_drive_rec *rec)
 void sis_rom_158ac(int32_t sound);
 void sis_rom_186ac(void);
 void sis_rom_12896(struct sis_drive_rec *rec);
+void sis_rom_26f3e(void);
+void sis_rom_28dea(void);
 
 #endif /* __m68k__ */
 

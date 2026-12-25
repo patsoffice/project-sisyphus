@@ -2206,6 +2206,24 @@ CELLS = [
         "the first two bytes as a (type, index) handle.",
     ),
     (
+        "sis_frame_latch",
+        0x40039A,
+        1,
+        RAM,
+        "A ONE-SHOT THE FRAME ROUTINE CONSUMES. $28788 is its only "
+        "reader and the whole of what it means: when the byte is "
+        "nonzero that routine bumps the long at $400010, copies "
+        "$400000 forward to $400002 and $4003B0 to $4003AE, and "
+        "CLEARS THE BYTE. The two copies are then what it writes to "
+        "$820000 and $860000, so setting this asks for the staged "
+        "display values to be latched on the next frame.\n"
+        "SIX WRITERS AND ONE READER, which is why the name is for what "
+        "the reader does rather than for what any writer means by it: "
+        "$10504 sets it four times, $1101E twice, and $117B2 and "
+        "$28CA6 once each. A name taken from one of those callers "
+        "would be a guess about the other five.",
+    ),
+    (
         "sis_dlist",
         0x4003BC,
         32,
@@ -3233,6 +3251,7 @@ CELL_VARS = {
     # countdown would fire at $FFFF and never at -1.
     "sis_snd_delay": ("i16",),
     "sis_snd_once": ("u8",),
+    "sis_frame_latch": ("u8",),
     "sis_nslots": ("u16",),
     "sis_level": ("u16",),
     "sis_tile_x": ("u16",),

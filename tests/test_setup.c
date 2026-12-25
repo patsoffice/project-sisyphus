@@ -313,6 +313,25 @@ void sis_rom_158ac(int32_t sound)
  * code. */
 
 
+/* $28CA6's two ROM calls, counted rather than acted: $26F3E is the
+ * 4,818-byte display driver and $28DEA the hand-off after it, and what
+ * this file checks about them is that they are reached the right number
+ * of times in the right order. */
+static int n_26f3e, n_28dea;
+static int latch_when_26f3e_first;
+
+void sis_rom_26f3e(void)
+{
+    if (n_26f3e == 0)
+        latch_when_26f3e_first = sis_frame_latch;
+    n_26f3e++;
+}
+
+void sis_rom_28dea(void)
+{
+    n_28dea++;
+}
+
 /* The level header this points sis_lvlrec at. A real object: $259E2
  * reads `start[s]` as one word and splits it into a high byte for x and
  * a low byte for y, which records.h declares as start[s][0] and [1]. */
@@ -2129,6 +2148,57 @@ int main(void)
     group_o_spawn_planter();
     group_p_spawn_search();
     group_q_forward_pass();
+
+    /* ---- $28CA6, sis_mob_reset -------------------------------------
+     * Here because this file already links display_mob.c for $1C014's
+     * sake. The two ROM calls are stubbed above and counted. */
+    {
+        int i;
+        uint8_t before;
+
+        memset(sis_olist, 0x5A, sizeof sis_olist);
+        memset(sis_dlist, 0x5A, sizeof sis_dlist);
+        for (i = 0; i < 31; i++)
+            sis_olist[i].kind = 0x77;
+        before = sis_heartbeat[0];
+        sis_frame_latch = 0;
+        n_26f3e = n_28dea = 0;
+        latch_when_26f3e_first = -1;
+
+        sis_mob_reset();
+
+        /* X: EVERY SLOT FREED. Breaking the loop bound to 30 leaves the
+         * last one holding $77. */
+        for (i = 0; i < 31; i++)
+            check(sis_olist[i].kind == 0, "X every object slot is freed");
+
+        /* Y: THE TERMINATOR IN THE FIRST 31 BYTES AND NOT THE 32nd.
+         * The two walks share one counter and the display list is one
+         * byte longer than the array driving it, so its last byte keeps
+         * what it had. A port that wrote 32 fails the second of these. */
+        for (i = 0; i < 31; i++)
+            check(sis_dlist[i] == 0xFFu, "Y the display list is terminated");
+        check(sis_dlist[31] == 0x5Au, "Y and its last byte is left alone");
+
+        /* Z: THE HEARTBEAT ADVANCED TWICE, once before each pass of the
+         * display driver, and the driver ran twice. Collapsing the two
+         * calls into one fails this. */
+        check(sis_heartbeat[0] == (uint8_t)(before + 2u),
+              "Z the heartbeat advanced twice");
+        check(n_26f3e == 2, "Z the display driver ran twice");
+        check(n_28dea == 1, "Z and the hand-off once");
+
+        /* AA: THE LATCH IS ASKED FOR AFTER THE DRIVER, NOT BEFORE. The
+         * stub records the flag as it stood on the first call: $28CEE
+         * comes after both, so it must still have been clear then. A
+         * port that set it up front would read 1 here and would be
+         * asking the next frame to latch values the driver had not
+         * written yet. */
+        check(latch_when_26f3e_first == 0,
+              "AA the latch is not set before the driver runs");
+        check(sis_frame_latch == 1, "AA and is set after it");
+    }
+
 
     if (fails != 0) {
         printf("test_setup: %d failure(s)\n", fails);
