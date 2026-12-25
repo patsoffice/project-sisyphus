@@ -1178,6 +1178,45 @@ CELLS = [
         "spawn_attr, as this note did. `.g472` in the wiring.",
     ),
     (
+        "sis_rowbound",
+        0x1F1D0,
+        4,
+        ROM,
+        "The screen rows a respawn band may be centered on, two words: "
+        "$17992 is `cmp.w (0x1f1d0).l,D7w` against the low one and "
+        "$1797C the same against $1F1D2, and $17934 clamps the other "
+        "slot's trail row between them before widening it into a band. "
+        "72 and 168. FOUR BYTES AND NOT TWO because the pair is read as "
+        "a pair: $13EE6 reaches the same two words eight times. The "
+        "words at $1F1D4 and $1F1D6 are 16 and 48 and are a DIFFERENT "
+        "pair, so the cell stops before them.",
+    ),
+    (
+        "sis_spawnattr0",
+        0x24262,
+        24,
+        ROM,
+        "Six per-level pointers to $FF-terminated lists of spawn attrs "
+        "acceptable to PLAYER SLOT 0, indexed by the level word times "
+        "four: $17A46 is `movea.l #0x24262,A0` and $17A4C indexes it. "
+        "$17934 asks two questions of the list it picks, one about the "
+        "other slot's region and one about a candidate's own attr. "
+        "24 bytes is six longs and stops at $2427A, where two of the "
+        "lists themselves begin; the rest live below $24262.",
+    ),
+    (
+        "sis_spawnattr1",
+        0x24292,
+        24,
+        ROM,
+        "The sis_spawnattr0 twin for SLOT 1, reached by $17A34's "
+        "`movea.l #0x24292,A0`. Levels 0, 1, 4 and 5 hold the same "
+        "pointers as slot 0's table and only levels 2 and 3 differ, "
+        "which is why there are two tables rather than one: $2427A and "
+        "$24284 are slot 1's own lists for those two levels and nothing "
+        "else points at them.",
+    ),
+    (
         "sis_respawntab",
         0x1EF1A,
         24,

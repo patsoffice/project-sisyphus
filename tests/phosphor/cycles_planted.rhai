@@ -86,10 +86,20 @@ const MOVIE = "tests/phosphor/movies/marblemadness-all-levels-highscore.phmi";
 const CALL_SP = 0x500780;
 const SENTINEL = 0x3FFFFE;
 
-// A planted call that never returns is a hang, not a slow routine. The
-// longest costed here is under 6000 cycles; 200000 is four frames of
-// 68010 and leaves no doubt.
-const CEILING = 200000;
+// A planted call that never returns is a hang, not a slow routine, and
+// the ceiling only has to tell those apart.
+//
+// IT WAS 200000 AND $17934 NEEDS MORE THAN THAT. The respawn search
+// walks sixty candidates and rebuilds the height window under each, so
+// it costs 384059 cycles on the board: six and a half frames for one
+// call, and the most expensive thing measured here by two orders of
+// magnitude. The old value was chosen when the longest row was under
+// 6000, which made four frames look like plenty.
+//
+// 2000000 is 33 frames. Nothing here approaches it, and a routine that
+// did would be reported rather than silently costed, which is the whole
+// point of having one.
+const CEILING = 2000000;
 
 // Record 0 of the nine t789 records, sis_cells + $DF4. $193E8 loads
 // that base as an immediate, and the memmap overlap check is what
@@ -491,6 +501,42 @@ let rows = [
                 [0x401326, 0x00], [0x401327, 0x0A],
                 [0x401329, 0x06],
                 [0x401358, 0x00], [0x401359, 0x00]],
+    },
+    #{
+        // $17934, planted on player slot 0 at $400018.
+        //
+        // NO ARM BUT THE LEVEL. The routine has no early return, so it
+        // walks the level's candidate table whatever state it is handed,
+        // and the level is what decides which table that is.
+        // IT READS 384059 AGAINST 356995, so 0.92x, and the absolute
+        // numbers are the story: the search costs six and a half frames
+        // and our port gives 27064 cycles of that back. It is affordable
+        // only because it runs once, when a marble has already fallen
+        // off the board and the screen is not waiting on it.
+        //
+        // The cost is almost entirely the ground query: sixty candidates
+        // in level 0's table at $1F1D8, each one publishing a point and
+        // rebuilding the height window under it, which is about 6400
+        // cycles apiece. That also says only ONE of the two walks is
+        // doing the measuring here, the other having nothing to visit.
+        //
+        // THE LEVEL ARM PINS THE MEASUREMENT AND DOES NOT CREATE IT.
+        // Dropping it reads the same 384059, attract being on level 0 at
+        // frame 1300 already, so it is staging rather than a check and
+        // this says so rather than letting the row look like it proved
+        // something. What it is worth is visible in the other direction:
+        // arming level 5 instead reads 804326, that level's table being
+        // twice as long, so a row whose warmup moved to a frame on
+        // another level would be measuring different work under the same
+        // name.
+        //
+        // The argument has real teeth. Dropping it, so the record reads
+        // as null, gives 394345 against 382891, which is 1.03x: the
+        // proximity scan then rejects a different set of candidates and
+        // the two builds no longer walk the same work.
+        "name": "17934", "at": 0x17934, "shim": "rom3_17934",
+        "from": 1300, "args": [0x400018],
+        "arm": [[0x400394, 0x00], [0x400395, 0x00]],
     },
     #{
         "name": "177F8", "at": 0x177F8, "shim": "rom3_177f8",

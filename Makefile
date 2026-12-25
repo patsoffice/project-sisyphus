@@ -358,7 +358,7 @@ endef
 # A rewritten routine brings a test back with it, written against
 # variables rather than an image, and covering what its board oracle row
 # cannot reach rather than repeating what it can.
-TESTS = test_acid test_actor test_anim test_bobj test_enemy test_f0f \
+TESTS = test_acid test_actor test_anim test_spawnpoint test_bobj test_enemy test_f0f \
 	test_marble test_setup test_heightfield test_orient test_proximity \
         test_region test_sight
 
@@ -558,6 +558,9 @@ $(BUILD)/test_anim: tests/test_anim.c src/anim.c | $(BUILD)
 	$(call hostlink)
 
 $(BUILD)/test_actor: tests/test_actor.c src/actor.c | $(BUILD)
+	$(call hostlink)
+
+$(BUILD)/test_spawnpoint: tests/test_spawnpoint.c src/spawnpoint.c | $(BUILD)
 	$(call hostlink)
 
 # NOTHING BUT THE PORT. $18CD2's three callees are all the ROM's, so the
@@ -768,7 +771,7 @@ ROM3_SRCS = src/rom3.c src/setup.c src/acid.c src/actor.c src/anim.c src/bobj.c 
 	src/marble.c \
 	src/sight.c src/shadow.c src/display_mob.c \
 	src/screenpos.c src/orient.c src/heightfield.c src/romdata.c \
-	src/bios.c src/scriptdata.c src/proximity.c src/region.c
+	src/bios.c src/scriptdata.c src/proximity.c src/region.c src/spawnpoint.c
 # src/biosabi.S comes with it: bios.c's staged services call
 # bios_perform on m68k, and a blit nobody performs draws nothing.
 # --gc-sections keeps only what the shims reach, as above.

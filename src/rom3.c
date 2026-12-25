@@ -44,6 +44,7 @@
 #include "display_mob.h"
 #include "orient.h"
 #include "screenpos.h"
+#include "spawnpoint.h"
 
 /* The linker script's ENTRY, which this image has no use for: nothing
  * starts here, every shim is called from outside. It is first so that
@@ -194,6 +195,7 @@ void rom3_186ac(void);
 void rom3_15a12(int32_t from, int32_t to);
 void rom3_25fc2(struct sis_player_rec *rec);
 void rom3_14966(struct sis_actor_rec *rec);
+void rom3_17934(const struct sis_player_rec *rec);
 
 __attribute__((section(".rom3_shim"))) void
 rom3_264aa(struct sis_mob_head *rec, int32_t mode)
@@ -273,6 +275,13 @@ __attribute__((section(".rom3_shim"))) void
 rom3_14966(struct sis_actor_rec *rec)
 {
     sis_actor_tick(rec);
+}
+
+/* $17934: one slot record at $4(SP). One call site, in $251DE. */
+__attribute__((section(".rom3_shim"))) void
+rom3_17934(const struct sis_player_rec *rec)
+{
+    sis_respawn_pick(rec);
 }
 
 /* $13966: one record pointer at $14(SP), nothing returned. TWO call

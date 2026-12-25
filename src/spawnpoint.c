@@ -1,0 +1,267 @@
+/* $17934: choose where a slot comes back.
+ * Copyright (C) 2026.
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
+
+#include "spawnpoint.h"
+
+#include <stddef.h>
+#include <stdint.h>
+
+#include "heightfield.h"
+#include "membus.h"
+#include "memmap.h"
+#include "players.h"
+#include "proximity.h"
+#include "recmap.h"
+#include "screenpos.h"
+
+/* The screen row a spawn point would put a marble on, which is the whole
+ * of what the search ranks by.
+ *
+ * $17AB2-$17B0C and $17B94-$17C0A are the same twelve instructions
+ * twice, so they are one function here. The published point is the
+ * tile pair times eight plus four, which is the tile's center, and the
+ * map's note on sis_respawn_x says the same of the value that ends up
+ * there.
+ *
+ * THE SHIFT IS ARITHMETIC AND THE RESULT IS A WORD. `asr.l #16` on the
+ * ground long followed by `move.w D1w,D0w` keeps the high word, and a
+ * logical shift of the unsigned long agrees with it in exactly those
+ * sixteen bits, which is why this does not need cpuops.
+ *
+ * The half-sum is computed as a LONG and subtracted as a word: $17B08
+ * is `add.l` and $17B0A `asr.l #1`, but $17B0C is `sub.w`. For a tile
+ * pair the long cannot overflow a word, so the width shows only in the
+ * shape. */
+static int16_t sis_spawn_row(const uint8_t *entry)
+{
+    int16_t row;
+    int32_t half;
+
+    sis_pub_x = (int16_t)((entry[0] * 8) + 4);
+    sis_pub_y = (int16_t)((entry[1] * 8) + 4);
+    sis_quantize();
+    row = (int16_t)(sis_h97e + (int16_t)(uint16_t)(sis_ground(1) >> 16)
+                    + 0x54);
+    half = ((int32_t)sis_pub_y + (int32_t)sis_pub_x) >> 1;
+
+    return (int16_t)(row - (int16_t)half);
+}
+
+/* Is `attr` one of the bytes in a $FF-terminated list? */
+static int sis_spawn_listed(const uint8_t *list, uint8_t attr)
+{
+    const uint8_t *p;
+
+    for (p = list; *p != 0xFFu; p++) {
+        if (attr == *p) {
+            return 1;
+        }
+    }
+
+    return 0;
+}
+
+/* $17934 (FUN_00017934): pick the respawn point for a slot.
+ *
+ * Written from the disassembly ($17934-$17CB6, 289 instructions). The
+ * three routines it calls are all ours, which is why substituting it
+ * closes three frontier edges and opens none.
+ *
+ * IT RANKS BY SCREEN ROW INSIDE A BAND AROUND THE OTHER PLAYER. The
+ * other slot's own row, clamped into sis_rowbound, sets the band, and
+ * then every candidate that lands strictly inside it and has nobody
+ * standing on it narrows the band further, so the LAST accepted
+ * candidate is the one nearest the top of the remaining window rather
+ * than the one nearest the other player. The band is asymmetric and its
+ * shape is per level:
+ *
+ *   - level 4 reaches $40 above and $20 below,
+ *   - every other level reaches $20 above and $40 below, widened to
+ *     $A0 below when the other player is somewhere the band would
+ *     otherwise strand them: region $0C on level 1, or a region past 8
+ *     on level 2.
+ *
+ * $FF IS A REGION IN BOTH OF THOSE TESTS and is spelled separately,
+ * because it is -1 as a signed byte and so fails `> 8` rather than
+ * passing it. A port that read the byte unsigned would widen the band
+ * on level 2 for the sentinel by accident and agree with this
+ * everywhere else.
+ *
+ * THERE ARE TWO WALKS OVER THE SAME TABLE and they do not test the same
+ * thing. The first runs only when the OTHER PLAYER'S region is in this
+ * slot's per-level list, and inside it only candidates carrying that
+ * same region are considered: it is the walk that puts a dead player
+ * back next to a live one. The second runs only if the first settled
+ * nothing, considers every candidate, and asks of each whether ITS OWN
+ * attr is in the list. One list, two subjects.
+ *
+ * THE SECOND WALK ALSO KEEPS A FALLBACK, which is the first candidate
+ * whose row is in [9, $E7] whatever the band says, and uses it if the
+ * walk accepted nothing. That bound is the visible screen and not the
+ * band, so the fallback is a point you can see rather than a point near
+ * anybody.
+ *
+ * AND THE FALLBACK'S ATTR IS NOT ZERO WHEN NOTHING WAS CAPTURED. $17966
+ * leaves the other slot's address in D3 and only $17C2A overwrites it,
+ * so a walk that never reached the capture writes the LOW BYTE OF THAT
+ * ADDRESS into sis_respawn_attr. The point written alongside it is
+ * (0, 0), so the whole answer is already outside the board; this
+ * reproduces the byte because the caller tests the attr against $FF and
+ * a pointer's low byte is not $FF.
+ *
+ * FOUR BREAKS HERE CANNOT FAIL AND WERE WRITTEN TO CHECK THAT:
+ *
+ *   - Reading sis_h97e unsigned, or the ground's high word unsigned,
+ *     changes nothing. THE WHOLE SUM IS A WORD, so a piece read as
+ *     65024 and a piece read as -512 leave the same sixteen bits once
+ *     the result is narrowed. What carries the sign is the width of the
+ *     row, not the spelling of either read.
+ *   - Testing the POINT rather than the attr to decide whether the
+ *     second walk runs agrees everywhere. A candidate's x is its tile
+ *     times eight plus four and so is never zero, and a first walk that
+ *     accepted nothing leaves both cells as it found them.
+ *   - Testing the ATTR rather than the point to decide whether the
+ *     fallback is used agrees too, for a different reason: no candidate
+ *     carrying attr $FF can ever be accepted, because being accepted
+ *     means being in a list and $FF terminates one. The ROM spells the
+ *     first of these with the attr and the second with the point and
+ *     this follows it, but neither choice is doing work.
+ *
+ * THE RECORD IS READ AND NEVER WRITTEN, which is why it comes in const.
+ * Only two bytes of it are touched at all, the index at +$19 and the
+ * pointer itself, which $17CB8 takes to skip the slot being placed; the
+ * answer goes into three cells and the caller is what moves it into the
+ * record.
+ *
+ * The `andi.w #-1` at $17972 is a no-op and is left out. It masks a
+ * word with $FFFF, which is how the compiler spelled a `& 0xFFFF` on a
+ * value it had already narrowed, and nothing downstream reads the flags
+ * it sets. */
+void sis_respawn_pick(const struct sis_player_rec *rec)
+{
+    const struct sis_player_rec *mate;
+    const uint8_t *list;
+    const uint8_t *entry;
+    int16_t hi;
+    int16_t lo;
+    int matched;
+
+    mate = SIS_AS_CONST(
+        struct sis_player_rec,
+        rd_be32(SIS_AT(SIS_EXTAB_T1_ADDR
+                       + (uint32_t)((1 - (int32_t)(int8_t)rec->index) * 4))));
+
+    hi = (int16_t)mate->trail[0].w.row;
+    if (hi > (int16_t)rd_be16(SIS_AT(SIS_ROWBOUND_ADDR + 2))) {
+        hi = (int16_t)rd_be16(SIS_AT(SIS_ROWBOUND_ADDR + 2));
+    } else if (hi < (int16_t)rd_be16(SIS_AT(SIS_ROWBOUND_ADDR))) {
+        hi = (int16_t)rd_be16(SIS_AT(SIS_ROWBOUND_ADDR));
+    }
+
+    if (sis_level == 4) {
+        lo = (int16_t)(hi - 0x40);
+        hi = (int16_t)(hi + 0x20);
+    } else {
+        lo = (int16_t)(hi - 0x20);
+        if ((sis_level == 1
+             && (mate->region == 0x0Cu || mate->region == 0xFFu))
+            || (sis_level == 2
+                && ((int8_t)mate->region > 8 || mate->region == 0xFFu))) {
+            hi = (int16_t)(hi + 0xA0);
+        } else {
+            hi = (int16_t)(hi + 0x40);
+        }
+    }
+
+    /* The list is chosen by the slot's own index and the level. Levels 0,
+     * 1, 4 and 5 point both indexes at the same list and only 2 and 3
+     * differ, which is visible in the tables rather than here. */
+    list = SIS_AT(rd_be32(SIS_AT(
+        (rec->index == 0 ? SIS_SPAWNATTR0_ADDR : SIS_SPAWNATTR1_ADDR)
+        + (uint32_t)(uint16_t)(sis_level * 4))));
+
+    matched = sis_spawn_listed(list, mate->region);
+
+    sis_respawn_x = 0;
+    sis_respawn_y = 0;
+    sis_respawn_attr = 0xFFu;
+
+    if (matched) {
+        for (entry = SIS_AT(rd_be32(SIS_AT(
+                 SIS_RESPAWNTAB_ADDR
+                 + (uint32_t)((int32_t)(int16_t)sis_level * 4))));
+             *entry != 0xFFu; entry += 4) {
+            int16_t row;
+
+            if (mate->region != entry[2]) {
+                continue;
+            }
+
+            row = sis_spawn_row(entry);
+
+            if (sis_prox(rec, (int32_t)sis_pub_x, (int32_t)sis_pub_y, 0x180)
+                != 0) {
+                continue;
+            }
+            if (row >= hi || row <= lo) {
+                continue;
+            }
+
+            hi = row;
+            sis_respawn_x = (uint32_t)(int32_t)sis_pub_x;
+            sis_respawn_y = (uint32_t)(int32_t)sis_pub_y;
+            sis_respawn_attr = entry[2];
+        }
+    }
+
+    if (sis_respawn_attr != 0xFFu) {
+        return;
+    }
+
+    {
+        int16_t fb_x = 0;
+        int16_t fb_y = 0;
+        /* See the note above: this is D3, which carries the other slot's
+         * address until the capture overwrites it. */
+        uint8_t fb_attr = (uint8_t)SIS_OFF(mate);
+
+        for (entry = SIS_AT(rd_be32(SIS_AT(
+                 SIS_RESPAWNTAB_ADDR
+                 + (uint32_t)((int32_t)(int16_t)sis_level * 4))));
+             *entry != 0xFFu; entry += 4) {
+            int listed = sis_spawn_listed(list, entry[2]);
+            int16_t row = sis_spawn_row(entry);
+
+            if (fb_x == 0 && row < 0xE8 && row > 8) {
+                fb_x = sis_pub_x;
+                fb_y = sis_pub_y;
+                fb_attr = entry[2];
+            }
+
+            if (sis_prox(rec, (int32_t)sis_pub_x, (int32_t)sis_pub_y, 0x180)
+                != 0) {
+                continue;
+            }
+            if (row >= hi || row <= lo || !listed) {
+                continue;
+            }
+
+            hi = row;
+            sis_respawn_x = (uint32_t)(int32_t)sis_pub_x;
+            sis_respawn_y = (uint32_t)(int32_t)sis_pub_y;
+            sis_respawn_attr = entry[2];
+        }
+
+        /* THE TEST IS ON THE POINT AND NOT THE ATTR. A candidate whose
+         * attr is zero is a real entry, every list beginning with one,
+         * so testing the attr here would throw away a walk that
+         * succeeded. $17C8A is `tst.l` on sis_respawn_x. */
+        if (sis_respawn_x == 0) {
+            sis_respawn_x = (uint32_t)(int32_t)fb_x;
+            sis_respawn_y = (uint32_t)(int32_t)fb_y;
+            sis_respawn_attr = fb_attr;
+        }
+    }
+}
