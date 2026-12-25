@@ -103,16 +103,6 @@ static inline void sis_rom_158ac(int32_t sound)
     SIS_ROM_FN(0x158ACu, void (*)(int32_t))(sound);
 }
 
-/* $186AC, which $13966 calls once on level 3 before walking the drive
- * records. NO ARGUMENTS: $13A16 is a bare `jsr` with nothing pushed and
- * nothing popped after it. It both reads and writes sis_board_go, which
- * the map already records as a latch that routine owns, so its effect is
- * global rather than through a parameter. */
-static inline void sis_rom_186ac(void)
-{
-    SIS_ROM_FN(0x186ACu, void (*)(void))();
-}
-
 /* $12896, THE SCRIPT INTERPRETER, and not merely "the call at the foot of
  * $13966's walk", which was all that was known when this was written. It
  * spans $12896-$12D45, 1162 bytes, and a write-watch on record 0's
@@ -167,6 +157,14 @@ static inline void sis_rom_19e42(struct sis_f0f_rec *rec)
     SIS_ROM_FN(0x19E42u, void (*)(struct sis_f0f_rec *))(rec);
 }
 
+/* $18F46. Two longs, a type and an index, each read as a byte: the
+ * display list's REMOVE, where $18E6C is its add. $186AC calls it for
+ * every type $29 record that had detached. */
+static inline void sis_rom_18f46(int32_t type, int32_t index)
+{
+    SIS_ROM_FN(0x18F46u, void (*)(int32_t, int32_t))(type, index);
+}
+
 /* $177F8 HAS GONE THE SAME WAY, and for the same reason `make audit`
  * gave for $264AA: it is substituted, so a ROM-call declaration for it
  * describes a jump out to the entry patch and back into our own image.
@@ -191,13 +189,13 @@ static inline void sis_rom_19e42(struct sis_f0f_rec *rec)
  * call from the ROM's own snapshot so both runs enter the genuine
  * callees with identical state. */
 void sis_rom_158ac(int32_t sound);
-void sis_rom_186ac(void);
 void sis_rom_12896(struct sis_drive_rec *rec);
 void sis_rom_26f3e(void);
 void sis_rom_28dea(void);
 int16_t sis_rom_13a98(int32_t bound);
 void sis_rom_26cfa(void);
 void sis_rom_19e42(struct sis_f0f_rec *rec);
+void sis_rom_18f46(int32_t type, int32_t index);
 
 #endif /* __m68k__ */
 

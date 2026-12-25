@@ -414,7 +414,19 @@ SIS_MOB_HEAD_AGREES(sis_f0f_rec);
  * The reserved spans are that machinery, and nothing here reads them.
  * They were called rows until the design document was checked. */
 struct sis_enemy_rec {
-    uint8_t res_00[4];       /* +$00..$03, +$02 is the detach countdown */
+    /* +$00. The index within this array: $1873A writes the loop counter
+     * here and $187E0 reads it back to name the record to the display
+     * list, which is the family's `index` doing the family's job. */
+    uint8_t index;           /* +$00 */
+    uint8_t res_01;          /* +$01 */
+    /* +$02. THE TILE CODE, and this field's note used to call it a
+     * detach countdown. $1874E and $18766 fill it from a table of tile
+     * words, and $187DA compares it against -1 to find the records that
+     * have detached, so -1 is a marker in the code's own space rather
+     * than a count reaching zero. The old reading is recorded here
+     * because nothing contradicted it until a routine that writes the
+     * field was read. */
+    int16_t code SIS_BE;     /* +$02 */
     int8_t tile_x;           /* +$04 */
     int8_t tile_y;           /* +$05 */
     int16_t height;          /* +$06 */
@@ -422,6 +434,7 @@ struct sis_enemy_rec {
 } SIS_BE_STRUCT;
 
 SIS_CT_ASSERT(sizeof(struct sis_enemy_rec) == 0x10);
+SIS_CT_ASSERT(offsetof(struct sis_enemy_rec, code) == 0x02);
 SIS_CT_ASSERT(offsetof(struct sis_enemy_rec, tile_x) == 0x04);
 SIS_CT_ASSERT(offsetof(struct sis_enemy_rec, height) == 0x06);
 

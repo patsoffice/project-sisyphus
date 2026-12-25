@@ -9,6 +9,7 @@
 
 #include "region.h"
 
+#include "enemy.h"
 #include "mobrec.h"
 #include "players.h"
 #include "membus.h"
@@ -72,7 +73,7 @@ void sis_region_entered(const struct sis_player_rec *rec)
 
     /* UNCONDITIONAL ON LEVEL 3, both arms above having converged at
      * $13A16, and it runs even when neither cue fired. */
-    sis_rom_186ac();
+    sis_enemy_arm();
 
     for (i = 0; i != SIS_DRIVEREC_COUNT; i++) {
         struct sis_drive_rec *d = &sis_driverec[i];

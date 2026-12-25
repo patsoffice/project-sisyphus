@@ -20,6 +20,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "enemy.h"
 #include "region.h"
 
 #include "membus.h"
@@ -57,7 +58,11 @@ void sis_rom_158ac(int32_t sound)
     n_158ac++;
 }
 
-void sis_rom_186ac(void)
+/* $186AC is substituted, so this stands in for OUR port rather than
+ * the ROM's routine. What it does with the 36 records is enemy.c's
+ * business and test_enemy's; what this file checks is that $13966
+ * calls it, and when. */
+void sis_enemy_arm(void)
 {
     n_186ac++;
 }

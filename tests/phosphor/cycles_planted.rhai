@@ -371,6 +371,37 @@ let rows = [
         "from": 1300,
     },
     #{
+        // $186AC, planted. No arguments and no answer. The level word
+        // has to read 3 or it returns at once, and a slot has to be
+        // live in region 4 or 5 or the latch never arms, so the arm
+        // writes both: $400394 is the level zero based, so 2, and slot
+        // 0's status and region.
+        //
+        // WHAT IT COSTS DEPENDS ON WHICH ARM RUNS, and this plants the
+        // arming one, which is the expensive one: 36 records filled,
+        // each calling $1BB28. IT READS 25,281 AGAINST 20,151, so
+        // 0.79x.
+        //
+        // EVERY ARM BYTE WAS DROPPED IN TURN and the measurement
+        // collapses without it: 183 cycles with no level word, where
+        // the routine returns at the first compare, and 439 with no
+        // region byte, where the scan runs and finds nothing to arm.
+        // Either number would have been reported as a cost with no
+        // sign that nothing had happened, which is what a row without
+        // this paragraph is worth.
+        "name": "186AC", "at": 0x186AC, "shim": "rom3_186ac",
+        "from": 1300,
+        //
+        // THE SLOT COUNT IS A WORD AND BOTH BYTES ARE ARMED. $18700
+        // compares it with cmp.w, and a count of $0100 is one the byte
+        // counter can never reach: the scan would run forever on the
+        // board exactly as it would here.
+        "arm": [[0x400394, 0x00], [0x400395, 0x03],
+                [0x400396, 0x00], [0x400397, 0x01],
+                [0x400030, 0x01], [0x400033, 0x04],
+                [0x400760, 0x00]],
+    },
+    #{
         "name": "177F8", "at": 0x177F8, "shim": "rom3_177f8",
         "from": 4900,
     },

@@ -36,6 +36,7 @@
 #include "sight.h"
 #include "acid.h"
 #include "bobj.h"
+#include "enemy.h"
 #include "f0f.h"
 #include "display_mob.h"
 #include "orient.h"
@@ -186,6 +187,7 @@ void rom3_150d0(struct sis_actor_rec *rec);
 void rom3_18cd2(int32_t count, int32_t kind);
 int32_t rom3_175c8(struct sis_player_rec *rec);
 void rom3_19a40(void);
+void rom3_186ac(void);
 
 __attribute__((section(".rom3_shim"))) void
 rom3_264aa(struct sis_mob_head *rec, int32_t mode)
@@ -237,6 +239,13 @@ __attribute__((section(".rom3_shim"))) void
 rom3_19a40(void)
 {
     sis_f0f_spawn();
+}
+
+/* $186AC. */
+__attribute__((section(".rom3_shim"))) void
+rom3_186ac(void)
+{
+    sis_enemy_arm();
 }
 
 /* $13966: one record pointer at $14(SP), nothing returned. TWO call

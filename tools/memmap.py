@@ -3236,6 +3236,11 @@ CELL_VARS = {
     # $175C8 walks all seven and reaches +$18, +$19 and +$25, so the
     # cell stops being 462 bytes and becomes the array it is.
     "sis_acidrec": ("arr", "struct sis_acid_rec", "SIS_ACIDREC_COUNT"),
+    # $186AC fills all 36 and clears all 36, reaching five fields.
+    "sis_enemyrec": ("arr", "struct sis_enemy_rec", "SIS_ENEMYREC_COUNT"),
+    # $186AC's latch, and the table pointer it swaps halfway through.
+    "sis_ram_760": ("u8",),
+    "sis_ram_764": ("u32",),
     "sis_marbrec": ("arr", "struct sis_marble_rec", "SIS_MARBREC_COUNT"),
     "sis_actorrec": ("arr", "struct sis_actor_rec", "SIS_ACTORREC_COUNT"),
     # PROMOTED FOR $264AA, which mode 3 hands one of these: $19E42 takes
@@ -3478,6 +3483,7 @@ LIVE_RECORD_STRUCTS = frozenset(
         # tests +$18, and writes +$19 and +$25. Added when it landed and
         # not before, per the note above.
         "sis_acid_rec",
+        "sis_enemy_rec",
     }
 )
 
