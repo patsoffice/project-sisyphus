@@ -401,11 +401,20 @@ SIS_CT_ASSERT(offsetof(struct sis_acid_rec, unk_25) == 0x25);
 SIS_CT_ASSERT(offsetof(struct sis_acid_rec, anim) == 0x3A);
 SIS_MOB_HEAD_AGREES(sis_acid_rec);
 
-/* Types $07, $08 and $09: nine records at $401890 on a $28 stride.
+/* Types $07, $08 and $09: nine records at $401890 on a $28 stride,
+ * LEVEL 5'S SQUASHABLE CREATURES, three of each kind. $18FFA seeds all
+ * nine at once and $1924E squashes one for three seconds of clock;
+ * docs/record-format.md carries the reading.
+ *
+ * +$25 IS THE KIND and +$00 and +$04 the two velocities, which is what
+ * the reserved runs here hold: $18FFA writes 7, 8 or 9 into +$25 by
+ * index, and $1912C folds +$00 into pos_x and +$04 into pos_y.
  *
  * THE BYTE AT +$1A PICKS THE HEIGHT, and it is compared against 2 at
  * $1B33E: a 2 puts the box eight below the ground with no height, and
- * anything else puts it at the ground six tall. */
+ * anything else puts it at the ground six tall. A 2 is also what a
+ * squashed one holds, so the flattened box and the splat are one
+ * state. */
 struct sis_t789_rec {
     uint8_t res_00[0x0C];    /* +$00..$0B */
     union sis_fixed pos_x;   /* +$0C */

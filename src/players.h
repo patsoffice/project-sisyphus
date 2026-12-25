@@ -197,7 +197,16 @@ struct sis_player_rec {
     uint8_t anim_aux_tick;   /* +$66 */
     uint8_t effect_on;       /* +$67 */
     uint8_t res_68[2];       /* +$68..$69 */
-    uint16_t bonus_units SIS_BE; /* +$6A  survives above level 2 */
+    /* +$6A. THE LEVEL CLOCK, in seconds, and the name is what it is
+     * SPENT on rather than what it holds: $28C66 counts it down once
+     * every 60 frames, and the number at the top of the screen holds
+     * the same value frame for frame. $18A88 then pays it out at a
+     * thousand each, which is the losses note below.
+     *
+     * IT ALSO GOES UP. $19348 adds three for every level 5 creature the
+     * marble squashes, so the squash is worth three seconds and the
+     * three thousand they become. Survives above level 2. */
+    uint16_t bonus_units SIS_BE; /* +$6A */
     uint8_t unk_6C;          /* +$6C  $25AF4 stores 9 */
     uint8_t res_6D[1];       /* +$6D */
     /* THREE BYTES, NOT AN ARRAY OF FOUR. This was `def_cur[4]`, and

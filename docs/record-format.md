@@ -145,7 +145,7 @@ and a ROM disagree about a count or a step, start here.
 | 2 | `sis_marble_rec` | `$4009A4` | `$7C` | 2, HARDCODED | `$1EFFE` | `$15A12` / `$22706` | the steel marbles |
 | 4 | `sis_actor_rec` | `$401302` | `$60` | 4 | `$1F006` | `$14C46` / `$2257A` | the Marble Munchers |
 | `$0E` | `sis_acid_rec` | `$401482` | `$42` | 7 | `$1F07A` | `$17346` / `$23D4A` | the moving acid pools |
-| 7, 8, 9 | `sis_t789_rec` | `$401890` | `$28` | 9, as 3+3+3 | `$1F096` | `$18FFA`, a seeder | level 5's squashables, HYPOTHESIS |
+| 7, 8, 9 | `sis_t789_rec` | `$401890` | `$28` | 9, as 3+3+3 | `$1F096` | `$18FFA`, a seeder | level 5's squashables, 3 seconds each |
 | `$0F` | `sis_f0f_rec` | `$4019F8` | `$38` | 10 | `$1F0BA` | `$19A40`, a band gate | level 5's birds |
 | `$29` | `sis_enemy_rec` | `$401650` | `$10` | 36, as 3x12 | none, `$1B272` direct | filled by `$186AC` | the detaching playfield, Atari's "alien" |
 | `$2A` | `sis_hud_rec` | `$40098C` | `$0C` | 2 | none | - | the HUD |
@@ -483,12 +483,44 @@ the all-levels recording, which also fixed the frame window:
 `$1912C` is gated on the level word at `$400394` holding 4, so it
 runs on **level 5 and nowhere else** and attract never enters it.
 
-Patrick's reading is that these are the small squashable creatures of
-level 5, one kind per type. That fits nine records, three kinds of
-three, live only on that level, and coming up together then
-disappearing one at a time, but it is **a hypothesis and is labeled
-one** in `src/records.h`. The struct is named for the type numbers
-until something settles it.
+Patrick's reading was that these are the small squashable creatures of
+level 5, one kind per type, and `$1924E` SETTLES IT. That routine takes
+the player record, runs only when the level word is 4 and the player's
+region byte is 1, and walks the nine: for one that is live and not
+already mode 2 it takes the published point at `$400690`/`$400692`
+against the record's two whole words and squashes it when both
+differences are under a threshold, 5 for a type 7 and 4 for the other
+two. A squash sets mode 2, clears both velocities, folds through
+`$194BA`, and pays:
+
+| kind | splat animation | sound |
+|---|---|---|
+| 7 | `$21F7A` | `$5B` |
+| 8 | unchanged | `$5A` |
+| 9 | `$21EFE` | `$5C` |
+
+then `player +$6A += 3`, `$285B0(player, $E)` and `$28608(player, 500)`.
+
+**`+$6A` IS THE LEVEL CLOCK**, which is what makes the three worth
+having: `$28C66` counts it down once every 60 frames and the number at
+the top of the screen holds the same value, so a squashed creature is
+three seconds. The end-of-level `bonus_units * 1000` in `players.h` is
+the same seconds paid out at the usual thousand each.
+
+THE BAND IS THE BIRDS' NEIGHBOR, from the same watcher: `$144E4` calls
+`$18FFA` when the scroll crosses into course rows 29 through 56 and
+`$190EE` when it leaves, where type `$0F`'s gate is rows 3 through 27.
+And they WAKE UP when the marble arrives: `$1912C` scans the player
+slots first, and a slot that is live, whose ground word is exactly
+`$3F6E` and whose region is 1, sets the mode every creature takes
+unless it already holds 2. Mode 1 animates at rate 1 where mode 0 is 3.
+
+Measured at frame 9122 of full_playthrough: A3 held `$401930`, record 4,
+a type 8, with `|dx|` 3 and `|dy|` 2 against its threshold of 4.
+`$400082` went 57 to 60 and the score went 40,650 to 41,150. By frame
+9455 three of the nine were squashed, and the five green sprite clusters
+on screen sit on five records' projected columns, the squashed one drawn
+as a flat splat.
 
 ### Type `$0F`
 
@@ -846,7 +878,6 @@ no tool could do.
   plainly one cell under two names; they part company at `+$74`,
   where the player's windrose starts and the marble's `+$7A` cannot
   fit
-- whether types 7, 8 and 9 really are level 5's squashables
 - which of the 43 drive flavors are what. `$0C` hammers, `$0A`
   vacuum, `$05` goal are established; `$03`, `$19`, `$3E` and `$B8`
   were observed with no arm at all
