@@ -741,6 +741,23 @@ let rows = [
         "from": 2200, "args": [],
     },
     #{
+        // $12F44 sub-op 1, the drive record's stop. The record is
+        // sis_driverec[0] and the snapshot decides the rest: its flavor
+        // picks whether the count falls and its +$1E whether the list
+        // entry goes, so this costs one arm and not the routine.
+        //
+        // SUB-OP 0 IS NOT COSTED and does not need to be: three stores
+        // against three stores, with no call below either.
+        //
+        // 1391 AGAINST 1393, WHICH IS 1.00x, and most of both numbers is
+        // $18F46 below: the list walk dwarfs the four pieces of
+        // bookkeeping above it. A ratio this flat says the dispatch
+        // costs nothing either way, not that the port is a transcription
+        // of the ROM's instructions.
+        "name": "12F44", "at": 0x12F44, "shim": "rom3_12f44",
+        "from": 2200, "args": [0x400A9C, 1, 0],
+    },
+    #{
         // $1599A, the free marble record. Frame 2200 has record 0 live
         // and record 1 free, so both sides walk the whole table and
         // answer on the second entry: the costed path is the one that

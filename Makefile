@@ -362,7 +362,7 @@ endef
 # cannot reach rather than repeating what it can.
 TESTS = test_acid test_actor test_anim test_spawnpoint test_attract test_enemy test_birds \
 	test_marble test_setup test_heightfield test_orient test_proximity \
-        test_region test_sight test_sndcue test_rng test_score
+        test_region test_sight test_sndcue test_rng test_score test_drive
 
 check: $(MEMMAP_C) $(addprefix run-,$(TESTS))
 ifeq ($(strip $(TESTS)),)
@@ -572,6 +572,13 @@ $(BUILD)/test_rng: tests/test_rng.c src/rng.c | $(BUILD)
 # for the award tables $285B0 indexes.
 $(BUILD)/test_score: tests/test_score.c src/score.c src/romdata.c \
 	| $(BUILD) $(ROMDATA_SRC)
+	$(call hostlink)
+
+# THE DRIVE RECORD'S START AND STOP needs the motion object list with
+# it: sub-op 1's last act is a remove, and a stub for it would leave the
+# group asserting against the stub rather than against the list.
+$(BUILD)/test_drive: tests/test_drive.c src/drive.c src/display_mob.c \
+	| $(BUILD)
 	$(call hostlink)
 
 $(BUILD)/test_marble: tests/test_marble.c src/marble.c | $(BUILD)
@@ -797,7 +804,7 @@ ROM3_SRCS = src/rom3.c src/setup.c src/acid.c src/actor.c src/anim.c src/attract
 	src/sight.c src/shadow.c src/display_mob.c \
 	src/screenpos.c src/orient.c src/heightfield.c src/romdata.c \
 	src/bios.c src/scriptdata.c src/proximity.c src/region.c src/spawnpoint.c \
-	src/sndcue.c src/rng.c src/pace.c src/score.c
+	src/sndcue.c src/rng.c src/pace.c src/score.c src/drive.c
 # src/biosabi.S comes with it: bios.c's staged services call
 # bios_perform on m68k, and a blit nobody performs draws nothing.
 # --gc-sections keeps only what the shims reach, as above.

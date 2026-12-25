@@ -1837,7 +1837,7 @@ let rows = [
         // compared band. First entered at frame 173.
         "name": "12F44",
         "at": 0x12F44,
-        "port": "sis_recctl",
+        "port": "sis_drive_op",
         "nargs": 3,
         "movie": "all_levels",
         "from": 200,
@@ -1845,7 +1845,43 @@ let rows = [
         // NINE AND NOT FORTY, because the scan reaches the end of the
         // routine's run rather than the probe target. Every call it
         // found wrote, so the window is honest; it is simply short.
-        "density": "9 probes from 200, every call writing",
+        // ALL NINE ARE STARTS, which the printed args settle: records 0
+        // through 8, a sub-op of 0, and a script long. The teeth are
+        // sub-op 0's too - storing the mode as 2 instead of 3 fails all
+        // 9 at 1 byte - so this row says nothing about the stop, and the
+        // _STOP row below exists for that reason rather than for extra
+        // coverage of the same arm.
+        "density": "9 probes from 200, all sub-op 0",
+    },
+    #{
+        // $12F44 AGAIN, FOR THE OTHER SUB-OP. The row above covers nine
+        // calls and every one of them is a start: the args it prints are
+        // records 0 through 8 with a sub-op of 0 and a script long. So
+        // sub-op 1's four pieces of bookkeeping - the draw request, the
+        // two bytes, the count and the list entry - are untouched by it,
+        // and a window that holds a stop is a different window.
+        "name": "12F44_STOP",
+        "at": 0x12F44,
+        "port": "sis_drive_op",
+        "nargs": 3,
+        "shim": "rom3_12f44",
+        "movie": "all_levels",
+        "from": 900,
+        "probes": 12,
+        // NINE PROBES AND EVERY ONE A STOP: the args read
+        // [record, 1, 0] for records 0 through 8, which is $12DFA's
+        // second loop retiring a region's worth at once. Frame 932 is
+        // where a breakpoint on $12F7E first lands, and $12F7E is
+        // reached by sub-op 1 alone, which is how the window was found
+        // rather than guessed.
+        //
+        // TEETH, BOTH WATCHED FAILING: dropping the status clear fails
+        // all 9 at 1 byte, and dropping the flavor gate on the count
+        // fails all 9 as well, so these records are flavor 6 and the
+        // gate is not vacuous here. What the window does NOT reach is a
+        // stop whose record is the one sis_draw_rec names; group L
+        // carries that.
+        "density": "9 probes from 900, all sub-op 1, all flavor 6",
     },
     #{
         // $1493C, the type-4 walk. No arguments - the record base and

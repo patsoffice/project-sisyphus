@@ -44,6 +44,7 @@
 #include "display_mob.h"
 #include "orient.h"
 #include "screenpos.h"
+#include "drive.h"
 #include "pace.h"
 #include "rng.h"
 #include "score.h"
@@ -210,6 +211,7 @@ void rom3_1493c(void);
 void rom3_15884(void);
 void rom3_158ac(int32_t cue);
 void rom3_288f8(void);
+void rom3_12f44(struct sis_drive_rec *rec, int32_t op, int32_t arg);
 int16_t rom3_13a98(int32_t bound);
 uint32_t rom3_1599a(void);
 int32_t rom3_159d8(const uint8_t *entry);
@@ -418,6 +420,14 @@ __attribute__((section(".rom3_shim"))) void
 rom3_288f8(void)
 {
     sis_288f8();
+}
+
+/* $12F44: a drive record at $4(SP), then the sub-op and its long. SIX
+ * call sites, every one of them passing a literal sub-op. */
+__attribute__((section(".rom3_shim"))) void
+rom3_12f44(struct sis_drive_rec *rec, int32_t op, int32_t arg)
+{
+    sis_drive_op(rec, op, arg);
 }
 
 /* $17934: one slot record at $4(SP). One call site, in $251DE. */
