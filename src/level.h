@@ -82,11 +82,31 @@ struct sis_level_header {
      * shift, rather than two byte reads we invented. */
     uint8_t start[2][2];    /* +$14  X in the high byte, Y in the low */
     uint8_t rows[2];        /* +$18  the row bound $1CB1A compares */
+    uint8_t res_1A[0x14];   /* +$1A..$2D  five pointers and two words,
+                             * none of them reached from here */
+    /* +$2E, THE PER-COLUMN ROW BITS, and a field rather than `+ 0x2e`
+     * because $266EE reaches it off this same base: `movea.l
+     * ($400474),A0` then `lea ($2e,A0),A0` then `adda.w D1w,A0` with
+     * the column doubled twice.
+     *
+     * CONFIRMED ON THE BOARD AND NOT ONLY FROM THE SHIFT. At frame 9000
+     * of the playthrough the header is at $2DE1E and the longs from
+     * +$2E read $2E358, $2E376, $2E394, $2E3B2 and on, ASCENDING BY $1E
+     * EXACTLY: thirty-byte blocks, one per column, which at a bit per
+     * row is 240 rows. $264AA reads a byte of one as
+     * `*(ptr + (row >> 3))` and masks it with sis_firstbit[row & 7] to
+     * find the first set row at or after the one it is on.
+     *
+     * THIRTY-SIX BECAUSE THAT IS THE COLUMN COUNT, the same $24 the
+     * routine clamps to at $266D2 and the same length as sis_sightcol.
+     * The three agreeing is why the count is not a guess. */
+    uint8_t colbits[36][4]; /* +$2E  -> a 30-byte row bitmap per column */
 };
 
 SIS_CT_ASSERT(offsetof(struct sis_level_header, keytab_ptr) == 0x00);
 SIS_CT_ASSERT(offsetof(struct sis_level_header, start) == 0x14);
 SIS_CT_ASSERT(offsetof(struct sis_level_header, rows) == 0x18);
+SIS_CT_ASSERT(offsetof(struct sis_level_header, colbits) == 0x2E);
 
 /* THE STRIP RECORDS the header's +$1C used to point at are gone with
  * it: eight bytes apiece, and not one of their fields had a reader
