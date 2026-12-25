@@ -151,6 +151,17 @@ rom3_1c014(struct sis_player_rec *rec)
     sis_orient(rec);
 }
 
+/* $1BB28: a type $29 row pointer at $4(SP), nothing returned. ONE call
+ * site, $1878C inside $186AC's fill loop, which runs it 36 times - once
+ * per row - so one patched operand carries every entry. */
+void rom3_1bb28(const struct sis_row_rec *row);
+
+__attribute__((section(".rom3_shim"))) void
+rom3_1bb28(const struct sis_row_rec *row)
+{
+    sis_publish_row(row);
+}
+
 /* $2591A: a record pointer at $4(SP), nothing returned. ONE call site,
  * $25C34 in $25BAE's sub-op 4 arm, and it is entirely Atari's - nothing
  * we own calls this, so every entry comes through here. */

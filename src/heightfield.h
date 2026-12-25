@@ -20,6 +20,14 @@ void sis_query_point(const struct sis_player_rec *rec);
  * three fields: pos_x and pos_y, never ground. */
 void sis_publish_point(const struct sis_player_rec *rec);
 
+/* $1BB28. The same two cells from a DIFFERENT record kind, which is why
+ * this is a second entry and not a flag on the one above: a type $29 row
+ * carries a tile pair in two signed bytes where a slot carries a
+ * fixed-point position, so there is no argument either could take that
+ * would serve both. mobrec.h declares the struct. */
+struct sis_row_rec;
+void sis_publish_row(const struct sis_row_rec *row);
+
 /* $1BB50. No arguments: it reads the published point out of the cells
  * and writes the tile, sub-tile and slope back into cells, which is why
  * every caller is a bare call. */

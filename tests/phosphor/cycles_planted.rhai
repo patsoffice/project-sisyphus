@@ -176,6 +176,37 @@ let rows = [
         "from": 370,
     },
     #{
+        // $1BB28, the row-record publish. MOVIE-ONLY AND NOT MERELY
+        // LATE, which is the difference from $1BB08 below: its single
+        // caller $186AC is reached only from $13966's `sis_level == 3`
+        // arm, so attract never enters it at all - a breakpoint finds
+        // nothing in 4000 frames - and no warmup of a free-running
+        // machine would help. all_levels reaches level word 3 at 6160 and
+        // the first call lands at 7232.
+        //
+        // NO ARM, for $1BB08's reason exactly: eleven instructions with
+        // no branch, the last a `jsr $1BB50`, so nothing can make it
+        // decline and the cost is the whole routine plus the quantize
+        // under it.
+        //
+        // 0.90x, ROM 383 AGAINST 347, AND IT DECOMPOSES. The row above
+        // costs the quantize alone at 243 and 231, so the eleven
+        // instructions this adds are 140 of the ROM's figure and 116 of
+        // ours - 0.83x on the part actually replaced. That subtraction is
+        // the reason to keep both rows rather than fold them: neither
+        // number alone says which half moved.
+        //
+        // THE ARGUMENT IS THE ROM'S OWN, read off the board: at frame
+        // 7232 the call is handed $401650, and the next one $401660, a
+        // $10 stride apart, which is sis_rowrec's first two records.
+        // NOT a player record, and the tile bytes it reads are only at
+        // +$04 while this block is the row table rather than the
+        // painter's cell buffer, which is the other tenant of the same
+        // address range.
+        "name": "1BB28", "at": 0x1BB28, "shim": "rom3_1bb28",
+        "from": 7231, "args": [0x401650],
+    },
+    #{
         // $1BB08, the publish. PLANTED FOR A DIFFERENT REASON THAN THE
         // QUANTIZE ABOVE: its seven call sites are all still Atari's, so
         // the two sides would count the same population and ab_cycles

@@ -1854,9 +1854,28 @@ let rows = [
         // density problem.
         //
         // Movie-only, first entered at frame 7231.
+        //
+        // THE PORT NAME WAS sis_pubrec UNTIL THE SUBSTITUTION, which is
+        // old-ports/ naming and matched nothing here. The row ran anyway,
+        // because this oracle resolves the SHIM and reads `port` as a
+        // label, so the stale name cost nothing and reported nothing: a
+        // dormant row and a passing row print the same line.
+        //
+        // WHY THE MOVIE IS THE ONLY WAY IN, now that it has been chased:
+        // the single caller $186AC has exactly one caller of its own,
+        // $13966 at $13A16, inside that routine's `sis_level == 3` arm,
+        // and $13966 is reached only from $2591A. So the whole chain is a
+        // placement on level 3. Attract never gets there - a breakpoint
+        // finds nothing in 4000 frames - and all_levels reaches level
+        // word 3 at 6160, with the first call at 7232.
+        //
+        // 36 OF THE 40 PROBES ARE THE WHOLE TABLE. $186AC's fill loop
+        // calls $1878C once per row, and the arguments step $401650,
+        // $401660 and on by $10, measured 670 cycles apart, so asking for
+        // 40 gets the 36 that exist.
         "name": "1BB28",
         "at": 0x1BB28,
-        "port": "sis_pubrec",
+        "port": "sis_publish_row",
         "nargs": 1,
         "movie": "all_levels",
         "from": 7231,
@@ -1932,20 +1951,6 @@ let rows = [
                    " write-less calls around it as probes",
     },
     #{
-        // $25BAE, the spawn planter. TWO ARGUMENTS, and the second is
-        // a sub-op byte read at `(0xf,SP)`, so this row is the first
-        // here with nargs 2 - the oracle plants both longs and the
-        // ROM's own byte read picks the low half.
-        //
-        // EVERY CALL WRITES, whichever arm it takes: sub-ops 2 and 9
-        // park the script pointer and the pacing pair, and sub-op 4
-        // runs the whole level-entry setup under it. So no density
-        // problem and no need for `answer` - the routine returns
-        // nothing.
-        //
-        // 943 is $262B2's and $2637A's frame, and for the same reason:
-        // a breakpoint on $25C32, the `jsr $2591A` inside the sub-op-4
-        // arm, first stops in frame 944.
         // $2591A, the per-slot respawn that $25BAE's sub-op 4 arm runs.
         // BRANCHLESS AND SO ALWAYS DENSE: forty-two instructions with no
         // conditional branch, so every call writes all twelve record
@@ -1977,6 +1982,20 @@ let rows = [
         "density": "one placement in the window; it writes all of it",
     },
     #{
+        // $25BAE, the spawn planter. TWO ARGUMENTS, and the second is
+        // a sub-op byte read at `(0xf,SP)`, so this row is the first
+        // here with nargs 2 - the oracle plants both longs and the
+        // ROM's own byte read picks the low half.
+        //
+        // EVERY CALL WRITES, whichever arm it takes: sub-ops 2 and 9
+        // park the script pointer and the pacing pair, and sub-op 4
+        // runs the whole level-entry setup under it. So no density
+        // problem and no need for `answer` - the routine returns
+        // nothing.
+        //
+        // 943 is $262B2's and $2637A's frame, and for the same reason:
+        // a breakpoint on $25C32, the `jsr $2591A` inside the sub-op-4
+        // arm, first stops in frame 944.
         "name": "25BAE",
         "at": 0x25BAE,
         "port": "sis_rspawn",

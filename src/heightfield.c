@@ -42,6 +42,7 @@
 #include "heightfield.h"
 #include "level.h"
 #include "membus.h"   /* SIS_AT and the big-endian readers */
+#include "mobrec.h"   /* struct sis_row_rec, the type $29 tile pair */
 #include "players.h"
 #include "recmap.h"   /* the typed cells: sis_pub_x, sis_tile_x, sis_slots */
 #include "romcall.h"
@@ -744,6 +745,43 @@ void sis_publish_point(const struct sis_player_rec *rec)
 {
     sis_pub_x = rec->pos_x.w.whole;
     sis_pub_y = rec->pos_y.w.whole;
+    sis_quantize();
+}
+
+/* $1BB28, tagged for tools/audit.py (FUN_0001bb28).
+ *
+ * The same three lines for a type $29 row, and the only difference is
+ * where the point comes from: a tile PAIR in two signed bytes scaled by
+ * eight, rather than the high halves of two fixed-point longs. Eleven
+ * instructions, the last a `jsr $1BB50`, so owning this closes the only
+ * ROM call it makes and adds none.
+ *
+ * SIGNED, AND THE INSTRUCTION SAYS SO RATHER THAN THE FIELD. $1BB30 and
+ * $1BB3E are `ext.w`, not an `and.w #$FF`, which is what makes mobrec.h's
+ * int8_t the right declaration and a tile of -1 scale to -8 instead of
+ * 2040. The record has no position triple to read instead: this kind is
+ * the one that carries a tile pair, which is why it needs its own entry
+ * here at all.
+ *
+ * WORD ARITHMETIC. $1BB32 and $1BB40 are `asl.w`, so the shift is 16-bit
+ * and anything leaving the word is gone. Nothing in the 36 rows comes
+ * near that - the tables hold small tile indices - but the spelling
+ * follows the instruction, the same way sis_rose_seed's does, because a
+ * 32-bit shift would keep bits the 68010 drops. */
+void sis_publish_row(const struct sis_row_rec *row)
+{
+    /* THE WIDENING CAST IS WRITTEN OUT for sis_rose_seed's reason, and
+     * against the same advice: clang-tidy's bugprone-signed-char-misuse
+     * asks for an `unsigned char` cast first, which is the one edit that
+     * breaks this routine. R2 in test_heightfield.c is that edit, and it
+     * fails - $FF would publish 2040 where `ext.w` publishes -8. The
+     * check is right about the usual bug and wrong about this
+     * instruction. */
+    int16_t x = (int16_t)row->tile_x;
+    int16_t y = (int16_t)row->tile_y;
+
+    sis_pub_x = (int16_t)(uint16_t)((uint16_t)x << 3);
+    sis_pub_y = (int16_t)(uint16_t)((uint16_t)y << 3);
     sis_quantize();
 }
 
