@@ -16,6 +16,7 @@
 #include "players.h"
 #include "recmap.h"
 #include "romcall.h"
+#include "score.h"  /* sis_award, the sequence the players arm runs */
 
 /* A spawn entry, eight bytes, as sis_marbspawn's per-level lists hold
  * them. $FF in the first byte ends a list. */
@@ -136,7 +137,7 @@ void sis_marble_despawn(struct sis_marble_rec *rec, int32_t players,
         struct sis_player_rec *p = &sis_slots[i];
 
         if (p->status != 2 && p->status != 0) {
-            sis_rom_285b0(p, 3);
+            sis_award(p, 3);
         }
     }
 }

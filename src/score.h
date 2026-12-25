@@ -14,4 +14,9 @@ struct sis_player_rec;
  * push as a long. Five call sites, every one a bare `jsr`. */
 void sis_score_add(struct sis_player_rec *rec, int32_t delta);
 
+/* $285B0. The slot and the award number, which the ROM pushes as a
+ * long and reads as a byte. Eight call sites, every one a bare
+ * `jsr`. */
+void sis_award(struct sis_player_rec *rec, int32_t award);
+
 #endif /* SISYPHUS_SCORE_H */

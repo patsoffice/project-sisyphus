@@ -265,6 +265,31 @@ SIS_CT_ASSERT(sizeof(sis_scenepal)
               == SIS_SCENEPAL_BANKS * SIS_SCENEPAL_VARIANTS
                  * SIS_SCENEPAL_WORDS * 2);
 
+/* $23CD4 AND $23CF6, THE AWARDS. Two tables indexed by the same number
+ * $285B0 takes as a byte: what the award pays, and the animation the
+ * slot runs while it is paid.
+ *
+ * TWO ARRAYS AND NOT AN ARRAY OF PAIRS, because the ROM reads them
+ * with two different strides from two different bases: $285C0 doubles
+ * the number for the words and $285DC quadruples it for the longs.
+ * One array of structs would need a stride the cartridge does not
+ * have.
+ *
+ * SIGNED WORDS. $285C8 reads a word and $285CC sign-extends it before
+ * pushing, so an amount above $7FFF would pay a negative; none of
+ * Atari's seventeen does, and the ROM's instruction is what this
+ * follows rather than the values. */
+#define SIS_AWARD_COUNT 17
+
+extern const int16_t sis_awarddelta[SIS_AWARD_COUNT];
+extern const uint32_t sis_awardanim[SIS_AWARD_COUNT];
+
+/* NAME THE EDIT: read either table one entry short, or read the
+ * amounts as longs. tools/romdata.py checks the count from the other
+ * side, by where the two tables abut. */
+SIS_CT_ASSERT(sizeof(sis_awarddelta) == SIS_AWARD_COUNT * 2);
+SIS_CT_ASSERT(sizeof(sis_awardanim) == SIS_AWARD_COUNT * 4);
+
 /* $224CA, THE ANIMATION $19A40 HANDS EVERY RECORD IT PLACES. An address
  * and not a table: $19B44 stores this literal into the record's +$1C,
  * so what the port writes is the number itself. */

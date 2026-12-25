@@ -264,6 +264,7 @@ ROMDATA_SRC = $(ATARI_ASSETS)/romdata_respawn.h \
               $(ATARI_ASSETS)/romdata_height.h \
               $(ATARI_ASSETS)/romdata_birds.h \
               $(ATARI_ASSETS)/romdata_scenepal.h \
+              $(ATARI_ASSETS)/romdata_award.h \
               $(BUILD)/romdata_sine.h \
               $(BUILD)/romdata_sqrttab.h \
               $(BUILD)/romdata_oritab.h \
@@ -567,8 +568,10 @@ $(BUILD)/test_rng: tests/test_rng.c src/rng.c | $(BUILD)
 
 # THE SCORE ADD IS A LEAF TOO, and its groups are about the shift: the
 # game only ever hands it an index of 0 or 1, so the arms above 7 are
-# reachable from a host and nowhere else.
-$(BUILD)/test_score: tests/test_score.c src/score.c | $(BUILD)
+# reachable from a host and nowhere else. src/romdata.c comes with it
+# for the award tables $285B0 indexes.
+$(BUILD)/test_score: tests/test_score.c src/score.c src/romdata.c \
+	| $(BUILD) $(ROMDATA_SRC)
 	$(call hostlink)
 
 $(BUILD)/test_marble: tests/test_marble.c src/marble.c | $(BUILD)

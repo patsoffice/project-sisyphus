@@ -19,6 +19,7 @@
 #include "recmap.h"
 #include "screenpos.h"
 #include "romcall.h"
+#include "score.h"  /* for the stub's prototype: src/score.c is not linked */
 
 /* THE SPAWN LISTS AND THE PATHS LIVE IN THE IMAGE, because the port
  * reaches them the way the ROM does: a long out of sis_marbspawn, then
@@ -63,17 +64,21 @@ void sis_mob_remove(int32_t type, int32_t index)
     n_18f46++;
 }
 
-/* $285B0, the sequence the players arm runs. */
+/* $285B0, the award the players arm runs. A PORT NOW, STILL STUBBED
+ * HERE: src/score.c is not linked into this test and should not be,
+ * because what these groups are about is which records the arm picks
+ * and what number it asks for. tests/test_score.c holds the award's
+ * own groups. */
 static int n_285b0;
 static uint32_t b0_rec[MAX_CALLS];
 static int32_t b0_seq[MAX_CALLS];
 
 /* cppcheck-suppress constParameterPointer */
-void sis_rom_285b0(struct sis_player_rec *rec, int32_t seq)
+void sis_award(struct sis_player_rec *rec, int32_t award)
 {
     assert(n_285b0 < MAX_CALLS);
     b0_rec[n_285b0] = SIS_OFF(rec);
-    b0_seq[n_285b0] = seq;
+    b0_seq[n_285b0] = award;
     n_285b0++;
 }
 

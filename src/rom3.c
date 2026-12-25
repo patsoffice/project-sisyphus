@@ -196,6 +196,7 @@ void rom3_18cd2(int32_t count, int32_t kind);
 void rom3_26cfa(void);
 void rom3_28dea(void);
 void rom3_28608(struct sis_player_rec *rec, int32_t delta);
+void rom3_285b0(struct sis_player_rec *rec, int32_t award);
 int32_t rom3_175c8(struct sis_player_rec *rec);
 void rom3_19a40(void);
 void rom3_19e42(struct sis_bird_rec *rec);
@@ -271,6 +272,13 @@ __attribute__((section(".rom3_shim"))) void
 rom3_28608(struct sis_player_rec *rec, int32_t delta)
 {
     sis_score_add(rec, delta);
+}
+
+/* $285B0. */
+__attribute__((section(".rom3_shim"))) void
+rom3_285b0(struct sis_player_rec *rec, int32_t award)
+{
+    sis_award(rec, award);
 }
 
 /* $175C8. */

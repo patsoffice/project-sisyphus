@@ -674,9 +674,17 @@ fn routines(AT, LEN) {
         // the award long and +$68 is the flag pair, and they are 108
         // bytes apart, so without the offset form the only way to see
         // both would be to read the whole record and report whatever
-        // else it churns. +$BC rides along: sis_accum folds the delta
-        // into the score there, and an award that accumulated the wrong
-        // table entry would show up nowhere else.
+        // else it churns. +$BC rides along: $28608 folds the amount
+        // into the score there, and an award that paid the wrong table
+        // entry would show up nowhere else.
+        //
+        // TEETH, AND WHAT THEY FOUND THE ROW CANNOT SEE. Writing 0 to
+        // +$69 instead of $FF fails this row, so the declared windows
+        // bite. Writing 2 to +$D8 instead of 1 PASSES it: +$D8 is
+        // outside all three windows, and $285B0 writes it. The effects
+        // row for the same routine fails that break at one byte on
+        // both probes, which is the difference between a declared
+        // witness and every write below the stack floor.
         "name": "285B0",
         "control": 0x285B0,
         "port": "sis_award",

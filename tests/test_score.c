@@ -1,4 +1,4 @@
-/* Host groups for $28608, the score add.
+/* Host groups for $28608, the score add, and $285B0, the award.
  * Copyright (C) 2026.
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
@@ -8,9 +8,11 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "membus.h"
 #include "memmap.h"
 #include "players.h"
 #include "recmap.h"
+#include "romdata.h"
 #include "score.h"
 
 /* WHY A HOST GROUP AT ALL, when the board oracle covers this routine's
@@ -150,6 +152,74 @@ int main(void)
         sis_score_add(&sis_slots[1], 250);
         assert(sis_slots[0].score == 1000);
         assert(sis_slots[1].score == 250);
+    }
+
+    /* ---- G: $285B0, the award ------------------------------------- */
+    {
+        /* G1: the amount comes from the table and reaches the score
+         * through $28608, and the animation reaches +$D4. Award 3 is
+         * the one $15BD0 asks for. */
+        reset();
+        p->index = 0;
+        sis_award(p, 3);
+        assert(p->score == (uint32_t)sis_awarddelta[3]);
+        assert(sis_score_request[0] == 0x01);
+        assert(rd_be32(p->res_D4) == sis_awardanim[3]);
+
+        /* G2: and the four bytes that start the animation over. A port
+         * that cleared +$69 with the other two would leave $00 here. */
+        assert(p->unk_70 == 0);
+        assert(p->res_68[0] == 0);
+        assert(p->res_68[1] == 0xFF);
+        assert(p->flag_d8 == 1);
+    }
+    {
+        /* G3: A DIFFERENT AWARD READS A DIFFERENT PAIR, which is what
+         * rules out a port that hardcoded either table's first entry.
+         * 13 is the last that pays and 0 the first; the two amounts
+         * differ by a factor of 24, so a port that read the wrong
+         * table would have to be wrong by exactly that. */
+        reset();
+        sis_award(p, 13);
+        assert(p->score == 6000);
+        assert(rd_be32(p->res_D4) == sis_awardanim[13]);
+
+        reset();
+        sis_award(p, 0);
+        assert(p->score == 250);
+        assert(rd_be32(p->res_D4) == sis_awardanim[0]);
+    }
+    {
+        /* G4: AN AWARD THAT PAYS NOTHING STILL ASKS FOR THE UPLOAD.
+         * Awards 14 to 16 hold zero in the amount table, and $285B0
+         * has no test for it: $28608 runs anyway and sets the request
+         * bit. A port that skipped the call to save it would leave the
+         * byte clear here and the animation unarmed. */
+        reset();
+        sis_award(p, 14);
+        assert(p->score == 0);
+        assert(sis_score_request[0] == 0x01);
+        assert(rd_be32(p->res_D4) == sis_awardanim[14]);
+        assert(p->flag_d8 == 1);
+    }
+    {
+        /* G5: THE AWARD NUMBER IS A BYTE. $103 and 3 are the same
+         * award, for the same reason $18CD2's count is: $285B8 reads
+         * the pushed long's low byte. A port that took the long would
+         * index 259 entries into a table of 17. */
+        reset();
+        sis_award(p, 0x103);
+        assert(p->score == (uint32_t)sis_awarddelta[3]);
+        assert(rd_be32(p->res_D4) == sis_awardanim[3]);
+    }
+    {
+        /* G6: and the award lands on the slot it was handed. */
+        reset();
+        sis_slots[1].index = 1;
+        sis_award(&sis_slots[1], 3);
+        assert(sis_slots[0].score == 0);
+        assert(sis_slots[1].score == 1000);
+        assert(sis_score_request[0] == 0x02);
     }
 
     printf("test_score: ok\n");

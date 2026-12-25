@@ -147,18 +147,6 @@ static inline void sis_rom_15148(struct sis_actor_rec *rec)
     SIS_ROM_FN(0x15148u, void (*)(struct sis_actor_rec *))(rec);
 }
 
-/* $285B0. A player record and a long read as a byte, the sequence to
- * run on it: it looks the number up in two tables at $23CD4 and $23CF6,
- * hands the first to $28608 and stores the second at +$D4, then clears
- * +$70 and +$68, writes $FF to +$69 and 1 to +$D8. $15BD0 asks for
- * sequence 3 and nothing else in our tree calls it yet. */
-struct sis_player_rec;
-static inline void sis_rom_285b0(struct sis_player_rec *rec, int32_t seq)
-{
-    SIS_ROM_FN(0x285B0u,
-               void (*)(struct sis_player_rec *, int32_t))(rec, seq);
-}
-
 /* $177F8 HAS GONE THE SAME WAY, and for the same reason `make audit`
  * gave for $264AA: it is substituted, so a ROM-call declaration for it
  * describes a jump out to the entry patch and back into our own image.
@@ -189,7 +177,6 @@ struct sis_marble_rec;
 struct sis_actor_rec;
 void sis_rom_15148(struct sis_actor_rec *rec);
 struct sis_player_rec;
-void sis_rom_285b0(struct sis_player_rec *rec, int32_t seq);
 
 #endif /* __m68k__ */
 

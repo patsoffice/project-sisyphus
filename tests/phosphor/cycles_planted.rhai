@@ -689,6 +689,20 @@ let rows = [
         "from": 2200, "args": [0x400018, 10],
     },
     #{
+        // $285B0, the award, planted with award 10: one of the two the
+        // effects row's probes carry, and a paying one, so both table
+        // lookups and the call into $28608 are in the figure. The
+        // $28608 row above is the same measurement without them.
+        //
+        // 427 AGAINST 445, WHICH IS 1.04x, and reading it beside the
+        // row above is the point: $28608 alone was 1.38x on a body of
+        // 113 cycles, and the same fixed harness cost over a body
+        // three times the size is a tenth of the ratio. Our call into
+        // our own $28608 does not pay the entry patch twice.
+        "name": "285B0", "at": 0x285B0, "shim": "rom3_285b0",
+        "from": 2200, "args": [0x400018, 10],
+    },
+    #{
         // $1599A, the free marble record. Frame 2200 has record 0 live
         // and record 1 free, so both sides walk the whole table and
         // answer on the second entry: the costed path is the one that

@@ -1290,25 +1290,39 @@ let rows = [
     // doubt - $18F52 and $18F70 load both addresses as immediates - but
     // nothing on the board compares it.
     #{
-        // $285B0's award grant. Its ab_sub row exists but gets ONE call,
-        // at frame 1320 - attract grants almost nothing - so this is
-        // where the routine is actually covered, and the movie reaches
-        // it from frame 1129.
+        // $285B0's award. The row and its note both predate the port
+        // and said "the movie grants throughout", asking for 40
+        // probes; substituting the routine woke it up and it found
+        // TWO. Breakpoints on $285B0 over the all-levels recording put
+        // calls at frames 2447 and 2647 and none in the 300 after
+        // that, so awards land about every 200 frames and a window
+        // reaches two of them. The count here is measured rather than
+        // hoped for.
         //
-        // AND THIS ORACLE SEES WHAT THE ab_sub ROW DECLARES PLUS THE
-        // REST. The declared witness is +$BC, +$D4 and the +$68 pair;
-        // what it cannot see is sis_accum's own write to the score
-        // request cell outside the record, which is below the stack
-        // floor and compared here. A wrong `accflag` would be invisible
-        // to the other row and caught by this one.
+        // THIS ORACLE SEES WHAT THE ab_sub ROW DECLARES PLUS THE REST.
+        // That row declares +$BC, +$D4 and the +$68 pair; what it
+        // cannot see is the score request byte outside the record,
+        // which is below the stack floor and compared here. A wrong
+        // bit in sis_score_add would be invisible to the other row.
+        //
+        // THE TWO PROBES CARRY DIFFERENT AWARDS, 10 and 3, which is
+        // what makes two of them worth more than twenty of one: both
+        // table lookups have to be right, and an index that was off by
+        // a constant cannot agree with either. The gate prints the
+        // arguments, which is how that was read rather than assumed.
+        //
+        // TEETH: adding one to the award number fails both probes, at
+        // 4 bytes and 3. Both slots are slot 0 and both awards pay, so
+        // the free awards and the second slot are groups G4 and G6 in
+        // tests/test_score.c.
         "name": "285B0",
         "at": 0x285B0,
         "port": "sis_award",
         "nargs": 2,
         "movie": "all_levels",
         "from": 1100,
-        "probes": 40,
-        "density": "attract grants once; the movie grants throughout",
+        "probes": 2,
+        "density": "2 probes, awards 10 and 3, about 200 frames apart",
     },
     #{
         // $1778E publishes a record's point to the display pair and

@@ -45,6 +45,9 @@
 /* $26CFA's eight pairs of color sets for the attract marbles. */
 #include "../atari-assets/romdata_scenepal.h"
 
+/* $285B0's seventeen awards: what each pays and what it draws. */
+#include "../atari-assets/romdata_award.h"
+
 /* The trig table, computed rather than copied: see src/romdata.h. Same
  * .h-not-.c reasoning as above, and it includes romdata.h itself so it
  * stands alone on a host link line.

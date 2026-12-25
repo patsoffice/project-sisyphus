@@ -297,6 +297,16 @@ struct sis_player_rec {
      * thousand-fold beside the units, then pays the total out $FA at a
      * time through $28608. */
     uint16_t losses SIS_BE;  /* +$D2 */
+    /* +$D4. A POINTER, AND $26F3E IS WHAT READS IT: $277A8 is
+     * `move.l $D4(A5),-(A7)` and pushes it straight into the draw
+     * call, so this is where the display driver finds what to draw.
+     * $285B0 is the writer, from a table of twelve-byte animation
+     * records.
+     *
+     * STILL RESERVED BYTES rather than a sis_ptr, because what it
+     * points at is not declared anywhere in this tree and a pointer
+     * type would invite somebody to walk it. The port writes the long
+     * and nothing here reads through it. */
     uint8_t res_D4[4];       /* +$D4..$D7 */
     uint8_t flag_d8;         /* +$D8 */
     uint8_t res_D9[9];       /* +$D9..$E1 */
