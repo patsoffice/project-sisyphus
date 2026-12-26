@@ -265,6 +265,26 @@ extern const uint16_t sis_maze[SIS_MAZE_ROWS];
  * the hex dump invites. That halves the sizeof. */
 SIS_CT_ASSERT(sizeof(sis_maze) == SIS_MAZE_ROWS * 2);
 
+/* $244B6 AND $244D6, THE SIXTEEN HEADINGS. $19976 indexes both with a
+ * mini record's facing byte and shifts each word left 8 into a 16.16
+ * step. They are signed: half the compass points the other way. */
+#define SIS_STEP_COUNT 16
+extern const int16_t sis_stepx[SIS_STEP_COUNT];
+extern const int16_t sis_stepy[SIS_STEP_COUNT];
+
+/* NAME THE EDIT THAT MAKES IT FAIL: give either table 8 entries, which
+ * the quarter-turn relation between them makes look sufficient.
+ *
+ * THE SIGNEDNESS IS NOT ASSERTED HERE AND CANNOT BE. An extern array's
+ * element does not reach a constant expression, so there is no static
+ * test that declaring these uint16_t would fail; the sizeof survives it
+ * unchanged. What catches that edit is diff_19976.rhai, whose S0 runs
+ * all sixteen headings and whose eight negative ones then move the
+ * record by $FE780000 rather than by -$18800. Written down because an
+ * assert that looked like it covered this is what used to be here. */
+SIS_CT_ASSERT(sizeof(sis_stepx) == SIS_STEP_COUNT * 2);
+SIS_CT_ASSERT(sizeof(sis_stepy) == SIS_STEP_COUNT * 2);
+
 /* $20BB4, THE ATTRACT MARBLES' COLORS. Eight palette banks, two sets
  * per bank and three words per set: $26CFA picks between the sets with
  * a coin flip and writes the winner after two fixed words.

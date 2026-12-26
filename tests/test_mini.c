@@ -1,4 +1,4 @@
-/* Types 7, 8 and 9 on the host: the gates, the thresholds and the payout.
+/* The mini enemies on the host: the gates, thresholds and the payout.
  * Copyright (C) 2026.
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
@@ -20,7 +20,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "t789.h"
+#include "mini.h"
 
 #include "memmap.h"
 #include "mobrec.h"
@@ -28,6 +28,7 @@
 #include "recmap.h"
 #include "rng.h"      /* for $13A98's stub: the port is not linked here */
 #include "romcall.h"
+#include "romdata.h"  /* sis_stepx and sis_stepy, the headings $19976 reads */
 #include "bios.h"     /* for the three BIOS stubs' prototypes */
 #include "score.h"
 #include "sndcue.h"
@@ -36,7 +37,7 @@ static int n_cue;
 static int32_t cue[8];
 
 /* THE FOLD IS OURS NOW, so there is no call left to count: $194BA is
- * sis_t789_anim in t789.c and the groups below read the records
+ * sis_mini_anim in mini.c and the groups below read the records
  * instead. Every record's sequence pointer is parked at a sentinel
  * before each call, and a fold is the only thing in this file that
  * moves one: mode 2 plants by kind, and the squash then puts its own
@@ -52,13 +53,13 @@ static void park_sequences(void)
 {
     uint8_t i;
 
-    for (i = 0; i != SIS_T789REC_COUNT; i++)
-        sis_t789rec[i].anim = FOLD_SENTINEL;
+    for (i = 0; i != SIS_MINIREC_COUNT; i++)
+        sis_minirec[i].anim = FOLD_SENTINEL;
 }
 
 static int folded_at(uint8_t i)
 {
-    return sis_t789rec[i].anim != FOLD_SENTINEL;
+    return sis_minirec[i].anim != FOLD_SENTINEL;
 }
 
 static int n_folded(void)
@@ -66,7 +67,7 @@ static int n_folded(void)
     uint8_t i;
     int n = 0;
 
-    for (i = 0; i != SIS_T789REC_COUNT; i++)
+    for (i = 0; i != SIS_MINIREC_COUNT; i++)
         n += folded_at(i);
     return n;
 }
@@ -81,9 +82,9 @@ static int n_folded(void)
  * it was given and a port passing something else would still count. */
 static int n_dispatch_rom;
 static uint32_t dispatch_seq[4];
-static const struct sis_t789_rec *dispatch_rec;
+static const struct sis_mini_rec *dispatch_rec;
 
-static void saw_dispatch(uint32_t which, const struct sis_t789_rec *rec)
+static void saw_dispatch(uint32_t which, const struct sis_mini_rec *rec)
 {
     if (n_dispatch_rom < (int)(sizeof dispatch_seq / sizeof dispatch_seq[0]))
         dispatch_seq[n_dispatch_rom] = which;
@@ -96,7 +97,7 @@ static void saw_dispatch(uint32_t which, const struct sis_t789_rec *rec)
  * different function. */
 
 /* cppcheck-suppress constParameterPointer */
-void sis_rom_198bc(struct sis_t789_rec *rec)
+void sis_rom_198bc(struct sis_mini_rec *rec)
 {
     saw_dispatch(0x198BCu, rec);
 }
@@ -116,50 +117,111 @@ void sis_rom_198bc(struct sis_t789_rec *rec)
 #define ARENA_X(c) ((int16_t)(((c) + 0x59) * 8))
 #define ARENA_Y(r) ((int16_t)(((r) + 0x5A) * 8))
 
-/* $19976, THE PROVISIONAL STEP: still Atari's, so still staged, and the
- * search turns around it.
+/* $19976 IS OURS NOW, so there is no step to stub and these groups
+ * run the real one: the real tables, the real maze and the real
+ * neighbor walk. What that costs is the dial. The old stub decided
+ * which probe landed in wall, and nothing here can do that directly,
+ * because the neighbor box is 12 units wide and a step is at most 4:
+ * a record placed to block one heading's landing is inside the box of
+ * every other heading's landing too. THE WALL IS THE ONLY TEST THAT
+ * CAN TELL TWO HEADINGS APART, and what decides it is the cell the
+ * step crosses into.
  *
- * THE STEP MOVES THE RECORD, which is the whole point of the search
- * saving its position: a stub that left the position alone would let a
- * port that never restores pass every group here. It records the
- * heading AND the position it was handed, because the search restores
- * before each retry and a port that skipped that restore would step
- * from the already-stepped position, which the final restore hides.
- *
- * WHICH CELL IT STEPS INTO is what `blocked_until` now sets: the first
- * that many steps land in wall and the rest land clear, which is every
- * case the groups want - none blocked, some blocked, all blocked. The
- * placement is ABSOLUTE rather than a delta, so a search that forgot to
- * restore would hand the next step this cell instead of the saved one
- * and the step_pos asserts would catch it.
- *
- * IT ALSO WRITES A VELOCITY, so the groups can say that the step's own
- * work survives the restore while the position does not. */
-static int n_step;
-static uint8_t step_head[16];
-static uint32_t step_pos[16];
-static int blocked_until;
+ * So the search groups below work the other way around. They compute
+ * which headings a given start leaves clear, by stepping a COPY and
+ * asking the map, and then assert that the search picked the first
+ * clear one IN ITS OWN ORDER. That is independent of the search and
+ * not of the step, which is the right split: the step has its own
+ * groups and its own board differential, and these are about the
+ * order, the turn and the bound. */
 
-void sis_rom_19976(struct sis_t789_rec *rec)
+/* The long $19976 builds for a heading, before the kind is consulted. */
+static int32_t step_long(const int16_t *tab, uint8_t facing)
 {
-    int wall = n_step < blocked_until;
-
-    if (n_step < (int)(sizeof step_head / sizeof step_head[0])) {
-        step_head[n_step] = rec->res_26[0];
-        step_pos[n_step] = rec->pos_x.all;
-    }
-    n_step++;
-    rec->pos_x.w.whole = wall ? ARENA_X(0) : ARENA_X(1);
-    rec->pos_y.w.whole = wall ? ARENA_Y(0) : ARENA_Y(1);
-    rec->vel_x.all = 0xBEEF0000u;
+    return (int32_t)((uint32_t)(int32_t)tab[facing] << 8);
 }
 
-static void stage_probes(int blocked)
+/* And the long it LEAVES THERE, which is the same step quartered for a
+ * kind 7 and not for the others. $199B8 is a byte compare against 7
+ * exactly. The position never sees this: it takes the full step
+ * whatever the kind, which is the asymmetry the port's comment and
+ * diff_19976.rhai's S0 and S1 are about.
+ *
+ * $6200 IS THE BOARD'S OWN NUMBER. mobrec.h records record 0 advancing
+ * by $6200 a tick over ten frames of the all-levels recording, read off
+ * the machine long before this was ported; that is a kind 7 at heading
+ * 3, and it is what this returns. */
+static int32_t step_vel(const int16_t *tab, uint8_t facing, uint8_t kind)
 {
-    n_step = 0;
-    blocked_until = blocked;
-    memset(step_head, 0, sizeof step_head);
-    memset(step_pos, 0, sizeof step_pos);
+    int32_t v = step_long(tab, facing);
+
+    return kind == 7u ? v >> 2 : v;
+}
+
+/* A cell with every neighbor clear, so one step out of it lands clear
+ * whatever the heading: the quiet default for the groups that are not
+ * about the search. Column 5, row 5 of the picture in
+ * atari-assets/romdata_step.h's neighbor, romdata_maze.h. */
+#define CLEAR_COL 5
+#define CLEAR_ROW 5
+
+static void in_arena(struct sis_mini_rec *t, int col, int row)
+{
+    t->pos_x.all = (uint32_t)((int32_t)ARENA_X(col) << 16);
+    t->pos_y.all = (uint32_t)((int32_t)ARENA_Y(row) << 16);
+}
+
+/* Would a step along this heading land somewhere the record may stand?
+ * A COPY is stepped, so the record itself is where the search left it.
+ * This asks the map and the neighbors exactly as $1937C does, through
+ * the same two entries, and knows nothing about the search's order. */
+static int heading_clear(struct sis_mini_rec *t, uint8_t facing)
+{
+    uint32_t px = t->pos_x.all;
+    uint32_t py = t->pos_y.all;
+    uint32_t vx = t->vel_x.all;
+    uint32_t vy = t->vel_y.all;
+    uint8_t was = t->facing;
+    int clear;
+
+    /* THE RECORD ITSELF IS STEPPED, not a copy of it, and that is not a
+     * convenience. $193D8 skips the record it was handed BY ADDRESS, so
+     * a copy on the stack is a tenth record as far as the walk is
+     * concerned: it sits at the unstepped position, within the 12-unit
+     * box of wherever the step lands, and every heading reads blocked.
+     * A first draft of this did exactly that and the sweep failed on
+     * its first cell, which is the port's own comment coming true. */
+    t->facing = facing;
+    sis_mini_step(t);
+    clear = sis_mini_blocked(t) == 0;
+
+    t->pos_x.all = px;
+    t->pos_y.all = py;
+    t->vel_x.all = vx;
+    t->vel_y.all = vy;
+    t->facing = was;
+    return clear;
+}
+
+/* The heading $19692 must come back with: the entry heading if its step
+ * is clear, else the first clear one `turn` at a time, or $10 when none
+ * of the `tries` retries finds one. */
+static uint8_t expect_found(struct sis_mini_rec *t, uint8_t turn,
+                            int tries)
+{
+    uint8_t f = t->facing;
+    int i;
+
+    if (heading_clear(t, f)) {
+        return f;
+    }
+    for (i = 0; i != tries; i++) {
+        f = (uint8_t)((uint8_t)(f + turn) & 0x0Fu);
+        if (heading_clear(t, f)) {
+            return f;
+        }
+    }
+    return 0x10u;
 }
 
 /* THE DRAWS ARE STAGED, not real: rng.c is not linked here, and a group
@@ -240,20 +302,16 @@ void sis_sound_request(int32_t id)
 static struct sis_player_rec *stage(uint8_t kind, int16_t dx, int16_t dy)
 {
     struct sis_player_rec *p = &sis_slots[0];
-    struct sis_t789_rec *t = &sis_t789rec[4];
+    struct sis_mini_rec *t = &sis_minirec[4];
 
     memset(sis_slots, 0, sizeof(sis_slots));
-    memset(sis_t789rec, 0, sizeof(sis_t789rec));
+    memset(sis_minirec, 0, sizeof(sis_minirec));
     park_sequences();
     n_dispatch_rom = 0;
     dispatch_rec = NULL;
     memset(dispatch_seq, 0, sizeof dispatch_seq);
     n_cue = 0;
     memset(cue, 0, sizeof cue);
-    /* The quiet default: the first step is clear, so the search below
-     * ends on its first probe and the groups that are not about it see
-     * one step and no turn. */
-    stage_probes(0);
 
     sis_level = 4;
     sis_snd_disable = 0;
@@ -287,10 +345,10 @@ int main(void)
             if (lv == 4u)
                 continue;
             sis_level = lv;
-            sis_t789_squash(p);
+            sis_mini_squash(p);
             assert(n_folded() == 0);
             assert(n_cue == 0);
-            assert(sis_t789rec[4].mode == 0);
+            assert(sis_minirec[4].mode == 0);
         }
 
         /* O2: AND SO DOES ANY REGION BUT 1. $19262 is an equality test
@@ -299,12 +357,12 @@ int main(void)
             struct sis_player_rec *p = stage(8, 0, 0);
 
             p->region = 2;
-            sis_t789_squash(p);
+            sis_mini_squash(p);
             assert(n_folded() == 0);
 
             p = stage(8, 0, 0);
             p->region = 0;
-            sis_t789_squash(p);
+            sis_mini_squash(p);
             assert(n_folded() == 0);
         }
     }
@@ -330,7 +388,7 @@ int main(void)
         for (k = 0; k != sizeof near8 / sizeof near8[0]; k++) {
             struct sis_player_rec *p = stage(8, near8[k].dx, near8[k].dy);
 
-            sis_t789_squash(p);
+            sis_mini_squash(p);
             assert(n_folded() == near8[k].want);
         }
 
@@ -340,15 +398,15 @@ int main(void)
         {
             struct sis_player_rec *p = stage(7, 4, 4);
 
-            sis_t789_squash(p);
+            sis_mini_squash(p);
             assert(n_folded() == 1);
 
             p = stage(7, 5, 0);
-            sis_t789_squash(p);
+            sis_mini_squash(p);
             assert(n_folded() == 0);
 
             p = stage(7, 0, 5);
-            sis_t789_squash(p);
+            sis_mini_squash(p);
             assert(n_folded() == 0);
         }
 
@@ -357,11 +415,11 @@ int main(void)
         {
             struct sis_player_rec *p = stage(9, 4, 0);
 
-            sis_t789_squash(p);
+            sis_mini_squash(p);
             assert(n_folded() == 0);
 
             p = stage(9, 3, 0);
-            sis_t789_squash(p);
+            sis_mini_squash(p);
             assert(n_folded() == 1);
         }
     }
@@ -373,8 +431,8 @@ int main(void)
         /* Q1: A DEAD ONE IS SKIPPED. $19274 tests +$18 first, before any
          * distance is taken, so a creature at the marble's own point is
          * still passed over. */
-        sis_t789rec[4].status = 0;
-        sis_t789_squash(p);
+        sis_minirec[4].status = 0;
+        sis_mini_squash(p);
         assert(n_folded() == 0);
 
         /* Q2: AND SO IS ONE ALREADY SQUASHED. Mode 2 is the flattened
@@ -382,21 +440,21 @@ int main(void)
          * again every frame the marble sat on it, paying 500 points and
          * three seconds each time. */
         p = stage(8, 0, 0);
-        sis_t789rec[4].mode = 2;
-        sis_t789_squash(p);
+        sis_minirec[4].mode = 2;
+        sis_mini_squash(p);
         assert(n_folded() == 0);
         assert(p->bonus_units == 57);
 
         /* Q3: ALL NINE ARE WALKED. One live creature in the last slot is
          * found, which a loop bounded at eight would miss. */
         p = stage(8, 0, 0);
-        memset(sis_t789rec, 0, sizeof(sis_t789rec));
+        memset(sis_minirec, 0, sizeof(sis_minirec));
         park_sequences();
-        sis_t789rec[8].status = 1;
-        sis_t789rec[8].kind = 8;
-        sis_t789rec[8].pos_x.w.whole = sis_pub_x;
-        sis_t789rec[8].pos_y.w.whole = sis_pub_y;
-        sis_t789_squash(p);
+        sis_minirec[8].status = 1;
+        sis_minirec[8].kind = 8;
+        sis_minirec[8].pos_x.w.whole = sis_pub_x;
+        sis_minirec[8].pos_y.w.whole = sis_pub_y;
+        sis_mini_squash(p);
         assert(n_folded() == 1);
         assert(folded_at(8));
 
@@ -404,8 +462,8 @@ int main(void)
          * two creatures on the same point are both squashed, and both
          * are paid for. */
         p = stage(8, 0, 0);
-        sis_t789rec[5] = sis_t789rec[4];
-        sis_t789_squash(p);
+        sis_minirec[5] = sis_minirec[4];
+        sis_mini_squash(p);
         assert(n_folded() == 2);
         assert(p->bonus_units == 57 + 6);
         assert(p->score == 1000 + 1000);
@@ -415,18 +473,18 @@ int main(void)
     {
         struct sis_player_rec *p = stage(9, 1, 1);
 
-        sis_t789_squash(p);
+        sis_mini_squash(p);
 
         /* R1: THE CREATURE STOPS. Mode 2, both velocity longs cleared,
          * and the fold called with this very record. */
-        assert(sis_t789rec[4].mode == 2);
-        assert(sis_t789rec[4].vel_x.all == 0);
-        assert(sis_t789rec[4].vel_y.all == 0);
+        assert(sis_minirec[4].mode == 2);
+        assert(sis_minirec[4].vel_x.all == 0);
+        assert(sis_minirec[4].vel_y.all == 0);
         assert(folded_at(4));
 
         /* R2: THE KIND PICKS THE SPLAT AND THE CUE. A 9 gets $21EFE and
          * cue $5C. */
-        assert(sis_t789rec[4].anim == 0x21EFEu);
+        assert(sis_minirec[4].anim == 0x21EFEu);
         assert(n_cue == 1 && cue[0] == 0x5C);
 
         /* R3: THE PLAYER GETS THREE SECONDS AND 500 POINTS, through the
@@ -439,8 +497,8 @@ int main(void)
 
         /* R4: A 7 GETS THE OTHER PAIR. */
         p = stage(7, 1, 1);
-        sis_t789_squash(p);
-        assert(sis_t789rec[4].anim == 0x21F7Au);
+        sis_mini_squash(p);
+        assert(sis_minirec[4].anim == 0x21F7Au);
         assert(n_cue == 1 && cue[0] == 0x5B);
 
         /* R5: AND AN 8 GETS A CUE AND THE FOLD'S OWN FRAME. The squash
@@ -451,8 +509,8 @@ int main(void)
          * ours $19528 plants $21A62 for a kind 8. A port that gave the
          * squash a splat of its own for 8 fails here. */
         p = stage(8, 1, 1);
-        sis_t789_squash(p);
-        assert(sis_t789rec[4].anim == 0x21A62u);
+        sis_mini_squash(p);
+        assert(sis_minirec[4].anim == 0x21A62u);
         assert(n_cue == 1 && cue[0] == 0x5A);
 
         /* R6: AND THE FOLD SAW MODE 2 ON EVERY ONE OF THEM. The squash
@@ -465,7 +523,7 @@ int main(void)
 
     /* ---- S: $194BA on its own, the arms the squash cannot reach ----- */
     {
-        struct sis_t789_rec *t = &sis_t789rec[4];
+        struct sis_mini_rec *t = &sis_minirec[4];
 
         /* S1: MODE 0 RUNS TWO ROUTINES IN ORDER and plants nothing.
          * $194E8 is the head and $194F0 is the facing picker.
@@ -480,7 +538,7 @@ int main(void)
         stage_draws(1, 0, 0, 0);
         t->mode = 0;
         t->vel_y.all = 0x00010000u;
-        sis_t789_anim(t);
+        sis_mini_anim(t);
         assert(n_dispatch_rom == 0);
         assert(t->vel_y.all == 0);
         assert(t->anim == 0x21F06u);
@@ -493,7 +551,7 @@ int main(void)
         (void)stage(8, 0, 0);
         t->mode = 1;
         t->vel_y.all = 0x00010000u;
-        sis_t789_anim(t);
+        sis_mini_anim(t);
         assert(n_dispatch_rom == 1);
         assert(dispatch_seq[0] == 0x198BCu);
         assert(t->anim == 0x219B2u);
@@ -515,8 +573,8 @@ int main(void)
             for (k = 0; k != sizeof bykind / sizeof bykind[0]; k++) {
                 (void)stage(bykind[k].kind, 0, 0);
                 t->mode = 2;
-                sis_t789_anim(t);
-                assert(sis_t789rec[4].anim == bykind[k].want);
+                sis_mini_anim(t);
+                assert(sis_minirec[4].anim == bykind[k].want);
                 assert(n_dispatch_rom == 0);
             }
         }
@@ -546,7 +604,7 @@ int main(void)
             for (k = 0; k != sizeof quiet / sizeof quiet[0]; k++) {
                 (void)stage(8, 0, 0);
                 t->mode = quiet[k];
-                sis_t789_anim(t);
+                sis_mini_anim(t);
                 assert(n_dispatch_rom == 0);
                 assert(!folded_at(4));
                 assert(t->mode == quiet[k]);
@@ -556,7 +614,7 @@ int main(void)
 
     /* ---- T: $1960E, mode 0's head ---------------------------------- */
     {
-        struct sis_t789_rec *t = &sis_t789rec[4];
+        struct sis_mini_rec *t = &sis_minirec[4];
 
         /* T1: A KIND 7 STEPS THE BYTE IT ALREADY HOLDS, by the draw
          * minus two, and keeps four bits. It takes ONE draw, of bound 5,
@@ -578,9 +636,10 @@ int main(void)
             for (k = 0; k != sizeof step7 / sizeof step7[0]; k++) {
                 (void)stage(7, 0, 0);
                 stage_draws(step7[k].drew, 9, 9, 9);
-                t->res_26[0] = step7[k].was;
-                sis_t789_mode0(t);
-                assert(t->res_26[0] == step7[k].want);
+                t->facing = step7[k].was;
+                in_arena(t, CLEAR_COL, CLEAR_ROW);
+                sis_mini_mode0(t);
+                assert(t->facing == step7[k].want);
                 assert(n_draw == 1);
                 assert(draw_bound[0] == 5);
             }
@@ -607,8 +666,9 @@ int main(void)
                 (void)stage(8, 0, 0);
                 stage_draws(pick[k].drew, 1, 9, 9);
                 t->vel_x.all = pick[k].head;
-                sis_t789_mode0(t);
-                assert(t->res_26[0] == pick[k].want);
+                in_arena(t, CLEAR_COL, CLEAR_ROW);
+                sis_mini_mode0(t);
+                assert(t->facing == pick[k].want);
 
                 /* AND BOTH ARMS GO ON TO THE SECOND DRAW, of bound 4:
                  * the first is 2 either way and the second decides
@@ -628,25 +688,30 @@ int main(void)
         stage_draws(1, 0, 9, 9);
         t->vel_x.all = 0x11112222u;
         t->vel_y.all = 0x33334444u;
-        sis_t789_mode0(t);
-        assert(t->res_26[0] == 0x10);
+        in_arena(t, CLEAR_COL, CLEAR_ROW);
+        sis_mini_mode0(t);
+        assert(t->facing == 0x10);
         assert(t->vel_x.all == 0);
         assert(t->vel_y.all == 0);
 
         /* T4: AND ONLY A KIND 9. An 8 with the same two draws keeps the
          * byte the arm above chose and the long the tail leaves alone.
          *
-         * ONLY vel_y WITNESSES IT. The tail runs below every arm and its
-         * step writes vel_x, so the x long cannot say whether the stop
-         * fired; the group above, where BOTH are zero, is what reads the
-         * clear itself. */
+         * ONLY vel_y WITNESSES IT, and $19976 being ours is why. The
+         * tail's step writes BOTH longs now, so neither survives the
+         * call; what separates the two outcomes is their value. Heading
+         * 12 has no x component at all, so vel_x reads zero whether the
+         * stop fired or the step ran, while vel_y carries the heading's
+         * own -$400 shifted. The group above, where the facing is $10
+         * and both are zero, is what reads the clear itself. */
         (void)stage(8, 0, 0);
         stage_draws(1, 0, 9, 9);
         t->vel_x.all = 0x11112222u;
         t->vel_y.all = 0x33334444u;
-        sis_t789_mode0(t);
-        assert(t->res_26[0] == 12);
-        assert(t->vel_y.all == 0x33334444u);
+        in_arena(t, CLEAR_COL, CLEAR_ROW);
+        sis_mini_mode0(t);
+        assert(t->facing == 12);
+        assert(t->vel_y.all == (uint32_t)step_vel(sis_stepy, 12, 8u));
 
         /* T5: AND ONLY ON A ZERO. The same kind 9 with the second draw
          * answering 1 is left alone, which is the half of $1966A that
@@ -657,9 +722,10 @@ int main(void)
         stage_draws(1, 1, 9, 9);
         t->vel_x.all = 0x11112222u;
         t->vel_y.all = 0x33334444u;
-        sis_t789_mode0(t);
-        assert(t->res_26[0] == 12);
-        assert(t->vel_y.all == 0x33334444u);
+        in_arena(t, CLEAR_COL, CLEAR_ROW);
+        sis_mini_mode0(t);
+        assert(t->facing == 12);
+        assert(t->vel_y.all == (uint32_t)step_vel(sis_stepy, 12, 8u));
 
         /* T6: THE TAIL RUNS WHATEVER THE ARM. $19682 is below every
          * branch, so both paths that leave the record moving reach the
@@ -684,18 +750,29 @@ int main(void)
 
             for (k = 0; k != sizeof arms / sizeof arms[0]; k++) {
                 (void)stage(arms[k].kind, 0, 0);
+                in_arena(t, CLEAR_COL, CLEAR_ROW);
                 stage_draws(arms[k].drew, 1, 9, 9);
-                sis_t789_mode0(t);
-                assert(t->res_26[0] == arms[k].head);
-                assert(n_step == 1);
-                assert(step_head[0] == arms[k].head);
+                in_arena(t, CLEAR_COL, CLEAR_ROW);
+                sis_mini_mode0(t);
+                assert(t->facing == arms[k].head);
+                /* THE STEP RAN, and the velocity is how that is read now
+                 * the tail is ours: $19976 leaves the heading's own step
+                 * there, and the clear cell above means no turn happened
+                 * to change which heading that is. A tail that was never
+                 * called leaves the zero the staging wrote. */
+                assert(t->vel_x.all
+                       == (uint32_t)step_vel(sis_stepx, arms[k].head,
+                                             arms[k].kind));
+                assert(t->vel_y.all
+                       == (uint32_t)step_vel(sis_stepy, arms[k].head,
+                                             arms[k].kind));
             }
         }
     }
 
     /* ---- U: $1953E, the facing picker ------------------------------ */
     {
-        struct sis_t789_rec *t = &sis_t789rec[4];
+        struct sis_mini_rec *t = &sis_minirec[4];
 
         /* U1: THE Y AXIS DECIDES FIRST. Every row here carries a
          * velocity on BOTH axes, so a port that read x before y would
@@ -719,7 +796,7 @@ int main(void)
                 (void)stage(diag[k].kind, 0, 0);
                 t->vel_x.all = (uint32_t)diag[k].vx;
                 t->vel_y.all = (uint32_t)diag[k].vy;
-                sis_t789_face(t);
+                sis_mini_face(t);
                 assert(t->anim == diag[k].want);
             }
         }
@@ -744,7 +821,7 @@ int main(void)
                 (void)stage(axis[k].kind, 0, 0);
                 t->vel_x.all = (uint32_t)axis[k].vx;
                 t->vel_y.all = 0;
-                sis_t789_face(t);
+                sis_mini_face(t);
                 assert(t->anim == axis[k].want);
             }
         }
@@ -756,7 +833,7 @@ int main(void)
         (void)stage(8, 0, 0);
         t->vel_x.all = 0x0000FFFFu;
         t->vel_y.all = 0x00001234u;
-        sis_t789_face(t);
+        sis_mini_face(t);
         assert(t->anim == 0x2194Eu);
 
         /* AND A NEGATIVE FRACTION IS STILL A ZERO WHOLE. $FFFF8000 is
@@ -765,7 +842,7 @@ int main(void)
          * pair is what pins the boundary. */
         (void)stage(8, 0, 0);
         t->vel_y.all = 0xFFFF8000u;
-        sis_t789_face(t);
+        sis_mini_face(t);
         assert(t->anim == 0x21A32u);
 
         /* U4: A KIND 7 TAKES ONE FRAME WHATEVER IT IS DOING. $19576 is
@@ -785,7 +862,7 @@ int main(void)
                 (void)stage(7, 0, 0);
                 t->vel_x.all = (uint32_t)any[k].vx;
                 t->vel_y.all = (uint32_t)any[k].vy;
-                sis_t789_face(t);
+                sis_mini_face(t);
                 assert(t->anim == 0x21F72u);
             }
         }
@@ -802,7 +879,7 @@ int main(void)
             for (k = 0; k != sizeof other / sizeof other[0]; k++) {
                 (void)stage(other[k], 0, 0);
                 t->vel_y.all = 0x00010000u;
-                sis_t789_face(t);
+                sis_mini_face(t);
                 assert(t->anim == FOLD_SENTINEL);
             }
         }
@@ -810,136 +887,158 @@ int main(void)
 
     /* ---- V: $19692, the heading search ----------------------------- */
     {
-        struct sis_t789_rec *t = &sis_t789rec[4];
+        struct sis_mini_rec *t = &sis_minirec[4];
         uint32_t px;
         uint32_t py;
 
         /* V1: A STOPPED RECORD IS NOT STEPPED AT ALL. $1969A tests the
          * heading byte against the same $10 the exhausted exit writes,
          * so the search is a no-op once it has given up. Dropping that
-         * test would step and probe. */
+         * test steps, and the velocity is what says it did. */
         (void)stage(8, 0, 0);
-        stage_probes(0);
-        t->res_26[0] = 0x10;
+        in_arena(t, CLEAR_COL, CLEAR_ROW);
+        t->facing = 0x10;
         px = t->pos_x.all;
-        sis_t789_steer(t);
-        assert(n_step == 0);
+        t->vel_x.all = 0u;
+        sis_mini_steer(t);
         assert(t->pos_x.all == px);
-        assert(t->res_26[0] == 0x10);
+        assert(t->facing == 0x10);
+        assert(t->vel_x.all == 0u);
 
         /* V2: A CLEAR FIRST STEP ENDS THE SEARCH, and the position goes
          * back. The heading is untouched, which says no turn happened,
          * and the velocity the step wrote SURVIVES: the save and the
-         * restore are of the position pair only. */
+         * restore are of the position pair only. The cell is the one
+         * with every neighbor clear, so the first probe cannot fail. */
         (void)stage(8, 0, 0);
-        stage_probes(0);
-        t->res_26[0] = 3;
+        in_arena(t, CLEAR_COL, CLEAR_ROW);
+        t->facing = 3;
         px = t->pos_x.all;
         py = t->pos_y.all;
-        sis_t789_steer(t);
-        assert(n_step == 1);
-        assert(step_head[0] == 3);
-        assert(t->res_26[0] == 3);
+        sis_mini_steer(t);
+        assert(t->facing == 3);
         assert(t->pos_x.all == px);
         assert(t->pos_y.all == py);
-        assert(t->vel_x.all == 0xBEEF0000u);
+        assert(t->vel_x.all == (uint32_t)step_vel(sis_stepx, 3, 8u));
+        assert(t->vel_y.all == (uint32_t)step_vel(sis_stepy, 3, 8u));
 
-        /* V3: A BLOCKED STEP TURNS BY FOUR AND STEPS AGAIN, for a kind
-         * 8. Three things at once, and each fails on its own edit: the
-         * heading the second step saw is the turned one, the position
-         * it saw is the ORIGINAL (the loop restores before stepping, and
-         * a port that skipped that would hand it $40001 the second
-         * time), and the record comes back with the turn kept. */
-        (void)stage(8, 0, 0);
-        stage_probes(1);
-        t->res_26[0] = 3;
-        px = t->pos_x.all;
-        py = t->pos_y.all;
-        sis_t789_steer(t);
-        assert(n_step == 2);
-        assert(step_head[0] == 3 && step_head[1] == 7);
-        assert(step_pos[0] == px && step_pos[1] == px);
-        assert(t->res_26[0] == 7);
-        assert(t->pos_x.all == px);
-        assert(t->pos_y.all == py);
-
-        /* V4: AND BY ONE FOR A KIND 7. $196B4 is the only place the
-         * step differs between the kinds, so this row and the one above
-         * are the pair that reads it. */
-        (void)stage(7, 0, 0);
-        stage_probes(1);
-        t->res_26[0] = 3;
-        sis_t789_steer(t);
-        assert(n_step == 2);
-        assert(step_head[1] == 4);
-        assert(t->res_26[0] == 4);
-
-        /* V5: THE TURN WRAPS AT SIXTEEN, because $196F8 masks with $F
-         * and there are sixteen headings. A kind 8 at 13 comes back at
-         * 1 and a kind 7 at 15 at 0; dropping the mask leaves 17 and
-         * 16, and 16 is a heading no table has. */
-        (void)stage(8, 0, 0);
-        stage_probes(1);
-        t->res_26[0] = 13;
-        sis_t789_steer(t);
-        assert(t->res_26[0] == 1);
-
-        (void)stage(7, 0, 0);
-        stage_probes(1);
-        t->res_26[0] = 15;
-        sis_t789_steer(t);
-        assert(t->res_26[0] == 0);
-
-        /* V6: EVERY HEADING BLOCKED STOPS THE CREATURE DEAD. The count
-         * is what reads the loop's shape: a kind 7 turns on all twelve
-         * attempts and a kind 8 only on attempts 0, 4 and 8, so one
-         * steps thirteen times and the other four. Changing the 12 or
-         * the mask at $196E4 moves one or both.
+        /* V3: THE SEARCH OVER THE WHOLE ARENA. Every cell, every entry
+         * heading, both turn sizes: the heading it comes back with must
+         * be the first one the map leaves clear, counted in the order
+         * the kind turns. expect_found knows the order, the turn and
+         * the bound and nothing else; which headings are clear it asks
+         * the map, so this compares the search against the map rather
+         * than against another copy of the search.
          *
-         * AND THE EXHAUSTED RECORD KEEPS ITS POSITION. $19720 clears the
-         * velocity pair and writes $10 over whatever heading the last
-         * turn left, and $1972E restores the position it entered with. */
+         * THE EDITS IT CATCHES are the three numbers in $19692 that no
+         * single staging can reach: the turn of 4 against 1 at $196B4,
+         * the $F mask at $196F8, and the twelve at $196E4. Each of them
+         * changes which heading wins in some cell of the sweep.
+         *
+         * AND THE SWEEP SAYS SO ITSELF. A window that never blocks
+         * agrees with any search at all, so the counters below record
+         * what it actually reached and the asserts after the loop are
+         * what keep this from going quiet if the maze or the step ever
+         * changes under it. */
         {
             static const struct {
                 uint8_t kind;
-                int steps;
-            } spin[] = { { 7u, 13 }, { 8u, 4 }, { 9u, 4 } };
+                uint8_t turn;
+                int tries;
+            } walk[] = { { 7u, 1u, 12 }, { 8u, 4u, 3 }, { 9u, 4u, 3 } };
+            int seen_first = 0;
+            int seen_turned = 0;
+            int seen_stopped = 0;
             unsigned k;
 
-            for (k = 0; k != sizeof spin / sizeof spin[0]; k++) {
-                (void)stage(spin[k].kind, 0, 0);
-                stage_probes(99);
-                t->res_26[0] = 3;
-                t->vel_y.all = 0x11112222u;
+            for (k = 0; k != sizeof walk / sizeof walk[0]; k++) {
+                int col;
+
+                for (col = 0; col != 16; col++) {
+                    int row;
+
+                    for (row = 0; row != 16; row++) {
+                        uint8_t f;
+
+                        for (f = 0; f != 16u; f++) {
+                            uint8_t want;
+
+                            (void)stage(walk[k].kind, 0, 0);
+                            in_arena(t, col, row);
+                            t->facing = f;
+                            px = t->pos_x.all;
+                            py = t->pos_y.all;
+                            want = expect_found(t, walk[k].turn,
+                                                walk[k].tries);
+                            sis_mini_steer(t);
+
+                            assert(t->facing == want);
+                            assert(t->pos_x.all == px);
+                            assert(t->pos_y.all == py);
+
+                            if (want == 0x10u) {
+                                /* $19720 clears the pair on the way out. */
+                                assert(t->vel_x.all == 0u);
+                                assert(t->vel_y.all == 0u);
+                                seen_stopped++;
+                            } else {
+                                assert(t->vel_x.all
+                                       == (uint32_t)step_vel(
+                                              sis_stepx, want,
+                                              walk[k].kind));
+                                assert(t->vel_y.all
+                                       == (uint32_t)step_vel(
+                                              sis_stepy, want,
+                                              walk[k].kind));
+                                if (want == f) {
+                                    seen_first++;
+                                } else {
+                                    seen_turned++;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            /* THE THREE OUTCOMES ALL HAPPEN. Without the middle one
+             * every row agrees with a search that never turns, and
+             * without the last one with a search that never gives up. */
+            assert(seen_first > 0);
+            assert(seen_turned > 0);
+            assert(seen_stopped > 0);
+        }
+
+        /* V4: THE EXHAUSTED EXIT IN FULL, said once rather than read
+         * out of the sweep. Off the grid every heading is wall, so this
+         * reaches the giving-up arm whatever the maze holds. $19720
+         * writes $10 over the heading the last turn left and clears the
+         * velocity pair; $1972E restores the position. */
+        {
+            static const uint8_t kinds[] = { 7u, 8u, 9u };
+            unsigned k;
+
+            for (k = 0; k != sizeof kinds / sizeof kinds[0]; k++) {
+                (void)stage(kinds[k], 0, 0);
+                in_arena(t, 0, 0);
+                t->facing = 3;
+                t->vel_x.all = 0x11112222u;
+                t->vel_y.all = 0x33334444u;
                 px = t->pos_x.all;
                 py = t->pos_y.all;
-                sis_t789_steer(t);
-                assert(n_step == spin[k].steps);
-                assert(t->res_26[0] == 0x10);
+                sis_mini_steer(t);
+                assert(t->facing == 0x10);
                 assert(t->vel_x.all == 0);
                 assert(t->vel_y.all == 0);
                 assert(t->pos_x.all == px);
                 assert(t->pos_y.all == py);
             }
         }
-
-        /* V7: AND A CLEAR STEP ON THE LAST ATTEMPT IS STILL A FIND. A
-         * kind 8 blocked on its first three probes and clear on the
-         * fourth comes back with the third turn's heading rather than
-         * $10, which is the off-by-one the counter's `bne` decides:
-         * testing 12 before the retry instead of after would stop it. */
-        (void)stage(8, 0, 0);
-        stage_probes(3);
-        t->res_26[0] = 3;
-        sis_t789_steer(t);
-        assert(n_step == 4);
-        assert(t->res_26[0] == 15);
-        assert(t->vel_x.all == 0xBEEF0000u);
     }
 
     /* ---- W: $1973C, the chase -------------------------------------- */
     {
-        struct sis_t789_rec *t = &sis_t789rec[4];
+        struct sis_mini_rec *t = &sis_minirec[4];
 
         /* THE CREATURE SITS AT THE PUBLISHED POINT, 64 by 96, so a slot
          * placed at 64 - dx by 96 - dy gives the chase exactly the
@@ -971,8 +1070,8 @@ int main(void)
         sis_nslots = 2;
         WHERE(&sis_slots[0], 12, 12);
         WHERE(&sis_slots[1], -6, -6);
-        sis_t789_chase(t);
-        assert(t->res_26[0] == 8);
+        sis_mini_chase(t);
+        assert(t->facing == 8);
         assert(n_dispatch_rom == 1);
         assert(dispatch_seq[0] == 0x198BCu);
         assert(dispatch_rec == t);
@@ -983,8 +1082,8 @@ int main(void)
         sis_nslots = 2;
         WHERE(&sis_slots[0], 6, 6);
         WHERE(&sis_slots[1], -12, -12);
-        sis_t789_chase(t);
-        assert(t->res_26[0] == 0);
+        sis_mini_chase(t);
+        assert(t->facing == 0);
 
         /* W2: A DEAD SLOT IS NO TARGET however close it is. $19756
          * tests +$18 before the distance, so the farther live slot
@@ -994,8 +1093,8 @@ int main(void)
         WHERE(&sis_slots[0], 12, 12);
         WHERE(&sis_slots[1], -6, -6);
         sis_slots[1].status = 0;
-        sis_t789_chase(t);
-        assert(t->res_26[0] == 0);
+        sis_mini_chase(t);
+        assert(t->facing == 0);
 
         /* W3: AND THE COUNT BOUNDS THE WALK. The same pair with the
          * count at 1 never reaches slot 1, so the farther slot wins
@@ -1004,8 +1103,8 @@ int main(void)
         sis_nslots = 1;
         WHERE(&sis_slots[0], 12, 12);
         WHERE(&sis_slots[1], -6, -6);
-        sis_t789_chase(t);
-        assert(t->res_26[0] == 0);
+        sis_mini_chase(t);
+        assert(t->facing == 0);
 
         /* W4: AND NOTHING INSIDE THE BUDGET CHASES SLOT 0 ANYWAY, even
          * when slot 0 is dead. $19748 seeds the winner at the first
@@ -1021,8 +1120,8 @@ int main(void)
         WHERE(&sis_slots[0], 600, 600);
         WHERE(&sis_slots[1], -600, -600);
         sis_slots[0].status = 0;
-        sis_t789_chase(t);
-        assert(t->res_26[0] == 2);
+        sis_mini_chase(t);
+        assert(t->facing == 2);
 
         /* W5: THE METRIC IS OCTAGONAL: the larger axis times 16 plus
          * the smaller times 6. Two rows, each against a metric a port
@@ -1036,8 +1135,8 @@ int main(void)
         sis_nslots = 2;
         WHERE(&sis_slots[0], 6, 9);
         WHERE(&sis_slots[1], -12, -2);
-        sis_t789_chase(t);
-        assert(t->res_26[0] == 0);
+        sis_mini_chase(t);
+        assert(t->facing == 0);
 
         /* AGAINST CHEBYSHEV: slot 0 is 10 by 10, metric 220, and slot 1
          * is 13 by 1, metric 214. Octagonal takes slot 1; the larger
@@ -1046,8 +1145,8 @@ int main(void)
         sis_nslots = 2;
         WHERE(&sis_slots[0], 10, 10);
         WHERE(&sis_slots[1], -13, -1);
-        sis_t789_chase(t);
-        assert(t->res_26[0] == 8);
+        sis_mini_chase(t);
+        assert(t->facing == 8);
 
         /* W6: A KIND 7 GETS ONE OF SIXTEEN HEADINGS, four quadrants by
          * four ratios. The whole map, because the quadrant arms and the
@@ -1081,8 +1180,8 @@ int main(void)
                 (void)stage(7, 0, 0);
                 sis_nslots = 1;
                 WHERE(&sis_slots[0], face16[k].dx, face16[k].dy);
-                sis_t789_chase(t);
-                assert(t->res_26[0] == face16[k].want);
+                sis_mini_chase(t);
+                assert(t->facing == face16[k].want);
             }
         }
 
@@ -1100,8 +1199,8 @@ int main(void)
                 (void)stage(7, 0, 0);
                 sis_nslots = 1;
                 WHERE(&sis_slots[0], level[k], 0);
-                sis_t789_chase(t);
-                assert(t->res_26[0] == 0);
+                sis_mini_chase(t);
+                assert(t->facing == 0);
             }
         }
 
@@ -1131,8 +1230,8 @@ int main(void)
                 (void)stage(7, 0, 0);
                 sis_nslots = 1;
                 WHERE(&sis_slots[0], sub[k].dx, sub[k].dy);
-                sis_t789_chase(t);
-                assert(t->res_26[0] == sub[k].want);
+                sis_mini_chase(t);
+                assert(t->facing == sub[k].want);
             }
         }
 
@@ -1157,8 +1256,8 @@ int main(void)
                 (void)stage(face4[k].kind, 0, 0);
                 sis_nslots = 1;
                 WHERE(&sis_slots[0], face4[k].dx, face4[k].dy);
-                sis_t789_chase(t);
-                assert(t->res_26[0] == face4[k].want);
+                sis_mini_chase(t);
+                assert(t->facing == face4[k].want);
             }
         }
 
@@ -1171,14 +1270,14 @@ int main(void)
         (void)stage(8, 0, 0);
         sis_nslots = 1;
         WHERE(&sis_slots[0], 64, 8);
-        sis_t789_chase(t);
-        assert(t->res_26[0] == 0);
+        sis_mini_chase(t);
+        assert(t->facing == 0);
 
         (void)stage(8, 0, 0);
         sis_nslots = 1;
         WHERE(&sis_slots[0], 64, -8);
-        sis_t789_chase(t);
-        assert(t->res_26[0] == 0x0C);
+        sis_mini_chase(t);
+        assert(t->facing == 0x0C);
 
         #undef WHERE
     }
@@ -1193,31 +1292,31 @@ int main(void)
          */
 
         /* X1: A CLEAR CELL READS CLEAR. */
-        assert(sis_t789_wall(ARENA_X(1), ARENA_Y(1)) == 0);
-        assert(sis_t789_wall(ARENA_X(2), ARENA_Y(1)) == 0);
+        assert(sis_mini_wall(ARENA_X(1), ARENA_Y(1)) == 0);
+        assert(sis_mini_wall(ARENA_X(2), ARENA_Y(1)) == 0);
 
         /* X2: A WALL CELL READS WALL. Column 0 is the arena's left edge
          * and column 3 is an interior wall, so this is not only the
          * border answering. */
-        assert(sis_t789_wall(ARENA_X(0), ARENA_Y(1)) == 1);
-        assert(sis_t789_wall(ARENA_X(3), ARENA_Y(1)) == 1);
+        assert(sis_mini_wall(ARENA_X(0), ARENA_Y(1)) == 1);
+        assert(sis_mini_wall(ARENA_X(3), ARENA_Y(1)) == 1);
 
         /* X3: ANY CELL WITHIN A CELL'S WIDTH OF A CLEAR ONE IS STILL IT.
          * A cell is eight units, so the seven after the boundary read the
          * same; the eighth is the next cell, which here is wall. This is
          * what pins the shift at 3: a shift of 4 would make the clear
          * run sixteen wide and row 1 column 3 clear with it. */
-        assert(sis_t789_wall((int16_t)(ARENA_X(1) + 7), ARENA_Y(1)) == 0);
-        assert(sis_t789_wall((int16_t)(ARENA_X(2) + 7), ARENA_Y(1)) == 0);
-        assert(sis_t789_wall((int16_t)(ARENA_X(2) + 8), ARENA_Y(1)) == 1);
+        assert(sis_mini_wall((int16_t)(ARENA_X(1) + 7), ARENA_Y(1)) == 0);
+        assert(sis_mini_wall((int16_t)(ARENA_X(2) + 7), ARENA_Y(1)) == 0);
+        assert(sis_mini_wall((int16_t)(ARENA_X(2) + 8), ARENA_Y(1)) == 1);
 
         /* X4: OFF THE GRID IS WALL, on all four sides. The range check is
          * what holds a creature in, and dropping any one of its four
          * branches fails exactly one of these. */
-        assert(sis_t789_wall(ARENA_X(-1), ARENA_Y(1)) == 1);
-        assert(sis_t789_wall(ARENA_X(16), ARENA_Y(1)) == 1);
-        assert(sis_t789_wall(ARENA_X(1), ARENA_Y(-1)) == 1);
-        assert(sis_t789_wall(ARENA_X(1), ARENA_Y(16)) == 1);
+        assert(sis_mini_wall(ARENA_X(-1), ARENA_Y(1)) == 1);
+        assert(sis_mini_wall(ARENA_X(16), ARENA_Y(1)) == 1);
+        assert(sis_mini_wall(ARENA_X(1), ARENA_Y(-1)) == 1);
+        assert(sis_mini_wall(ARENA_X(1), ARENA_Y(16)) == 1);
 
         /* X5: AND THE GRID WRAPS EVERY 256 CELLS. A column 256 cells to
          * the right comes back as column 1 and reads CLEAR, because
@@ -1229,31 +1328,31 @@ int main(void)
          * far outside the arena up front, which reads wall for all three
          * and is what a reader who had not checked would write. It does
          * NOT catch a subtract done on the word instead of the byte;
-         * those two are the same routine for every input, and t789.c says
+         * those two are the same routine for every input, and mini.c says
          * why. */
-        assert(sis_t789_wall((int16_t)(ARENA_X(1) + 0x800), ARENA_Y(1)) == 0);
-        assert(sis_t789_wall(ARENA_X(1), (int16_t)(ARENA_Y(1) + 0x800)) == 0);
-        assert(sis_t789_wall((int16_t)(ARENA_X(3) + 0x800), ARENA_Y(1)) == 1);
+        assert(sis_mini_wall((int16_t)(ARENA_X(1) + 0x800), ARENA_Y(1)) == 0);
+        assert(sis_mini_wall(ARENA_X(1), (int16_t)(ARENA_Y(1) + 0x800)) == 0);
+        assert(sis_mini_wall((int16_t)(ARENA_X(3) + 0x800), ARENA_Y(1)) == 1);
     }
 
     /* ---- Y: $193D8, the neighbor box ------------------------------- */
     {
-        struct sis_t789_rec *t = &sis_t789rec[4];
-        struct sis_t789_rec *o = &sis_t789rec[0];
+        struct sis_mini_rec *t = &sis_minirec[4];
+        struct sis_mini_rec *o = &sis_minirec[0];
         const int16_t x = ARENA_X(1);
         const int16_t y = ARENA_Y(1);
 
         /* Y1: AN EMPTY ARRAY IS CLEAR. stage() leaves every record but
          * one dead, so this is the walk finding nothing. */
         (void)stage(8, 0, 0);
-        assert(sis_t789_near(t, x, y) == 0);
+        assert(sis_mini_near(t, x, y) == 0);
 
         /* Y2: A LIVE ONE AT THE POINT IS NOT. */
         (void)stage(8, 0, 0);
         o->status = 1;
         o->pos_x.w.whole = x;
         o->pos_y.w.whole = y;
-        assert(sis_t789_near(t, x, y) == 1);
+        assert(sis_mini_near(t, x, y) == 1);
 
         /* Y3: THE BOX IS TWELVE, EXCLUSIVE, on both axes and both signs.
          * Eight rows, because `< 12` against `<= 12` is one character and
@@ -1274,7 +1373,7 @@ int main(void)
                 o->status = 1;
                 o->pos_x.w.whole = (int16_t)(x + edge[k].dx);
                 o->pos_y.w.whole = (int16_t)(y + edge[k].dy);
-                assert(sis_t789_near(t, x, y) == edge[k].want);
+                assert(sis_mini_near(t, x, y) == edge[k].want);
             }
         }
 
@@ -1283,7 +1382,7 @@ int main(void)
         o->status = 0;
         o->pos_x.w.whole = x;
         o->pos_y.w.whole = y;
-        assert(sis_t789_near(t, x, y) == 0);
+        assert(sis_mini_near(t, x, y) == 0);
 
         /* Y5: AND NEITHER IS A FLATTENED ONE. Mode 2 is the squashed
          * state, so a creature walks over a splat; dropping that test
@@ -1294,7 +1393,7 @@ int main(void)
         o->mode = 2;
         o->pos_x.w.whole = x;
         o->pos_y.w.whole = y;
-        assert(sis_t789_near(t, x, y) == 0);
+        assert(sis_mini_near(t, x, y) == 0);
 
         /* Y6: A RECORD DOES NOT BLOCK ITSELF. The staged one is live and
          * sitting exactly where it is asked about, and the answer is
@@ -1302,7 +1401,7 @@ int main(void)
         (void)stage(8, 0, 0);
         t->pos_x.w.whole = x;
         t->pos_y.w.whole = y;
-        assert(sis_t789_near(t, x, y) == 0);
+        assert(sis_mini_near(t, x, y) == 0);
 
         /* Y7: AND IT ONLY SKIPS ITSELF. The same position in a DIFFERENT
          * record is an obstacle, which is what says the skip is not just
@@ -1313,33 +1412,33 @@ int main(void)
         o->status = 1;
         o->pos_x.w.whole = x;
         o->pos_y.w.whole = y;
-        assert(sis_t789_near(t, x, y) == 1);
+        assert(sis_mini_near(t, x, y) == 1);
 
         /* Y8: THE WALK REACHES ALL NINE. The only neighbor is the LAST
          * record, so a loop one short reads clear. */
         (void)stage(8, 0, 0);
-        sis_t789rec[SIS_T789REC_COUNT - 1].status = 1;
-        sis_t789rec[SIS_T789REC_COUNT - 1].pos_x.w.whole = x;
-        sis_t789rec[SIS_T789REC_COUNT - 1].pos_y.w.whole = y;
-        assert(sis_t789_near(t, x, y) == 1);
+        sis_minirec[SIS_MINIREC_COUNT - 1].status = 1;
+        sis_minirec[SIS_MINIREC_COUNT - 1].pos_x.w.whole = x;
+        sis_minirec[SIS_MINIREC_COUNT - 1].pos_y.w.whole = y;
+        assert(sis_mini_near(t, x, y) == 1);
     }
 
     /* ---- Z: $1937C, the two tests together ------------------------- */
     {
-        struct sis_t789_rec *t = &sis_t789rec[4];
-        struct sis_t789_rec *o = &sis_t789rec[0];
+        struct sis_mini_rec *t = &sis_minirec[4];
+        struct sis_mini_rec *o = &sis_minirec[0];
 
         /* Z1: CLEAR CELL, NO NEIGHBORS. */
         (void)stage(8, 0, 0);
         t->pos_x.w.whole = ARENA_X(1);
         t->pos_y.w.whole = ARENA_Y(1);
-        assert(sis_t789_blocked(t) == 0);
+        assert(sis_mini_blocked(t) == 0);
 
         /* Z2: THE WALL ALONE BLOCKS. */
         (void)stage(8, 0, 0);
         t->pos_x.w.whole = ARENA_X(3);
         t->pos_y.w.whole = ARENA_Y(1);
-        assert(sis_t789_blocked(t) == 1);
+        assert(sis_mini_blocked(t) == 1);
 
         /* Z3: AND A NEIGHBOR ALONE BLOCKS, in a cell the wall says is
          * clear. Z2 and Z3 together are what say both tests are wired:
@@ -1350,7 +1449,7 @@ int main(void)
         o->status = 1;
         o->pos_x.w.whole = ARENA_X(1);
         o->pos_y.w.whole = ARENA_Y(1);
-        assert(sis_t789_blocked(t) == 1);
+        assert(sis_mini_blocked(t) == 1);
 
         /* Z4: IT READS THE RECORD'S OWN POSITION. The same record, moved
          * between the two calls and nothing else changed, answers
@@ -1359,9 +1458,75 @@ int main(void)
         (void)stage(8, 0, 0);
         t->pos_x.w.whole = ARENA_X(1);
         t->pos_y.w.whole = ARENA_Y(1);
-        assert(sis_t789_blocked(t) == 0);
+        assert(sis_mini_blocked(t) == 0);
         t->pos_x.w.whole = ARENA_X(3);
-        assert(sis_t789_blocked(t) == 1);
+        assert(sis_mini_blocked(t) == 1);
+    }
+
+    /* ---- AA: $19976, the heading step ------------------------------ */
+    {
+        struct sis_mini_rec *t = &sis_minirec[4];
+
+        /* AA1: THE POSITION TAKES THE FULL STEP AND THE VELOCITY DOES
+         * NOT, which is the one thing in this routine no group above
+         * can see: $19692 restores the position before it returns, so
+         * every V row watches a position that went back. ONLY A DIRECT
+         * CALL READS IT. Moving the quartering above the two adds
+         * passes the entire file otherwise, which is why this group
+         * exists and why it calls the step rather than the search. */
+        {
+            static const uint8_t kinds[] = { 7u, 8u, 9u };
+            unsigned k;
+
+            for (k = 0; k != sizeof kinds / sizeof kinds[0]; k++) {
+                uint8_t f;
+
+                for (f = 0; f != 16u; f++) {
+                    uint32_t px;
+                    uint32_t py;
+
+                    (void)stage(kinds[k], 0, 0);
+                    in_arena(t, CLEAR_COL, CLEAR_ROW);
+                    t->facing = f;
+                    px = t->pos_x.all;
+                    py = t->pos_y.all;
+
+                    sis_mini_step(t);
+
+                    /* The whole step, whatever the kind. */
+                    assert(t->pos_x.all
+                           == (uint32_t)((int32_t)px
+                                         + step_long(sis_stepx, f)));
+                    assert(t->pos_y.all
+                           == (uint32_t)((int32_t)py
+                                         + step_long(sis_stepy, f)));
+                    /* A quarter of it for a kind 7 only. */
+                    assert(t->vel_x.all
+                           == (uint32_t)step_vel(sis_stepx, f, kinds[k]));
+                    assert(t->vel_y.all
+                           == (uint32_t)step_vel(sis_stepy, f, kinds[k]));
+                    /* And the heading is read, never written. */
+                    assert(t->facing == f);
+                }
+            }
+        }
+
+        /* AA2: THE STEP ACCUMULATES rather than replacing, and heading
+         * 4 is the one whose x step is zero, so this says a zero
+         * component leaves its axis alone rather than clearing it. */
+        (void)stage(8, 0, 0);
+        in_arena(t, CLEAR_COL, CLEAR_ROW);
+        t->facing = 4;
+        {
+            uint32_t px = t->pos_x.all;
+            uint32_t py = t->pos_y.all;
+
+            sis_mini_step(t);
+            sis_mini_step(t);
+            assert(t->pos_x.all == px);
+            assert(t->pos_y.all
+                   == (uint32_t)((int32_t)py + step_long(sis_stepy, 4) * 2));
+        }
     }
 
     /* NOTHING PRINTED. The squash asks for score through $28608, which
@@ -1369,6 +1534,6 @@ int main(void)
      * above calls it. */
     assert(n_28e3c == 0);
 
-    printf("test_t789: ok\n");
+    printf("test_mini: ok\n");
     return 0;
 }

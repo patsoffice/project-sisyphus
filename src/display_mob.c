@@ -544,9 +544,9 @@ void sis_mob_box(struct sis_mob *e)
          * one mode sits eight below the ground with no height and the
          * other sits at it six tall. The cursor is followed
          * unconditionally - this arm has no -1 test. */
-        const struct sis_t789_rec *r = SIS_AS_CONST(
-            struct sis_t789_rec,
-            sis_mob_rec(SIS_EXTAB_T789_ADDR, index));
+        const struct sis_mini_rec *r = SIS_AS_CONST(
+            struct sis_mini_rec,
+            sis_mob_rec(SIS_EXTAB_MINI_ADDR, index));
         int16_t dx;
         int16_t dy;
 

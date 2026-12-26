@@ -263,6 +263,7 @@ ROMDATA_SRC = $(ATARI_ASSETS)/romdata_respawn.h \
               $(ATARI_ASSETS)/romdata_sndcue.h \
               $(ATARI_ASSETS)/romdata_height.h \
               $(ATARI_ASSETS)/romdata_maze.h \
+              $(ATARI_ASSETS)/romdata_step.h \
               $(ATARI_ASSETS)/romdata_birds.h \
               $(ATARI_ASSETS)/romdata_scenepal.h \
               $(ATARI_ASSETS)/romdata_award.h \
@@ -364,7 +365,7 @@ endef
 TESTS = test_acid test_actor test_anim test_spawnpoint test_attract test_enemy test_birds \
 	test_marble test_setup test_heightfield test_orient test_proximity \
         test_region test_sight test_sndcue test_rng test_score test_drive \
-        test_t789 test_script
+        test_mini test_script
 
 check: $(MEMMAP_C) $(addprefix run-,$(TESTS))
 ifeq ($(strip $(TESTS)),)
@@ -485,7 +486,7 @@ $(BUILD)/test_score: tests/test_score.c src/score.c src/romdata.c \
 # groups asserting against the stubs, where linking them means a case
 # can read the score and the clock the squash actually paid.
 # src/romdata.c comes with them for the award tables.
-$(BUILD)/test_t789: tests/test_t789.c src/t789.c src/score.c \
+$(BUILD)/test_mini: tests/test_mini.c src/mini.c src/score.c \
 	src/romdata.c | $(BUILD) $(ROMDATA_SRC)
 	$(call hostlink)
 
@@ -688,7 +689,7 @@ ROM3_SRCS = src/rom3.c src/setup.c src/acid.c src/actor.c src/anim.c src/attract
 	src/screenpos.c src/orient.c src/heightfield.c src/romdata.c \
 	src/bios.c src/scriptdata.c src/proximity.c src/region.c src/spawnpoint.c \
 	src/sndcue.c src/rng.c src/pace.c src/score.c src/drive.c \
-	src/t789.c src/script.c
+	src/mini.c src/script.c
 # src/biosabi.S comes with it: bios.c's staged services call
 # bios_perform on m68k, and a blit nobody performs draws nothing.
 # --gc-sections keeps only what the shims reach, as above.
@@ -1157,7 +1158,7 @@ census: $(REDIRECTS_TXT)
 # frames, printed as liveness transitions against the level word. This
 # is how a creature gets tied to an array - the hammers were four
 # flavor $0C drive records going live together on one frame, and the
-# level 5 creatures were nine t789 records doing the same.
+# level 5 creatures were nine mini records doing the same.
 #
 # MOVIE=<path> picks the session, FRAMES=<n> bounds it and MUST be the
 # movie's own span, which `disasm replay --movie M --no-verify <roms>`

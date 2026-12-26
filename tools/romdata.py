@@ -1476,8 +1476,14 @@ MAZE_ROWS = 16
 # A row with every column wall, which the arena's top and bottom are.
 MAZE_SOLID = 0xFFFF
 # The two 16-direction tables that follow it, named here so the maze's
-# adjacency check has something to end against. $19976 transcribes them.
-T789_COS_ADDR = 0x244B6
+# adjacency check has something to end against. $19976 reads both.
+STEPX_ADDR = 0x244B6
+STEPY_ADDR = 0x244D6
+STEP_COUNT = 16
+# A quarter of the compass, which is how far apart the two tables are.
+STEP_QUARTER = 4
+# The amplitude both tables reach, at the four points of the compass.
+STEP_AMPLITUDE = 0x400
 
 BIRDSPAWN_ADDR = 0x244F6
 BIRDSOUND_ADDR = 0x24500
@@ -1577,7 +1583,7 @@ def emit_maze(img, out, check):
     world's coordinates and the range check is the arena's edge.
 
     THE CHECK IS THE BORDER, not the width. An adjacency test here would
-    compare MAZE_ADDR plus 32 against T789_COS_ADDR, which restates two
+    compare MAZE_ADDR plus 32 against STEPX_ADDR, which restates two
     constants declared eight lines apart and can only catch a typo inside
     its own window. Atari's bytes say something a stride cannot: bit 0
     and bits 14 and 15 are set in every one of the 16 rows, and rows 0,
@@ -1652,6 +1658,138 @@ def emit_maze(img, out, check):
     with open(name, "w", encoding="utf-8") as fh:
         fh.write("\n".join(lines))
     print(f"romdata: wrote {name}, {MAZE_ROWS} row(s) from ${MAZE_ADDR:05X}")
+    return total
+
+
+def emit_step_tables(img, out, check):
+    """$19976's two 16-direction tables: the step for each heading.
+
+    The routine reads a word from each, sign-extends it and shifts it
+    left 8 into a 16.16 position. $244B6 gives the x step and $244D6 the
+    y step, both indexed by the record's facing byte.
+
+    THE TWO TABLES CHECK EACH OTHER, and that is the only reason this
+    can fail on data rather than on a constant. They are the same 16
+    numbers a quarter of the compass apart: y[k] is x[k - 4], which is
+    sin against cos. Reading either table one word early or late, or
+    swapping the two addresses, breaks that correspondence, and the
+    comparison is between two ROM rows $20 apart rather than between a
+    row and a number written here.
+
+    A SECOND READING OF THE SAME BYTES: each table is its own negation
+    half a turn on, x[k] == -x[k + 8]. That holds for every entry of a
+    sampled circle and for almost nothing else.
+
+    These are NOT a cosine to four places. $244B6 reads 1024, 947, 717,
+    392 where a scaled cosine gives 1024, 946, 724, 392: the 45 degree
+    entry is 7 short. Whatever Atari derived it from, a generated table
+    would not match, so it is transcribed.
+
+    NAME THE EDIT THAT MAKES IT FAIL: read the words little-endian, and
+    x[1] becomes $B303 with no negation to find; start either table two
+    bytes early, and the quarter-turn correspondence goes; read them
+    unsigned, and the negation check has nothing to compare.
+    """
+    stepx = [be16s(img, STEPX_ADDR + i * 2) for i in range(STEP_COUNT)]
+    stepy = [be16s(img, STEPY_ADDR + i * 2) for i in range(STEP_COUNT)]
+
+    # y IS x A QUARTER TURN BACK, entry by entry.
+    for k in range(STEP_COUNT):
+        back = stepx[(k - STEP_QUARTER) % STEP_COUNT]
+        if stepy[k] != back:
+            fail(
+                f"step y[{k}] at ${STEPY_ADDR + k * 2:05X} reads {stepy[k]} "
+                f"where x[{(k - STEP_QUARTER) % STEP_COUNT}] at "
+                f"${STEPX_ADDR + ((k - STEP_QUARTER) % STEP_COUNT) * 2:05X} "
+                f"reads {back}; the two tables are one circle a quarter "
+                "apart, so these are not the words this assumed"
+            )
+
+    # EACH TABLE NEGATES ITSELF HALF A TURN ON.
+    half = STEP_COUNT // 2
+    for name, addr, tab in (("x", STEPX_ADDR, stepx), ("y", STEPY_ADDR, stepy)):
+        for k in range(half):
+            if tab[k] != -tab[k + half]:
+                fail(
+                    f"step {name}[{k}] at ${addr + k * 2:05X} reads {tab[k]} "
+                    f"and {name}[{k + half}] reads {tab[k + half]}; half a "
+                    "turn on, a direction is its own negation"
+                )
+
+    # THE AMPLITUDE IS REACHED, which says the table spans a circle
+    # rather than some flattened part of one.
+    if max(stepx) != STEP_AMPLITUDE or min(stepx) != -STEP_AMPLITUDE:
+        fail(
+            f"step x at ${STEPX_ADDR:05X} runs {min(stepx)} to {max(stepx)}, "
+            f"not the {-STEP_AMPLITUDE} to {STEP_AMPLITUDE} a full circle "
+            "at this amplitude reaches"
+        )
+
+    # THIS IS NOT A COSINE, and that is the one thing the three tests
+    # above cannot see: all of them hold for a generated circle just as
+    # well as for Atari's. The edit they would miss is somebody deciding
+    # the table is obvious and emitting it from the formula, which is
+    # how a transcription stops being one. Atari's words disagree with
+    # the rounded cosine at two headings, 947 against 946 and 717
+    # against 724, so an emitted table makes this fire.
+    ref = [
+        round(STEP_AMPLITUDE * math.cos(2 * math.pi * k / STEP_COUNT))
+        for k in range(STEP_COUNT)
+    ]
+    if stepx == ref:
+        fail(
+            f"step x at ${STEPX_ADDR:05X} now matches a scaled cosine "
+            "entry for entry. Atari's table does not: it reads 947 and "
+            "717 where the formula gives 946 and 724. Either this is "
+            "reading the wrong bytes or the transcription has been "
+            "replaced by a generator"
+        )
+
+    total = STEP_COUNT * 2 * 2
+    if check:
+        print(
+            f"romdata: sis_stepx ${STEPX_ADDR:05X} and sis_stepy "
+            f"${STEPY_ADDR:05X}, {STEP_COUNT} headings each, {total} bytes, "
+            "transcribed; each is the other a quarter turn on"
+        )
+        return total
+
+    lines = [
+        "/* Generated by tools/romdata.py. Do not edit.",
+        " *",
+        " * $19976's step tables, one word per heading. The routine",
+        " * sign-extends the word and shifts it left 8 into a 16.16",
+        " * position, so these are sixteenths of a circle at an amplitude",
+        " * of $400.",
+        " *",
+        " *   k   x      y     degrees",
+    ]
+    for k in range(STEP_COUNT):
+        deg = k * 360 // STEP_COUNT
+        lines.append(f" *  {k:2d}  {stepx[k]:5d}  {stepy[k]:5d}   {deg:3d}")
+    lines.extend(
+        [
+            " */",
+            '#include "../src/romdata.h"',
+            "",
+            f"const int16_t sis_stepx[{STEP_COUNT}] = {{",
+        ]
+    )
+    for v in stepx:
+        lines.append(f"    {v},")
+    lines.extend(["};", "", f"const int16_t sis_stepy[{STEP_COUNT}] = {{"])
+    for v in stepy:
+        lines.append(f"    {v},")
+    lines.append("};")
+    lines.append("")
+
+    name = os.path.join(out, "romdata_step.h")
+    with open(name, "w", encoding="utf-8") as fh:
+        fh.write("\n".join(lines))
+    print(
+        f"romdata: wrote {name}, {STEP_COUNT} heading(s) from "
+        f"${STEPX_ADDR:05X} and ${STEPY_ADDR:05X}"
+    )
     return total
 
 
@@ -1978,6 +2116,7 @@ def main():
     emit_sndcue(img, args.out, args.check)
     emit_height(img, args.out, args.check)
     emit_maze(img, args.out, args.check)
+    emit_step_tables(img, args.out, args.check)
     emit_bird_tables(img, args.out, args.check)
     emit_scenepal(img, args.out, args.check)
     emit_award_tables(img, args.out, args.check)

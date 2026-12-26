@@ -1894,12 +1894,12 @@ CELLS = [
         "$3F/$40 paint rather than zeros.",
     ),
     (
-        "sis_t789rec",
+        "sis_minirec",
         0x401890,
         0x168,
         RAM,
         "9 records on a $28 stride, types 7, 8 and 9 sharing one array, "
-        "from sis_extab_t789 at $1F096 via $1B330. All nine go live "
+        "from sis_extab_mini at $1F096 via $1B330. All nine go live "
         "together on frame 8630 of the full playthrough, the first frames "
         "of level 5. Was SIS_CELLS_ADDR + $DF4. THE LEVEL BUILDER BORROWS "
         "THE WHOLE RECORD BLOCK. $400A9C to $401C27 has two tenants in "
@@ -2230,7 +2230,7 @@ CELLS = [
         0x244B6,
         0x20,
         ROM,
-        "The x deltas $19976 indexes by a t789 record's facing byte, "
+        "The x deltas $19976 indexes by a mini record's facing byte, "
         "loaded as `movea.l #$000244B6,a1` and read as a word that the "
         "routine shifts left 8 before adding to pos_x. Sixteen words, "
         "the facing being a byte the game keeps in 0 through $F - the "
@@ -2401,10 +2401,10 @@ CELLS = [
         "$42 stride. ITS RECORDS END AT $401650, which is sis_enemyrec's "
         "base as read off the `%a1@(4)` displacement at $1B272 - an "
         "address derived from an instruction, met here by an extent. "
-        "28 bytes ends at $1F096 where sis_extab_t789 begins.",
+        "28 bytes ends at $1F096 where sis_extab_mini begins.",
     ),
     (
-        "sis_extab_t789",
+        "sis_extab_mini",
         0x1F096,
         36,
         ROM,
@@ -2633,7 +2633,7 @@ CELLS = [
 # and nothing here can make the interpretation correct - only
 # self-consistent. The distinction is not academic:
 #
-#   The bytes cannot even tell you where a table ENDS. sis_extab_t789's
+#   The bytes cannot even tell you where a table ENDS. sis_extab_mini's
 #   nine records end exactly where sis_birdrec begins, so the next
 #   table's first pointer continues the arithmetic run and a reader
 #   following the data alone counts ten. Extent comes from the walker's
@@ -2708,14 +2708,14 @@ RECORDS = [
     ),
     (
         None,
-        "sis_t789rec",
-        "sis_t789_rec",
+        "sis_minirec",
+        "sis_mini_rec",
         9,
-        "sis_extab_t789",
+        "sis_extab_mini",
         "TYPES 7, 8 AND 9 SHARE THIS ONE ARRAY, which is why the tag is "
         "None rather than a number: a single tag here would be a lie "
         "about the other two, and the nine records are not partitioned "
-        "between them. Reached from sis_extab_t789 via $1B330; all nine "
+        "between them. Reached from sis_extab_mini via $1B330; all nine "
         "go live together on frame 8630, the first frames of level 5.",
     ),
     (
@@ -3370,7 +3370,7 @@ CELL_VARS = {
     # +$1A, +$25, both position words, both velocity longs and +$1C.
     # Nine records of one struct and three kinds, which the struct's
     # own `kind` field is what distinguishes.
-    "sis_t789rec": ("arr", "struct sis_t789_rec", "SIS_T789REC_COUNT"),
+    "sis_minirec": ("arr", "struct sis_mini_rec", "SIS_MINIREC_COUNT"),
     # $28E3C reads the string pointer at +$2 with a move.l and hands it
     # to the formatter, and $28F62 fills the two position bytes through
     # bios_desc. Four fields with four readers, so the cell stops being
@@ -3656,7 +3656,7 @@ LIVE_RECORD_STRUCTS = frozenset(
         "sis_enemy_rec",
         # $1924E is the routine that read it, and it reads nine records
         # of three kinds through the one struct. Added with that port.
-        "sis_t789_rec",
+        "sis_mini_rec",
     }
 )
 

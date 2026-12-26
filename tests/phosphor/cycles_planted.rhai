@@ -101,7 +101,7 @@ const SENTINEL = 0x3FFFFE;
 // point of having one.
 const CEILING = 2000000;
 
-// Record 0 of the nine t789 records, sis_cells + $DF4. $193E8 loads
+// Record 0 of the nine mini records, sis_cells + $DF4. $193E8 loads
 // that base as an immediate, and the memmap overlap check is what
 // established it lives inside sis_cells rather than owning a cell.
 const T789_REC = 0x401890;
@@ -503,7 +503,7 @@ let rows = [
                 [0x401358, 0x00], [0x401359, 0x00]],
     },
     #{
-        // $1937C, the blocked test, on t789 record 0 at $401890.
+        // $1937C, the blocked test, on mini record 0 at $401890.
         //
         // THE ARM IS WHAT MAKES THE WALK REAL. The records are dead
         // outside level 5, and $193D8 skips a dead one, so without this
@@ -527,6 +527,31 @@ let rows = [
                 [0x401890 + 0x10, 0x02], [0x401890 + 0x11, 0xD8],
                 [0x4018B8 + 0x18, 0x01], [0x4018B8 + 0x0C, 0x09],
                 [0x4018E0 + 0x18, 0x01], [0x4018E0 + 0x0C, 0x0A]],
+    },
+    #{
+        // $19976, the heading step, on mini record 0 at $401890.
+        //
+        // NO ARM IS NEEDED AND THAT IS THE MEASUREMENT. This routine has
+        // no branch on a record's state: it indexes two tables, adds two
+        // longs and tests the kind. Every call does the same work
+        // whatever the level left live, which is why the row below is
+        // the whole routine rather than its cheap path, and why it says
+        // nothing about which records are live.
+        //
+        // THE HEADING AND THE KIND ARE SET ANYWAY, because the default
+        // zeros pick heading 0 and kind 0: heading 0 is the one entry
+        // whose y step is zero, and kind 0 skips the quartering. A row
+        // timed there would miss the only branch in the routine. Heading
+        // 3 and kind 7 take it.
+        //
+        // IT READS 357 AGAINST 295 ON LEVEL 1, so 0.82x, and 321 against
+        // 275 on level 5, so 0.85x. The two levels differ only in what
+        // the interrupt phase does to a call this short.
+        "name": "19976", "at": 0x19976, "shim": "rom3_19976",
+        "from": 200, "args": [0x401890],
+        "arm": [[0x401890 + 0x26, 0x03], [0x401890 + 0x25, 0x07],
+                [0x401890 + 0x0C, 0x02], [0x401890 + 0x0D, 0xD0],
+                [0x401890 + 0x10, 0x02], [0x401890 + 0x11, 0xD8]],
     },
     #{
         // $12896, the script interpreter, on drive record 0 at $400A9C.
