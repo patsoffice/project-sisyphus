@@ -1265,9 +1265,13 @@ let rows = [
         // three-way velocity split to be exercised at all. Same window
         // as $1912C, whose row records all nine records live from
         // about frame 9400, and the same $28-stride array.
+        // THE ROW WOKE UP STALE, naming sis_seqpick, which went to
+        // old-ports/ with the rest. What it says above still holds and
+        // was re-read against the new port rather than trusted: a kind
+        // outside 7..9 writes nothing and is skipped as silent.
         "name": "1953E",
         "at": 0x1953E,
-        "port": "sis_seqpick",
+        "port": "sis_t789_face",
         "nargs": 1,
         "movie": "all_levels",
         "from": 9040,

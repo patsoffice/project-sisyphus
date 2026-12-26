@@ -138,16 +138,11 @@ static inline void sis_rom_26f3e(void)
     SIS_ROM_FN(0x26F3Eu, void (*)(void))();
 }
 
-/* $1953E AND $1973C, two of the three routines $194BA dispatches to,
- * each taking one t789 record pushed bare. $1953E is the shared tail of
- * modes 0 and 1 and $1973C is mode 1's head; mode 0's head was the third
- * and is ours, because leaving it here made the dispatch above it wrong.
- * squash.c carries that reading. 208 and 384 bytes. */
+/* $1973C, THE LAST OF THE THREE $194BA DISPATCHES TO that is still
+ * Atari's: mode 1's head, which chases the nearest player. One t789
+ * record pushed bare, 384 bytes. Mode 0's head and the tail both arms
+ * run are ours, in squash.c. */
 struct sis_t789_rec;
-static inline void sis_rom_1953e(struct sis_t789_rec *rec)
-{
-    SIS_ROM_FN(0x1953Eu, void (*)(struct sis_t789_rec *))(rec);
-}
 
 /* $19692, the tail every arm of $1960E runs. One t789 record. IT DOES
  * NOT READ D0 ON THE WAY IN, which has to be true for our $1960E to call
@@ -204,7 +199,6 @@ struct sis_marble_rec;
 struct sis_actor_rec;
 void sis_rom_15148(struct sis_actor_rec *rec);
 struct sis_t789_rec;
-void sis_rom_1953e(struct sis_t789_rec *rec);
 void sis_rom_1973c(struct sis_t789_rec *rec);
 void sis_rom_19692(struct sis_t789_rec *rec);
 struct sis_player_rec;

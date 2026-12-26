@@ -31,4 +31,8 @@ void sis_t789_anim(struct sis_t789_rec *rec);
  * it could not stay Atari's once $194BA stopped being so. */
 void sis_t789_mode0(struct sis_t789_rec *rec);
 
+/* $1953E. The tail BOTH live arms run, which turns the velocity pair
+ * into an animation. Two call sites, one per arm, both ours. */
+void sis_t789_face(struct sis_t789_rec *rec);
+
 #endif /* SISYPHUS_SQUASH_H */

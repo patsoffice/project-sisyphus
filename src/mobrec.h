@@ -416,7 +416,9 @@ SIS_MOB_HEAD_AGREES(sis_acid_rec);
  * squashed one holds, so the flattened box and the splat are one
  * state. */
 struct sis_t789_rec {
-    uint8_t res_00[0x0C];    /* +$00..$0B */
+    union sis_fixed vel_x;   /* +$00 */
+    union sis_fixed vel_y;   /* +$04 */
+    uint8_t res_08[4];       /* +$08..$0B */
     union sis_fixed pos_x;   /* +$0C */
     union sis_fixed pos_y;   /* +$10 */
     union sis_fixed ground;  /* +$14 */
@@ -430,7 +432,20 @@ struct sis_t789_rec {
     uint8_t res_26[2];       /* +$26..$27 */
 } SIS_BE_STRUCT;
 
+/* +$00 AND +$04 ARE THE VELOCITY PAIR, AND THE BOARD IS WHAT SAYS SO
+ * rather than the family's field order. Over ten frames of the
+ * all-levels recording from frame 9440, record 0's pos_x advanced by
+ * exactly twice the long at +$00 ($6200 each) and its pos_y by exactly
+ * twice the long at +$04 (-$ECC0 each): the mover ran twice in those
+ * ten frames and each application lands on its own axis. An earlier
+ * reading had these as an opaque head of twelve bytes, which is how
+ * $1960E came to clear two of them through a byte array.
+ *
+ * $1953E reads only the WHOLE words, which is a difference a slow
+ * creature can see: a velocity of $00001234 moves it and still picks
+ * the standing frame. */
 SIS_CT_ASSERT(sizeof(struct sis_t789_rec) == 0x28);
+SIS_CT_ASSERT(offsetof(struct sis_t789_rec, vel_y) == 0x04);
 SIS_CT_ASSERT(offsetof(struct sis_t789_rec, pos_x) == 0x0C);
 SIS_CT_ASSERT(offsetof(struct sis_t789_rec, mode) == 0x1A);
 SIS_CT_ASSERT(offsetof(struct sis_t789_rec, anim) == 0x1C);

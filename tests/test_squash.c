@@ -71,11 +71,11 @@ static int n_folded(void)
     return n;
 }
 
-/* The three routines the fold's other two modes run, each recorded in
- * ORDER as well as counted: $1953E is the shared tail of modes 0 and 1,
- * so a count alone cannot say which head ran before it. The squash
- * arrives with mode 2 every time, so group R reads zero here and group
- * S is what drives the other arms.
+/* The ROM routines the fold's other two modes still reach, each recorded
+ * in ORDER as well as counted. There were three and now there are two:
+ * $1973C, which mode 1 runs, and $19692, which our own mode 0 head runs
+ * as its tail. The squash arrives with mode 2 every time, so group R
+ * reads zero here and group S is what drives the other arms.
  *
  * THE RECORD IS KEPT TOO, because the fold hands each of them the record
  * it was given and a port passing something else would still count. */
@@ -91,15 +91,9 @@ static void saw_dispatch(uint32_t which, const struct sis_t789_rec *rec)
     n_dispatch_rom++;
 }
 
-/* None of the three can take a const: each stands in for a ROM routine
- * that writes through the record, and a signature that disagrees with
- * romcall.h is a different function. */
-/* cppcheck-suppress constParameterPointer */
-void sis_rom_1953e(struct sis_t789_rec *rec)
-{
-    saw_dispatch(0x1953Eu, rec);
-}
-
+/* Neither can take a const: each stands in for a ROM routine that writes
+ * through the record, and a signature that disagrees with romcall.h is a
+ * different function. */
 
 /* cppcheck-suppress constParameterPointer */
 void sis_rom_1973c(struct sis_t789_rec *rec)
@@ -370,8 +364,8 @@ int main(void)
         /* R1: THE CREATURE STOPS. Mode 2, both velocity longs cleared,
          * and the fold called with this very record. */
         assert(sis_t789rec[4].mode == 2);
-        assert(rd_be32(&sis_t789rec[4].res_00[0]) == 0);
-        assert(rd_be32(&sis_t789rec[4].res_00[4]) == 0);
+        assert(sis_t789rec[4].vel_x.all == 0);
+        assert(sis_t789rec[4].vel_y.all == 0);
         assert(folded_at(4));
 
         /* R2: THE KIND PICKS THE SPLAT AND THE CUE. A 9 gets $21EFE and
@@ -418,31 +412,38 @@ int main(void)
         struct sis_t789_rec *t = &sis_t789rec[4];
 
         /* S1: MODE 0 RUNS TWO ROUTINES IN ORDER and plants nothing.
-         * $194E8 is the head and $194F0 is $1953E; a port that ran the
-         * shared tail first would agree on both counts.
+         * $194E8 is the head and $194F0 is the facing picker.
          *
-         * THE HEAD IS OURS, so what the sequence shows for it is $19692,
-         * the only ROM call left underneath: sis_t789_mode0 runs that as
-         * its own tail, and group T is what reads the rest of it. */
-        (void)stage(8, 0, 0);
-        stage_draws(0, 0, 0, 0);
+         * BOTH OF THOSE ARE OURS NOW, so the ROM sequence shows only
+         * $19692, the one call left under the head. What says the
+         * picker ran AFTER it is the animation: the head's kind 9 stop
+         * clears the velocity pair, and a picker that ran first would
+         * have read the velocity the record came in with and planted
+         * the DOWN frame instead of the standing one. */
+        (void)stage(9, 0, 0);
+        stage_draws(1, 0, 0, 0);
         t->mode = 0;
+        t->vel_y.all = 0x00010000u;
         sis_t789_anim(t);
-        assert(n_dispatch_rom == 2);
+        assert(n_dispatch_rom == 1);
         assert(dispatch_seq[0] == 0x19692u);
-        assert(dispatch_seq[1] == 0x1953Eu);
         assert(dispatch_rec == t);
-        assert(!folded_at(4));
+        assert(t->vel_y.all == 0);
+        assert(t->anim == 0x21F06u);
+        assert(n_folded() == 1);
 
-        /* S2: MODE 1 RUNS A DIFFERENT HEAD AND THE SAME TAIL. $1973C,
-         * then $1953E. Reading the two modes as one arm passes S1. */
+        /* S2: MODE 1 RUNS A DIFFERENT HEAD AND THE SAME TAIL. $1973C is
+         * still Atari's, so the sequence names it; the picker then runs
+         * on whatever that left. Reading the two modes as one arm
+         * passes S1. */
         (void)stage(8, 0, 0);
         t->mode = 1;
+        t->vel_y.all = 0x00010000u;
         sis_t789_anim(t);
-        assert(n_dispatch_rom == 2);
+        assert(n_dispatch_rom == 1);
         assert(dispatch_seq[0] == 0x1973Cu);
-        assert(dispatch_seq[1] == 0x1953Eu);
-        assert(!folded_at(4));
+        assert(t->anim == 0x219B2u);
+        assert(n_folded() == 1);
 
         /* S3: MODE 2 PLANTS BY KIND AND CALLS NOTHING. A 7 and an 8 get
          * their own sequences and every other kind gets $21EFE, which
@@ -551,7 +552,7 @@ int main(void)
             for (k = 0; k != sizeof pick / sizeof pick[0]; k++) {
                 (void)stage(8, 0, 0);
                 stage_draws(pick[k].drew, 1, 9, 9);
-                wr_be32(&t->res_00[0], pick[k].head);
+                t->vel_x.all = pick[k].head;
                 sis_t789_mode0(t);
                 assert(t->res_26[0] == pick[k].want);
 
@@ -571,23 +572,23 @@ int main(void)
          * $10 in place but take the wrong draw. */
         (void)stage(9, 0, 0);
         stage_draws(1, 0, 9, 9);
-        wr_be32(&t->res_00[0], 0x11112222u);
-        wr_be32(&t->res_00[4], 0x33334444u);
+        t->vel_x.all = 0x11112222u;
+        t->vel_y.all = 0x33334444u;
         sis_t789_mode0(t);
         assert(t->res_26[0] == 0x10);
-        assert(rd_be32(&t->res_00[0]) == 0);
-        assert(rd_be32(&t->res_00[4]) == 0);
+        assert(t->vel_x.all == 0);
+        assert(t->vel_y.all == 0);
 
         /* T4: AND ONLY A KIND 9. An 8 with the same two draws keeps the
          * byte the arm above chose and both longs. */
         (void)stage(8, 0, 0);
         stage_draws(1, 0, 9, 9);
-        wr_be32(&t->res_00[0], 0x11112222u);
-        wr_be32(&t->res_00[4], 0x33334444u);
+        t->vel_x.all = 0x11112222u;
+        t->vel_y.all = 0x33334444u;
         sis_t789_mode0(t);
         assert(t->res_26[0] == 12);
-        assert(rd_be32(&t->res_00[0]) == 0x11112222u);
-        assert(rd_be32(&t->res_00[4]) == 0x33334444u);
+        assert(t->vel_x.all == 0x11112222u);
+        assert(t->vel_y.all == 0x33334444u);
 
         /* T5: AND ONLY ON A ZERO. The same kind 9 with the second draw
          * answering 1 is left alone, which is the half of $1966A that
@@ -596,10 +597,10 @@ int main(void)
          * and this branch stopped happening at all. */
         (void)stage(9, 0, 0);
         stage_draws(1, 1, 9, 9);
-        wr_be32(&t->res_00[0], 0x11112222u);
+        t->vel_x.all = 0x11112222u;
         sis_t789_mode0(t);
         assert(t->res_26[0] == 12);
-        assert(rd_be32(&t->res_00[0]) == 0x11112222u);
+        assert(t->vel_x.all == 0x11112222u);
 
         /* T6: THE TAIL RUNS WHATEVER THE ARM. $19682 is below every
          * branch, so all three paths reach $19692 exactly once with the
@@ -615,6 +616,121 @@ int main(void)
                 assert(n_dispatch_rom == 1);
                 assert(dispatch_seq[0] == 0x19692u);
                 assert(dispatch_rec == t);
+            }
+        }
+    }
+
+    /* ---- U: $1953E, the facing picker ------------------------------ */
+    {
+        struct sis_t789_rec *t = &sis_t789rec[4];
+
+        /* U1: THE Y AXIS DECIDES FIRST. Every row here carries a
+         * velocity on BOTH axes, so a port that read x before y would
+         * pass none of the four: the diagonal is the case the game is
+         * mostly in and the one a straight-line table cannot see. */
+        {
+            static const struct {
+                uint8_t kind;
+                int32_t vx;
+                int32_t vy;
+                uint32_t want;
+            } diag[] = {
+                { 8,  0x10000,  0x10000, 0x219B2u },
+                { 8,  0x10000, -0x10000, 0x21A32u },
+                { 8, -0x10000,  0x10000, 0x219B2u },
+                { 9, -0x10000, -0x10000, 0x21EB6u },
+            };
+            unsigned k;
+
+            for (k = 0; k != sizeof diag / sizeof diag[0]; k++) {
+                (void)stage(diag[k].kind, 0, 0);
+                t->vel_x.all = (uint32_t)diag[k].vx;
+                t->vel_y.all = (uint32_t)diag[k].vy;
+                sis_t789_face(t);
+                assert(t->anim == diag[k].want);
+            }
+        }
+
+        /* U2: THE X AXIS IS REACHED ONLY ON A ZERO Y, and the standing
+         * frame only when both are zero. Ten rows, five per kind, which
+         * is every arm of the two tables. */
+        {
+            static const struct {
+                uint8_t kind;
+                int32_t vx;
+                uint32_t want;
+            } axis[] = {
+                { 8,  0x10000, 0x2197Au }, { 8, -0x10000, 0x219EAu },
+                { 8,        0, 0x2194Eu },
+                { 9,  0x10000, 0x21D4Eu }, { 9, -0x10000, 0x21DC6u },
+                { 9,        0, 0x21F06u },
+            };
+            unsigned k;
+
+            for (k = 0; k != sizeof axis / sizeof axis[0]; k++) {
+                (void)stage(axis[k].kind, 0, 0);
+                t->vel_x.all = (uint32_t)axis[k].vx;
+                t->vel_y.all = 0;
+                sis_t789_face(t);
+                assert(t->anim == axis[k].want);
+            }
+        }
+
+        /* U3: ONLY THE WHOLE WORD IS READ, so a creature moving a
+         * fraction of a pixel a frame stands still in the picture. Both
+         * axes carry a fraction here and the answer is the standing
+         * frame; a port reading the long would plant the DOWN frame. */
+        (void)stage(8, 0, 0);
+        t->vel_x.all = 0x0000FFFFu;
+        t->vel_y.all = 0x00001234u;
+        sis_t789_face(t);
+        assert(t->anim == 0x2194Eu);
+
+        /* AND A NEGATIVE FRACTION IS STILL A ZERO WHOLE. $FFFF8000 is
+         * minus a half, whose whole word is -1 and which DOES face up,
+         * where $0000FFFF is almost one and does not face down. The
+         * pair is what pins the boundary. */
+        (void)stage(8, 0, 0);
+        t->vel_y.all = 0xFFFF8000u;
+        sis_t789_face(t);
+        assert(t->anim == 0x21A32u);
+
+        /* U4: A KIND 7 TAKES ONE FRAME WHATEVER IT IS DOING. $19576 is
+         * reached before any velocity test, so the four rows differ in
+         * the velocity and agree in the answer. */
+        {
+            static const struct {
+                int32_t vx;
+                int32_t vy;
+            } any[] = {
+                { 0, 0 }, { 0x10000, 0 }, { 0, -0x10000 },
+                { -0x10000, 0x10000 },
+            };
+            unsigned k;
+
+            for (k = 0; k != sizeof any / sizeof any[0]; k++) {
+                (void)stage(7, 0, 0);
+                t->vel_x.all = (uint32_t)any[k].vx;
+                t->vel_y.all = (uint32_t)any[k].vy;
+                sis_t789_face(t);
+                assert(t->anim == 0x21F72u);
+            }
+        }
+
+        /* U5: AND EVERY OTHER KIND IS LEFT ALONE. $1955C and $19570
+         * branch to the exit, so the sentinel the staging planted
+         * survives. The sign of the kind byte CANNOT be seen here, for
+         * the reason group S4 gives: with no default arm, $87 exits
+         * whether it reads as -121 or as 135. */
+        {
+            static const uint8_t other[] = { 0u, 6u, 10u, 0x87u, 0xFFu };
+            unsigned k;
+
+            for (k = 0; k != sizeof other / sizeof other[0]; k++) {
+                (void)stage(other[k], 0, 0);
+                t->vel_y.all = 0x00010000u;
+                sis_t789_face(t);
+                assert(t->anim == FOLD_SENTINEL);
             }
         }
     }

@@ -99,8 +99,8 @@ void sis_t789_squash(struct sis_player_rec *rec)
             continue;
 
         t->mode = 2;
-        wr_be32(&t->res_00[4], 0);
-        wr_be32(&t->res_00[0], 0);
+        t->vel_y.all = 0;
+        t->vel_x.all = 0;
         sis_t789_anim(t);
 
         if (t->kind == 9) {
@@ -165,12 +165,12 @@ void sis_t789_anim(struct sis_t789_rec *rec)
 
     if (mode == 0) {
         sis_t789_mode0(rec);
-        sis_rom_1953e(rec);
+        sis_t789_face(rec);
         return;
     }
     if (mode == 1) {
         sis_rom_1973c(rec);
-        sis_rom_1953e(rec);
+        sis_t789_face(rec);
         return;
     }
     if (mode != 2)
@@ -230,7 +230,7 @@ void sis_t789_mode0(struct sis_t789_rec *rec)
 
         rec->res_26[0] = (uint8_t)((uint8_t)(step - 2u) & 0x0Fu);
     } else {
-        if (rd_be32(&rec->res_00[0]) == 0) {
+        if (rec->vel_x.all == 0) {
             rec->res_26[0] = (uint8_t)((uint8_t)sis_rand(2) << 3);
         } else {
             rec->res_26[0] =
@@ -239,10 +239,84 @@ void sis_t789_mode0(struct sis_t789_rec *rec)
 
         if (sis_rand(4) == 0 && rec->kind == 9) {
             rec->res_26[0] = 0x10;
-            wr_be32(&rec->res_00[4], 0);
-            wr_be32(&rec->res_00[0], 0);
+            rec->vel_y.all = 0;
+            rec->vel_x.all = 0;
         }
     }
 
     sis_rom_19692(rec);
+}
+
+/* THE FACING FRAMES, one set per kind. A kind 7 has a single sequence
+ * and the other two have five each: the four directions and a standing
+ * frame for a creature whose whole velocity words are both zero. */
+#define SIS_T789_FACE7 0x21F72u
+
+#define SIS_T789_FACE8_DOWN 0x219B2u
+#define SIS_T789_FACE8_UP 0x21A32u
+#define SIS_T789_FACE8_RIGHT 0x2197Au
+#define SIS_T789_FACE8_LEFT 0x219EAu
+#define SIS_T789_FACE8_STILL 0x2194Eu
+
+#define SIS_T789_FACE9_DOWN 0x21E3Eu
+#define SIS_T789_FACE9_UP 0x21EB6u
+#define SIS_T789_FACE9_RIGHT 0x21D4Eu
+#define SIS_T789_FACE9_LEFT 0x21DC6u
+#define SIS_T789_FACE9_STILL 0x21F06u
+
+/* $1953E, tagged for tools/audit.py (FUN_0001953e).
+ *
+ * POINT THE CREATURE THE WAY IT IS MOVING. Both arms of the dispatch
+ * above run this last, so whatever the head did to the velocity, this is
+ * what turns it into a sequence. Two call sites, $194F0 and $194FC,
+ * which are those two arms.
+ *
+ * THE Y AXIS WINS. $19582 tests the y velocity first and only reaches
+ * the x tests when it is exactly zero, so a creature moving diagonally
+ * faces up or down and never left or right. Writing the pair the other
+ * way round would agree on every straight move and differ on every
+ * diagonal one, which is most of them.
+ *
+ * ONLY THE WHOLE WORDS ARE READ. `move.w (A1),D2w` takes the first word
+ * of each long, so a creature with a velocity below one pixel a frame
+ * faces the standing frame while it moves: see the note on the velocity
+ * pair in src/mobrec.h.
+ *
+ * THE KIND IS SIGN-EXTENDED AND IT CANNOT MATTER, for the reason
+ * $194BA's own note gives at length: there is no default arm, so a byte
+ * of $87 exits whether it reads as -121 or as 135. A group claiming to
+ * catch the sign here would pass with the cast removed. */
+void sis_t789_face(struct sis_t789_rec *rec)
+{
+    int16_t vx = rec->vel_x.w.whole;
+    int16_t vy = rec->vel_y.w.whole;
+    uint8_t kind = rec->kind;
+
+    if (kind == 7) {
+        rec->anim = SIS_T789_FACE7;
+    } else if (kind == 8) {
+        if (vy > 0) {
+            rec->anim = SIS_T789_FACE8_DOWN;
+        } else if (vy < 0) {
+            rec->anim = SIS_T789_FACE8_UP;
+        } else if (vx > 0) {
+            rec->anim = SIS_T789_FACE8_RIGHT;
+        } else if (vx < 0) {
+            rec->anim = SIS_T789_FACE8_LEFT;
+        } else {
+            rec->anim = SIS_T789_FACE8_STILL;
+        }
+    } else if (kind == 9) {
+        if (vy > 0) {
+            rec->anim = SIS_T789_FACE9_DOWN;
+        } else if (vy < 0) {
+            rec->anim = SIS_T789_FACE9_UP;
+        } else if (vx > 0) {
+            rec->anim = SIS_T789_FACE9_RIGHT;
+        } else if (vx < 0) {
+            rec->anim = SIS_T789_FACE9_LEFT;
+        } else {
+            rec->anim = SIS_T789_FACE9_STILL;
+        }
+    }
 }

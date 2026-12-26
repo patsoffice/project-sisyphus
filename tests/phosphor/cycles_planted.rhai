@@ -830,7 +830,13 @@ let rows = [
         // Shares $1912C's window, firing from frame 9183.
         // ITS 0.82x WAS MEASURED WITHOUT AN ARGUMENT and is withdrawn:
         // this routine takes a record and got whatever was at CALL_SP+4,
-        // which was zero. The figure below is from a real record.
+        // which was zero.
+        //
+        // FROM A REAL RECORD IT IS 127 AGAINST 153, 1.20x. Record 0 is a
+        // kind 7 at this frame, which is the shortest path through the
+        // routine - one store and no velocity test reached - so the 26
+        // cycles are the C prologue against Atari's `move.l D2,-(SP)`
+        // rather than anything the body does differently.
         "name": "1953E", "at": 0x1953E, "shim": "rom3_1953e",
         "from": 9040, "args": [global::T789_REC],
     },

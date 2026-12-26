@@ -578,6 +578,16 @@ rom3_1960e(struct sis_t789_rec *rec)
     sis_t789_mode0(rec);
 }
 
+/* $1953E: one t789 record at $4(SP). Two call sites, $194F0 and $194FC,
+ * both inside our own dispatch, so this patch is for completeness. */
+void rom3_1953e(struct sis_t789_rec *rec);
+
+__attribute__((section(".rom3_shim"))) void
+rom3_1953e(struct sis_t789_rec *rec)
+{
+    sis_t789_face(rec);
+}
+
 /* $25C74: a record pointer at $4(SP) and a long at $8(SP) whose LOW
  * WORD is the amount. Two call sites, $124C8 and $2AB64, both direct
  * and both passing a player slot. */
