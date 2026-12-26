@@ -1,7 +1,17 @@
-// diff_19d94.rhai - ROM-vs-C differential for the $19D94 hole
-// trigger, ported as sis_holes. Stages the level word, the ten
-// hole records and the marble position, calls the entry, then
+// diff_19d94.rhai - ROM-vs-C differential for the $19D94 catch
+// test, ported as sis_bird_catch. Stages the level word, the ten
+// bird records and the marble position, calls the entry, then
 // asserts every record and the slot. Throws on mismatch.
+//
+// THE RECORDS ARE BIRDS AND WERE CALLED HOLES HERE. $4019F8 is
+// sis_birdrec in recmap.h, ten records of $38 taken from Atari's
+// own type table, and the four fields this entry writes are the
+// four a bird SPAWN writes: $19B3A, $19B36 and $19B3E set +$1B,
+// +$24 and +$25, and $19B44 puts a frame in +$1C exactly as
+// $19DF6 does here. Nothing in the ROM calls them holes; that
+// name was this port's, as `foe` and `ghost` were, and the
+// vectors below keep their h-prefix only because renaming them
+// would change no check.
 //
 // Usage:
 //   phosphor-script run tests/phosphor/diff_19d94.rhai \
@@ -28,13 +38,14 @@
 // +$25 of 4 and +$24 of 0, set the slot's +$1A to $0B and +$57
 // to $66, and call $158AC with sound $3E.
 //
-// TWO PORT BUGS THIS SCRIPT PINS, both fixed in src/slots.c:
+// TWO PORT BUGS THIS SCRIPT PINS. Both were found in the port
+// this replaced, which lived in src/slots.c:
 //
 //   H1  $19D9E compares the $400394 WORD against 4. The port
 //       read mem[lvl] as a byte. On the real layout that byte is
 //       the HIGH half of a big-endian word, which is 0 for level
 //       4, so the gate would have been shut on the board and the
-//       holes would never have triggered at all. The same
+//       the catch would never have triggered at all. The same
 //       mistake was already found and fixed once in
 //       sis_diesound, which carries a comment about it.
 //
@@ -46,6 +57,11 @@
 //       all three to fire.
 
 import "mach" as h;
+
+// THE MODDED SET, so a substituted routine is compared
+// against Atari's rather than against itself
+// (project-sisyphus-8mvb).
+let m = open_lenient("marblemadness", "build/romset-mod");
 
 const LVL = 0x400394;
 const REC = 0x4019F8;
@@ -250,6 +266,27 @@ for i in 0..10 {
 r = check(m, "19d94-ten", 4, ten, 0x100, 0x100);
 if r.len() < 8 {
     throw "only " + r.len() + " of ten overlapping boxes fired";
+}
+vectors += 1;
+
+// H6: A BIRD AT STATUS 2 STILL CATCHES. $19DAC is `tst.b`, not
+// `cmpi.b #1` as $19A66 and $19AD6 are on the same field, so
+// every status but zero is a bird that can act. Every record
+// staged above is live at exactly 1, where the two readings
+// agree, and a port testing for 1 passed all 26: MEASURED.
+//
+// Statuses 2 and $FF both fire here, and the dead record
+// between them does not, which keeps the zero test honest too.
+r = check(m, "19d94-status", 4,
+          [[2, 0, 0x100, 0x100], [0, 0, 0x100, 0x100],
+           [0xFF, 0, 0x100, 0x100]],
+          0x100, 0x100);
+if r.len() != 2 {
+    throw "want records 0 and 2 to fire, got " + r.len();
+}
+if r[0] != 0 || r[1] != 2 {
+    throw "want the dead record skipped, fired " + r[0] + " and " +
+        r[1];
 }
 vectors += 1;
 

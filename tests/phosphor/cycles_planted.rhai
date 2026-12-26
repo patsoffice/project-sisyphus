@@ -1213,12 +1213,6 @@ let rows = [
         "from": 9040, "args": [0x400018],
     },
     #{
-        /* The velocity fold. MODE 3 and not 2, because 3 is the only
-         * arm that computes two different scale factors - every other
-         * mode shares one - so it exercises both divides. The record
-         * is player slot 0, whose velocity pair is non-zero in a
-         * running game; a zero pair would clamp the magnitude to $100
-         * and cost the same on both sides for the wrong reason. */
         /* $18FFA, the mini spawner. NO ARM AND NO ARGUMENTS: whether
          * it does anything depends on the nine statuses the snapshot
          * holds, and both machines read the same nine.
@@ -1310,6 +1304,12 @@ let rows = [
         "from": 9040, "args": [0x401302],
     },
     #{
+        /* The velocity fold. MODE 3 and not 2, because 3 is the only
+         * arm that computes two different scale factors - every other
+         * mode shares one - so it exercises both divides. The record
+         * is player slot 0, whose velocity pair is non-zero in a
+         * running game; a zero pair would clamp the magnitude to $100
+         * and cost the same on both sides for the wrong reason. */
         "name": "25E7C", "at": 0x25E7C, "shim": "rom3_25e7c",
         "from": 9040, "args": [0x400018, 3],
     },
@@ -1561,8 +1561,14 @@ let rows = [
         "from": 7730, "args": [0x400018, 0],
     },
     #{
-        /* The level-4 hole trigger. Ten type-$0F records, each a status
+        /* The level-4 catch test. Ten type-$0F records, each a status
          * test and then four box compares against the display pair.
+         *
+         * THEY ARE BIRDS. This row and the differential both called
+         * them holes, after the port in src/slots.c that $19D94's
+         * rewrite replaced; $4019F8 is sis_birdrec, from Atari's own
+         * type table, and the four fields a trigger writes are the
+         * four a bird spawn writes.
          *
          * 10800 FOR THE SAME REASON 1924E TOOK 9620: the array has to
          * be LIVE or the walk is ten `tst.b`s and nothing else. At 9040

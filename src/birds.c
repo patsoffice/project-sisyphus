@@ -161,6 +161,86 @@ void sis_bird_spawn(void)
     }
 }
 
+/* THE CATCH BOX, four literal offsets rather than a table: $19DBE and
+ * $19DCA bracket the published x within six either way, and $19DD8 and
+ * $19DE4 bracket the y from four below to eight above. It is NOT
+ * centered on the bird, and the asymmetry is the point: a bird hangs
+ * above the square it can reach. */
+#define SIS_BIRD_CATCH_W 6
+#define SIS_BIRD_CATCH_DOWN 4
+#define SIS_BIRD_CATCH_UP 8
+
+/* THE FRAME A CAUGHT BIRD ANIMATES, written as a literal long at
+ * $19DF6, as the spawn's $224CA is: there is no table and no index. */
+#define SIS_BIRD_CATCH_ANIM 0x22546u
+
+/* $19D94, tagged for tools/audit.py (FUN_00019d94).
+ *
+ * HAS A BIRD CAUGHT THE MARBLE? Walk the ten birds, and the first one
+ * that is both free to act and standing over the published position
+ * takes it: the bird goes into its catch animation and the player is put
+ * into mode $B with a countdown.
+ *
+ * LEVEL 4 AND NOTHING ELSE, as in $1912C: $19D98 is a WORD compare
+ * against the zero-based level cell.
+ *
+ * THE POSITION IT TESTS IS THE PUBLISHED ONE, not the record's.
+ * $19DBE reads sis_pub_x and $19DD8 sis_pub_y, which are the cells the
+ * caller's own projection left behind, so this reads where the marble
+ * was last PUT rather than where its record says it is. A port that
+ * took the position out of the player record would agree wherever the
+ * two happen to match.
+ *
+ * A BIRD QUALIFIES ON NONZERO AND ON MODE ZERO. $19DAC is `tst.b` on
+ * the status, unlike $19A40's `cmpi.b #1` on the same field, and
+ * $19DB4 requires the mode to be exactly 0: a bird already in its catch
+ * animation cannot catch again. The differential's 26 vectors all
+ * staged their birds at exactly 1, where the two readings agree, and a
+ * port testing for 1 passed every one of them: h6 stages a 2 and an $FF
+ * either side of a dead record now.
+ *
+ * THESE RECORDS WERE CALLED HOLES. The port this replaces named them
+ * that and lived in src/slots.c; $4019F8 is sis_birdrec in recmap.h,
+ * from Atari's own type table, and the four fields written below are
+ * the four a bird spawn writes at $19B3A, $19B36, $19B3E and $19B44.
+ * The name was an invention like `foe` and `ghost` before it.
+ *
+ * AND THE WALK DOES NOT STOP. $19E2E runs the counter to ten whatever
+ * happened, so two birds over the same square both animate and the
+ * player's mode is written twice with the same value. Breaking out
+ * early would be the natural thing to write and would differ.
+ *
+ * THE BIRD'S OWN +$25 BECOMES 4, where a spawn writes 8. */
+void sis_bird_catch(struct sis_player_rec *rec)
+{
+    uint8_t i;
+
+    if (sis_level != 4u)
+        return;
+
+    for (i = 0; i != SIS_BIRDREC_COUNT; i++) {
+        struct sis_bird_rec *bird = &sis_birdrec[i];
+        int16_t bx = bird->pos_x.w.whole;
+        int16_t by = bird->pos_y.w.whole;
+
+        if (bird->status == 0u || bird->mode != 0u)
+            continue;
+
+        if ((int16_t)(bx - SIS_BIRD_CATCH_W) <= sis_pub_x
+            && sis_pub_x < (int16_t)(bx + SIS_BIRD_CATCH_W)
+            && (int16_t)(by - SIS_BIRD_CATCH_DOWN) <= sis_pub_y
+            && sis_pub_y < (int16_t)(by + SIS_BIRD_CATCH_UP)) {
+            bird->mode = 2u;
+            bird->anim = SIS_BIRD_CATCH_ANIM;
+            bird->unk_25 = 4u;
+            bird->unk_24 = 0u;
+            rec->mode = 0x0Bu;
+            rec->countdown = 0x66u;
+            sis_sound_request(0x3E);
+        }
+    }
+}
+
 /* $19E42, tagged for tools/audit.py (FUN_00019e42).
  *
  * PROJECT ONE BIRD AND DECIDE WHETHER IT CASTS A SHADOW. $19A40 calls

@@ -625,6 +625,15 @@ rom3_14c0c(const struct sis_actor_spawn *entry)
     return sis_actor_held(entry);
 }
 
+/* $19D94: one player record at $C(SP), past the eight bytes `movem.l`
+ * saved and the return address. */
+void rom3_19d94(struct sis_player_rec *rec);
+
+__attribute__((section(".rom3_shim"))) void rom3_19d94(struct sis_player_rec *rec)
+{
+    sis_bird_catch(rec);
+}
+
 /* $1912C: no arguments, and its one call site is $11004's neighbor in
  * Atari's per-frame walk, so the entry patch carries it. */
 void rom3_1912c(void);

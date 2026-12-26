@@ -25,4 +25,10 @@ void sis_bird_project(struct sis_bird_rec *rec);
  * `jsr`. */
 void sis_bird_tick(void);
 
+struct sis_player_rec;
+
+/* $19D94. Has a bird caught the marble? Level 4 only, and the position
+ * it tests is the PUBLISHED pair rather than the player record's. */
+void sis_bird_catch(struct sis_player_rec *rec);
+
 #endif /* SISYPHUS_BIRDS_H */
