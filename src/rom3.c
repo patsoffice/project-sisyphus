@@ -588,6 +588,17 @@ rom3_1953e(struct sis_t789_rec *rec)
     sis_t789_face(rec);
 }
 
+/* $19692: one t789 record at $4(SP). ONE CALL SITE, $19682, inside our
+ * own $1960E, so this patch too is for completeness; what it is actually
+ * for is cycles_planted, which plants the call through this symbol. */
+void rom3_19692(struct sis_t789_rec *rec);
+
+__attribute__((section(".rom3_shim"))) void
+rom3_19692(struct sis_t789_rec *rec)
+{
+    sis_t789_steer(rec);
+}
+
 /* $25C74: a record pointer at $4(SP) and a long at $8(SP) whose LOW
  * WORD is the amount. Two call sites, $124C8 and $2AB64, both direct
  * and both passing a player slot. */

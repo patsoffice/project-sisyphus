@@ -1819,10 +1819,19 @@ let rows = [
         "density": "40 probes from frame 9040, all writing",
     },
     #{
-        // The search sibling, 8225 ROM cycles.
+        // The heading search, 8225 ROM cycles: most of what mode 0's
+        // head costs is here, because each attempt calls $19976 and
+        // $1937C and $1937C walks the terrain.
+        //
+        // ITS TWO SILENT CALLS ARE THE ENTRY TEST. A record already
+        // stopped carries $10 in the heading byte and $1969A returns
+        // before the position is even saved, so those probes write
+        // nothing and the engine drops them.
+        //
+        // THE ROW WOKE UP NAMING sis_retry12, which went to old-ports/.
         "name": "19692",
         "at": 0x19692,
-        "port": "sis_retry12",
+        "port": "sis_t789_steer",
         "nargs": 1,
         "movie": "all_levels",
         "from": 9040,

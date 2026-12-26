@@ -244,7 +244,7 @@ void sis_t789_mode0(struct sis_t789_rec *rec)
         }
     }
 
-    sis_rom_19692(rec);
+    sis_t789_steer(rec);
 }
 
 /* THE FACING FRAMES, one set per kind. A kind 7 has a single sequence
@@ -319,4 +319,85 @@ void sis_t789_face(struct sis_t789_rec *rec)
             rec->anim = SIS_T789_FACE9_STILL;
         }
     }
+}
+
+/* $19692, tagged for tools/audit.py (FUN_00019692).
+ *
+ * TRY A HEADING, AND TURN UNTIL ONE IS CLEAR. $19976 advances the record
+ * along its current heading and $1937C says whether it may stand where
+ * that put it; this is the loop around the pair, and the record's own
+ * position is restored on every exit. The one caller is mode 0's head,
+ * which runs this as its tail.
+ *
+ * THE MOVE IS PROVISIONAL AND ALWAYS UNDONE. $196A4 saves both position
+ * longs and both exits write them back, so the only state this leaves is
+ * the heading at +$26 and the velocity pair $19976 wrote from it. The
+ * actual move happens elsewhere, from that velocity.
+ *
+ * A NONZERO ANSWER MEANS BLOCKED, which the branch sense is easy to read
+ * backwards: $196CE is `beq` to the exit, so a ZERO answer ends the
+ * search. $1937C returns 1 when $193D8 or the terrain bitmap objects, so
+ * zero is the clear case and the search stops on finding one.
+ *
+ * TWELVE ATTEMPTS, OF WHICH A KIND 8 OR 9 USES THREE. $196DE masks the
+ * counter with 3 and skips the body unless it is zero, so those kinds
+ * turn by 4 on attempts 0, 4 and 8 - three of the four headings - while
+ * a kind 7 turns by 1 on every attempt and sees all twelve. The counter
+ * is a byte and reaches 11, so its sign extension at $196E0 cannot be
+ * seen and a group claiming to catch it would be a fraud.
+ *
+ * THE KIND IS RE-READ EVERY TIME ROUND. $196D4 loads it again rather
+ * than holding it, and the loop calls two ROM routines that take the
+ * record, so caching it in a local would be a different routine if
+ * either of them ever wrote +$25. */
+void sis_t789_steer(struct sis_t789_rec *rec)
+{
+    uint32_t px;
+    uint32_t py;
+    uint8_t turn;
+
+    /* $1969A: a record already stopped stays stopped, and nothing below
+     * runs - not even the save, which is why the position is untouched
+     * rather than restored. */
+    if (rec->res_26[0] == 0x10) {
+        return;
+    }
+
+    px = rec->pos_x.all;
+    py = rec->pos_y.all;
+    turn = rec->kind == 7 ? 1u : 4u;
+
+    sis_rom_19976(rec);
+    if (sis_rom_1937c(rec) != 0) {
+        /* $196D2 clears the counter inside this arm, below the first
+         * verdict, and so does this. */
+        uint8_t n = 0;
+
+        for (;;) {
+            if (rec->kind == 7 || (n & 3u) == 0u) {
+                rec->pos_x.all = px;
+                rec->pos_y.all = py;
+                rec->res_26[0] =
+                    (uint8_t)((uint8_t)(rec->res_26[0] + turn) & 0x0Fu);
+                sis_rom_19976(rec);
+                if (sis_rom_1937c(rec) == 0) {
+                    break;
+                }
+            }
+
+            n = (uint8_t)(n + 1u);
+            if (n == 12u) {
+                /* $19720: every heading is blocked, so the creature
+                 * stops where it was. The marker is the same $10 the
+                 * entry above tests for. */
+                rec->res_26[0] = 0x10;
+                rec->vel_y.all = 0;
+                rec->vel_x.all = 0;
+                break;
+            }
+        }
+    }
+
+    rec->pos_x.all = px;
+    rec->pos_y.all = py;
 }

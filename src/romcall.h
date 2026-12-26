@@ -144,13 +144,32 @@ static inline void sis_rom_26f3e(void)
  * run are ours, in squash.c. */
 struct sis_t789_rec;
 
-/* $19692, the tail every arm of $1960E runs. One t789 record. IT DOES
- * NOT READ D0 ON THE WAY IN, which has to be true for our $1960E to call
- * it: $19696 is a `movea` of the argument and the first thing done with
- * D0 is $196CA's test of what $1937C answered. */
-static inline void sis_rom_19692(struct sis_t789_rec *rec)
+/* $19976, THE HEADING STEP: it turns the heading byte at +$26 into a
+ * velocity pair and advances the position by it, reading two 16-entry
+ * word tables at $244B6 and $244D6. 94 bytes, and those tables are why
+ * it is still here: a literal ROM address in src/ rebuilds the
+ * compiler's output rather than Atari's source, so porting this means
+ * adding both tables to tools/romdata.py first.
+ *
+ * Two call sites, $196BC and $19702, both inside the search below. */
+static inline void sis_rom_19976(struct sis_t789_rec *rec)
 {
-    SIS_ROM_FN(0x19692u, void (*)(struct sis_t789_rec *))(rec);
+    SIS_ROM_FN(0x19976u, void (*)(struct sis_t789_rec *))(rec);
+}
+
+/* $1937C, IS THE RECORD'S POSITION BLOCKED: 1 if $193D8 or the terrain
+ * bitmap at $19460 says so, 0 if it may stand there. 90 bytes and two
+ * callees of its own.
+ *
+ * THE ANSWER IS A WHOLE LONG. $193CC is `move.b D2b,D0b` followed by
+ * `ext.w` and `ext.l`, so the search's `tst.l D0` at $196CA reads a
+ * value this routine wrote entire. That is worth stating because the
+ * same instruction after $13A98 does NOT: see src/rom3asm.S.
+ *
+ * Two call sites, $196C4 and $1970A, both in the search. */
+static inline int32_t sis_rom_1937c(struct sis_t789_rec *rec)
+{
+    return SIS_ROM_FN(0x1937Cu, int32_t (*)(struct sis_t789_rec *))(rec);
 }
 
 static inline void sis_rom_1973c(struct sis_t789_rec *rec)
@@ -200,7 +219,8 @@ struct sis_actor_rec;
 void sis_rom_15148(struct sis_actor_rec *rec);
 struct sis_t789_rec;
 void sis_rom_1973c(struct sis_t789_rec *rec);
-void sis_rom_19692(struct sis_t789_rec *rec);
+void sis_rom_19976(struct sis_t789_rec *rec);
+int32_t sis_rom_1937c(struct sis_t789_rec *rec);
 struct sis_player_rec;
 
 #endif /* __m68k__ */

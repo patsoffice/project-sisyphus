@@ -35,4 +35,8 @@ void sis_t789_mode0(struct sis_t789_rec *rec);
  * into an animation. Two call sites, one per arm, both ours. */
 void sis_t789_face(struct sis_t789_rec *rec);
 
+/* $19692. The heading search mode 0's head runs as its own tail: step,
+ * ask whether the step is clear, turn and retry. One call site. */
+void sis_t789_steer(struct sis_t789_rec *rec);
+
 #endif /* SISYPHUS_SQUASH_H */

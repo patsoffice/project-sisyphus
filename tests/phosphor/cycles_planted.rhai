@@ -901,6 +901,10 @@ let rows = [
         "from": 9040, "args": [global::T789_REC],
     },
     #{
+        /* The heading search: 8225 against 8033, 0.97x. Nearly all of
+         * that is its two callees, which are still Atari's, so the row
+         * is measuring the loop around them rather than the work; what
+         * it can catch is a port that turns more times than the ROM. */
         "name": "19692", "at": 0x19692, "shim": "rom3_19692",
         "from": 9040, "args": [global::T789_REC],
     },

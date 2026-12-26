@@ -101,13 +101,54 @@ void sis_rom_1973c(struct sis_t789_rec *rec)
     saw_dispatch(0x1973Cu, rec);
 }
 
-/* $19692, the tail mode 0's head always runs, counted the same way. It
- * is the one call our own $1960E makes, so group T reads it to say the
- * head ran to the end. */
-/* cppcheck-suppress constParameterPointer */
-void sis_rom_19692(struct sis_t789_rec *rec)
+/* $19976, THE PROVISIONAL STEP, and $1937C, the verdict on where it
+ * landed: the pair the search turns around. Both staged, for the reason
+ * the draws below are, and because the verdict is what picks the arm.
+ *
+ * THE STEP MOVES THE RECORD, which is the whole point of the search
+ * saving its position: a stub that left the position alone would let a
+ * port that never restores pass every group here. It records the
+ * heading AND the position it was handed, because the search restores
+ * before each retry and a port that skipped that restore would step
+ * from the already-stepped position, which the final restore hides.
+ *
+ * IT ALSO WRITES A VELOCITY, so the groups can say that the step's own
+ * work survives the restore while the position does not. */
+static int n_step;
+static uint8_t step_head[16];
+static uint32_t step_pos[16];
+static int n_probe;
+static int blocked_until;
+
+void sis_rom_19976(struct sis_t789_rec *rec)
 {
-    saw_dispatch(0x19692u, rec);
+    if (n_step < (int)(sizeof step_head / sizeof step_head[0])) {
+        step_head[n_step] = rec->res_26[0];
+        step_pos[n_step] = rec->pos_x.all;
+    }
+    n_step++;
+    rec->pos_x.all += 0x00010000u;
+    rec->pos_y.all += 0x00020000u;
+    rec->vel_x.all = 0xBEEF0000u;
+}
+
+/* 1 is BLOCKED and 0 is CLEAR, which the search's `beq` makes easy to
+ * read backwards: a zero ends it. The first blocked_until probes answer
+ * blocked and the rest clear, which is every case the groups want: none
+ * blocked, some blocked, all blocked. */
+int32_t sis_rom_1937c(struct sis_t789_rec *rec)
+{
+    (void)rec;
+    return n_probe++ < blocked_until ? 1 : 0;
+}
+
+static void stage_probes(int blocked)
+{
+    n_step = 0;
+    n_probe = 0;
+    blocked_until = blocked;
+    memset(step_head, 0, sizeof step_head);
+    memset(step_pos, 0, sizeof step_pos);
 }
 
 /* THE DRAWS ARE STAGED, not real: rng.c is not linked here, and a group
@@ -198,6 +239,10 @@ static struct sis_player_rec *stage(uint8_t kind, int16_t dx, int16_t dy)
     memset(dispatch_seq, 0, sizeof dispatch_seq);
     n_cue = 0;
     memset(cue, 0, sizeof cue);
+    /* The quiet default: the first step is clear, so the search below
+     * ends on its first probe and the groups that are not about it see
+     * one step and no turn. */
+    stage_probes(0);
 
     sis_level = 4;
     sis_snd_disable = 0;
@@ -414,20 +459,18 @@ int main(void)
         /* S1: MODE 0 RUNS TWO ROUTINES IN ORDER and plants nothing.
          * $194E8 is the head and $194F0 is the facing picker.
          *
-         * BOTH OF THOSE ARE OURS NOW, so the ROM sequence shows only
-         * $19692, the one call left under the head. What says the
-         * picker ran AFTER it is the animation: the head's kind 9 stop
-         * clears the velocity pair, and a picker that ran first would
-         * have read the velocity the record came in with and planted
-         * the DOWN frame instead of the standing one. */
+         * THE WHOLE ARM IS OURS NOW, head, search and picker, so there
+         * is no ROM call under mode 0 to count. What says the picker ran
+         * AFTER the head is the animation: the head's kind 9 stop clears
+         * the velocity pair, and a picker that ran first would have read
+         * the velocity the record came in with and planted the DOWN
+         * frame instead of the standing one. */
         (void)stage(9, 0, 0);
         stage_draws(1, 0, 0, 0);
         t->mode = 0;
         t->vel_y.all = 0x00010000u;
         sis_t789_anim(t);
-        assert(n_dispatch_rom == 1);
-        assert(dispatch_seq[0] == 0x19692u);
-        assert(dispatch_rec == t);
+        assert(n_dispatch_rom == 0);
         assert(t->vel_y.all == 0);
         assert(t->anim == 0x21F06u);
         assert(n_folded() == 1);
@@ -580,14 +623,18 @@ int main(void)
         assert(t->vel_y.all == 0);
 
         /* T4: AND ONLY A KIND 9. An 8 with the same two draws keeps the
-         * byte the arm above chose and both longs. */
+         * byte the arm above chose and the long the tail leaves alone.
+         *
+         * ONLY vel_y WITNESSES IT. The tail runs below every arm and its
+         * step writes vel_x, so the x long cannot say whether the stop
+         * fired; the group above, where BOTH are zero, is what reads the
+         * clear itself. */
         (void)stage(8, 0, 0);
         stage_draws(1, 0, 9, 9);
         t->vel_x.all = 0x11112222u;
         t->vel_y.all = 0x33334444u;
         sis_t789_mode0(t);
         assert(t->res_26[0] == 12);
-        assert(t->vel_x.all == 0x11112222u);
         assert(t->vel_y.all == 0x33334444u);
 
         /* T5: AND ONLY ON A ZERO. The same kind 9 with the second draw
@@ -598,24 +645,40 @@ int main(void)
         (void)stage(9, 0, 0);
         stage_draws(1, 1, 9, 9);
         t->vel_x.all = 0x11112222u;
+        t->vel_y.all = 0x33334444u;
         sis_t789_mode0(t);
         assert(t->res_26[0] == 12);
-        assert(t->vel_x.all == 0x11112222u);
+        assert(t->vel_y.all == 0x33334444u);
 
         /* T6: THE TAIL RUNS WHATEVER THE ARM. $19682 is below every
-         * branch, so all three paths reach $19692 exactly once with the
-         * record they were given. */
+         * branch, so both paths that leave the record moving reach the
+         * search, which takes its first step from the heading the arm
+         * above had just written.
+         *
+         * THE TAIL IS OURS NOW, so there is no ROM call to count and
+         * this reads the step instead. Kind 9's stopping arm is left
+         * out ON PURPOSE: it writes the $10 the search returns on, so
+         * no step happens and the group could not tell a tail that ran
+         * from one that was never called. Group V1 is what covers it. */
         {
-            static const uint8_t kinds[] = { 7u, 8u, 9u };
+            static const struct {
+                uint8_t kind;
+                int16_t drew;
+                uint8_t head;
+            } arms[] = {
+                { 7u, 5u, 3u },   /* 5 + 0, then minus 2, masked */
+                { 8u, 1u, 8u },   /* 1 << 3, the velocity being zero */
+            };
             unsigned k;
 
-            for (k = 0; k != sizeof kinds / sizeof kinds[0]; k++) {
-                (void)stage(kinds[k], 0, 0);
-                stage_draws(0, 0, 0, 0);
+            for (k = 0; k != sizeof arms / sizeof arms[0]; k++) {
+                (void)stage(arms[k].kind, 0, 0);
+                stage_draws(arms[k].drew, 1, 9, 9);
                 sis_t789_mode0(t);
-                assert(n_dispatch_rom == 1);
-                assert(dispatch_seq[0] == 0x19692u);
-                assert(dispatch_rec == t);
+                assert(t->res_26[0] == arms[k].head);
+                assert(n_step == 1);
+                assert(step_head[0] == arms[k].head);
+                assert(n_probe == 1);
             }
         }
     }
@@ -733,6 +796,139 @@ int main(void)
                 assert(t->anim == FOLD_SENTINEL);
             }
         }
+    }
+
+    /* ---- V: $19692, the heading search ----------------------------- */
+    {
+        struct sis_t789_rec *t = &sis_t789rec[4];
+        uint32_t px;
+        uint32_t py;
+
+        /* V1: A STOPPED RECORD IS NOT STEPPED AT ALL. $1969A tests the
+         * heading byte against the same $10 the exhausted exit writes,
+         * so the search is a no-op once it has given up. Dropping that
+         * test would step and probe. */
+        (void)stage(8, 0, 0);
+        stage_probes(0);
+        t->res_26[0] = 0x10;
+        px = t->pos_x.all;
+        sis_t789_steer(t);
+        assert(n_step == 0);
+        assert(n_probe == 0);
+        assert(t->pos_x.all == px);
+        assert(t->res_26[0] == 0x10);
+
+        /* V2: A CLEAR FIRST STEP ENDS THE SEARCH, and the position goes
+         * back. The heading is untouched, which says no turn happened,
+         * and the velocity the step wrote SURVIVES: the save and the
+         * restore are of the position pair only. */
+        (void)stage(8, 0, 0);
+        stage_probes(0);
+        t->res_26[0] = 3;
+        px = t->pos_x.all;
+        py = t->pos_y.all;
+        sis_t789_steer(t);
+        assert(n_step == 1);
+        assert(n_probe == 1);
+        assert(step_head[0] == 3);
+        assert(t->res_26[0] == 3);
+        assert(t->pos_x.all == px);
+        assert(t->pos_y.all == py);
+        assert(t->vel_x.all == 0xBEEF0000u);
+
+        /* V3: A BLOCKED STEP TURNS BY FOUR AND STEPS AGAIN, for a kind
+         * 8. Three things at once, and each fails on its own edit: the
+         * heading the second step saw is the turned one, the position
+         * it saw is the ORIGINAL (the loop restores before stepping, and
+         * a port that skipped that would hand it $40001 the second
+         * time), and the record comes back with the turn kept. */
+        (void)stage(8, 0, 0);
+        stage_probes(1);
+        t->res_26[0] = 3;
+        px = t->pos_x.all;
+        py = t->pos_y.all;
+        sis_t789_steer(t);
+        assert(n_step == 2);
+        assert(n_probe == 2);
+        assert(step_head[0] == 3 && step_head[1] == 7);
+        assert(step_pos[0] == px && step_pos[1] == px);
+        assert(t->res_26[0] == 7);
+        assert(t->pos_x.all == px);
+        assert(t->pos_y.all == py);
+
+        /* V4: AND BY ONE FOR A KIND 7. $196B4 is the only place the
+         * step differs between the kinds, so this row and the one above
+         * are the pair that reads it. */
+        (void)stage(7, 0, 0);
+        stage_probes(1);
+        t->res_26[0] = 3;
+        sis_t789_steer(t);
+        assert(n_step == 2);
+        assert(step_head[1] == 4);
+        assert(t->res_26[0] == 4);
+
+        /* V5: THE TURN WRAPS AT SIXTEEN, because $196F8 masks with $F
+         * and there are sixteen headings. A kind 8 at 13 comes back at
+         * 1 and a kind 7 at 15 at 0; dropping the mask leaves 17 and
+         * 16, and 16 is a heading no table has. */
+        (void)stage(8, 0, 0);
+        stage_probes(1);
+        t->res_26[0] = 13;
+        sis_t789_steer(t);
+        assert(t->res_26[0] == 1);
+
+        (void)stage(7, 0, 0);
+        stage_probes(1);
+        t->res_26[0] = 15;
+        sis_t789_steer(t);
+        assert(t->res_26[0] == 0);
+
+        /* V6: EVERY HEADING BLOCKED STOPS THE CREATURE DEAD. The count
+         * is what reads the loop's shape: a kind 7 turns on all twelve
+         * attempts and a kind 8 only on attempts 0, 4 and 8, so one
+         * steps thirteen times and the other four. Changing the 12 or
+         * the mask at $196E4 moves one or both.
+         *
+         * AND THE EXHAUSTED RECORD KEEPS ITS POSITION. $19720 clears the
+         * velocity pair and writes $10 over whatever heading the last
+         * turn left, and $1972E restores the position it entered with. */
+        {
+            static const struct {
+                uint8_t kind;
+                int steps;
+            } spin[] = { { 7u, 13 }, { 8u, 4 }, { 9u, 4 } };
+            unsigned k;
+
+            for (k = 0; k != sizeof spin / sizeof spin[0]; k++) {
+                (void)stage(spin[k].kind, 0, 0);
+                stage_probes(99);
+                t->res_26[0] = 3;
+                t->vel_y.all = 0x11112222u;
+                px = t->pos_x.all;
+                py = t->pos_y.all;
+                sis_t789_steer(t);
+                assert(n_step == spin[k].steps);
+                assert(n_probe == spin[k].steps);
+                assert(t->res_26[0] == 0x10);
+                assert(t->vel_x.all == 0);
+                assert(t->vel_y.all == 0);
+                assert(t->pos_x.all == px);
+                assert(t->pos_y.all == py);
+            }
+        }
+
+        /* V7: AND A CLEAR STEP ON THE LAST ATTEMPT IS STILL A FIND. A
+         * kind 8 blocked on its first three probes and clear on the
+         * fourth comes back with the third turn's heading rather than
+         * $10, which is the off-by-one the counter's `bne` decides:
+         * testing 12 before the retry instead of after would stop it. */
+        (void)stage(8, 0, 0);
+        stage_probes(3);
+        t->res_26[0] = 3;
+        sis_t789_steer(t);
+        assert(n_step == 4);
+        assert(t->res_26[0] == 15);
+        assert(t->vel_x.all == 0xBEEF0000u);
     }
 
     /* NOTHING PRINTED. The squash asks for score through $28608, which
