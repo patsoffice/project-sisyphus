@@ -66,15 +66,42 @@
  * ROM reaches with `lea (0x12,A6),A6` and `addi.w #0x16,D0w` are the
  * first index of a [2][N].
  *
- * HOW FAR THIS REACHES INTO THE PLAYFIELD. sis_pf_rowbase is $4E + $80
- * x pair and the walk reads a long at that plus an offset of up to $36
- * less 2. The attract level's header carries rows = $A0 at +$18, read
- * live at $2BEFA, so pair reaches 79 and the last byte touched is
- * $4E + $80 x 79 + $37 = $2805. That is past the $2000 the map used to
- * carry for the cell, which was what $12174 CLEARS and not what this
- * ADDRESSES. Motion-object RAM starts at $A03000, so $2805 is inside
- * the playfield with room to spare and a level of up to 190 rows
- * stays there.
+ * HOW FAR THIS REACHES, AND NOT ENTIRELY INTO THE PLAYFIELD.
+ * sis_pf_rowbase IS A TABLE AND NOT A FORMULA, which is the correction
+ * this paragraph exists to carry: `$4E + $80 x pair` holds for entries
+ * 0 through 62 and stops dead there. Entry 63 is $2400, a jump of
+ * $4B2, and entries 63 through 118 step $36 to a last base of $2F9A,
+ * then $FFFF. 119 entries, which tools/romdata.py carries as
+ * PFROW_LEN.
+ *
+ * SO THE OLD ARITHMETIC HERE WAS WRONG TWICE. It read `pair reaches 79
+ * and the last byte touched is $4E + $80 x 79 + $37 = $2805`, but
+ * entry 79 is in the second band at $2400 + 16 x $36 = $2760, and it
+ * said `motion-object RAM starts at $A03000` when the board's region
+ * table reads Playfield $A00000+$2000, Mob $A02000+$1000 and Alpha
+ * $A03000+$1000. $A03000 is the CHARACTER layer, which is also what
+ * src/bios.h's `$2572 and $3520 blit into video RAM at $A03000` was
+ * describing all along.
+ *
+ * WHICH MEANS THE HIGH BAND ADDRESSES MOTION-OBJECT RAM, deliberately.
+ * That region is EIGHT BANKS of $200, each four 64-word streams at
+ * +$000, +$080, +$100 and +$180, and the bank select is bits 3 to 5 of
+ * the $860001 latch. The game page-flips banks 0 and 1 only, $A02000
+ * and $A02200, so banks 2 through 7 are addressable and never scanned:
+ * $A02400 to $A02FFF, which is the $C00 the high band writes into.
+ *
+ * THE TWO STRIDES ARE TWO ROW WIDTHS, not one table changing its mind.
+ * $80 is a playfield row, 64 cells of a word each. $36 is exactly what
+ * $1A444's other callee emits per call: $1A9CC packs 44 TEN-BIT values
+ * into 54 bytes, 8 per 10 bytes, from 8-byte source records that step
+ * $160 = 44 x 8 a row. Measured by planting $3FF in all eight source
+ * slots of a live call and reading back ten $FF bytes and nothing
+ * past them.
+ *
+ * TEN BITS IS THE PALETTE INDEX, the board's shared 1024-entry space,
+ * so $1A9CC packs PENS. It is named the pen row packer for that;
+ * diff_1a9cc.rhai called it `the terrain strip packer`, which was our
+ * own name and the wrong noun.
  *
  * WHAT CHECKS IT ON THE BOARD, said here because the arrangement is
  * unusual and a reader should not have to reconstruct it. TWO oracle

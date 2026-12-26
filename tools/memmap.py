@@ -742,9 +742,29 @@ CELLS = [
     (
         "sis_playfield",
         0xA00000,
-        0x3000,
+        0x2000,
         HARD,
-        "The playfield. The painter writes level data here through the "
+        "The playfield's LOW ROWS, 0 through 62 on a $80 stride, which "
+        "is $4E + 62 x $80 = $1F4E for the last base and $1FCE for its "
+        "end. THE CELL STOPS AT $A02000 BECAUSE THE ROW TABLE DOES: "
+        "entry 63 of $1EB3A is $2400 and not $1FCE, a jump of $4B2 that "
+        "lands in sis_mobram below. THE BOARD SETS THE SAME EDGE "
+        "independently: its region table reads Playfield $A00000+$2000, "
+        "Mob $A02000+$1000, Alpha $A03000+$1000, and one BIOS clear "
+        "instruction at $0004AC writes $A01FFE as Playfield RAM and "
+        "$A02000 as Motion-object RAM in the same frame. The row table "
+        "and the hardware agree to the byte, which is why this cell's "
+        "length is not a judgment call.\n"
+        "THE OLD LENGTH WAS $3000, SPANNING THE HOLE, and the note "
+        "defending it argued from `$4E + $80 x pair + $37 < $3000 holds "
+        "to pair 94, so a level of up to 190 rows stays inside`. That "
+        "formula assumes the $80 stride all the way and the table does "
+        "not: it switches to $36 at entry 63 and ENDS at $2F9A with "
+        "$FFFF, 119 entries. A level's row count was never the bound, "
+        "because only a window of rows is resident at once, which is "
+        "also why the stride changes. The old reasoning reached the "
+        "right extent for the wrong reason and hid the hole.\n"
+        "The painter writes level data here through the "
         "$1EB3A row table ($1A618) and $1CABA reads it back through the "
         "SAME table, so the terrain store and the display buffer are "
         "one thing: the walker asks what tile is painted at a position "
@@ -752,38 +772,78 @@ CELLS = [
         "which the offset and shift tables settle - the field's bit "
         "position relative to a row base is (offset - 2) x 8 + 21 - "
         "shift, which comes out 0, 10, 20, 30 across the columns.\n"
-        "THE LENGTH IS THE GAP TO MOTION-OBJECT RAM, NOT $12174's "
-        "CLEAR, and the difference was a bug in this note. The clear "
-        "covers 2048 longs, $2000, and that was the length here; but "
-        "the attract level's header carries rows = $A0 at +$18, so "
-        "$1CABA indexes row base 79 and touches $2805, and $A027C0 "
-        "reads as ordinary mapped RAM. What gets CLEARED is not what "
-        "gets ADDRESSED, and reading the first for the second produced "
-        "a confident 126-row limit on a level with 160.\n"
-        "$A03000 is the neighbor: docs/decomp-inventory.md puts "
-        "motion-object RAM at $A03000-$A03EFF, confirmed live and by "
-        "the BIOS $31D0 clear. $4E + $80 x pair + $37 < $3000 holds to "
-        "pair 94, so a level of up to 190 rows stays inside this cell "
-        "and the attract level's 160 is well within it. Board-fixed; "
-        "nothing can move it.",
+        "$12174's CLEAR IS NOT THE EXTENT and never was: it covers 2048 "
+        "longs, $2000, which happens to equal this cell now but for an "
+        "unrelated reason. What gets CLEARED is not what gets "
+        "ADDRESSED. Board-fixed; nothing can move it.",
     ),
     (
         "sis_mobram",
-        0xA03000,
-        0xF00,
+        0xA02000,
+        0x1000,
         HARD,
-        "Motion-object RAM, 1920 entries of a word. NOTHING WE HAVE "
-        "PORTED TOUCHES IT and it is here for its BOUNDARY: "
-        "sis_playfield above runs up to exactly this address, and "
-        "without a cell here that extent rested on a doc rather than "
-        "on the overlap check. Now widening either one fails the "
-        "build.\n"
-        "THE EXTENT HAS TWO WITNESSES, both in "
-        "docs/decomp-inventory.md. The BIOS $31D0 block clear in "
-        "$28580 zeroes $A03000-$A03EFF, and $28C7E re-clears the same "
-        "span word by word, looping p to $77F with a store to "
-        "$A03000 + p*2 - whose last byte is $A03000 + $77F*2 + 1, this "
-        "length exactly. Board-fixed.",
+        "MOTION-OBJECT RAM, the board's own region: Playfield "
+        "$A00000+$2000, Mob $A02000+$1000, Alpha $A03000+$1000, Palette "
+        "$B00000+$800. ONE CELL AND NOT TWO. A separate `sis_moblist` "
+        "cell carving out the first $400 was an invention: there is no "
+        "such boundary on the board, only a layout software puts here.\n"
+        "EIGHT BANKS OF $200, not two pages. The renderer selects with "
+        "bits 3 to 5 of the $860001 latch and reads four 64-word "
+        "streams per bank at +$000 y, +$080 attribute, +$100 x and "
+        "+$180 sequence, which is 8 x $200 = this whole region. The "
+        "GAME flips banks 0 and 1 only, $A02000 and $A02200: $26E14 "
+        "seeds sis_mobcur at the one bit 3 of sis_pageword selects and "
+        "replays the other into it, and $1A8D2 appends through those "
+        "cursors a word per sprite part.\n"
+        "READ LIVE at attract frame 1100: the four cursors held "
+        "$A02216, $A02296, $A02316 and $A02394, so the high page was "
+        "the write page eleven entries in, and sis_mobseq read 11. The "
+        "sequence stream at $A02180 read 1,2,3..9,A,A,B.. whose "
+        "self-reference at index 10 is the terminator $26E14 stops on.\n"
+        "SO BANKS 2 THROUGH 7 ARE ADDRESSABLE AND NEVER SCANNED, "
+        "$A02400 to $A02FFF, and that $C00 is where $1EB3A's second "
+        "band writes. Entry 63 of that table is $2400 and the entries "
+        "run to $2F9A on a $36 stride, 119 in all, where 0 to 62 step "
+        "$80 and stop at $1FCE exactly where the playfield does. The "
+        "two strides are TWO ROW WIDTHS: $80 is a playfield row, 64 "
+        "cells of a word, and $36 is what $1A9CC emits in a call, 44 "
+        "TEN-BIT values packed into 54 bytes from 8-byte source records "
+        "stepping $160 = 44 x 8 a row. Ten bits is the shared palette "
+        "index, so it packs PENS; it is the pen row packer, and "
+        "diff_1a9cc.rhai's `terrain strip packer` was our own name with "
+        "the wrong noun.\n"
+        "DO NOT TREAT THE SPARE BANKS AS FREE. Nothing here confirms "
+        "the game never selects 2 through 7; that rests on the live "
+        "cursors alone, and reading the $860001 latch across a level is "
+        "what would settle it.",
+    ),
+    (
+        "sis_alpharam",
+        0xA03000,
+        0x1000,
+        HARD,
+        "ALPHA RAM, the character layer. NOT MOTION-OBJECT RAM, which "
+        "is what this cell said for as long as it existed, under the "
+        "name sis_mobram and on the authority of "
+        "docs/decomp-inventory.md ($A03000-$A03EFF, cited at lines 299, "
+        "317, 318 and 807). The board's own region table reads "
+        "Playfield $A00000+$2000, Mob $A02000+$1000, Alpha "
+        "$A03000+$1000, Palette $B00000+$800, so motion objects end "
+        "where this begins and nothing about $A03000 was ever a motion "
+        "object.\n"
+        "TWO THINGS ALREADY AGREED WITH THE BOARD and were read the "
+        "other way. src/bios.h records `$2572 and $3520 blit into video "
+        "RAM at $A03000`, and decomp-inventory.md's own line 807 puts "
+        "XOR masks from $7294 in the `$A03000 region`: BLITTING "
+        "CHARACTERS WITH XOR MASKS IS AN ALPHA LAYER, not a sprite "
+        "list. The doc named the region wrongly and everything "
+        "downstream inherited it.\n"
+        "THE LENGTH IS THE BOARD'S $1000, not the $F00 of the BIOS "
+        "clear. $28580's $31D0 block clear zeroes $A03000-$A03EFF and "
+        "$28C7E re-clears the same span word by word, p to $77F; that "
+        "is what the game CLEARS, and the last $100 is simply left "
+        "alone. Sizing a cell from a clear is the same mistake "
+        "sis_playfield's note warns about.",
     ),
     (
         "sis_planter_gate",
@@ -3736,10 +3796,13 @@ CELL_VARS = {
     # addressed. $1CABA is the one reader that wants the base as a
     # NUMBER, adding a screen offset to it and pulling a packed field
     # out; everything else writes it as a destination.
-    # Words to motion-object RAM at $A03000, which is where the cell
-    # stops. Written as the gap so the assert compares it against the
-    # row's own length rather than restating it.
-    "sis_playfield": ("arr", "uint16_t", "0x3000 / 2"),
+    # Words up to MOTION-OBJECT RAM at $A02000, which is where the cell
+    # stops. This read `0x3000 / 2` and `motion-object RAM at $A03000`
+    # until the board's region table settled both: $A03000 is ALPHA RAM
+    # and Mob is $A02000+$1000. The count is written as the gap so the
+    # generated assert compares it against the row's own length rather
+    # than restating it, which is what caught this when the row moved.
+    "sis_playfield": ("arr", "uint16_t", "0x2000 / 2"),
     # TWO POINTERS, which is what the cell is: $1A470 writes the first
     # entry's address and the last's, and $1ABD4 binary-searches
     # between them. The height walker reads only [0], as the base of

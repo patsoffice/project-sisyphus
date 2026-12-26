@@ -1,5 +1,16 @@
-// diff_1a9cc.rhai - ROM-vs-C differential for $1A9CC, the terrain
-// strip packer, ported as sis_1a9cc.
+// diff_1a9cc.rhai - ROM-vs-C differential for $1A9CC, the PEN ROW
+// PACKER, ported as sis_1a9cc.
+//
+// IT PACKS PALETTE INDICES AND NOT HEIGHTS. This file called it `the
+// terrain strip packer` for as long as it existed, which had the right
+// routine and the wrong noun. Each value is TEN BITS, which is the
+// width of the board's shared 1024-entry palette index space (alpha
+// $000, motion $100, playfield $200, translucent $300); a playfield
+// cell is a different thing altogether, one word of hflip, a 7-bit
+// PROM lookup and the low byte of a tile code. Measured rather than
+// read off: planting $3FF in all eight source slots of a live call
+// returned ten $FF bytes and nothing past them, so the eighty bits
+// carry no gap and no spill.
 //
 // Usage:
 //   phosphor-script run tests/phosphor/diff_1a9cc.rhai \
