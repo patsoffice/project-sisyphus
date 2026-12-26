@@ -1,5 +1,6 @@
 // diff_1365c.rhai - ROM-vs-C differential for the $1365C
-// transition engine, ported as sis_text. Stages the state word
+// crossing detector, ported as sis_region_update. Stages the
+// level word
 // and the four position words, calls the entry, then asserts the
 // class byte the walk picked. Throws on mismatch.
 //
@@ -10,8 +11,10 @@
 // Call shape: link.w then movem.l of nine registers, so the one
 // argument - the slot pointer - is at A6+8.
 //
-// Addresses the port carries as struct fields but the ROM
-// hardcodes: the state is the WORD at $400394 ($13668), the
+// Addresses the port carries as named cells but the ROM
+// hardcodes: the LEVEL is the word at $400394 ($13668) - this
+// file called it a state, which is the reading $400394 drew for
+// months before it was pinned as the zero-based level - the
 // transition table is $1EB16 ($13672), and the four position
 // words are $400696, $400698, $40069A and $40069C ($13680 to
 // $13694) - the first two being the same cells $2591A and
@@ -48,12 +51,19 @@
 // that test comes AFTER the transition test - so a terminator
 // record can still transition if it matches.
 //
-// Scope. text_attrish (reached on a class of $FF), text_loop4
-// (class 4 in state 3) and $13966 all run. None of them writes
+// Scope. The finish arm (reached on a region of $FF), the level
+// 3 region 4 arm and $13966 all run. None of them writes
 // +$1B, so the class assertion holds across all of them; their
 // own effects are their own beads, diff_13966 included.
 
 import "mach" as h;
+
+// THE MODDED SET, so a substituted routine is compared against
+// Atari's rather than against itself (project-sisyphus-8mvb).
+// This file predates the port and ran against the STOCK romset,
+// where the entry patch is absent, so as committed it compared
+// Atari with Atari and its vectors passed for that reason.
+let m = open_lenient("marblemadness", "build/romset-mod");
 
 const STATE = 0x400394;
 const TAB = 0x1EB16;
@@ -293,6 +303,44 @@ for p in [[0xFFFF, 0, 0, 0], [0, 0xFFFF, 0, 0],
 // real guards. This sweep is kept because it drives the walk
 // over combinations nobody chose and would catch a fault or a
 // hang, and its class count is reported rather than asserted.
+// T3: THE TILE CELLS ARE COMPARED SIGNED, and nothing above
+// says so. $121FC plants $FFFF in sis_tile_x before the motion
+// chain runs, so the value is one the game really produces, and
+// the direction test at $13786 is a `cmpa.w` into A1 followed by
+// `bgt`: sign-extended, so $FFFF compares as -1.
+//
+// MEASURED: masking the sign bit off in the port passed every
+// other vector in this file. Level 0's fifth record is x = +65,
+// |y| = 51, limit 58, below 0, above 3; a previous tile of
+// (65, 51) sits on that line and a current tile of ($FFFF, 51)
+// does not, so the record fires and the direction test reads
+// sis_tile_x against 65. Signed that is -1 <= 65 and takes
+// `below`; unsigned it is 65535 <= 65 and takes `above`. Atari's
+// own code answers 0.
+{
+    let r = check(m, "1365c-sign", 0, 0xFFFF, 51, 65, 51, 0x5A);
+    if r != 0 {
+        throw "1365c-sign: the signed compare should take `below`, got " + r;
+    }
+    vectors += 1;
+}
+
+// AND THE Y CELL, which the vector above does not reach: that
+// record is x-positive, so its direction test reads sis_tile_x
+// and masking the sign off sis_tile_y passed it. MEASURED.
+//
+// Level 0's FIRST record is x = -43, y = 60, limit 54, below 0,
+// above 1, so its line runs along x at a fixed y of 60 and the
+// direction test reads sis_tile_y. A previous tile of (43, 60)
+// is on it and a current tile of (43, $FFFF) is not.
+{
+    let r = check(m, "1365c-sign-y", 0, 43, 0xFFFF, 43, 60, 0x5A);
+    if r != 0 {
+        throw "1365c-sign-y: the signed compare should take `below`, got " + r;
+    }
+    vectors += 1;
+}
+
 let seed = 0x1365C;
 let swept = [];
 for v in 0..200 {

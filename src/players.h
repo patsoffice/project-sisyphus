@@ -208,7 +208,16 @@ struct sis_player_rec {
      * three thousand they become. Survives above level 2. */
     uint16_t bonus_units SIS_BE; /* +$6A */
     uint8_t unk_6C;          /* +$6C  $25AF4 stores 9 */
-    uint8_t res_6D[1];       /* +$6D */
+    /* +$6D TAKES +$6E'S PREVIOUS VALUE. $137F2 copies one into the
+     * other and then plants $FF in +$6E, so the pair is a one-deep
+     * history of whatever +$6E means and $1365C is the only writer of
+     * this byte.
+     *
+     * WHAT EITHER ONE MEANS IS STILL UNKNOWN, and naming them would be
+     * guessing: both writers of +$6E store $FF ($25AFA and $137F8), so
+     * no other value has been seen in either byte and nothing has been
+     * found that reads them. */
+    uint8_t unk_6D;          /* +$6D */
     /* THREE BYTES, NOT AN ARRAY OF FOUR. This was `def_cur[4]`, and
      * the array is the one shape in this struct the ROM does not
      * justify: $259DA, $259DE and $25AFA are three separate `move.b`

@@ -628,6 +628,15 @@ rom3_14c0c(const struct sis_actor_spawn *entry)
     return sis_actor_held(entry);
 }
 
+/* $1365C: one player record at $8(SP). The routine reads the level
+ * word, the four tile cells and the drive records itself. */
+void rom3_1365c(struct sis_player_rec *rec);
+
+__attribute__((section(".rom3_shim"))) void rom3_1365c(struct sis_player_rec *rec)
+{
+    sis_region_update(rec);
+}
+
 /* $1844A: no arguments at all, and $18972 one type $29 record pushed
  * bare. The ticker reads the level word and the armed latch itself. */
 void rom3_1844a(void);

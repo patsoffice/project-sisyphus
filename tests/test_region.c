@@ -22,6 +22,9 @@
 
 #include "enemy.h"
 #include "region.h"
+#include "drive.h"
+#include "palette.h"
+#include "score.h"
 
 #include "membus.h"
 #include "mobrec.h"
@@ -77,6 +80,45 @@ void sis_script_run(struct sis_drive_rec *rec)
 {
     n_12896++;
     saw_12896 = rec;
+}
+
+/* THE FOUR $1365C REACHES AND $13966 DOES NOT, each substituted and
+ * each stubbed for the same reason as the two above: what they do with
+ * what the detector hands them belongs to their own files and their own
+ * groups. What the new group checks is that the finish arm calls all
+ * four, in order, with the numbers the arm built. */
+static int n_15884;
+static int n_12f44;
+static int n_26b66;
+static int n_285b0;
+static int16_t saw_set;
+static int32_t saw_award;
+static struct sis_drive_rec *saw_12f44;
+
+void sis_15884(void)
+{
+    n_15884++;
+}
+
+void sis_drive_op(struct sis_drive_rec *rec, int32_t op, int32_t arg)
+{
+    (void)op;
+    (void)arg;
+    n_12f44++;
+    saw_12f44 = rec;
+}
+
+void sis_palette_push(int16_t set)
+{
+    n_26b66++;
+    saw_set = set;
+}
+
+void sis_award(struct sis_player_rec *rec, int32_t award)
+{
+    (void)rec;
+    n_285b0++;
+    saw_award = award;
 }
 
 /* Returns the record mutable and every caller holds it const: the cases
@@ -405,6 +447,178 @@ static void group_f_table(void)
           "F4 and the two readings are not the same entry");
 }
 
+/* G: $1365C'S FINISH ARM, which diff_1365c cannot see. That script
+ * asserts the region byte and nothing else, so the palette push, the
+ * award, the two position longs, the countdown and the cue are all
+ * outside it, and oracle_effects only reaches them for the twenty
+ * probes its window allows. These run the real tables on the host.
+ *
+ * LEVEL 0'S SEVENTH RECORD IS THE ONE THAT CARRIES $FF: $239DC is
+ * x = -72, y = 63, limit 79, below 3, above $FF. Its line runs along x
+ * at a fixed y of 63, so a previous tile of (72, 63) sits on it and a
+ * current tile of (72, 10) does not. The direction test then reads
+ * sis_tile_y against 63, and 10 is at or below, so the walk takes
+ * `below`, which is 3 and NOT the finish. Taking `above` needs a
+ * current y past 63. */
+static void group_g_finish(void)
+{
+    struct sis_player_rec *r;
+
+    /* G1: the side that is not the finish, so the arm does not fire. */
+    r = reset(0, 0x00);
+    r->region = 0x5Au;
+    sis_tile_x = 72u;
+    sis_tile_y = 10u;
+    sis_prev_tile_x = 72;
+    sis_prev_tile_y = 63;
+    n_15884 = 0;
+    n_26b66 = 0;
+    n_285b0 = 0;
+    n_158ac = 0;
+    sis_region_update(r);
+    check(r->region == 3u, "G1 the near side of the finish line is region 3");
+    check(n_15884 == 0 && n_26b66 == 0, "G1 and the finish arm did not fire");
+
+    /* G2: the far side, which is $FF, and every effect the arm has. */
+    r = reset(0, 0x00);
+    r->region = 0x5Au;
+    r->index = 1u;
+    sis_ram_3a4[0] = 0xFFu;
+    sis_tile_x = 72u;
+    sis_tile_y = 100u;
+    sis_prev_tile_x = 72;
+    sis_prev_tile_y = 63;
+    n_15884 = 0;
+    n_26b66 = 0;
+    n_285b0 = 0;
+    n_158ac = 0;
+    sis_region_update(r);
+    check(r->region == 0xFFu, "G2 the far side is the finish");
+    check(n_15884 == 1, "G2 and $15884 ran once");
+    check(r->mode == 6u, "G2 and the mode is 6");
+    check(r->countdown == 0x1Eu, "G2 and the countdown is $1E");
+    check(r->unk_6E == 0xFFu, "G2 and +$6E was planted");
+    check(sis_ram_3a4[0] == 1u, "G2 and the latch took the player index");
+    check(n_26b66 == 1 && saw_set == 5,
+          "G2 and the set is the index plus four, level 0 adding nothing");
+    check(n_285b0 == 1 && saw_award == 3,
+          "G2 and the award is twice the level plus three");
+    /* LEVEL 0 FROM A REGION THAT IS NEITHER 3 NOR 4 TAKES THE TABLE, and
+     * level 0's entry is x = 2, y = 0. The saved region here is $5A. */
+    check(r->vel_x.all == 0x00020000u, "G2 and the respawn x came from the table");
+    check(r->vel_y.all == 0u, "G2 and its y is zero");
+    check(n_158ac == 1 && snd[0] == (int32_t)sis_sndcue[1 + 0xAA],
+          "G2 and the cue came from the third base");
+
+    /* G3: the same crossing out of region 3, which takes the ORIGIN
+     * instead of the table. Nothing else about the arm changes, so this
+     * isolates the one branch the saved region decides. */
+    r = reset(0, 0x00);
+    r->region = 3u;
+    sis_ram_3a4[0] = 0xFFu;
+    sis_tile_x = 72u;
+    sis_tile_y = 100u;
+    sis_prev_tile_x = 72;
+    sis_prev_tile_y = 63;
+    sis_region_update(r);
+    check(r->region == 0xFFu, "G3 still reaches the finish");
+    check(r->vel_x.all == 0u && r->vel_y.all == 0u,
+          "G3 and region 3 on level 0 respawns at the origin");
+
+    /* G5: A LEVEL PAST THE FIRST, which G2 and G3 cannot distinguish:
+     * at level 0 the set's "plus two if later" term is zero and the
+     * award's "twice the level" term is zero, so dropping either passed
+     * both. MEASURED. Level 1's own finish record is at $23A54,
+     * x = -110, y = 108, limit 113, below $0C, above $FF, so a previous
+     * tile of (110, 108) is on it and a current tile of (110, 200) is
+     * past it on the `above` side.
+     *
+     * IT ALSO SETTLES THE ORIGIN ARM'S LEVEL TEST. The saved region
+     * here is 3, which on level 0 would take the origin; on level 1 it
+     * must take the table, whose entries are x = 0 and y = 2. */
+    r = reset(1, 0x00);
+    r->region = 3u;
+    r->index = 1u;
+    sis_ram_3a4[0] = 0xFFu;
+    sis_tile_x = 110u;
+    sis_tile_y = 200u;
+    sis_prev_tile_x = 110;
+    sis_prev_tile_y = 108;
+    n_26b66 = 0;
+    n_285b0 = 0;
+    sis_region_update(r);
+    check(r->region == 0xFFu, "G5 level 1 reaches its own finish");
+    check(n_26b66 == 1 && saw_set == 7,
+          "G5 and a later level adds two to the set");
+    check(n_285b0 == 1 && saw_award == 5,
+          "G5 and the award carries twice the level");
+    check(r->vel_x.all == 0u && r->vel_y.all == 0x00020000u,
+          "G5 and region 3 off level 0 still takes the table");
+
+    /* G6: THE LATCH ALREADY TAKEN. G2 clears it, so dropping the test
+     * on it passed. A latch holding another index must bar the set and
+     * the award while leaving the rest of the arm alone. */
+    r = reset(0, 0x00);
+    r->region = 0x5Au;
+    r->index = 1u;
+    sis_ram_3a4[0] = 0u;
+    sis_tile_x = 72u;
+    sis_tile_y = 100u;
+    sis_prev_tile_x = 72;
+    sis_prev_tile_y = 63;
+    n_15884 = 0;
+    n_26b66 = 0;
+    n_285b0 = 0;
+    sis_region_update(r);
+    check(r->region == 0xFFu, "G6 the crossing still happens");
+    check(n_26b66 == 0 && n_285b0 == 0, "G6 but a taken latch bars both");
+    check(sis_ram_3a4[0] == 0u, "G6 and the latch keeps its holder");
+    check(n_15884 == 1 && r->mode == 6u, "G6 and the rest of the arm ran");
+
+    /* G7: AND A STATUS OF 2, which is barred whatever the latch holds.
+     * reset() leaves the status zero, so dropping this test passed too. */
+    r = reset(0, 0x00);
+    r->region = 0x5Au;
+    r->status = 2u;
+    sis_ram_3a4[0] = 0xFFu;
+    sis_tile_x = 72u;
+    sis_tile_y = 100u;
+    sis_prev_tile_x = 72;
+    sis_prev_tile_y = 63;
+    n_26b66 = 0;
+    n_285b0 = 0;
+    sis_region_update(r);
+    check(r->region == 0xFFu, "G7 the crossing still happens");
+    check(n_26b66 == 0 && n_285b0 == 0, "G7 but a status of 2 bars both");
+    check(sis_ram_3a4[0] == 0xFFu, "G7 and the latch is left clear");
+
+    /* G8: A SAVED REGION OF 5 ON LEVEL 0, which must take the TABLE and
+     * not the origin: the arm names 3 and 4 and nothing else. Widening
+     * it to 5 passed every vector above. MEASURED. */
+    r = reset(0, 0x00);
+    r->region = 5u;
+    sis_tile_x = 72u;
+    sis_tile_y = 100u;
+    sis_prev_tile_x = 72;
+    sis_prev_tile_y = 63;
+    sis_region_update(r);
+    check(r->region == 0xFFu, "G8 the crossing still happens");
+    check(r->vel_x.all == 0x00020000u,
+          "G8 and region 5 on level 0 takes the table");
+
+    /* G4: AND THE STANDING-STILL RETURN, which the board differential
+     * covers and which costs one line here: equal tiles leave the
+     * region alone whatever the tables say. */
+    r = reset(0, 0x00);
+    r->region = 0x5Au;
+    sis_tile_x = 72u;
+    sis_tile_y = 63u;
+    sis_prev_tile_x = 72;
+    sis_prev_tile_y = 63;
+    sis_region_update(r);
+    check(r->region == 0x5Au, "G4 an unchanged tile changes no region");
+}
+
 int main(void)
 {
     group_a_other_levels();
@@ -413,6 +627,7 @@ int main(void)
     group_d_walk();
     group_e_flavor();
     group_f_table();
+    group_g_finish();
 
     if (fails != 0) {
         printf("test_region: %d failure(s)\n", fails);

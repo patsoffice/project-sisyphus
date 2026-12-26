@@ -999,6 +999,18 @@ let rows = [
         "from": 6200, "arm": [[0x400760, 0x01]],
     },
     #{
+        // The region-crossing detector. It walks a per-level list of
+        // boundary lines and fires on the one the marble stepped off,
+        // so its cost is "how far down the list" and varies by more
+        // than most rows: level 3 has 22 records and level 0 has 10.
+        //
+        // PLANTED FROM A FRAME WHERE THE TWO TILE CELLS DIFFER, which
+        // is what gets past $136A6; a frame where the marble has not
+        // changed tile measures an early return and nothing else.
+        "name": "1365C", "at": 0x1365C, "shim": "rom3_1365c",
+        "from": 2400, "args": [0x400018],
+    },
+    #{
         // The type $29 projection, the same isometric transform three
         // families run and the only one whose position is two signed
         // tile BYTES rather than a pair of fixed-point longs. Record 0

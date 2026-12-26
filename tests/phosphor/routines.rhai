@@ -105,6 +105,18 @@ fn routines(AT, LEN) {
         // FIXED address rather than one it was handed, so neither
         // `inputs` (read before the call) nor `outputs` (based on an
         // argument) can see it. That is what `after` is for.
+        // UNREACHABLE NOW, AND $1365C IS WHY. Two call sites reach this
+        // entry and both are inside substituted routines: $13334 and
+        // $1365C. Our $1365C calls sis_palette_push directly rather
+        // than through rom3_26b66, so no call enters the shim at any
+        // frame. Measured, not assumed: the control leg reaches the
+        // entry twice at frame 1400 and the substituted leg zero times.
+        //
+        // NOT `abtest: false`, which would say the two machines are at
+        // different times. There is no call to compare at any time.
+        // What still has teeth is oracle_effects, which plants the call
+        // rather than waiting for one, and tests/test_palette.c.
+        "unreachable": true,
         "name": "26B66",
         "control": 0x26B66,
         // sis_palette_push since the rewrite. The names before it were
@@ -682,6 +694,18 @@ fn routines(AT, LEN) {
         // row for the same routine fails that break at one byte on
         // both probes, which is the difference between a declared
         // witness and every write below the stack floor.
+        // UNREACHABLE NOW, FOR THE SAME REASON AS $26B66 ABOVE: every
+        // caller is substituted. $15BD0, $1924E and $1365C all reach
+        // this entry in the ROM and all three are ours, so the award
+        // arrives as a direct call to sis_award. Measured: the control
+        // leg reaches the entry once at frame 1380 and the substituted
+        // leg zero times.
+        //
+        // THE TEETH NOTE ABOVE IS WHY THIS IS NOT A LOSS. It already
+        // recorded that this row cannot see +$D8 and that the effects
+        // row can, so the effects row was carrying the routine before
+        // the entry went away.
+        "unreachable": true,
         "name": "285B0",
         "control": 0x285B0,
         "port": "sis_award",

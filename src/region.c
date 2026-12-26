@@ -19,6 +19,10 @@
 #include "sndcue.h"
 #include "romdata.h"
 #include "scriptdata.h"
+#include "cpuops.h"
+#include "drive.h"
+#include "palette.h"
+#include "score.h"
 
 /* $13966, tagged for tools/audit.py (FUN_00013966).
  *
@@ -108,5 +112,286 @@ void sis_region_entered(const struct sis_player_rec *rec)
         sis_sound_request((int32_t)sis_sndcue[(int32_t)(int8_t)attr
                                               + SIS_SNDCUE_BIAS]);
         sis_script_run(d);
+    }
+}
+
+/* THE REGION BYTE THAT MEANS THE MARBLE LEFT THE COURSE. $1379A tests
+ * for it after the write, and a live record carrying it in ONE of its
+ * two region bytes is a finish line rather than a terminator: eight of
+ * the cartridge's 92 do. */
+#define SIS_REGION_OFF 0xFFu
+
+/* THE MODE A FALLEN MARBLE TAKES, and the countdown it waits out. */
+#define SIS_REGION_FALL_MODE 6u
+#define SIS_REGION_FALL_WAIT 0x1Eu
+
+/* WHERE A LEVEL 0 MARBLE GOES WHEN IT LEAVES FROM REGION 3 OR 4: the
+ * origin, rather than the table. $1380E and $13816 test the region it
+ * was in BEFORE the crossing, not the one it just took. */
+#define SIS_REGION_L0_HOME_A 3
+#define SIS_REGION_L0_HOME_B 4
+
+/* THE TWO ARMS LEVEL 3'S REGION 4 REACHES, and the flavors that pick
+ * them. $138CC and $138DE compare a drive record's flavor against these
+ * and plant a script address; the addresses are cartridge addresses,
+ * which is the one literal src/ carries, the same way
+ * SIS_ACTOR_ANIM_REST does. */
+#define SIS_REGION_FLAVOR_B 0x0Bu
+#define SIS_REGION_FLAVOR_D 0x0Du
+#define SIS_REGION_SCRIPT_B 0x1D752u
+#define SIS_REGION_SCRIPT_D 0x1D798u
+#define SIS_REGION_LEVEL3_MARK 4u
+
+/* THE PALETTE SET $26B66 IS ASKED FOR, as $137C8 builds it: the player
+ * index, plus two if the level is past the first, plus four. */
+#define SIS_REGION_SET_BASE 4
+#define SIS_REGION_SET_LATER 2
+
+/* THE AWARD $285B0 IS ASKED FOR: twice the level, plus three. */
+#define SIS_REGION_AWARD_BASE 3
+
+/* Read a position cell the way $13680 and $13704 do. THE ROM LOADS
+ * sis_tile_x AND sis_tile_y WITH `movea.w`, WHICH SIGN-EXTENDS, and
+ * then compares with signed branches. Both cells are unsigned words in
+ * the map and $121FC plants $FFFF in them, so the sign is not
+ * academic: an unsigned read of that value compares as 65535 where the
+ * 68010 compares as -1, and $13786's direction test goes the other
+ * way. */
+static int16_t tile_now_x(void)
+{
+    return (int16_t)sis_tile_x;
+}
+
+static int16_t tile_now_y(void)
+{
+    return (int16_t)sis_tile_y;
+}
+
+/* THE FINISH ARM. The marble has crossed into the region that is not a
+ * region: hand out the set, pay the award, park the position and cue. */
+static void region_left_course(struct sis_player_rec *rec, int8_t was)
+{
+    /* THE PAIR IS ONE-SHOT ACROSS BOTH PLAYERS. $4003A4 holds the index
+     * of whoever took it and $FF means nobody has; a record whose status
+     * is 2 is barred whatever the latch says. */
+    if ((int8_t)sis_ram_3a4[0] == -1 && rec->status != 2u) {
+        sis_ram_3a4[0] = rec->index;
+        sis_palette_push((int16_t)((int16_t)(int8_t)rec->index
+                                   + (sis_level > 0u ? SIS_REGION_SET_LATER : 0)
+                                   + SIS_REGION_SET_BASE));
+        sis_award(rec, (int32_t)(int16_t)sis_level * 2 + SIS_REGION_AWARD_BASE);
+    }
+
+    rec->unk_6D = rec->unk_6E;
+    rec->unk_6E = 0xFFu;
+    sis_15884();
+    rec->mode = SIS_REGION_FALL_MODE;
+
+    /* LEVEL 0 SENDS THE MARBLE TO THE ORIGIN FROM TWO OF ITS REGIONS and
+     * to the table from the rest. The region tested is the one the
+     * marble HELD, saved at $136AA before the walk overwrote it. */
+    if (sis_level == 0u
+        && (was == SIS_REGION_L0_HOME_A || was == SIS_REGION_L0_HOME_B)) {
+        rec->vel_y.all = 0u;
+        rec->vel_x.all = 0u;
+    } else {
+        /* THE TILE GOES IN THE HIGH WORD, which is an `asl.l #16` over a
+         * sign-extended byte. Taking the unsigned word first is what the
+         * register holds after `ext.l`, and shifting a negative value
+         * left is undefined in C. */
+        uint16_t sx = (uint16_t)(int16_t)(int8_t)sis_crossing_spawn_x[sis_level];
+        uint16_t sy = (uint16_t)(int16_t)(int8_t)sis_crossing_spawn_y[sis_level];
+
+        rec->vel_x.all = (uint32_t)sx << 16;
+        rec->vel_y.all = (uint32_t)sy << 16;
+    }
+
+    rec->countdown = SIS_REGION_FALL_WAIT;
+    sis_sound_request(
+        (int32_t)sis_sndcue[(uint8_t)((int8_t)rec->index + SIS_SNDCUE_BIAS3)]);
+}
+
+/* LEVEL 3'S REGION 4 REACHES INTO THE DRIVE RECORDS. Every live one is
+ * poked: mode 4 is handed to $12F44, and mode 2 with one of two flavors
+ * takes a fresh script and a cue. */
+static void region_level3_mark(void)
+{
+    uint8_t i;
+
+    for (i = 0u; i != SIS_DRIVEREC_COUNT; i++) {
+        struct sis_drive_rec *d = &sis_driverec[i];
+
+        if (d->status != 1u) {
+            continue;
+        }
+        if (d->mode == 4u) {
+            sis_drive_op(d, 1, 0);
+        } else if (d->mode == 2u) {
+            if (d->flavor == SIS_REGION_FLAVOR_B) {
+                d->script_pc = SIS_REGION_SCRIPT_B;
+            } else if (d->flavor == SIS_REGION_FLAVOR_D) {
+                d->script_pc = SIS_REGION_SCRIPT_D;
+            }
+            /* THE SECOND TEST IS NOT AN `else` ON THE FIRST. $138EE asks
+             * the flavor again, so a record whose flavor is neither
+             * value falls through both and is left alone, and one whose
+             * flavor matches takes the cue AND the script. */
+            if (d->flavor == SIS_REGION_FLAVOR_D
+                || d->flavor == SIS_REGION_FLAVOR_B) {
+                sis_sound_request((int32_t)sis_sndcue[(uint8_t)(
+                    (int8_t)d->region + SIS_SNDCUE_BIAS2)]);
+                sis_script_run(d);
+            }
+        }
+    }
+}
+
+/* $1365C, tagged for tools/audit.py (FUN_0001365c).
+ *
+ * THE MARBLE HAS MOVED BETWEEN TILES: FIND WHICH BOUNDARY IT LEFT.
+ * $13694 compares the tile the marble is on now against the tile it was
+ * on before the frame's motion, and nothing happens unless they differ.
+ *
+ * EACH RECORD IS A LINE OF TILES, whose shape romdata.h has. What
+ * matters here is that a record fires when the PREVIOUS tile was
+ * somewhere on the line and the CURRENT tile is not: the marble was
+ * standing on the boundary and has stepped off it, and the side it
+ * stepped to is what names the new region.
+ *
+ * THE TEST IS `on_prev AND NOT on_now`, which $1376E builds out of an
+ * `seq`, a `neg.b` and an `and.l` rather than a branch. Reading it the
+ * other way round, as crossing ONTO the line, inverts the whole routine
+ * and is the mistake the cells invite: $40069A is the PREVIOUS tile,
+ * written at $1220C from the position saved before the move, and
+ * $400696 is where the marble ended up.
+ *
+ * THE WALK STOPS ON A RECORD WHOSE BOTH REGION BYTES ARE $FF, and
+ * $1394A tests for that at the BOTTOM: the terminator goes through the
+ * crossing test like every other record. It cannot fire, its x byte
+ * being -1 and its limit -1, so its span is empty.
+ *
+ * ONLY THE FIRST RECORD THAT FIRES COUNTS. Every arm ends in a return,
+ * so a marble that steps off two boundaries at once takes the region of
+ * whichever comes first in the level's list.
+ *
+ * THREE OF THIS ROUTINE'S PARTS CANNOT BE BROKEN OBSERVABLY, and all
+ * three are kept because they are what the 68010 does:
+ *
+ *   - THE EARLY RETURN AT $136A6. Deleting it changes nothing, because
+ *     with the two tiles equal every cell is on_now exactly when it is
+ *     on_prev, so `on_prev AND NOT on_now` is false for every record of
+ *     every list. It is a shortcut and not a guard.
+ *   - THE CURRENT-TILE HALF OF EACH GATE ($136F6 and $13704). Firing
+ *     requires the PREVIOUS tile to lie on the line, which already
+ *     implies the gate's other half, so the current-tile test can admit
+ *     records that then fail the crossing test and can never exclude
+ *     one that would have passed it.
+ *   - TESTING THE TERMINATOR AT THE BOTTOM rather than the top, for the
+ *     reason above: its span is empty.
+ *
+ * All three were broken deliberately and all three passed 1,174
+ * vectors. MEASURED. */
+void sis_region_update(struct sis_player_rec *rec)
+{
+    const struct sis_crossing *line;
+    int8_t was;
+
+    if (tile_now_x() == sis_prev_tile_x && tile_now_y() == sis_prev_tile_y) {
+        return;
+    }
+
+    was = (int8_t)rec->region;
+
+    for (line = sis_crossing[sis_level];; line++) {
+        int16_t x = (int16_t)line->x;
+        int16_t y = (int16_t)line->y;
+        int16_t limit = (int16_t)line->limit;
+        int along_x = x < 0;
+        int16_t at;
+        int on_now = 0;
+        int on_prev = 0;
+
+        /* BOTH BYTES ARE NEGATED, and in the cartridge only one of the
+         * two negations can matter: no record has both bytes negative.
+         * romdata.py checks that, so dropping either agrees with Atari
+         * on all 92 records today and on nothing added later.
+         *
+         * IT IS A SIXTEEN-BIT NEGATION AND absl_l CANNOT SPELL IT.
+         * $136C2 tests the WORD and $136C6 negates a long the two
+         * instructions before it ZERO-extended, so the long `neg.l`
+         * runs on is positive and only its low word is taken back out
+         * at $136D2. absl_l tests the LONG's sign, which for a
+         * zero-extended negative word is clear, so it returns the value
+         * untouched: the first vector of diff_1365c caught exactly that
+         * and read 90 where Atari reads 0. MEASURED.
+         *
+         * No overflow is reachable: both bytes widen from int8_t, so
+         * the -32768 case `-x` cannot represent does not arise. */
+        if (y < 0) {
+            y = (int16_t)-y;
+        }
+        if (along_x) {
+            /* X IS KNOWN NEGATIVE HERE, along_x being that very test.
+             * The ROM asks twice as well, $136D8 setting the flag and
+             * $136DE testing the same word again, but a guard whose
+             * condition cannot be false is a guard that cannot fail:
+             * cppcheck says so and it is right. */
+            x = (int16_t)-x;
+            if (y != tile_now_y() && y != sis_prev_tile_y) {
+                goto next;
+            }
+            at = x;
+        } else {
+            if (x != tile_now_x() && x != sis_prev_tile_x) {
+                goto next;
+            }
+            at = y;
+        }
+
+        for (; at <= limit; at++) {
+            /* THE CASTS ARE FOR clang-tidy AND NOT FOR THE VALUES. Both
+             * arms of each ternary are already int16_t and the promotion
+             * to int is C's, not a widening this code asked for; every
+             * value in play came from an int8_t. */
+            int16_t cx = (int16_t)(along_x ? at : x);
+            int16_t cy = (int16_t)(along_x ? y : at);
+
+            if (cx == tile_now_x() && cy == tile_now_y()) {
+                on_now = 1;
+            }
+            if (cx == sis_prev_tile_x && cy == sis_prev_tile_y) {
+                on_prev = 1;
+            }
+        }
+
+        if (!on_prev || on_now) {
+            goto next;
+        }
+
+        /* WHICH SIDE THE MARBLE LANDED ON. The comparison is against the
+         * line's own fixed coordinate and the boundary tile itself
+         * counts as below: $13782 is `ble` and $13788 is `bgt`. */
+        if (along_x ? tile_now_y() <= y : tile_now_x() <= x) {
+            rec->region = line->below;
+        } else {
+            rec->region = line->above;
+        }
+
+        if (rec->region == SIS_REGION_OFF) {
+            region_left_course(rec, was);
+        } else if (rec->region == SIS_REGION_LEVEL3_MARK && sis_level == 3u) {
+            region_level3_mark();
+        }
+
+        if (was != (int8_t)rec->region) {
+            sis_region_entered(rec);
+        }
+        return;
+
+next:
+        if (line->below == SIS_CROSSING_TERMINATOR
+            && line->above == SIS_CROSSING_TERMINATOR) {
+            return;
+        }
     }
 }

@@ -1460,6 +1460,43 @@ let rows = [
         "density": "313 calls by frame 1001, from a census",
     },
     #{
+        // $1365C, the region-crossing detector, from a played game:
+        // attract reaches it but a recording crosses far more
+        // boundaries, and every arm it has is downstream of a crossing.
+        //
+        // THE FINISH ARM IS WHAT THIS ROW IS FOR. diff_1365c asserts
+        // the region byte and nothing else, so the palette push, the
+        // award, the two position longs, the countdown and the cue are
+        // all outside it; this compares every write below the stack
+        // floor and picks them up.
+        //
+        // TWENTY PROBES AND NOT FORTY, AND THE REASON IS $13966'S. At
+        // 40 the window reaches frames where a mode 4 drive record of
+        // flavor $0B or $0D goes through $13966's script plant, and
+        // that plant writes SIS_OFF(sis_script_scr0b): OUR copy of the
+        // stream, at an address that is not $1D766. Three probes then
+        // differ in drive records 2, 3 and 4 at +$37, which is the low
+        // three bytes of the cursor, with the ROM holding $0001D772 and
+        // ours $000380FE.
+        //
+        // THAT IS $13966'S DIVERGENCE AND NOT THIS ROUTINE'S, and its
+        // own row says in as many words that it never reaches the
+        // script plant and that "a window that reaches one would be
+        // worth finding". This is that window. $1365C plants Atari's
+        // own $1D752 and $1D798 instead, so its arm agrees; the
+        // oracle has no way to exclude a range, only `also` to add
+        // one, so the row stops short of the plant and
+        // project-sisyphus-az3t carries the finding.
+        "name": "1365C",
+        "at": 0x1365C,
+        "port": "sis_region_update",
+        "nargs": 1,
+        "movie": "full_playthrough",
+        "from": 1200,
+        "probes": 20,
+        "density": "every tile change on a played course",
+    },
+    #{
         // $1844A, the level 4 wave driver. Gated on the level word
         // holding 3 AND the arm byte at $400760, so attract never
         // enters it and no row in routines.rhai can reach it.

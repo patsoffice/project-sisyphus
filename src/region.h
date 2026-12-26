@@ -48,4 +48,9 @@ struct sis_player_rec;
 
 void sis_region_entered(const struct sis_player_rec *rec);
 
+/* $1365C, THE DETECTOR THE NOTE ABOVE DESCRIBES. One player record, no
+ * answer: if the marble changed tile this frame, find the boundary it
+ * stepped off and write the region on the side it landed. */
+void sis_region_update(struct sis_player_rec *rec);
+
 #endif /* SISYPHUS_REGION_H */
