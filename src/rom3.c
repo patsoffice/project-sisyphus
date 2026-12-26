@@ -600,6 +600,18 @@ rom3_1953e(struct sis_mini_rec *rec)
     sis_mini_face(rec);
 }
 
+/* $14C46: two band longs, which the ROM reads at $18(SP) and $1C(SP)
+ * after pushing five registers and this shim reads where C puts them.
+ * Only the LOW BYTE of each is read, by `move.b (0x1B,SP)` and
+ * `move.b (0x1F,SP)`. Its one call site is $14546 inside $144E4, which
+ * is Atari's, so the entry patch is what carries this. */
+void rom3_14c46(int32_t from, int32_t to);
+
+__attribute__((section(".rom3_shim"))) void rom3_14c46(int32_t from, int32_t to)
+{
+    sis_actor_spawn(from, to);
+}
+
 /* $15670: one actor record at $28(SP) in the ROM, which pushes nine
  * registers. Its one call site is inside our own $15148, so this patch
  * is for the entry rather than for a caller we cannot reach. */

@@ -223,7 +223,12 @@ void sis_actor_tick_all(void)
  * and again at $151DE. Both the compare and the store, which is why it is
  * one name: a port that spelled only the store would still agree with
  * every fixture, because the compare's job is to make the arm idempotent
- * rather than to decide anything. */
+ * rather than to decide anything.
+ *
+ * AND $14CC4 AND $14CCA, which plant it in both fields when a record is
+ * spawned. Three sites rather than two, so the name covers the whole
+ * life of the field: a spawn writes it, the stop arm compares against it
+ * and writes it back. */
 #define SIS_ACTOR_ANIM_REST 0x20C18u
 
 /* HOW FAR THE CHASE WILL LOOK, in the units its own metric reports.
@@ -246,6 +251,110 @@ static sis_ptr sis_actor_next(const struct sis_actor_rec *rec)
         SIS_AS_CONST(struct sis_waypoint, rec->path_at);
 
     return rec->path + (uint32_t)((int32_t)at->next * 4);
+}
+
+/* $14C46, tagged for tools/audit.py (FUN_00014c46).
+ *
+ * THE ACTORS THE COURSE SCROLLS IN AND OUT. Given the band the scroll
+ * just left and the one it reached, it walks this level's spawn list
+ * placing an actor for every entry the move crossed into, then sweeps
+ * the four records removing any whose own band the move crossed out of.
+ *
+ * THE BAND PAIR IS TWO EDGES. $14C6A spawns when the new band equals
+ * EITHER edge and the old one was outside both, so an entry fires on the
+ * way past either end rather than on entering a span. The record keeps
+ * both edges in +$52 and +$54 and the sweep at $14D8C reads them back:
+ * removal needs the edge the record came in on, which the entry is no
+ * longer around to supply.
+ *
+ * THE ALLOCATOR IS ASKED BEFORE THE ENTRY IS TESTED, which is why the
+ * order here is not the obvious one. $14C56 calls $14BCE at the top of
+ * every iteration and BREAKS OUT of the whole walk on -1, so a full
+ * record table stops the walk at the first entry rather than skipping to
+ * the next: a level whose later entries would not have fired is still
+ * cut short. Testing the entry first would place more actors.
+ *
+ * THE LISTS ARE C ARRAYS. tools/romdata.py transcribes the $2257A
+ * directory and the six lists behind it, checking every chain address
+ * against the region mobrec.h bounded; the chains themselves stay in ROM
+ * because +$4E holds one at runtime. romdata.h carries the argument.
+ *
+ * THREE OF THE SIX LEVELS HAVE NO ENTRIES AT ALL: the transcription
+ * counts 0, 3, 2, 0, 0 and 4. Level 0 opening with a terminator is what
+ * diff_14c46.rhai's r0 reads. */
+void sis_actor_spawn(int32_t from, int32_t to)
+{
+    const struct sis_actor_spawn *e = sis_actspawn[sis_level];
+    unsigned k;
+
+    for (; e->band_lo != -1; e++) {
+        struct sis_actor_rec *rec;
+        const struct sis_waypoint *first;
+        sis_ptr got = sis_rom_14bce();
+        uint8_t i;
+
+        if (got == 0xFFFFFFFFu) {
+            break;
+        }
+        if (sis_rom_14c0c(e) != 0
+            || (to != e->band_lo && to != e->band_hi)
+            || (from >= e->band_lo && e->band_hi >= from)) {
+            continue;
+        }
+
+        rec = SIS_AS(struct sis_actor_rec, got);
+        first = SIS_AS_CONST(struct sis_waypoint, e->path);
+
+        rec->path_at = e->path;
+        rec->path = e->path;
+        rec->region = e->region;
+        rec->band_lo = (int16_t)e->band_lo;
+        rec->band_hi = (int16_t)e->band_hi;
+
+        /* $14CA6: the chain's FIRST stop places the record, a whole tile
+         * per cell and half a tile into it. */
+        rec->pos_x.all = (uint32_t)((int32_t)first->cell_x * 0x80000
+                                    + 0x40000);
+        rec->pos_y.all = (uint32_t)((int32_t)first->cell_y * 0x80000
+                                    + 0x40000);
+
+        /* The bird record's position triple sits where the player
+         * record's does, which SIS_MOB_HEAD_AGREES(sis_actor_rec)
+         * asserts; birds.c reaches this entry the same way. */
+        sis_publish_point((const struct sis_player_rec *)(const void *)rec);
+        rec->ground.all = sis_ground(1);
+
+        rec->vel_y.all = 0;
+        rec->vel_x.all = 0;
+        rec->status = 1u;
+        rec->mode = 0u;
+        rec->screen.all = 0;
+        for (i = 0; i != 5u; i++) {
+            rec->sight[i].first = 0;
+        }
+        rec->anim_home = SIS_ACTOR_ANIM_REST;
+        rec->anim = SIS_ACTOR_ANIM_REST;
+        rec->step = 1;
+        rec->tick = 0u;
+        rec->rate = 2u;
+
+        sis_actor_sight(rec);
+        sis_mob_add(4, (int32_t)(int8_t)rec->index);
+    }
+
+    /* $14D7A: AND THE RECORDS THE SCROLL HAS LEFT BEHIND. The status
+     * test is against ZERO and not against 1, so a record in any live
+     * state is a candidate. */
+    for (k = 0; k != SIS_ACTORREC_COUNT; k++) {
+        struct sis_actor_rec *o = &sis_actorrec[k];
+
+        if (o->status != 0u
+            && ((from == o->band_lo && to < o->band_lo)
+                || (from == o->band_hi && o->band_hi < to))) {
+            o->status = 0u;
+            sis_mob_remove(4, (int32_t)(int8_t)o->index);
+        }
+    }
 }
 
 /* $15670, tagged for tools/audit.py (FUN_00015670).

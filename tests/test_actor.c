@@ -64,6 +64,54 @@ void sis_rom_15460(struct sis_actor_rec *rec)
     n_15460++;
 }
 
+/* $14C46's FOUR REMAINING CALLEES, two of them still the ROM's. The
+ * allocator and the already-out test are leaves this commit did not
+ * take, and the two motion-object calls are display_mob.c's, which is
+ * not linked here.
+ *
+ * THE ALLOCATOR IS A FIXTURE AND NOT A COUNTER, because what it answers
+ * decides where the record lands: a test that could not choose the slot
+ * could not read the walk's own break on a full table. `alloc_at` is
+ * what it hands back and `alloc_fail` turns it into the -1 the walk
+ * stops on. */
+static int n_14bce;
+static int n_14c0c;
+static sis_ptr alloc_at;
+static int alloc_fail;
+static int already_out;
+static int n_mob_add;
+static int n_mob_remove;
+static int32_t mob_add_type;
+static int32_t mob_add_index;
+static int32_t mob_remove_index;
+
+sis_ptr sis_rom_14bce(void)
+{
+    n_14bce++;
+    return alloc_fail ? 0xFFFFFFFFu : alloc_at;
+}
+
+int32_t sis_rom_14c0c(const struct sis_actor_spawn *entry)
+{
+    (void)entry;
+    n_14c0c++;
+    return already_out;
+}
+
+void sis_mob_add(int32_t type, int32_t index)
+{
+    mob_add_type = type;
+    mob_add_index = index;
+    n_mob_add++;
+}
+
+void sis_mob_remove(int32_t type, int32_t index)
+{
+    (void)type;
+    mob_remove_index = index;
+    n_mob_remove++;
+}
+
 /* $15FE6, which only $15670's two-player tie-break reaches. The host
  * groups stage one player, so this counts calls and answers zero; the
  * board differential is where the real comparison is checked. */
@@ -233,6 +281,16 @@ static void stage(uint8_t mode)
     sis_slots[0].pos_x.all = 0x400000;
     sis_slots[0].pos_y.all = 0;
     n_15460 = 0;
+    n_14bce = 0;
+    n_14c0c = 0;
+    alloc_at = SIS_OFF(a);
+    alloc_fail = 0;
+    already_out = 0;
+    n_mob_add = 0;
+    n_mob_remove = 0;
+    mob_add_type = -1;
+    mob_add_index = -1;
+    mob_remove_index = -1;
     n_cue = 0;
     n_15884 = 0;
     n_rspawn = 0;
@@ -1843,6 +1901,295 @@ int main(void)
         sis_actor_target(q);
         assert(n_15fe6 == 0);
         assert(q->target == 7);
+    }
+
+    /* ---- R: $14C46's spawn and removal, band by band --------------- */
+    {
+        /* LEVEL 1 IS THE ONE WITH ENTRIES, and its three are what these
+         * cases read: (5, $1E, $2260A, region 3), (5, $1F, $22642,
+         * region 3) and (6, $22, $2267A, region 4). The transcription in
+         * atari-assets/ is the ROM's and diff_14c46.rhai's r1 vector,
+         * written against the board before this port existed, asserts
+         * the third of them to the byte.
+         *
+         * THE STUBBED ALLOCATOR IS WHAT MAKES THESE READABLE: it hands
+         * back a slot this test chose, so the record a spawn lands in is
+         * known rather than whichever the ROM's table had free. */
+        struct sis_actor_rec *r;
+
+        /* R1: A BAND REACHING THE LOW EDGE FROM OUTSIDE SPAWNS. Band 5
+         * is entry 0's low edge and entry 1's; coming from 0, both are
+         * outside, so two entries fire and the second overwrites the
+         * first in the one slot this allocator offers. */
+        stage(0);
+        sis_level = 1;
+        r = actor();
+        r->status = 0;
+        /* POISONED FIRST, or the sight assertion below proves nothing:
+         * stage() memsets the image, so five zero words agree with a
+         * spawn that cleared none of them. */
+        {
+            unsigned si;
+
+            for (si = 0; si != 5u; si++) {
+                r->sight[si].first = 0x3C3C;
+            }
+        }
+        sis_actor_spawn(0, 5);
+        assert(n_mob_add == 2);
+        assert(mob_add_type == 4);
+        assert(r->path == 0x22642u);
+        assert(r->path_at == 0x22642u);
+        assert(r->region == 3u);
+        assert(r->band_lo == 5);
+        assert(r->band_hi == 0x1F);
+        assert(r->status == 1u);
+        assert(r->mode == 0u);
+        assert(r->vel_x.all == 0 && r->vel_y.all == 0);
+        assert(r->step == 1);
+        assert(r->tick == 0u);
+        assert(r->rate == 2u);
+        assert(r->anim == 0x20C18u);
+        assert(r->anim_home == 0x20C18u);
+        assert(r->screen.all == 0);
+        /* AND ALL FIVE SIGHT TRIPLES, not just the first: $14CB2 counts
+         * to 5. Clearing one passed every gate until this line. */
+        {
+            unsigned si;
+
+            for (si = 0; si != 5u; si++) {
+                assert(r->sight[si].first == 0);
+            }
+        }
+
+        /* R2: AND THE THIRD ENTRY ALONE, which is the one the board
+         * vector pins. Band 6 is its low edge and no other entry's, and
+         * the position is the chain's first stop a whole tile per cell
+         * with half a tile added.
+         *
+         * THE CHAIN HAS TO BE STAGED HERE and is not in the board
+         * vector. The stops live in the cartridge at $2267A and the host
+         * image is blank there, so without this the position comes out
+         * $40000 twice over: the half-tile and nothing else. The cell
+         * pair is the ROM's, read back off r1's own expected position,
+         * which is how this case tests the arithmetic rather than the
+         * data. tools/romdata.py checks the data. */
+        stage(0);
+        sis_level = 1;
+        r = actor();
+        r->status = 0;
+        wr32(0x2267Au, 0x3D330000u);
+        sis_actor_spawn(0, 6);
+        assert(n_mob_add == 1);
+        assert(r->path == 0x2267Au);
+        assert(r->region == 4u);
+        assert(r->band_lo == 6);
+        assert(r->band_hi == 0x22);
+        assert(r->pos_x.all == 0x1EC0000u);
+        assert(r->pos_y.all == 0x19C0000u);
+
+        /* R3: THE HIGH EDGE FIRES TOO, which is what makes the pair two
+         * thresholds rather than a span. Band $22 is entry 2's high edge
+         * and coming from $30 is outside both of them. */
+        stage(0);
+        sis_level = 1;
+        r = actor();
+        r->status = 0;
+        wr32(0x2267Au, 0x3D330000u);
+        sis_actor_spawn(0x30, 0x22);
+        assert(n_mob_add == 1);
+        assert(r->path == 0x2267Au);
+        assert(r->pos_x.all == 0x1EC0000u);
+
+        /* AND A NEGATIVE CELL REACHES THE RECORD, because $14CAA and
+         * $14CB6 sign-extend the stop's bytes: cell -1 puts the record
+         * half a tile BELOW the origin rather than $7F tiles above it. */
+        stage(0);
+        sis_level = 1;
+        r = actor();
+        r->status = 0;
+        wr32(0x2267Au, 0xFFFE0000u);
+        sis_actor_spawn(0x30, 0x22);
+        assert(r->pos_x.all == (uint32_t)(-0x80000 + 0x40000));
+        assert(r->pos_y.all == (uint32_t)(-0x100000 + 0x40000));
+
+        /* R4: AND A MOVE FROM INSIDE DOES NOT. Band $10 is between entry
+         * 2's edges, so reaching $22 from there is a move the entry has
+         * already seen: nothing spawns. */
+        stage(0);
+        sis_level = 1;
+        r = actor();
+        r->status = 0;
+        sis_actor_spawn(0x10, 0x22);
+        assert(n_mob_add == 0);
+        assert(r->status == 0u);
+
+        /* R5: AND A BAND MATCHING NEITHER EDGE DOES NOT. */
+        stage(0);
+        sis_level = 1;
+        r = actor();
+        r->status = 0;
+        sis_actor_spawn(0, 7);
+        assert(n_mob_add == 0);
+
+        /* R6: AN ENTRY ALREADY OUT IS SKIPPED, which is $14C0C's whole
+         * job, and the allocator is still asked first: three entries,
+         * three allocator calls, no spawn. */
+        stage(0);
+        sis_level = 1;
+        r = actor();
+        r->status = 0;
+        already_out = 1;
+        sis_actor_spawn(0, 6);
+        assert(n_mob_add == 0);
+        assert(n_14c0c == 3);
+        assert(n_14bce == 3);
+
+        /* R7: A FULL TABLE STOPS THE WALK DEAD. The allocator answering
+         * -1 BREAKS rather than continuing, so the entry test never runs
+         * at all: $14C0C is not called once, where skipping to the next
+         * entry would call it three times. */
+        stage(0);
+        sis_level = 1;
+        r = actor();
+        r->status = 0;
+        alloc_fail = 1;
+        sis_actor_spawn(0, 6);
+        assert(n_mob_add == 0);
+        assert(n_14bce == 1);
+        assert(n_14c0c == 0);
+
+        /* R8: A LEVEL WITH NO ENTRIES PLACES NOTHING, and asks the
+         * allocator nothing either: level 0's list opens with the
+         * terminator, which the loop test reads before the body. That is
+         * diff_14c46.rhai's r0 on this side of the fence. */
+        stage(0);
+        sis_level = 0;
+        r = actor();
+        r->status = 0;
+        sis_actor_spawn(0, 5);
+        assert(n_mob_add == 0);
+        assert(n_14bce == 0);
+
+        /* R9: AND EVERY LEVEL'S LIST TERMINATES. Six because the game
+         * has six, which romdata.h spells and this file does not
+         * include. Walking all six with a
+         * band that matches nothing reaches the end of each: a list
+         * whose terminator the transcription lost would run off the
+         * array, which ASan stops on. */
+        {
+            uint16_t lv;
+
+            for (lv = 0; lv != 6u; lv++) {
+                stage(0);
+                sis_level = lv;
+                r = actor();
+                r->status = 0;
+                sis_actor_spawn(0x7E, 0x7F);
+                assert(n_mob_add == 0);
+            }
+        }
+
+        /* R10: THE REMOVAL SWEEP, and it reads the band the record came
+         * in on. Leaving the low edge downward removes; leaving the high
+         * edge upward removes; anything else does not.
+         *
+         * THE RECORD IS sis_actorrec[0] AND NOT actor(), which is the
+         * trap this group fell into first: actor() hands back a scratch
+         * address of this file's own choosing while the sweep walks the
+         * real array at $401302, so a record staged through actor() is
+         * invisible to it and every row reported "kept". The spawn cases
+         * above are the other way round, the stubbed allocator naming
+         * whatever address they like. */
+        {
+            static const struct {
+                int32_t from;
+                int32_t to;
+                int gone;
+                const char *what;
+            } sweep[] = {
+                { 5, 4, 1, "off the low edge downward" },
+                { 5, 6, 0, "off the low edge upward is inside" },
+                { 0x1F, 0x20, 1, "off the high edge upward" },
+                { 0x1F, 0x1E, 0, "off the high edge downward is inside" },
+                { 6, 4, 0, "neither edge" },
+                { 4, 5, 0, "arriving at the low edge" },
+            };
+            unsigned i;
+
+            for (i = 0; i != sizeof sweep / sizeof sweep[0]; i++) {
+                stage(0);
+                sis_level = 0;          /* no entries, so only the sweep */
+                actor()->status = 0;
+                r = &sis_actorrec[0];
+                r->status = 1;
+                r->index = 2;
+                r->band_lo = 5;
+                r->band_hi = 0x1F;
+                sis_actor_spawn(sweep[i].from, sweep[i].to);
+                if (r->status != (sweep[i].gone ? 0u : 1u)) {
+                    printf("sweep row %u (%s): status %u\n", i,
+                           sweep[i].what, r->status);
+                }
+                assert(r->status == (sweep[i].gone ? 0u : 1u));
+                assert(n_mob_remove == (sweep[i].gone ? 1 : 0));
+                if (sweep[i].gone) {
+                    assert(mob_remove_index == 2);
+                }
+            }
+        }
+
+        /* R11a: A STATUS THAT IS NEITHER 0 NOR 1 IS STILL REMOVED, which
+         * is the whole reason $14D80 tests against ZERO rather than
+         * against 1. Nothing caught that distinction until this case:
+         * every other row here stages a 1 or a 0, and both readings
+         * agree on those two. */
+        stage(0);
+        sis_level = 0;
+        actor()->status = 0;
+        r = &sis_actorrec[0];
+        r->status = 2;
+        r->index = 5;
+        r->band_lo = 5;
+        r->band_hi = 0x1F;
+        sis_actor_spawn(5, 4);
+        assert(r->status == 0u);
+        assert(n_mob_remove == 1);
+        assert(mob_remove_index == 5);
+
+        /* R11: AND A DEAD RECORD IS NOT REMOVED TWICE. The sweep tests
+         * the status against ZERO, so a record already cleared is passed
+         * over and the motion-object call does not run again. */
+        stage(0);
+        sis_level = 0;
+        r = &sis_actorrec[0];
+        r->status = 0;
+        r->band_lo = 5;
+        r->band_hi = 0x1F;
+        sis_actor_spawn(5, 4);
+        assert(n_mob_remove == 0);
+
+        /* R12: AND THE SWEEP COVERS ALL FOUR SLOTS, not just the one
+         * actor() names: each in turn is staged alone and removed. */
+        {
+            unsigned slot;
+
+            for (slot = 0; slot != SIS_ACTORREC_COUNT; slot++) {
+                stage(0);
+                sis_level = 0;
+                actor()->status = 0;
+                sis_actorrec[slot].status = 1;
+                sis_actorrec[slot].index = (uint8_t)slot;
+                sis_actorrec[slot].band_lo = 5;
+                sis_actorrec[slot].band_hi = 0x1F;
+                sis_actor_spawn(5, 4);
+                assert(sis_actorrec[slot].status == 0u);
+                assert(n_mob_remove == 1);
+                assert(mob_remove_index == (int32_t)slot);
+            }
+        }
+
+        sis_level = 0;
     }
 
     printf("test_actor: ok\n");

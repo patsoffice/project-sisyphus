@@ -1234,9 +1234,25 @@ let rows = [
         // whole of its coverage and nothing compared it on the board at
         // all. Kept at 40 probes so a denser recording raises the count
         // without an edit.
+        // AND IT IS SUBSTITUTED NOW, so this row compares our C against
+        // Atari's rather than sitting dormant. It reads ONE probe where
+        // the scan above found three: 17 of the window's calls write
+        // nothing and 28 more are dropped for crossing a frame, which
+        // the drop rule did not do when that scan was written. Arming
+        // the level to 1 and planting a band move of (5, 6) at 9040
+        // reads one as well, so this window is kept.
+        //
+        // THAT ONE PROBE IS A REMOVAL, measured rather than assumed. It
+        // fails the row on the removal reading its two edges the other
+        // way round and on the sweep not firing at all; it sees NOTHING
+        // of the spawn arm, passing on a half-tile offset dropped, the
+        // rate and the step swapped, the band pair read as a span, and
+        // the spawn leaving the record dead. diff_14c46.rhai's three
+        // vectors and test_actor.c's group R are what cover the spawn,
+        // and a row that could not reach it is worth saying so about.
         "name": "14C46",
         "at": 0x14C46,
-        "port": "sis_foeplace",
+        "port": "sis_actor_spawn",
         "nargs": 2,
         "movie": "all_levels",
         "from": 2000,
@@ -1961,27 +1977,6 @@ let rows = [
         "density": "the four actor records, live from frame 179",
     },
     #{
-        // $14DEC, the nearest-stop search, on $15148's own window: it
-        // hangs off that routine's mode 5 and 6 arm and runs nowhere
-        // else.
-        //
-        // ONE LONG OF OUTPUT, the cursor at +$4A, which is the whole of
-        // what it writes.
-        //
-        // TWO PROBES, AND THAT IS WHAT THE ARM IS WORTH. Mode 5 and 6
-        // are where an actor has reached a marble and are rare: attract
-        // at 370 supplied no writing call at all, and so did the full
-        // playthrough at 12000. Forty probes were asked for and two came
-        // back.
-        //
-        // WHAT THOSE TWO CALLS CAN SEE WAS MEASURED, not assumed. They
-        // fail the row on the metric swapping its axes and on the cell
-        // shift being sixteen rather than nineteen; they do NOT see a
-        // tie displacing the leader, nor the chain ending on both bytes
-        // instead of either. So the row earns its place and does not
-        // carry the routine: diff_14dec.rhai's nine vectors and
-        // test_actor.c's group O, which sweeps all 256 cells, are what
-        // cover the rest.
         // $15670, the target search, planted on actor 0. Its whole
         // effect is +$56, +$1A and whatever $15460 does from there, and
         // it reads both the player slots and the other three actors, so
@@ -2031,6 +2026,27 @@ let rows = [
         "density": "MEASURED",
     },
     #{
+        // $14DEC, the nearest-stop search, on $15148's own window: it
+        // hangs off that routine's mode 5 and 6 arm and runs nowhere
+        // else.
+        //
+        // ONE LONG OF OUTPUT, the cursor at +$4A, which is the whole of
+        // what it writes.
+        //
+        // TWO PROBES, AND THAT IS WHAT THE ARM IS WORTH. Mode 5 and 6
+        // are where an actor has reached a marble and are rare: attract
+        // at 370 supplied no writing call at all, and so did the full
+        // playthrough at 12000. Forty probes were asked for and two came
+        // back.
+        //
+        // WHAT THOSE TWO CALLS CAN SEE WAS MEASURED, not assumed. They
+        // fail the row on the metric swapping its axes and on the cell
+        // shift being sixteen rather than nineteen; they do NOT see a
+        // tie displacing the leader, nor the chain ending on both bytes
+        // instead of either. So the row earns its place and does not
+        // carry the routine: diff_14dec.rhai's nine vectors and
+        // test_actor.c's group O, which sweeps all 256 cells, are what
+        // cover the rest.
         "name": "14DEC",
         "at": 0x14DEC,
         "port": "sis_actor_nearstop",

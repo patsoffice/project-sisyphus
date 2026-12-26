@@ -1209,6 +1209,21 @@ let rows = [
          * is player slot 0, whose velocity pair is non-zero in a
          * running game; a zero pair would clamp the magnitude to $100
          * and cost the same on both sides for the wrong reason. */
+        /* $14C46, the actor placer, on a band move of one. ARMED TO
+         * LEVEL 1, because three of the six levels have no entries at
+         * all and the walk over an empty list is a single compare: a
+         * reading taken wherever the snapshot happened to be would be
+         * measuring a terminator. */
+        "name": "14C46", "at": 0x14C46, "shim": "rom3_14c46",
+        "from": 9040, "args": [5, 6],
+        // THE LEVEL IS A WORD and the arm pokes bytes, so both halves
+        // are named: $400394 high, $400395 low. A three-element arm
+        // entry was the first try and read 26.98x, the harness taking
+        // the 2 as the value and leaving a level word nothing in
+        // romdata.h's six-entry directory answers for.
+        "arm": [[0x400394, 0x00], [0x400395, 0x01]],
+    },
+    #{
         /* $15670, the target search. ACTOR 0, and the cost is almost
          * all in the two nested loops: the player walk runs once per
          * live slot and the claim loop four times inside each. A window

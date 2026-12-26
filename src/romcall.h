@@ -173,6 +173,28 @@ struct sis_player_rec;
  * one: $16050 sign-extends the byte twice over before $16054 moves it
  * to D0, so the `tst.l` at $15782 is reading the answer and not a
  * leftover half. */
+struct sis_actor_spawn;
+
+/* $14BCE, THE FREE ACTOR RECORD, and $14C0C, WHICH ASKS WHETHER A LIST
+ * ENTRY IS ALREADY OUT. Both are $15670-sized leaves of $14C46 and both
+ * walk the four actor records; $14BCE reaches them through a ROM table
+ * of four addresses at $1F006 rather than the array base, which is the
+ * one thing that keeps it from being three lines here.
+ *
+ * $14BCE ANSWERS THE LAST FREE RECORD, not the first: $14BE4 overwrites
+ * its answer on every iteration rather than breaking out, so a call with
+ * all four free returns record 3. It answers -1 when none is. */
+static inline sis_ptr sis_rom_14bce(void)
+{
+    return SIS_ROM_FN(0x14BCEu, sis_ptr (*)(void))();
+}
+
+static inline int32_t sis_rom_14c0c(const struct sis_actor_spawn *entry)
+{
+    return SIS_ROM_FN(0x14C0Cu,
+                      int32_t (*)(const struct sis_actor_spawn *))(entry);
+}
+
 static inline int32_t sis_rom_15fe6(struct sis_player_rec *a,
                                     struct sis_player_rec *b)
 {
@@ -216,6 +238,9 @@ void sis_rom_15460(struct sis_actor_rec *rec);
 struct sis_mini_rec;
 struct sis_player_rec;
 int32_t sis_rom_15fe6(struct sis_player_rec *a, struct sis_player_rec *b);
+struct sis_actor_spawn;
+sis_ptr sis_rom_14bce(void);
+int32_t sis_rom_14c0c(const struct sis_actor_spawn *entry);
 
 #endif /* __m68k__ */
 

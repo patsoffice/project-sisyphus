@@ -46,6 +46,7 @@
 #include "../atari-assets/romdata_step.h"
 #include "../atari-assets/romdata_projcue.h"
 #include "../atari-assets/romdata_drag.h"
+#include "../atari-assets/romdata_actspawn.h"
 
 /* $19A40's five candidate tiles and their sounds. */
 #include "../atari-assets/romdata_birds.h"

@@ -1,5 +1,5 @@
 // diff_14c46.rhai - ROM-vs-C differential for the $14C46
-// foe placer. Stages the level cell, the foe slots, and
+// actor placer, ported as sis_actor_spawn. Stages the level cell, the actor records, and
 // the insert tables, calls the entry, then asserts the
 // planted slot cells and the sweep effects. Throws on
 // mismatch.
@@ -13,19 +13,19 @@
 // byte, long, and table link the routine reads. The level
 // and entry tables stay live ROM: level 0 opens with a -1
 // entry and plants nothing, while level 1 entry 2 (0x06,
-// 0x22, $2267A) straddles the (0, 6) class pair. The R1
+// 0x22, $2267A) straddles the (0, 6) band pair. The R1
 // plant runs the publish, ground, pack, sight, and spawn
 // leaves on live tables; only the slot cells the routine
 // writes as constants or from ROM bytes are asserted, plus
 // the queue splice. The sight walk reads live ROM tables;
 // the pack and ground longs stay unasserted. $14C46 takes
-// the class pair as two stack longs.
+// the band pair as two stack longs.
 
 import "mach" as h;
 
-// Clear all four foe slots, clearing the holder longs so
+// Clear all four actor records, clearing the holder longs so
 // the matcher misses.
-fn clear_foes(m) {
+fn clear_actors(m) {
     for k in 0..4 {
         let s = 0x401302 + k * 0x60;
         h::poke8(m, s + 0x18, 0);
@@ -33,15 +33,17 @@ fn clear_foes(m) {
     }
 }
 
-// Call the $14C46 entry with the class pair.
+// Call the $14C46 entry with the band pair.
 fn call_14c46(m, c1, c2, budget) {
     h::plant(m, 0x401280, 0x14C46, "14c46", budget, [c1, c2]);
 }
 
+let m = open_lenient("marblemadness", "build/romset-mod");
+
 h::arm_trap(m);
 
 // R0: level 0 opens with -1, nothing plants.
-clear_foes(m);
+clear_actors(m);
 h::poke16(m, 0x400394, 0);
 call_14c46(m, 0x16, 0x10, 60);
 for k in 0..4 {
@@ -51,8 +53,8 @@ for k in 0..4 {
 }
 print("r0 ok");
 
-// R1: level 1 plants entry 2 into the last foe slot.
-clear_foes(m);
+// R1: level 1 plants entry 2 into the last actor slot.
+clear_actors(m);
 h::poke8(m, 0x401422 + 0x19, 0);
 h::poke16(m, 0x400394, 1);
 h::poke32(m, 0x400474, 0x400500);
@@ -126,7 +128,7 @@ if m.read(0, 0x4003BC) != 0 {
 print("r1 ok");
 
 // R2: empty level breaks to a sweep kill.
-clear_foes(m);
+clear_actors(m);
 h::poke16(m, 0x400394, 0);
 h::poke8(m, 0x401302 + 0x18, 1);
 h::poke16(m, 0x401302 + 0x52, 0x20);

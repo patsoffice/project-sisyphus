@@ -492,7 +492,13 @@ struct sis_actor_rec {
      * pointer and a count. */
     sis_ptr path_at SIS_BE;   /* +$4A  struct sis_waypoint * */
     sis_ptr path SIS_BE;      /* +$4E  the array's first stop */
-    uint8_t res_52[4];        /* +$52..$55 */
+    /* +$52 AND +$54, THE SPAWN BAND THIS RECORD CAME IN ON, copied from
+     * the list entry at $14C7E and $14C86 and read back by $14D8C's
+     * removal sweep. TWO WORDS FROM TWO SIGNED BYTES: the entry's bytes
+     * are sign-extended on the way in, so a band above $7F is stored as
+     * a negative word and compares as one. */
+    int16_t band_lo SIS_BE;   /* +$52 */
+    int16_t band_hi SIS_BE;   /* +$54 */
     /* +$56. WHICH RECORD THIS ONE CHASES, as a WORD index into
      * sis_extab_t1: $14A72 reads it with `move.w` and $14A78 scales by
      * four. A byte here would read the wrong half. */

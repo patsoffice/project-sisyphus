@@ -3374,7 +3374,7 @@ fn routines(AT, LEN) {
         // measurement i19p turns on.
         "name": "14C46",
         "control": 0x14C46,
-        "port": "sis_foeplace",
+        "port": "sis_actor_spawn",
         "nargs": 2,
         "inputs": [[AT.sis_level, 2]],
         "outputs": [],

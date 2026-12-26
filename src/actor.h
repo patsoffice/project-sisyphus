@@ -50,6 +50,15 @@ void sis_actor_drag(struct sis_actor_rec *rec, int32_t mode);
  * rewritten to 0 gets here and one that stayed a 3 does not. */
 void sis_actor_target(struct sis_actor_rec *rec);
 
+/* $14C46. THE ACTORS THE COURSE SCROLLS IN AND OUT: place one for every
+ * spawn-list entry the move from band `from` to band `to` crossed into,
+ * then remove every record whose own band the move crossed out of.
+ *
+ * THE WALK STOPS DEAD when the record table is full, rather than
+ * skipping the entry: $14BCE is asked before the entry is tested at all.
+ * actor.c has the detail and the per-level entry counts. */
+void sis_actor_spawn(int32_t from, int32_t to);
+
 /* $1493C. No arguments, no answer: the tick over all four records, in
  * index order. The ROM's one call site is the per-frame dispatch. */
 void sis_actor_tick_all(void);

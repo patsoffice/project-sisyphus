@@ -487,4 +487,47 @@ struct sis_respawn_pt {
 
 SIS_CT_ASSERT(sizeof(struct sis_respawn_pt) == 4);
 
+/* ONE ENTRY OF A LEVEL'S ACTOR-SPAWN LIST, eight bytes in the cartridge,
+ * a C struct here. $14C46 walks one from the level's own list and stops
+ * at an entry whose first byte is -1.
+ *
+ * THE TWO BAND BYTES ARE EDGES AND NOT A RANGE. $14C6A spawns when the
+ * scroll band has just reached EITHER of them having been outside both,
+ * and $14D9C removes the actor when the band leaves the one it came in
+ * on, so the pair is two thresholds the course crosses rather than a
+ * span it is inside. Both are copied into the record's +$52 and +$54 so
+ * the removal sweep can read them back without the entry.
+ *
+ * SIGNED, because $14C7E and $14D8C both reach them through `ext.w`.
+ *
+ * THE PATH STAYS AN ADDRESS while the list around it stops being one.
+ * Atari's record holds this very long in +$4E at runtime and every
+ * reader of the chain follows that field, so there is nothing to gain by
+ * transcribing the stops as well: mobrec.h's sis_waypoint says the same
+ * about the region they live in. A plain uint32_t rather than
+ * membus.h's sis_ptr, because this header does not include that one
+ * and a generated C array needs no bus type: the value is handed
+ * straight to the record's own sis_ptr field. */
+struct sis_actor_spawn {
+    int8_t band_lo;         /* +$0  -1 terminates the list */
+    int8_t band_hi;         /* +$1 */
+    uint32_t path;          /* +$2  a cartridge address, -> the record's +$4E */
+    uint8_t region;         /* +$6  -> the record's +$1B */
+    uint8_t res_07;         /* +$7  read by nothing in $14C46 */
+};
+
+/* NO SIZE ASSERT, AND THAT IS THE MIGRATION. The cartridge entry is
+ * eight bytes and this struct is twelve, because a host aligns the long
+ * to offset four; the offsets in the comments above are the CARTRIDGE's,
+ * which is where the eight-byte stride is checked. tools/romdata.py
+ * reads the lists at that stride and verifies every chain address
+ * against the region mobrec.h bounded, so the layout fact is checked
+ * once, where the bytes are. Asserting eight here would only force the
+ * struct to be packed, and a packed struct would make the generated
+ * array's long byte-swapped on a host for no reason. */
+
+#define SIS_ACTSPAWN_LEVELS 6
+extern const struct sis_actor_spawn *const
+    sis_actspawn[SIS_ACTSPAWN_LEVELS];
+
 #endif
