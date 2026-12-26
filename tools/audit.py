@@ -184,6 +184,40 @@ def scan_binaries(errors):
     return errors
 
 
+def scan_test_rules(errors):
+    """Flag a host-test rule naming a source that is not there.
+
+    A DEAD RULE IS SILENT UNTIL SOMEBODY REUSES ITS NAME. Nothing asks
+    for its target, because TESTS lists only the live tests, so it
+    neither builds nor breaks; adding a tests/<name>.c with the same name
+    wakes it, and make reports "overriding recipe", picks the STALE
+    recipe over the new one, and dies on a source in old-ports/. That
+    happened twice, to test_orient and to test_script, which is why this
+    is a check and not a comment.
+    """
+    path = ROOT / "Makefile"
+    lines = path.read_text(encoding="utf-8").splitlines()
+    lineno = 0
+    while lineno < len(lines):
+        match = re.match(r"\$\(BUILD\)/(test_[A-Za-z0-9_]+):", lines[lineno])
+        if not match:
+            lineno += 1
+            continue
+        start = lineno + 1
+        text = lines[lineno]
+        while lines[lineno].endswith("\\"):
+            lineno += 1
+            text += lines[lineno]
+        lineno += 1
+        for source in re.findall(r"(?:src|tests)/[A-Za-z0-9_]+\.c", text):
+            if not (ROOT / source).exists():
+                errors.append(
+                    f"{path}:{start}: {match.group(1)} names {source}, "
+                    "which is not there; delete the rule or fix the list"
+                )
+    return errors
+
+
 def scan_reference(errors):
     """Flag tracked files under reference/ beyond the submodule link."""
     for path in tracked("reference"):
@@ -199,6 +233,7 @@ def main():
     scan_blit_entries(errors)
     scan_rom_literals(errors)
     scan_binaries(errors)
+    scan_test_rules(errors)
     scan_reference(errors)
     for error in errors:
         print(error)
