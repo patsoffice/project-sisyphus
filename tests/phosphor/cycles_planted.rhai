@@ -576,6 +576,22 @@ let rows = [
                 [0x401890 + 0x10, 0x02], [0x401890 + 0x11, 0xD8]],
     },
     #{
+        // $13334, the projection, on drive record 0 at $400A9C.
+        //
+        // NO ARM, LIKE $12896 BELOW IT and for the same reason: what
+        // this routine costs is decided by the flavor and the draw_as
+        // the record already carries, and an arm would be measuring a
+        // record the board does not hold. By 200 this file's recording
+        // has placed the level 1 records.
+        //
+        // IT READS 311 AGAINST 263, so 0.84x. Record 0 at this frame is
+        // neither flavor 3 nor 6 and its draw_as is 0, so the figure is
+        // the projection alone: the isometric pair, the two biases and
+        // the halving, with no tail under it.
+        "name": "13334", "at": 0x13334, "shim": "rom3_13334",
+        "from": 200, "args": [0x400A9C],
+    },
+    #{
         // $12896, the script interpreter, on drive record 0 at $400A9C.
         //
         // NO ARM AT ALL, and that is the measurement rather than a gap:

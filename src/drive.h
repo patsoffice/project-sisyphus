@@ -28,4 +28,17 @@
  * to match it, so the split would have to be undone at the boundary. */
 void sis_drive_op(struct sis_drive_rec *rec, int32_t op, int32_t arg);
 
+/* $13334. WHERE A DRIVE RECORD LANDS ON SCREEN: the world position
+ * becomes the packed isometric pair at +$4E, the column being y less x
+ * and the row the height less their average.
+ *
+ * IT ALSO PUBLISHES sis_pub_x AND sis_pub_y, which the ROM reads back
+ * for its own arithmetic, and registers the record in the single-frame
+ * draw pair when draw_as says so. A draw_as of 1 returns there; only a 2
+ * registers AND projects.
+ *
+ * Flavor 6 hands its progress count to $1D06A at the tail and flavor 3
+ * turns its frame cursor into a $26B66 cue through sis_projcue. */
+void sis_drive_project(struct sis_drive_rec *rec);
+
 #endif /* SISYPHUS_DRIVE_H */

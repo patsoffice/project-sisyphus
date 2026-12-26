@@ -285,6 +285,18 @@ extern const int16_t sis_stepy[SIS_STEP_COUNT];
 SIS_CT_ASSERT(sizeof(sis_stepx) == SIS_STEP_COUNT * 2);
 SIS_CT_ASSERT(sizeof(sis_stepy) == SIS_STEP_COUNT * 2);
 
+/* $13334's cue ramp, 15 bytes at $1DF18, indexed by the frame cursor's
+ * distance from its sequence over eight, plus seven when the sequence is
+ * the one at $21192. Every entry is one of $26B66's four arms, which is
+ * what tools/romdata.py uses to find both ends of it: the byte past the
+ * end is $0D, a script's first word, and no reader has an arm for it.
+ *
+ * NAME THE EDIT THAT MAKES IT FAIL: give it 8 entries, which covers the
+ * unbiased index range and nothing the $21192 bias reaches. */
+#define SIS_PROJCUE_COUNT 15
+extern const uint8_t sis_projcue[SIS_PROJCUE_COUNT];
+SIS_CT_ASSERT(sizeof(sis_projcue) == SIS_PROJCUE_COUNT);
+
 /* $20BB4, THE ATTRACT MARBLES' COLORS. Eight palette banks, two sets
  * per bank and three words per set: $26CFA picks between the sets with
  * a coin flip and writes the winner after two fixed words.

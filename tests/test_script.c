@@ -35,15 +35,21 @@
 #include "romdata.h"
 #include "sndcue.h"
 
-/* THE FOUR CALLS THE ARMS REACH, counted rather than performed. $13334
- * is still Atari's and the other three are ports whose own files have
- * their own groups; what this file is about is WHICH arm reaches WHICH,
- * with what. */
+/* THE FOUR CALLS THE ARMS REACH, counted rather than performed. They are
+ * ports whose own files have their own groups; what this file is about
+ * is WHICH arm reaches WHICH, with what.
+ *
+ * $13334 IS sis_drive_project NOW AND IS STILL STUBBED HERE, which is a
+ * choice worth the sentence. drive.c cannot be linked into this file:
+ * the other half of it is sis_drive_op, which this file stands in for,
+ * and two definitions do not link. The projection's own behavior has its
+ * own group in tests/test_drive.c, beside the routine. What these rows
+ * check is the dispatch, and for that a count is the witness. */
 static int n_13334;
 static uint32_t seen_13334;
 
 /* cppcheck-suppress constParameterPointer */
-void sis_rom_13334(struct sis_drive_rec *rec)
+void sis_drive_project(struct sis_drive_rec *rec)
 {
     seen_13334 = SIS_OFF(rec);
     n_13334++;

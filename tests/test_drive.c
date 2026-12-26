@@ -23,6 +23,7 @@
 #include <string.h>
 
 #include "drive.h"
+#include "romdata.h"
 
 #include "display_mob.h"
 #include "membus.h"
@@ -57,6 +58,28 @@ void sis_frame_wait(void)
 static uint8_t image[IMAGE_LEN];
 extern uint8_t *sis_host_image;
 
+/* THE TWO $13334 ENTERS AND drive.c DOES NOT PORT: $1D06A writes a
+ * palette from eight tables and $26B66 pushes a sound. Counted here, and
+ * the argument kept, because which flavor reaches which with what is the
+ * part of the tail this file can see. The board oracle is what checks
+ * the routines themselves. */
+static int n_1d06a;
+static int32_t seen_1d06a;
+static int n_26b66;
+static int32_t seen_26b66;
+
+void sis_rom_1d06a(int32_t n)
+{
+    seen_1d06a = n;
+    n_1d06a++;
+}
+
+void sis_rom_26b66(int32_t cue)
+{
+    seen_26b66 = cue;
+    n_26b66++;
+}
+
 static struct sis_drive_rec *rec_at(uint32_t off)
 {
     return (struct sis_drive_rec *)(void *)&image[off];
@@ -75,7 +98,21 @@ static struct sis_drive_rec *stage(uint32_t off, uint8_t flavor,
     memset(sis_olist, 0, sizeof(sis_olist));
     memset(sis_dlist, 0xFF, sizeof(sis_dlist));
     wr_be32(sis_draw_rec, 0);
+    wr_be32(sis_draw_frame, 0);
     wr_be32(sis_drawn_frame, 0);
+    /* THE PUBLISHED PAIR AND THE SCROLL, which $13334 writes and reads
+     * back. Cleared here so a row asserting that the projection did NOT
+     * run is reading its own staging and not the row before it. */
+    sis_pub_x = 0;
+    sis_pub_y = 0;
+    sis_h97e = 0;
+    /* AND THE TWO TAIL COUNTS, per row rather than per file: each row
+     * below says whether ITS flavor reached a tail. n_26f3e and n_wait
+     * stay cumulative on purpose, being asserted once at the end. */
+    n_1d06a = 0;
+    seen_1d06a = 0;
+    n_26b66 = 0;
+    seen_26b66 = 0;
     sis_reccount[0] = 5;
 
     r = rec_at(off);
@@ -92,6 +129,32 @@ static struct sis_drive_rec *stage(uint32_t off, uint8_t flavor,
     sis_dlist[1] = 1;
     sis_dlist[2] = 0xFF;
     return r;
+}
+
+/* THE PROJECTION'S OWN ANSWER, worked out from the position rather than
+ * from the routine: the column is y less x biased by $88 and the row is
+ * the height plus sis_h97e biased by $54, less half the sum of the two
+ * axes. The halving is on the sign-extended longs, which is why this
+ * takes int32_t and not int16_t. */
+static int16_t want_col(int16_t px, int16_t py)
+{
+    return (int16_t)((int16_t)(py - px) + 0x88);
+}
+
+static int16_t want_row(int16_t px, int16_t py, int16_t ground)
+{
+    int32_t half = ((int32_t)py + (int32_t)px) >> 1;
+
+    return (int16_t)((int16_t)((int16_t)(ground + sis_h97e) + 0x54)
+                     - (int16_t)half);
+}
+
+static void put_world(struct sis_drive_rec *r, int16_t px, int16_t py,
+                      int16_t ground)
+{
+    r->pos_x.w.whole = px;
+    r->pos_y.w.whole = py;
+    r->ground.w.whole = ground;
 }
 
 static int listed(uint8_t kind, uint8_t index)
@@ -251,6 +314,264 @@ int main(void)
             sis_drive_op(r, 0x100, 0x0001DE9E);
             assert(r->script_park == 0x0001DE9Eu);
             assert(r->status == 1);
+        }
+    }
+
+    /* ---- O: $13334, the projection --------------------------------- */
+    {
+        /* O1: THE ISOMETRIC PAIR, over positions that separate the two
+         * axes and the two biases. A column that took x less y, or a row
+         * that added where it subtracts, fails on the asymmetric rows
+         * rather than on the symmetric one, which is why 0,0 is not the
+         * only case. */
+        static const struct {
+            int16_t px;
+            int16_t py;
+            int16_t ground;
+        } pts[] = {
+            {    0,     0,     0 },
+            {  100,     0,     0 },
+            {    0,   100,     0 },
+            {  100,   100,     0 },
+            {   64,    96,    32 },
+            { -100,   -40,   -16 },
+            {  300,  -200,   100 },
+            { 0x4000, 0x4000, 0 },
+        };
+        unsigned k;
+
+        for (k = 0; k != sizeof pts / sizeof pts[0]; k++) {
+            struct sis_drive_rec *r = stage(REC_AT, 9, 3);
+
+            put_world(r, pts[k].px, pts[k].py, pts[k].ground);
+            r->anim = 0x12345u;
+            sis_drive_project(r);
+
+            assert(r->screen.w.col == want_col(pts[k].px, pts[k].py));
+            assert(r->screen.w.row
+                   == want_row(pts[k].px, pts[k].py, pts[k].ground));
+            /* AND THE PAIR WAS PUBLISHED, which is half of what the
+             * routine is for: $1339C writes these and $133BE reads them
+             * back, so a port that kept them in locals would compute the
+             * same screen position and tell the frame nothing. */
+            assert(sis_pub_x == pts[k].px);
+            assert(sis_pub_y == pts[k].py);
+            /* AND THE FRAME IS NOW THE ONE SHOWN. */
+            assert(r->anim_shown == 0x12345u);
+            /* AND NEITHER TAIL RAN, flavor 9 being neither 6 nor 3. */
+            assert(n_1d06a == 0);
+            assert(n_26b66 == 0);
+        }
+
+        /* O2: sis_h97e MOVES THE ROW AND NOT THE COLUMN. The cell is the
+         * scroll the whole frame shares; a port reading it into the
+         * wrong half of the pair passes O1 entirely, since every case
+         * there leaves it at zero. */
+        {
+            struct sis_drive_rec *r = stage(REC_AT, 9, 3);
+
+            put_world(r, 64, 96, 32);
+            sis_h97e = 0x40;
+            sis_drive_project(r);
+            assert(r->screen.w.col == want_col(64, 96));
+            assert(r->screen.w.row == want_row(64, 96, 32));
+            sis_h97e = 0;
+        }
+
+        /* THE FRAME CURSOR IS DEREFERENCED FROM HERE DOWN, which is
+         * why these rows point it at $300 inside the staged image
+         * rather than at a ROM address: $13360 reads the long AT the
+         * cursor before it does anything else, and the staging leaves
+         * that long zero, which is not the -1 end marker. O1 above can
+         * use a ROM address because a draw_as of 0 never looks. */
+
+        /* O3: A draw_as OF 1 REGISTERS AND STOPS. The pair at $400970
+         * takes the frame and the record, and +$4E is not written at
+         * all, which is the difference between a 1 and a 2. */
+        {
+            struct sis_drive_rec *r = stage(REC_AT, 9, 3);
+
+            put_world(r, 64, 96, 32);
+            r->anim = 0x300u;
+            r->draw_as = 1;
+            sis_drive_project(r);
+            /* sis_draw_frame AT $400970, NOT sis_drawn_frame AT
+             * $400978. The stop arm above clears both and the two sit
+             * eight bytes apart, so a projection writing the wrong one
+             * would leave $12F44's retraction looking at a stale cell. */
+            assert(rd_be32(sis_draw_frame) == 0x300u);
+            assert(rd_be32(sis_drawn_frame) == 0);
+            assert(rd_be32(sis_draw_rec) == REC_AT);
+            assert(r->screen.all == 0);
+            assert(r->anim_shown == 0);
+        }
+
+        /* O4: A draw_as OF 2 REGISTERS AND GOES ON, in mode 1 and mode
+         * 2 only. $1336C's test is what splits this from O3. */
+        {
+            static const uint8_t modes[] = { 1u, 2u };
+            unsigned m;
+
+            for (m = 0; m != sizeof modes / sizeof modes[0]; m++) {
+                struct sis_drive_rec *r = stage(REC_AT, 9, 3);
+
+                put_world(r, 64, 96, 32);
+                r->anim = 0x300u;
+                r->draw_as = 2;
+                r->mode = modes[m];
+                sis_drive_project(r);
+                assert(rd_be32(sis_draw_rec) == REC_AT);
+                assert(r->screen.w.col == want_col(64, 96));
+                assert(r->anim_shown == 0x300u);
+            }
+        }
+
+        /* O5: AND IN ANY OTHER MODE IT PROJECTS WITHOUT REGISTERING,
+         * which is the arm $1337C's branch reaches past the pair. A port
+         * that registered unconditionally passes O4 and fails here. */
+        {
+            static const uint8_t modes[] = { 0u, 3u, 4u, 0xFFu };
+            unsigned m;
+
+            for (m = 0; m != sizeof modes / sizeof modes[0]; m++) {
+                struct sis_drive_rec *r = stage(REC_AT, 9, 3);
+
+                put_world(r, 64, 96, 32);
+                r->anim = 0x300u;
+                r->draw_as = 2;
+                r->mode = modes[m];
+                sis_drive_project(r);
+                assert(rd_be32(sis_draw_rec) == 0);
+                assert(r->screen.w.col == want_col(64, 96));
+                assert(r->anim_shown == 0x300u);
+            }
+        }
+
+        /* O6: THE END MARKER STOPS EVERYTHING. $13360 reads the long AT
+         * the frame cursor, not the cursor itself, and a -1 there means
+         * the sequence has run out: no registration, no projection, and
+         * +$42 left where it was. Only a draw_as of 1 or 2 looks. */
+        {
+            static const uint8_t draws[] = { 1u, 2u };
+            unsigned d;
+
+            for (d = 0; d != sizeof draws / sizeof draws[0]; d++) {
+                struct sis_drive_rec *r = stage(REC_AT, 9, 3);
+
+                put_world(r, 64, 96, 32);
+                r->anim = 0x100u;
+                wr_be32(&image[0x100], 0xFFFFFFFFu);
+                r->draw_as = draws[d];
+                r->mode = 1;
+                sis_drive_project(r);
+                assert(rd_be32(sis_draw_rec) == 0);
+                assert(r->screen.all == 0);
+                assert(r->anim_shown == 0);
+                assert(sis_pub_x == 0);
+            }
+
+            /* AND A draw_as OF 0 DOES NOT LOOK AT ALL, so the same -1
+             * projects normally. */
+            {
+                struct sis_drive_rec *r = stage(REC_AT, 9, 3);
+
+                put_world(r, 64, 96, 32);
+                r->anim = 0x100u;
+                wr_be32(&image[0x100], 0xFFFFFFFFu);
+                sis_drive_project(r);
+                assert(r->screen.w.col == want_col(64, 96));
+                assert(r->anim_shown == 0x100u);
+            }
+        }
+
+        /* O7: FLAVOR 6 HANDS ITS PROGRESS COUNT OVER, SIGNED. $133F0
+         * reads +$25 as a byte and extends it twice, so $FF arrives as
+         * -1 and not 255. */
+        {
+            static const struct {
+                uint8_t n;
+                int32_t want;
+            } counts[] = {
+                { 0u, 0 }, { 9u, 9 }, { 0x7Fu, 127 },
+                { 0x80u, -128 }, { 0xFFu, -1 },
+            };
+            unsigned c;
+
+            for (c = 0; c != sizeof counts / sizeof counts[0]; c++) {
+                struct sis_drive_rec *r = stage(REC_AT, 6, 3);
+
+                put_world(r, 64, 96, 32);
+                r->anim = 0x12345u;
+                r->loop2_n = counts[c].n;
+                sis_drive_project(r);
+                assert(n_1d06a == 1);
+                assert(seen_1d06a == counts[c].want);
+                assert(n_26b66 == 0);
+            }
+        }
+
+        /* O8: FLAVOR 3 TURNS ITS FRAME CURSOR INTO A CUE. The distance
+         * from the sequence it came from, over eight, indexes
+         * sis_projcue; the answer is one of the four arms $26B66 has.
+         *
+         * THE DIVISOR IS EIGHT AND NOT FOUR, which is what a port
+         * reading the pointer difference as an entry index would get
+         * wrong: at a distance of 8 the index is 1, not 2, and the table
+         * reads 1 rather than 1 - which is why the sweep below runs to
+         * the end of the unbiased range rather than stopping at one
+         * agreeing case. */
+        {
+            unsigned i;
+
+            for (i = 0; i != 8u; i++) {
+                struct sis_drive_rec *r = stage(REC_AT, 3, 3);
+
+                put_world(r, 64, 96, 32);
+                r->anim_a = 0x30000u;
+                r->anim = (uint32_t)(0x30000u + i * 8u);
+                sis_drive_project(r);
+                assert(n_26b66 == 1);
+                assert(seen_26b66 == (int32_t)(int8_t)sis_projcue[i]);
+                assert(n_1d06a == 0);
+            }
+
+            /* AND THE $21192 SEQUENCE BIASES IT BY SEVEN, which reaches
+             * the second half of the table and nothing else does. */
+            for (i = 0; i != 8u; i++) {
+                struct sis_drive_rec *r = stage(REC_AT, 3, 3);
+
+                put_world(r, 64, 96, 32);
+                r->anim_a = SIS_IDENTITY_ADDR;
+                r->anim = (uint32_t)(SIS_IDENTITY_ADDR + i * 8u);
+                sis_drive_project(r);
+                assert(n_26b66 == 1);
+                assert(seen_26b66 == (int32_t)(int8_t)sis_projcue[i + 7u]);
+            }
+
+            /* AND THE TWO RANGES MEET AT THE PEAK. Index 7 unbiased and
+             * index 0 biased both reach entry 7, the only entry both
+             * halves of this group can name. */
+            assert(sis_projcue[7] == sis_projcue[0 + 7]);
+        }
+
+        /* O9: AND NO OTHER FLAVOR REACHES EITHER TAIL. The two arms are
+         * separate `cmpi.b`s at $133E8 and $13402, so a port that wrote
+         * them as one switch would still pass O7 and O8. */
+        {
+            static const uint8_t others[] = { 0u, 1u, 2u, 4u, 5u, 7u,
+                                              9u, 0x0Bu, 0xFFu };
+            unsigned f;
+
+            for (f = 0; f != sizeof others / sizeof others[0]; f++) {
+                struct sis_drive_rec *r = stage(REC_AT, others[f], 3);
+
+                put_world(r, 64, 96, 32);
+                r->anim = 0x12345u;
+                r->loop2_n = 9;
+                sis_drive_project(r);
+                assert(n_1d06a == 0);
+                assert(n_26b66 == 0);
+            }
         }
     }
 

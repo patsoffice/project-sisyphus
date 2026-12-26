@@ -1,4 +1,4 @@
-/* $12F44: the drive records' start and stop.
+/* $12F44 and $13334: the drive records' start, stop and projection.
  * Copyright (C) 2026.
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
@@ -14,6 +14,8 @@
 #include "memmap.h"
 #include "mobrec.h"
 #include "recmap.h"
+#include "romcall.h"
+#include "romdata.h"
 
 /* $12F44, tagged for tools/audit.py (FUN_00012f44).
  *
@@ -81,4 +83,94 @@ void sis_drive_op(struct sis_drive_rec *rec, int32_t op, int32_t arg)
     if (rec->draw_as == 1)
         return;
     sis_mob_remove(rec->flavor, rec->res_19);
+}
+
+
+/* $13334, tagged for tools/audit.py (FUN_00013334).
+ *
+ * WHERE A DRIVE RECORD LANDS ON SCREEN. It turns the world position into
+ * the packed column and row at +$4E, and four of $13068's five arms plus
+ * $12896's opcode 0 call it, so almost every live drive record passes
+ * through here once a frame.
+ *
+ * IT PUBLISHES THE POSITION THROUGH TWO MAP CELLS, not through locals.
+ * $1339C and $133A2 write sis_pub_x and sis_pub_y and then read them
+ * BACK for the arithmetic, which is why they are written first here even
+ * though nothing below needs them in memory. They are the pair every
+ * projection in the ROM shares, and leaving them out would be a port
+ * that computed the same screen position and told the rest of the frame
+ * nothing.
+ *
+ * THE COLUMN AND ROW ARE AN ISOMETRIC PAIR: the column is y minus x and
+ * the row is the height less their average, each with its own bias.
+ * $133C8's `asr.l #1` is where the average is taken, and it is taken on
+ * the SIGN-EXTENDED LONGS rather than on the words, so a sum that would
+ * overflow a word still halves correctly.
+ *
+ * TWO FLAVORS DO SOMETHING MORE, and both are at the tail where the
+ * position is already written: a 6 hands its progress count to $1D06A
+ * and a 3 turns its frame cursor into a cue for $26B66. Neither is this
+ * routine's work and romcall.h says why they stay Atari's.
+ *
+ * THE DRAW PAIR AND THE EARLY RETURN are the half worth reading twice.
+ * A draw_as of 1 or 2 means the record is drawn through sis_draw_frame
+ * and sis_draw_rec rather than as a motion object, and $13362 gives up
+ * entirely when the frame table's first long is -1, the end marker. A 1
+ * then returns after registering; only a 2 goes on to the projection as
+ * well, which is what the record's own note means by "both". */
+void sis_drive_project(struct sis_drive_rec *rec)
+{
+    int16_t px;
+    int16_t py;
+    int16_t col;
+    int16_t row;
+
+    if (rec->draw_as == 1u || rec->draw_as == 2u) {
+        /* $13360: the frame table's first long, not the record's. */
+        if (rd_be32(SIS_AT(rec->anim)) == 0xFFFFFFFFu) {
+            return;
+        }
+
+        /* $13366: a 1 always registers; a 2 registers only in mode 1 or
+         * mode 2. $1337C falls past the registration entirely for a 2 in
+         * any other mode and projects anyway. */
+        if (rec->draw_as != 2u || rec->mode == 2u || rec->mode == 1u) {
+            wr_be32(sis_draw_frame, rec->anim);
+            wr_be32(sis_draw_rec, SIS_OFF(rec));
+            if (rec->draw_as != 2u) {
+                return;
+            }
+        }
+    }
+
+    sis_pub_x = rec->pos_x.w.whole;
+    sis_pub_y = rec->pos_y.w.whole;
+    px = sis_pub_x;
+    py = sis_pub_y;
+
+    col = (int16_t)((int16_t)(py - px) + 0x88);
+    row = (int16_t)((int16_t)((int16_t)(rec->ground.w.whole + sis_h97e)
+                              + 0x54)
+                    - (int16_t)(((int32_t)py + (int32_t)px) >> 1));
+
+    rec->screen.w.col = col;
+    rec->screen.w.row = row;
+
+    /* $133E8: flavor 6's progress count, read signed. */
+    if (rec->flavor == 6u) {
+        sis_rom_1d06a((int32_t)(int8_t)rec->loop2_n);
+    }
+
+    /* $13402: flavor 3's frame cursor, as a cue. */
+    if (rec->flavor == 3u) {
+        int16_t at = (int16_t)((rec->anim - rec->anim_a) >> 3);
+
+        if (rec->anim_a == SIS_IDENTITY_ADDR) {
+            at = (int16_t)(at + 7);
+        }
+        sis_rom_26b66((int32_t)(int8_t)sis_projcue[at]);
+    }
+
+    /* $13440: and the frame is now the one shown. */
+    rec->anim_shown = rec->anim;
 }

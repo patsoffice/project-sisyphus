@@ -995,13 +995,33 @@ let rows = [
         "density": "ab_sub declares +$00..$07 and +$C4",
     },
     #{
+        // THE MOVIE AND NOT ATTRACT, which is what makes the row more
+        // than a single call. At the 370 warmup this row used to carry,
+        // attract's records are mostly standing still and the oracle
+        // counts a call that changes no state as silent: one probe in
+        // nine calls. From 2000 of the all-levels recording the course
+        // is scrolling and every call moves something.
+        //
+        // IT IS ALSO WHAT COVERS THE FLAVOR 3 TAIL. $1D06A and $26B66
+        // stay Atari's and the host groups can only count the calls;
+        // this plants from the ROM's own snapshot, so both runs enter
+        // the genuine routines and every write they make is compared.
+        // The cue index dividing by four, and the $21192 bias going
+        // missing, each fail here and nowhere else on the board.
+        //
+        // NOT THE FLAVOR SPLIT, THOUGH, and the difference is worth the
+        // line: giving flavor 6 the cue arm as well passes this row,
+        // there being no flavor 6 record live in the window. What
+        // catches that is test_drive.c's group O9, and it is the only
+        // thing that does.
         "name": "13334",
         "at": 0x13334,
-        "port": "sis_pubreq",
+        "port": "sis_drive_project",
         "nargs": 1,
-        "from": 370,
+        "movie": "all_levels",
+        "from": 2000,
         "probes": 40,
-        "density": "sparse: 1 writing call in 9 at this warmup",
+        "density": "40 probes from 2000; 2 dropped for crossing a frame",
     },
     #{
         "name": "1C014",

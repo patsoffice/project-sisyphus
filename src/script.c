@@ -150,7 +150,7 @@ void sis_script_run(struct sis_drive_rec *rec)
                 rec->unk_28 = (int16_t)sis_script_word(rec);
                 rec->anim_a = sis_script_long(rec);
                 rec->anim = rec->anim_a;
-                sis_rom_13334(rec);
+                sis_drive_project(rec);
             } else {
                 rec->anim = SIS_SCRIPT_ANIM_REST;
                 /* $129A2 PUSHES +$19 AND $129AC +$1F, and the last push

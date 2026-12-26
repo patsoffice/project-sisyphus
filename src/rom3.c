@@ -600,6 +600,18 @@ rom3_1953e(struct sis_mini_rec *rec)
     sis_mini_face(rec);
 }
 
+/* $13334: one drive record at $14(SP) in the ROM, which pushes four
+ * registers. FIVE CALL SITES, three in $13068 and one in $12990 inside
+ * our own $12896; $13068 is still Atari's, so this patch is what gets
+ * three of the five into C. */
+void rom3_13334(struct sis_drive_rec *rec);
+
+__attribute__((section(".rom3_shim"))) void
+rom3_13334(struct sis_drive_rec *rec)
+{
+    sis_drive_project(rec);
+}
+
 /* $198BC: one mini record at $1C(SP) in the ROM, which pushes six
  * registers; a shim entered by the patch sees it at $4(SP) like any
  * other. ONE CALL SITE, $198AE inside our own $1973C, so this patch is

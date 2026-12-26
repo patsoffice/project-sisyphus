@@ -264,6 +264,7 @@ ROMDATA_SRC = $(ATARI_ASSETS)/romdata_respawn.h \
               $(ATARI_ASSETS)/romdata_height.h \
               $(ATARI_ASSETS)/romdata_maze.h \
               $(ATARI_ASSETS)/romdata_step.h \
+              $(ATARI_ASSETS)/romdata_projcue.h \
               $(ATARI_ASSETS)/romdata_birds.h \
               $(ATARI_ASSETS)/romdata_scenepal.h \
               $(ATARI_ASSETS)/romdata_award.h \
@@ -493,8 +494,10 @@ $(BUILD)/test_mini: tests/test_mini.c src/mini.c src/score.c \
 # THE DRIVE RECORD'S START AND STOP needs the motion object list with
 # it: sub-op 1's last act is a remove, and a stub for it would leave the
 # group asserting against the stub rather than against the list.
+# src/romdata.c comes with it for sis_projcue, which $13334's flavor 3
+# arm indexes.
 $(BUILD)/test_drive: tests/test_drive.c src/drive.c src/display_mob.c \
-	| $(BUILD)
+	src/romdata.c | $(BUILD) $(ROMDATA_SRC)
 	$(call hostlink)
 
 # THE SCRIPT INTERPRETER needs the cue table and nothing else. Its two
