@@ -49,3 +49,53 @@ void sis_frame_wait(void)
 
     sis_heartbeat[0]++;
 }
+
+/* $28DB8, tagged for tools/audit.py (FUN_00028db8).
+ *
+ * A DELAY THAT WATCHES THE MACHINE. Nineteen call sites spend frames
+ * here, and every one of them wants the wait abandoned if the state
+ * moves underneath it: a scene that is counting out 90 frames of attract
+ * text has no business finishing them after a coin has started a game.
+ *
+ * ONE BYTE IS SAVED AND A WHOLE WORD IS COMPARED, which is the only
+ * thing in these sixteen instructions that could be mistaken for a bug.
+ * $28DC0 reads the BYTE at $400391, the low half of sis_master, and
+ * $28DD2 sign-extends it before $28DD4 compares it against the FULL
+ * word. So the test is not "has the low byte changed" but "does the
+ * sign-extended low byte still equal the word", and those differ twice:
+ *
+ *   master $0080..$00FF   the byte sign-extends to $FF80..$FFFF and
+ *                         never matches, so the wait ends after ONE
+ *                         frame however many were asked for
+ *   master $0101          the byte is $01, the word is not, so the
+ *                         same thing happens
+ *
+ * Neither is reachable from the states this ROM uses, all of which are
+ * small and fit the low byte, which is why Atari could write it this
+ * way and never see it. It is transcribed rather than corrected because
+ * a port that compared bytes would answer differently from the board
+ * the moment a state above $7F existed, and the differential stages
+ * both values to hold the two spellings apart.
+ *
+ * THE DECREMENT IS OUTSIDE THE TEST, and nothing can see that it is.
+ * $28DDE is reached both by the branch that skips the clear and by
+ * falling through it, so the count falls on every pass including the
+ * one that just zeroed it. That pass leaves -1 where skipping the
+ * subtraction would leave 0, and `bgt` ends the loop on either, so a
+ * port that decremented only on the continuing path is
+ * INDISTINGUISHABLE from this one. A teeth run confirmed it: the
+ * mutation was dropped as equivalent rather than left looking uncaught.
+ * The ROM's shape is kept because it is the ROM's and costs nothing. */
+void sis_frame_hold(int32_t frames)
+{
+    const int8_t state = (int8_t)(uint8_t)sis_master;
+    int16_t left = (int16_t)frames;
+
+    while (left > 0) {
+        sis_frame_wait();
+        if ((int16_t)state != sis_master) {
+            left = 0;
+        }
+        left--;
+    }
+}

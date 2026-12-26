@@ -834,6 +834,17 @@ __attribute__((section(".rom3_shim"))) int32_t rom3_28c38(struct sis_timer *t)
     return sis_timer_tick(t);
 }
 
+/* $28DB8: one long argument, of which only the low word is read. It
+ * has nineteen call sites, four of them through the pointer $11664
+ * loads, and those four reach it through this entry rather than a
+ * rewritten operand. */
+void rom3_28db8(int32_t frames);
+
+__attribute__((section(".rom3_shim"))) void rom3_28db8(int32_t frames)
+{
+    sis_frame_hold(frames);
+}
+
 /* $12D46: one long argument, the script. Its one call site is $13012
  * inside $12FD0, which is still Atari's. */
 void rom3_12d46(int32_t script);

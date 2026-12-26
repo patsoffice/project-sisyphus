@@ -3750,6 +3750,7 @@ CELL_VARS = {
     "sis_snd_disable": ("u16",),
     "sis_snd_once": ("u8",),
     "sis_frame_latch": ("u8",),
+    "sis_master": ("i16",),
     "sis_nslots": ("u16",),
     "sis_level": ("u16",),
     "sis_tile_x": ("u16",),

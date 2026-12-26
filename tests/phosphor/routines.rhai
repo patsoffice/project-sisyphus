@@ -2285,9 +2285,22 @@ fn routines(AT, LEN) {
         // witness the previous call's timing, which is worth knowing
         // for any routine whose effect is when it returns rather than
         // what it wrote.
+        // AND THE SHIM IS GONE, which is the fourth time this has
+        // happened and the reason the `port`/`watch` distinction is
+        // documented at the top of this file. $28DB8 is now
+        // sis_frame_hold, and it was the ONLY caller of this routine
+        // that attract reaches: every one of the 79 entries counted
+        // above came through it, so substituting it left the entry
+        // patch here with nothing to catch and the row stopped rather
+        // than quietly measuring less. The 60 calls are still paired,
+        // because the PORT is still entered on every one of them; what
+        // changed is that they arrive as a direct C call and not
+        // through rom3_28dea. The four breaks above were measured
+        // against the shim and are not re-measured here: the compared
+        // state is the same, only the entry moved.
         "name": "28DEA",
         "control": 0x28DEA,
-        "port": "sis_frame_wait",
+        "watch": "sis_frame_wait",
         "nargs": 0,
         /* the tick on the way in, before the routine clears it */
         "inputs": [[AT.sis_tick, 1]],

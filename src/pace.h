@@ -1,10 +1,13 @@
-/* The frame pacing: $28DEA, which waits for the next vblank.
+/* The frame pacing: $28DEA, which waits for the next vblank, and
+ * $28DB8, which waits for several and watches the state while it does.
  * Copyright (C) 2026.
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
 
 #ifndef SISYPHUS_PACE_H
 #define SISYPHUS_PACE_H
+
+#include <stdint.h>
 
 /* $28DEA. No arguments and no answer: it reaches both of its cells by
  * address. Seventeen call sites, every one of them a bare `jsr`.
@@ -26,5 +29,18 @@
  * The commit that landed this file said there was no phosphor row at
  * all, which was wrong about that gate. */
 void sis_frame_wait(void);
+
+/* $28DB8. HOLD FOR N FRAMES, AND GIVE UP IF THE MACHINE CHANGES STATE.
+ * Sixteen instructions: save the low byte of sis_master, then call
+ * sis_frame_wait up to N times, ending early the first time the saved
+ * byte stops matching the whole word.
+ *
+ * THE COUNT IS A WORD, not the long that is pushed. $28DBC is
+ * `move.w (0xe,SP),D0w`, so a caller pushing $00010000 asks for no
+ * wait at all.
+ *
+ * NINETEEN CALL SITES, which is what makes it worth its 50 bytes:
+ * fifteen direct and four through the pointer $11664 loads. */
+void sis_frame_hold(int32_t frames);
 
 #endif /* SISYPHUS_PACE_H */

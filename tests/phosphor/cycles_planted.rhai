@@ -2007,6 +2007,35 @@ let rows = [
         "name": "12D46", "at": 0x12D46, "shim": "rom3_12d46",
         "from": 600, "args": [0x1D854],
     },
+    #{
+        /* $28DB8 WITH NOTHING TO WAIT FOR, which is the only call this
+         * gate can make. The routine's cost is n frames of $28DEA by
+         * construction, and $28DEA ends only when an interrupt runs, so
+         * a masked plant with any count above 0 parks there until the
+         * watchdog resets the board. A count of 0 never enters the
+         * loop and returns, so what is measured is the prologue, the
+         * argument read, the saved byte and the loop's entry test.
+         *
+         * SAY WHAT THAT IS WORTH: it is the wrapper, not the hold, and
+         * it would catch work added before the loop rather than
+         * anything about the waiting. The hold itself is checked by
+         * diff_28db8.rhai, which counts the waits exactly.
+         *
+         * AND THE 1.25x IT REPORTS IS A TRADE, READ IN THE WRONG
+         * DIRECTION HERE. GCC hoists sis_frame_wait's address into A2,
+         * which costs a third register in the movem and a lea before
+         * the loop, about the 30 cycles this row sees; in exchange
+         * every iteration calls `jsr (a2)` and compares a value already
+         * widened in D3, where the ROM reloads and sign-extends the
+         * byte on each pass. So the fixed cost is higher and the
+         * per-frame cost is lower, and this row measures only the half
+         * that got worse. It is 30 cycles against the 4,500 a single
+         * frame of waiting takes, and the port is 46 bytes to Atari's
+         * 50, so nothing is being chased: forcing an abs.l call to
+         * flatter this number would make the real path slower. */
+        "name": "28DB8", "at": 0x28DB8, "shim": "rom3_28db8",
+        "from": 600, "args": [0],
+    },
 ];
 
 let ONLY = "";
