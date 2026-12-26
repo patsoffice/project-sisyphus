@@ -600,6 +600,17 @@ rom3_1953e(struct sis_mini_rec *rec)
     sis_mini_face(rec);
 }
 
+/* $14C0C: one list entry at $8(SP) in the ROM, which pushes D2 alone.
+ * Its one call site is $14C80 inside $14C46, which is ours, so this is
+ * the entry patch and nothing else. */
+int32_t rom3_14c0c(const struct sis_actor_spawn *entry);
+
+__attribute__((section(".rom3_shim"))) int32_t
+rom3_14c0c(const struct sis_actor_spawn *entry)
+{
+    return sis_actor_held(entry);
+}
+
 /* $14BCE: no arguments, the answer in D0. Its one call site is $14C6C
  * inside $14C46, which is ours, so the entry patch is all that carries
  * this and the site itself no longer runs.

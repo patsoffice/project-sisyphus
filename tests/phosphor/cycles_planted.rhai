@@ -1214,6 +1214,18 @@ let rows = [
          * all and the walk over an empty list is a single compare: a
          * reading taken wherever the snapshot happened to be would be
          * measuring a terminator. */
+        /* $14C0C, the already-out test, on level 1's third list entry.
+         * ARMED TO LEVEL 1 only so the argument is a real entry: the
+         * routine never reads the level, and what it does read is the
+         * four records, which the snapshot supplies to both machines
+         * alike. It SHORT-CIRCUITS on a match, so its cost depends on
+         * which record matches, and a snapshot where none does is the
+         * long way round and the fair comparison. */
+        "name": "14C0C", "at": 0x14C0C, "shim": "rom3_14c0c",
+        "from": 9040, "args": [0x2267A - 2],
+        "arm": [[0x400394, 0x00], [0x400395, 0x01]],
+    },
+    #{
         /* $14BCE, the free record, on whatever the snapshot's four
          * records hold. NO ARM, AND NOTHING AN ARM COULD DO: the walk
          * runs four iterations whatever the statuses are, because

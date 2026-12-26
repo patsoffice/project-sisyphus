@@ -55,6 +55,13 @@ void sis_actor_target(struct sis_actor_rec *rec);
  * rather than carried through C, which actor.c explains. */
 struct sis_actor_rec *sis_actor_free(void);
 
+/* $14C0C. IS THIS SPAWN ENTRY ALREADY OUT? 1 when a live record stands
+ * on the entry's path, 0 otherwise. Both tests have to hold on the same
+ * record, and the path compared is the base at +$4E rather than the
+ * cursor. */
+struct sis_actor_spawn;
+int32_t sis_actor_held(const struct sis_actor_spawn *entry);
+
 /* $14C46. THE ACTORS THE COURSE SCROLLS IN AND OUT: place one for every
  * spawn-list entry the move from band `from` to band `to` crossed into,
  * then remove every record whose own band the move crossed out of.

@@ -175,17 +175,6 @@ struct sis_player_rec;
  * leftover half. */
 struct sis_actor_spawn;
 
-/* $14C0C, WHICH ASKS WHETHER A LIST ENTRY IS ALREADY OUT: a leaf of
- * $14C46 that walks the four actor records. Its sibling $14BCE used to
- * sit here and is now sis_actor_free in actor.c; what kept it out was
- * the ROM table of four addresses at $1F006, and reading that table
- * turned out not to be necessary. */
-static inline int32_t sis_rom_14c0c(const struct sis_actor_spawn *entry)
-{
-    return SIS_ROM_FN(0x14C0Cu,
-                      int32_t (*)(const struct sis_actor_spawn *))(entry);
-}
-
 static inline int32_t sis_rom_15fe6(struct sis_player_rec *a,
                                     struct sis_player_rec *b)
 {
@@ -230,7 +219,6 @@ struct sis_mini_rec;
 struct sis_player_rec;
 int32_t sis_rom_15fe6(struct sis_player_rec *a, struct sis_player_rec *b);
 struct sis_actor_spawn;
-int32_t sis_rom_14c0c(const struct sis_actor_spawn *entry);
 
 #endif /* __m68k__ */
 

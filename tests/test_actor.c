@@ -18,6 +18,8 @@
 #include "players.h"
 #include "recmap.h"
 #include "romcall.h"
+/* For struct sis_actor_spawn, which group T stages one of. */
+#include "romdata.h"
 #include "setup.h"
 #include "sight.h"
 #include "sndcue.h"
@@ -64,35 +66,29 @@ void sis_rom_15460(struct sis_actor_rec *rec)
     n_15460++;
 }
 
-/* $14C46's THREE REMAINING CALLEES. The already-out test is the one
- * leaf still the ROM's, and the two motion-object calls are
- * display_mob.c's, which is not linked here.
+/* $14C46's TWO REMAINING CALLEES, both display_mob.c's, which is not
+ * linked here.
  *
- * THE ALLOCATOR USED TO BE A FIXTURE HERE and is now sis_actor_free, so
- * the record a spawn lands in is whichever the real rule answers rather
- * than one this file chose. That rule is "the LAST free record", which
- * is why two entries firing in one call land in records 3 and 2.
+ * ITS TWO LEAVES WERE FIXTURES HERE and are now sis_actor_free and
+ * sis_actor_held. The record a spawn lands in is whichever the real
+ * allocator answers, which is "the LAST free record", and an entry is
+ * already out when a live record carries its path at +$4E. Both are
+ * staged through the records themselves now, so group R exercises the
+ * real chain.
  *
- * ITS COUNTER WENT WITH IT, and $14C0C's is what carries the ordering:
- * the allocator being asked BEFORE the entry is tested shows up as
- * $14C0C not being called at all on a full table, where testing first
- * would call it once per entry. The order is invisible in the records
- * themselves, because both orders place nothing when the table is
- * full. */
-static int n_14c0c;
-static int already_out;
+ * THE CALL COUNTERS WENT WITH THEM, AND WITH THEM THE ONLY READING OF
+ * THE CALL ORDER. $14C46 asks the allocator BEFORE testing the entry and
+ * breaks on -1; the stubs counted the calls, so a full table showed up
+ * as $14C0C not being called at all. NOTHING IN THE RECORDS CAN SEE IT:
+ * with the table full, asking first and testing first both place
+ * nothing, and breaking and continuing both place nothing. The order and
+ * the break cost cycles and change no state, which is why R7 below
+ * asserts what it can see and claims nothing more. */
 static int n_mob_add;
 static int n_mob_remove;
 static int32_t mob_add_type;
 static int32_t mob_add_index;
 static int32_t mob_remove_index;
-
-int32_t sis_rom_14c0c(const struct sis_actor_spawn *entry)
-{
-    (void)entry;
-    n_14c0c++;
-    return already_out;
-}
 
 void sis_mob_add(int32_t type, int32_t index)
 {
@@ -284,8 +280,6 @@ static void stage(uint8_t mode)
     sis_slots[0].pos_x.all = 0x400000;
     sis_slots[0].pos_y.all = 0;
     n_15460 = 0;
-    n_14c0c = 0;
-    already_out = 0;
     n_mob_add = 0;
     n_mob_remove = 0;
     mob_add_type = -1;
@@ -2043,22 +2037,39 @@ int main(void)
         assert(r->status == 0u);
 
         /* R6: AN ENTRY ALREADY OUT IS SKIPPED, which is $14C0C's whole
-         * job: three entries, three calls to it, no spawn. */
+         * job. Record 0 is live and carries entry 2's path at +$4E, so
+         * the one entry band 6 would fire is the one already out and
+         * nothing is placed. */
         stage(0);
         sis_level = 1;
         r = &sis_actorrec[3];
-        already_out = 1;
+        sis_actorrec[0].status = 1;
+        sis_actorrec[0].path = 0x2267Au;
         sis_actor_spawn(0, 6);
         assert(n_mob_add == 0);
-        assert(n_14c0c == 3);
         assert(r->status == 0u);
 
-        /* R7: A FULL TABLE STOPS THE WALK DEAD, and this is the one
-         * case that reads the ORDER of the two calls. All four records
-         * live makes sis_actor_free answer -1, which BREAKS rather than
-         * continuing, so the entry test never runs at all: $14C0C is not
-         * called once, where testing the entry first would call it three
-         * times and place nothing either way. */
+        /* AND THE SAME RECORD ON ANOTHER PATH DOES NOT SKIP IT, which is
+         * what keeps R6 from passing on a port that answers 1 for any
+         * live record at all. */
+        stage(0);
+        sis_level = 1;
+        r = &sis_actorrec[3];
+        sis_actorrec[0].status = 1;
+        sis_actorrec[0].path = 0x2260Au;
+        wr32(0x2267Au, 0x3D330000u);
+        sis_actor_spawn(0, 6);
+        assert(n_mob_add == 1);
+        assert(r->path == 0x2267Au);
+
+        /* R7: A FULL TABLE PLACES NOTHING. All four records live makes
+         * sis_actor_free answer NULL and the walk stops.
+         *
+         * IT DOES NOT READ THE ORDER OF THE TWO CALLS, and said it did
+         * while $14C0C was a stub with a counter. Asking the allocator
+         * first and testing the entry first place nothing either way
+         * once the table is full, and so do breaking and continuing: the
+         * order is a cost and not a state. See actor.c. */
         stage(0);
         sis_level = 1;
         {
@@ -2070,7 +2081,6 @@ int main(void)
         }
         sis_actor_spawn(0, 6);
         assert(n_mob_add == 0);
-        assert(n_14c0c == 0);
 
         /* R8: A LEVEL WITH NO ENTRIES PLACES NOTHING, and tests no
          * entry either: level 0's list opens with the terminator, which
@@ -2081,7 +2091,6 @@ int main(void)
         r = &sis_actorrec[3];
         sis_actor_spawn(0, 5);
         assert(n_mob_add == 0);
-        assert(n_14c0c == 0);
         assert(r->status == 0u);
 
         /* R9: AND EVERY LEVEL'S LIST TERMINATES. Six because the game
@@ -2203,6 +2212,72 @@ int main(void)
         }
 
         sis_level = 0;
+    }
+
+    /* ---- T: $14C0C, the already-out test, on its own -------------- */
+    {
+        struct sis_actor_spawn e;
+        unsigned f;
+
+        e.band_lo = 5;
+        e.band_hi = 0x1F;
+        e.path = 0x12345678u;
+        e.region = 0;
+        e.res_07 = 0;
+
+        /* T1: NOTHING LIVE ANSWERS 0, whatever the records carry. */
+        stage(0);
+        for (f = 0; f != SIS_ACTORREC_COUNT; f++) {
+            sis_actorrec[f].path = 0x12345678u;
+        }
+        assert(sis_actor_held(&e) == 0);
+
+        /* T2: AND EACH RECORD IN TURN CAN BE THE HOLDER, so the walk
+         * does not stop at the first dead one. */
+        for (f = 0; f != SIS_ACTORREC_COUNT; f++) {
+            unsigned g;
+
+            stage(0);
+            for (g = 0; g != SIS_ACTORREC_COUNT; g++) {
+                sis_actorrec[g].path = 0x12345678u;
+            }
+            sis_actorrec[f].status = 1;
+            assert(sis_actor_held(&e) == 1);
+        }
+
+        /* T3: LIVE ON ANOTHER PATH ANSWERS 0. */
+        stage(0);
+        for (f = 0; f != SIS_ACTORREC_COUNT; f++) {
+            sis_actorrec[f].status = 1;
+            sis_actorrec[f].path = 0x11111111u + f;
+        }
+        assert(sis_actor_held(&e) == 0);
+
+        /* T4: AND THE TWO TESTS SPLIT ACROSS RECORDS ANSWER 0, which is
+         * the case a port reading them against two different records
+         * would get wrong. Record 0 is live on another path and record 1
+         * is dead on this one. */
+        stage(0);
+        sis_actorrec[0].status = 1;
+        sis_actorrec[0].path = 0x99999999u;
+        sis_actorrec[1].status = 0;
+        sis_actorrec[1].path = 0x12345678u;
+        assert(sis_actor_held(&e) == 0);
+
+        /* T5: THE CURSOR IS NOT WHAT IS COMPARED. A record halfway along
+         * its path has +$4A somewhere else and +$4E unchanged, and still
+         * matches; a port reading +$4A would let the entry out twice. */
+        stage(0);
+        sis_actorrec[2].status = 1;
+        sis_actorrec[2].path = 0x12345678u;
+        sis_actorrec[2].path_at = 0x87654321u;
+        assert(sis_actor_held(&e) == 1);
+
+        /* T6: AND ANY NON-ZERO STATUS COUNTS, as $14C1C's `tst.b` says. */
+        stage(0);
+        sis_actorrec[3].status = 0xFF;
+        sis_actorrec[3].path = 0x12345678u;
+        assert(sis_actor_held(&e) == 1);
     }
 
     /* ---- S: $14BCE, the free record, on its own ------------------- */

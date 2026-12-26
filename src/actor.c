@@ -293,6 +293,40 @@ struct sis_actor_rec *sis_actor_free(void)
     return found;
 }
 
+/* $14C0C, tagged for tools/audit.py (FUN_00014c0c).
+ *
+ * IS THIS LIST ENTRY ALREADY OUT? Walk the four actor records and answer
+ * 1 at the first that is both live and standing on the entry's own path.
+ *
+ * BOTH TESTS HAVE TO HOLD ON ONE RECORD. $14C20 skips a dead record
+ * before reading its path at all, so a live record on another path and a
+ * dead record on this one together answer 0. diff_14c0c.rhai's split
+ * vector is that case and nothing else reaches it.
+ *
+ * IT COMPARES +$4E AND NOT +$4A. The path's base is what identifies the
+ * entry; the cursor moves as the actor walks, so a record halfway along
+ * would stop matching and the entry would come out twice.
+ *
+ * IT ANSWERS A FULL LONG. $14C3C sign-extends the byte twice over before
+ * the rts, which is what makes the caller's `tst.l` well defined rather
+ * than a read of whatever D0's high half held.
+ *
+ * THIS ONE TAKES THE ARRAY BASE DIRECTLY, where its sibling $14BCE goes
+ * through the $1F006 pointer table: $14C14 is `movea.l #$401302,A1`. The
+ * two were written against the same four records by different hands. */
+int32_t sis_actor_held(const struct sis_actor_spawn *entry)
+{
+    uint8_t i;
+
+    for (i = 0; i != SIS_ACTORREC_COUNT; i++) {
+        if (sis_actorrec[i].status != 0u
+            && sis_actorrec[i].path == entry->path) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 /* $14C46, tagged for tools/audit.py (FUN_00014c46).
  *
  * THE ACTORS THE COURSE SCROLLS IN AND OUT. Given the band the scroll
@@ -309,10 +343,16 @@ struct sis_actor_rec *sis_actor_free(void)
  *
  * THE ALLOCATOR IS ASKED BEFORE THE ENTRY IS TESTED, which is why the
  * order here is not the obvious one. $14C56 calls $14BCE at the top of
- * every iteration and BREAKS OUT of the whole walk on -1, so a full
- * record table stops the walk at the first entry rather than skipping to
- * the next: a level whose later entries would not have fired is still
- * cut short. Testing the entry first would place more actors.
+ * every iteration and BREAKS OUT of the whole walk on -1.
+ *
+ * THAT ORDER COSTS CYCLES AND CHANGES NO STATE, and this comment used to
+ * claim otherwise ("testing the entry first would place more actors").
+ * It would not. Once the table is full nothing is placed whichever way
+ * round the two run, and breaking and continuing also agree: the later
+ * entries would each ask and each be refused. The only consequence is
+ * one call per entry that need not happen. Group R asserted the ordering
+ * off $14C0C's stub counter until $14C0C became real C; nothing reads it
+ * now, and nothing can.
  *
  * THE LISTS ARE C ARRAYS. tools/romdata.py transcribes the $2257A
  * directory and the six lists behind it, checking every chain address
@@ -335,7 +375,7 @@ void sis_actor_spawn(int32_t from, int32_t to)
         if (rec == NULL) {
             break;
         }
-        if (sis_rom_14c0c(e) != 0
+        if (sis_actor_held(e) != 0
             || (to != e->band_lo && to != e->band_hi)
             || (from >= e->band_lo && e->band_hi >= from)) {
             continue;
