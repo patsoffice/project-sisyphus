@@ -58,6 +58,7 @@
 #include "mini.h"
 #include "sndcue.h"
 #include "spawnpoint.h"
+#include "input.h"
 
 /* The linker script's ENTRY, which this image has no use for: nothing
  * starts here, every shim is called from outside. It is first so that
@@ -200,6 +201,7 @@ rom3_1bb28(const struct sis_enemy_rec *enemy)
 void rom3_264aa(struct sis_mob_head *rec, int32_t mode);
 void rom3_177f8(int32_t row, int32_t col, int32_t dir);
 void rom3_28ca6(void);
+void rom3_2893c(void);
 void rom3_150d0(struct sis_actor_rec *rec);
 void rom3_18cd2(int32_t count, int32_t kind);
 void rom3_26cfa(void);
@@ -251,6 +253,13 @@ __attribute__((section(".rom3_shim"))) void
 rom3_28ca6(void)
 {
     sis_mob_reset();
+}
+
+/* $2893C. */
+__attribute__((section(".rom3_shim"))) void
+rom3_2893c(void)
+{
+    sis_switch_sample();
 }
 
 /* $150D0. */

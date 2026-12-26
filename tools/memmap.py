@@ -2773,6 +2773,25 @@ RECORDS = [
         "a literal $E to step and $18EE6 bounds the walk at base + $1B2, "
         "and $1B2 over $E is the 31.",
     ),
+    (
+        None,
+        "sis_inputdbnc",
+        "sis_dbnc",
+        1,
+        None,
+        "The switch fold's three bytes: the previous sample, the "
+        "debounced state and the edge mask, one byte every two "
+        "addresses. ONE RECORD AND NOT AN ARRAY OF THREE, because the "
+        "three bytes are not alike - $2893C reads each of them for a "
+        "different purpose and writes each with a different rule, and "
+        "nothing indexes them. NO TYPE TAG and NO POINTER TABLE: every "
+        "one of the three is an absolute in $2893C's own instruction "
+        "stream, two of them held in A0 and A1 four bytes apart and the "
+        "third a long-form absolute at $28968. THE ODD HALVES ARE IN "
+        "THE RECORD AND NOT IN THE FOLD, named as what they are: the "
+        "three reads are byte moves at word-aligned addresses, so a "
+        "wider field would claim bytes no instruction touches.",
+    ),
 ]
 
 # THE MOTHERBOARD BIOS. A THIRD TABLE, and the reason is the debugger:
@@ -3379,6 +3398,13 @@ CELL_VARS = {
     # seven bytes and becomes the descriptor it is. sis_blitdesc is the
     # same shape and stays a blob until something reads it.
     "sis_textdesc": ("rec", "struct bios_desc_rec"),
+    # THE SWITCH FOLD'S THREE BYTES, promoted for $2893C, which is the
+    # only routine that reads or writes any of them. A record and not
+    # three cells because the row below already settled that the three
+    # are one mechanism and the odd halves are not part of it: typing
+    # them separately would drop that, and a byte array made the port
+    # index 0, 2 and 4 with the layout spelled out at every use.
+    "sis_inputdbnc": ("rec", "struct sis_dbnc"),
     # $14966 saves both position longs here before a provisional move
     # and reads them back when the arc changed, with move.l either way.
     "sis_save_x": ("u32",),
@@ -3703,6 +3729,10 @@ LIVE_RECORD_STRUCTS = frozenset(
         # $1924E is the routine that read it, and it reads nine records
         # of three kinds through the one struct. Added with that port.
         "sis_mini_rec",
+        # $2893C is the routine that reads it, and it is the only one:
+        # all three bytes are absolutes in its own instruction stream.
+        # Added with that port, per the note above.
+        "sis_dbnc",
     }
 )
 
@@ -4727,6 +4757,8 @@ def emit_recmap(path):
         # The BIOS owns that layout, so the type sits beside the model
         # of $255A rather than with the cartridge's own records.
         '#include "../src/bios.h"',
+        # input.h for struct sis_dbnc, which sis_inputdbnc now is.
+        '#include "../src/input.h"',
         "",
     ]
     cells = {name: (addr, length) for name, addr, length, _, _ in CELLS}

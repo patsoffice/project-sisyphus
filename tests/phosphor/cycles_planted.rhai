@@ -1715,6 +1715,19 @@ let rows = [
         "name": "25BAE", "at": 0x25BAE, "shim": "rom3_25bae",
         "from": 943, "args": [0x400018, 4],
     },
+    #{
+        /* The switch fold: one board port read, three bytes of work RAM
+         * and nineteen instructions, with no branch in it at all.
+         *
+         * NO ARM AND NO ARGUMENTS, and nothing to gate: every address
+         * is an absolute in its own instruction stream and the one
+         * input comes from $F60001, which no poke can reach. So the
+         * only thing the frame decides is what the port happens to
+         * read, and the routine is branchless, so it cannot decide the
+         * cost either. 600 is a warmed attract frame. */
+        "name": "2893C", "at": 0x2893C, "shim": "rom3_2893c",
+        "from": 600,
+    },
 ];
 
 let ONLY = "";
