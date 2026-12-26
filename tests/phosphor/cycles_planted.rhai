@@ -1934,6 +1934,43 @@ let rows = [
                 [0x400404, 0x21], [0x400405, 0x80],
                 [0x400406, 0x00], [0x400407, 0x00]],
     },
+    #{
+        /* $26E14, the page flip. ONLY THE SEQUENCE STREAM DECIDES THE
+         * COST: the loop has no other branch, the y transform is
+         * straight-line, and x, attr and y are copied whatever they
+         * hold, so what the warmup left in those three streams changes
+         * the numbers not at all and is deliberately not armed.
+         *
+         * WHAT IS ARMED IS THE TERMINATOR. $4003AE is set to 0, which
+         * puts the read bank at $A02000 and the write bank at $A02200,
+         * and the read bank's sequence words are $7FFF for k 0 to 10
+         * and then 11 at k=11. The routine stops after the entry whose
+         * sequence word equals its own index, so that is TWELVE
+         * iterations, pinned rather than inherited.
+         *
+         * NAME THE EDIT: drop the [0x A02196, 0x00] / [0x A02197, 0x0B]
+         * pair and the terminator never matches, the loop runs its full
+         * 60, and the cost changes by a factor of five. Set $4003AE to 8
+         * instead and the arm lands in the bank the routine WRITES
+         * rather than the one it reads, so the sentinel is overwritten
+         * before it is tested. Either way the row reports a different
+         * number, which is what makes this an arm and not decoration. */
+        "name": "26E14", "at": 0x26E14, "shim": "rom3_26e14",
+        "from": 600, "args": [2],
+        "arm": [[0x4003AE, 0x00], [0x4003AF, 0x00],
+                [0xA02180, 0x7F], [0xA02181, 0xFF],
+                [0xA02182, 0x7F], [0xA02183, 0xFF],
+                [0xA02184, 0x7F], [0xA02185, 0xFF],
+                [0xA02186, 0x7F], [0xA02187, 0xFF],
+                [0xA02188, 0x7F], [0xA02189, 0xFF],
+                [0xA0218A, 0x7F], [0xA0218B, 0xFF],
+                [0xA0218C, 0x7F], [0xA0218D, 0xFF],
+                [0xA0218E, 0x7F], [0xA0218F, 0xFF],
+                [0xA02190, 0x7F], [0xA02191, 0xFF],
+                [0xA02192, 0x7F], [0xA02193, 0xFF],
+                [0xA02194, 0x7F], [0xA02195, 0xFF],
+                [0xA02196, 0x00], [0xA02197, 0x0B]],
+    },
 ];
 
 let ONLY = "";

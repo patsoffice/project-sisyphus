@@ -1071,6 +1071,17 @@ rom3_1a8d2(sis_ptr frame, int32_t dx, int32_t dy, int32_t attr)
     sis_mob_emit(frame, dx, dy, attr);
 }
 
+/* $26E14: one long at $4(SP), the row shift, whose low word is all that
+ * survives the routine's `asl.l #5`. Both call sites are in $10504 and
+ * both are direct, so substitute.py rewrites them and the entry JMP is
+ * belt and braces. */
+void rom3_26e14(int32_t shift);
+
+__attribute__((section(".rom3_shim"))) void rom3_26e14(int32_t shift)
+{
+    sis_mob_pageflip(shift);
+}
+
 /* $1A80A: two record pointers, at $4(SP) and $8(SP) because this entry
  * saves nothing before reading its frame. STILL ENTERED FOR REAL: its
  * other call site is $1A7E6 inside $1A7A8, the swap pass, which is

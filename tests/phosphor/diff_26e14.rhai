@@ -22,11 +22,27 @@
 // identity pack, stopping at the k=3 match; E1 reads high
 // and writes low with a +$40 pack across the full 60,
 // including one $C000-pen word; E2 pins the negative
-// shift wrapping through the word. The C suite pins the
-// same vectors in host tests; this script pins them
-// against the ROM.
+// shift wrapping through the word; E3 carries into bits 14
+// and 15 and is the only case that reads the x and
+// attribute streams back.
+//
+// NO HOST TEST STANDS BESIDE THIS, and the line claiming
+// one was stale: sis_mobram is a HARD cell with no typed
+// storage, so a host test would need the image to span
+// $A02FFF. It would also only compare the C with
+// expectations written here, which is what this file
+// already does against ATARI'S ROM. Four vectors, and a
+// teeth run that breaks the port fourteen ways and watches
+// all fourteen fail, is the check.
 
 import "mach" as h;
+
+// THE SUBSTITUTED IMAGE, not the one --machine bound. Without this the
+// script drives the stock set and compares Atari with Atari, which
+// passes whatever the port does; tools/audit.py fails any differential
+// for a substituted routine that lacks it. This file was dormant and
+// exempt until $26E14 was ported.
+let m = open_lenient("marblemadness", "build/romset-mod");
 
 // Stage garbage in the $4003B0 word and the four cursors.
 fn dirty(m) {
@@ -118,3 +134,67 @@ if h::rd32(m, 0x4003F6) != 0xA02002 {
     throw "e2: cf6";
 }
 print("e2 ok");
+
+// E3: ae 0 reads low, writes high, param 2. THE ARMS THE OTHER THREE
+// MISS, and a teeth run is what named them. E0, E1 and E2 never put a y
+// near the top of the position field and never look at the x or
+// attribute streams at all, so TWO deliberate breaks passed all three:
+// widening `& $3FFF` to `& $FFFF`, and crossing the x and attribute
+// cursors. Neither is a port bug and both were a vacuous window.
+//
+// The y values are chosen to carry INTO bits 14 and 15 across all four
+// combinations of the pen bits, which is the only way the mask shows:
+// $3FF0 + $40 reaches $4030 with the pen bits clear, so masking takes
+// bit 14 back off and not masking leaves it on. $C123 in E1 could never
+// show it, because its pen bits are already set and the or puts back
+// exactly what the mask removed.
+dirty(m);
+h::poke16(m, 0x4003AE, 0);
+let ys = [0x3FF0, 0x7FF0, 0xBFF0, 0xFFF0, 0x0010, 0x1234];
+for k in 0..6 {
+    h::poke16(m, 0xA02000 + k * 2, ys[k]);
+    h::poke16(m, 0xA02000 + 0x80 + k * 2, 0xA000 + k);
+    h::poke16(m, 0xA02000 + 0x100 + k * 2, 0xB000 + k);
+    if k == 5 {
+        h::poke16(m, 0xA02000 + 0x180 + k * 2, 5);
+    } else {
+        h::poke16(m, 0xA02000 + 0x180 + k * 2, 0x7FFF);
+    }
+    // Garbage over every word the call is expected to overwrite, so a
+    // stream it never touches reads $DEAD rather than a stale pass.
+    h::poke16(m, 0xA02200 + k * 2, 0xDEAD);
+    h::poke16(m, 0xA02200 + 0x80 + k * 2, 0xDEAD);
+    h::poke16(m, 0xA02200 + 0x100 + k * 2, 0xDEAD);
+    h::poke16(m, 0xA02200 + 0x180 + k * 2, 0xDEAD);
+}
+call_26e14(m, 2);
+for k in 0..6 {
+    let w = ys[k];
+    let want = ((w + 64) & 0x3FFF) | (w & 0xC000);
+    if h::rd16(m, 0xA02200 + k * 2) != want {
+        throw "e3: y " + k;
+    }
+    if h::rd16(m, 0xA02200 + 0x80 + k * 2) != 0xA000 + k {
+        throw "e3: attr " + k;
+    }
+    if h::rd16(m, 0xA02200 + 0x100 + k * 2) != 0xB000 + k {
+        throw "e3: x " + k;
+    }
+}
+// The terminator is COPIED and then tested, so it is in the write bank.
+if h::rd16(m, 0xA0238A) != 5 {
+    throw "e3: seq term";
+}
+if h::rd32(m, 0x4003F6) != 0xA0220C {
+    throw "e3: cf6";
+}
+if h::rd32(m, 0x4003FA) != 0xA0228C {
+    throw "e3: cfa";
+}
+if h::rd32(m, 0x4003FE) != 0xA0230C {
+    throw "e3: cfe";
+}
+if h::rd32(m, 0x400402) != 0xA0238C {
+    throw "e3: c402";
+}
+print("e3 ok");

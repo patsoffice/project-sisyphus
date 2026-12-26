@@ -7,9 +7,13 @@
  * alongside the tilemaps and the alpha maps, which is why this file is
  * display_mob and not display: a name covering all three would claim
  * this list governs all three. The System 1 motion object RAM is at
- * $A03000, and tools/memmap.py carries it; the cartridge does not write
- * it directly, so what lives here is the game's own side of that layer,
- * the records in sis_olist and the order in sis_dlist.
+ * $A02000, eight banks of $200, and tools/memmap.py carries it as
+ * sis_mobram. THIS SAID $A03000 UNTIL THE BOARD'S REGION TABLE WAS
+ * READ; that address is ALPHA RAM, the character layer, and the error
+ * came from docs/decomp-inventory.md. The cartridge DOES write this
+ * region: $26E14 seeds four cursors into a bank and $1A8D2 appends
+ * through them. What else lives here is the game's own side of that
+ * layer, the records in sis_olist and the order in sis_dlist.
  *
  * NOT `spawn`, WHICH IS WHAT THIS WAS CALLED FIRST. That name came from
  * old-ports and was never re-verified, and it is wrong twice: the
@@ -24,6 +28,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "memmap.h"  /* SIS_MOBRAM_LEN, which the bank struct is checked against */
 #include "membus.h"  /* sis_ptr, for the emitter's frame address */
 #include "romabi.h"
 
@@ -133,6 +138,36 @@ void sis_mob_reset(void);
  *
  * dx, dy and attr arrive as longs and are used as words: $1A8DA,
  * $1A8DE and $1A8E2 read the low half of each. */
+/* ONE MOTION-OBJECT BANK, $200, and the hardware's own shape. The board
+ * selects a bank with bits 3 to 5 of the $860000 word and then reads
+ * four 64-word streams out of it at +0, +$40, +$80 and +$C0 WORDS, which
+ * is these four arrays in this order. Eight of these fill sis_mobram.
+ *
+ * THE $200 IS WHY $26E14 ADDS $200. That routine turns bit 3 of the page
+ * word into an offset with `(w & 8) << 6` and adds it to four bases
+ * $80 apart, which is this struct indexed by that bit; the emitter then
+ * walks the four streams forward a word per sprite part. Writing the
+ * bases as four literals is how the layout stayed invisible. */
+struct sis_mobbank {
+    uint16_t y[64];    /* +$000, position and the flip in bit 15 */
+    uint16_t attr[64]; /* +$080 */
+    uint16_t x[64];    /* +$100 */
+    uint16_t seq[64];  /* +$180, the self-reference terminator */
+};
+
+/* The struct against THE MAP ROW, which is the pair that can disagree:
+ * eight banks are the whole region, so narrowing a stream or moving
+ * sis_mobram's length fails this. The per-field offsets are deliberately
+ * not asserted - they restate the array sizes three lines up and no edit
+ * breaks one without breaking this. */
+SIS_CT_ASSERT(8 * sizeof(struct sis_mobbank) == SIS_MOBRAM_LEN);
+
 void sis_mob_emit(sis_ptr frame, int32_t dx, int32_t dy, int32_t attr);
+
+/* $26E14: flip the staged page word, point the four write cursors at the
+ * bank it names, and replay the LIVE bank's list into it with every y
+ * shifted by `shift` times 32. Stops at the first entry whose sequence
+ * word equals its own index, or after 60. */
+void sis_mob_pageflip(int32_t shift);
 
 #endif /* SISYPHUS_DISPLAY_MOB_H */

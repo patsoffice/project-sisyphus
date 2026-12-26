@@ -1854,6 +1854,28 @@ CELLS = [
         "with a measurement, not a guess, if one turns up.",
     ),
     (
+        "sis_pageword_live",
+        0x4003AE,
+        2,
+        RAM,
+        "THE PAGE WORD THE HARDWARE IS SHOWING, the latched twin of "
+        "sis_pageword below. $28788 copies $4003B0 into this cell when "
+        "sis_frame_latch is set and then writes THIS to the $860000 "
+        "video register, so sis_pageword is what the game has staged "
+        "and this is what the beam is acting on.\n"
+        "BIT 3 IS THE MOTION-OBJECT BANK SELECT. The board reads "
+        "$860000's bank field as bits 3 to 5, eight banks of $200 in "
+        "sis_mobram, and the only thing the cartridge ever does to that "
+        "field is flip bit 3: $26E22 and $26FD0 both EOR #8 and nothing "
+        "writes bits 4 or 5. That is why the game lives in banks 0 and "
+        "1 and why banks 2 through 7 are never selected.\n"
+        "NINE REFERENCES. $26E1C and $26E8C read it in the cursor seed, "
+        "once for the flip and once for the page it replays FROM; "
+        "$26DC0, $26FC6 and $100E4 read it; $287B6 and $288DE write it "
+        "in the latch routine, which also reads it at $287D2; and "
+        "$100C4 writes it. Every one the instruction's own operand.",
+    ),
+    (
         "sis_pageword",
         0x4003B0,
         2,
@@ -3819,6 +3841,11 @@ CELL_VARS = {
     # pointers to words rather than the const ones above.
     "sis_mobcur": ("arr", "uint16_t *", "4"),
     "sis_mobseq": ("u16",),
+    # THE PAGE WORD PAIR, staged and latched. $26E14 reads the live one
+    # twice (the flip, and the bank it replays FROM) and writes the
+    # staged one, so both are typed rather than address-only.
+    "sis_pageword": ("u16",),
+    "sis_pageword_live": ("u16",),
 }
 
 

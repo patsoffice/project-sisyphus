@@ -826,3 +826,71 @@ void sis_mob_emit(sis_ptr frame, int32_t dx, int32_t dy, int32_t attr)
     sis_mobcur[3] = s_seq;
     sis_mobseq = seq;
 }
+
+/* $26E14, tagged for tools/audit.py (FUN_00026e14).
+ *
+ * Start a new motion-object page and carry the old list into it.
+ *
+ * The page word's bit 3 is the bank select the board reads out of
+ * $860000, so flipping it is the whole of the page flip: the STAGED word
+ * gets the flipped value and names the bank this fills, while the LIVE
+ * word still names the bank the beam is reading, which is the one the
+ * list is replayed FROM. Both reads are of sis_pageword_live, and the
+ * routine reads it twice rather than reusing the flip.
+ *
+ * THE ROM GOES THROUGH sis_mobcur IN MEMORY, not through registers. Each
+ * of the four fields is a load of the cursor, a store through it and a
+ * store of the cursor plus two, every iteration, and that is kept here:
+ * sis_mob_emit holds its cursors in registers across its loop because it
+ * is the hot path, and this one runs once a flip.
+ *
+ * ONLY y IS TRANSFORMED. `(y + shift * 32) & $3FFF` carries the position
+ * and `y & $C000` carries the two top bits back in unchanged, so a wrap
+ * past $3FFF stays inside the position field instead of corrupting them.
+ * The other three streams are copied word for word.
+ *
+ * THE TERMINATOR IS A SELF-REFERENCE. The loop stops after the entry
+ * whose sequence word equals its own index, which is the same marker
+ * $26E14 writes through sis_mobseq; the entry is copied FIRST and the
+ * test comes after, so the terminator itself is carried over. 60 is the
+ * cap, from `moveq #$3C`, and the ROM tests it against the already
+ * incremented counter. */
+void sis_mob_pageflip(int32_t shift)
+{
+    struct sis_mobbank *const banks =
+        SIS_AS(struct sis_mobbank, SIS_MOBRAM_ADDR);
+    const uint16_t live = sis_pageword_live;
+    const uint16_t staged = (uint16_t)(live ^ 0x8u);
+    struct sis_mobbank *const wr = &banks[(staged >> 3) & 1u];
+    const struct sis_mobbank *const rd = &banks[(live >> 3) & 1u];
+    /* The argument is a long and only its low word survives: the ROM
+     * does `asl.l #5` then keeps D0's low half, and the low 16 bits of
+     * a left shift depend only on the low 16 bits of the input, so this
+     * narrows to the 68010's word shift without changing the result. */
+    const uint16_t delta = (uint16_t)((uint16_t)shift << 5);
+    uint16_t k = 0;
+
+    sis_pageword = staged;
+
+    sis_mobcur[3] = wr->seq;
+    sis_mobcur[0] = wr->y;
+    sis_mobcur[2] = wr->x;
+    sis_mobcur[1] = wr->attr;
+
+    do {
+        const uint16_t y = rd->y[k];
+
+        *sis_mobcur[0]++ = (uint16_t)((uint16_t)((uint16_t)(y + delta)
+                                                 & 0x3FFFu)
+                                      | (uint16_t)(y & 0xC000u));
+        *sis_mobcur[1]++ = rd->attr[k];
+        *sis_mobcur[2]++ = rd->x[k];
+        *sis_mobcur[3]++ = rd->seq[k];
+
+        if (rd->seq[k] == k) {
+            break;
+        }
+
+        k++;
+    } while (k < 60u);
+}
