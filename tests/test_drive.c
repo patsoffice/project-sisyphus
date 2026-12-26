@@ -32,6 +32,7 @@
 #include "pace.h"
 #include "recmap.h"
 #include "palette.h"
+#include "rlink.h"
 #include "romcall.h"
 
 /* THE TWO CALLS display_mob.c MAKES AND THIS FILE DOES NOT WANT. Neither
@@ -69,7 +70,10 @@ static int32_t seen_1d06a;
 static int n_26b66;
 static int16_t seen_26b66;
 
-void sis_rom_1d06a(int32_t n)
+/* $1D06A IS sis_rlink_fill NOW, and like the push below this stays a
+ * stub: what these groups read is the number $13334 hands it, not the
+ * triplets it writes. test_rlink.c owns those. */
+void sis_rlink_fill(int16_t n)
 {
     seen_1d06a = n;
     n_1d06a++;

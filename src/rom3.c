@@ -47,6 +47,7 @@
 #include "drive.h"
 #include "script.h"
 #include "palette.h"
+#include "rlink.h"
 #include "speed.h"
 #include "pace.h"
 #include "rng.h"
@@ -624,6 +625,17 @@ __attribute__((section(".rom3_shim"))) int32_t
 rom3_14c0c(const struct sis_actor_spawn *entry)
 {
     return sis_actor_held(entry);
+}
+
+/* $1D06A: one long pushed, of which $1D06E reads the LOW WORD at
+ * $1A(SP). Five longs are saved by its movem before that read, so the
+ * argument is the first slot above the return address and the shim
+ * takes it as a long to match the push. */
+void rom3_1d06a(int32_t n);
+
+__attribute__((section(".rom3_shim"))) void rom3_1d06a(int32_t n)
+{
+    sis_rlink_fill((int16_t)n);
 }
 
 /* $26196: one record at $4(SP). It saves no registers at all, so the

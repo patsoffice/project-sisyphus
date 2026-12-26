@@ -15,6 +15,7 @@
 #include "mobrec.h"
 #include "recmap.h"
 #include "palette.h"
+#include "rlink.h"
 #include "romcall.h"
 #include "romdata.h"
 
@@ -159,7 +160,7 @@ void sis_drive_project(struct sis_drive_rec *rec)
 
     /* $133E8: flavor 6's progress count, read signed. */
     if (rec->flavor == 6u) {
-        sis_rom_1d06a((int32_t)(int8_t)rec->loop2_n);
+        sis_rlink_fill((int16_t)(int8_t)rec->loop2_n);
     }
 
     /* $13402: flavor 3's frame cursor, as a cue. */

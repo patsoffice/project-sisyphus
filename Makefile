@@ -270,6 +270,7 @@ ROMDATA_SRC = $(ATARI_ASSETS)/romdata_respawn.h \
               $(ATARI_ASSETS)/romdata_birds.h \
               $(ATARI_ASSETS)/romdata_scenepal.h \
               $(ATARI_ASSETS)/romdata_award.h \
+              $(ATARI_ASSETS)/romdata_rlink.h \
               $(BUILD)/romdata_sine.h \
               $(BUILD)/romdata_sqrttab.h \
               $(BUILD)/romdata_oritab.h \
@@ -368,7 +369,7 @@ endef
 TESTS = test_acid test_actor test_anim test_spawnpoint test_attract test_enemy test_birds \
 	test_marble test_setup test_heightfield test_orient test_proximity \
         test_region test_sight test_sndcue test_rng test_score test_drive \
-        test_mini test_script test_palette
+        test_mini test_script test_palette test_rlink
 
 check: $(MEMMAP_C) $(addprefix run-,$(TESTS))
 ifeq ($(strip $(TESTS)),)
@@ -470,6 +471,12 @@ $(BUILD)/test_sndcue: tests/test_sndcue.c src/sndcue.c | $(BUILD)
 	$(call hostlink)
 
 $(BUILD)/test_palette: tests/test_palette.c src/palette.c | $(BUILD)
+	$(call hostlink)
+
+# THE TABLES ARE THE REAL ONES, which is the whole reason this group
+# exists beside the board row: romdata.c is linked, so the remap, the
+# opcode run and the selector are the cartridge's own.
+$(BUILD)/test_rlink: tests/test_rlink.c src/rlink.c src/romdata.c | $(BUILD)
 	$(call hostlink)
 
 # THE RANDOM IS A LEAF and its host group can therefore be exhaustive
@@ -699,7 +706,7 @@ ROM3_SRCS = src/rom3.c src/setup.c src/acid.c src/actor.c src/anim.c src/attract
 	src/screenpos.c src/orient.c src/heightfield.c src/romdata.c \
 	src/bios.c src/scriptdata.c src/proximity.c src/region.c src/spawnpoint.c \
 	src/sndcue.c src/rng.c src/pace.c src/score.c src/drive.c \
-	src/mini.c src/script.c src/palette.c src/speed.c
+	src/mini.c src/script.c src/palette.c src/rlink.c src/speed.c
 # src/biosabi.S comes with it: bios.c's staged services call
 # bios_perform on m68k, and a blit nobody performs draws nothing.
 # --gc-sections keeps only what the shims reach, as above.

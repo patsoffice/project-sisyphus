@@ -2239,6 +2239,275 @@ def emit_bird_tables(img, out, check):
     return BIRDSPAWN_COUNT * 6
 
 
+# $1D06A'S FOUR TABLES, which it is the only reader of: every xref to
+# $24C7A and $24C98 comes from inside it, and the word rows below run
+# from $24CC4 to exactly where the remap starts.
+#
+# WHAT THE ROUTINE DOES WITH THEM: it turns one number into up to four
+# triplets of words written into sis_rlinks. The number picks a selector
+# group and an opcode run; each opcode names which of nine word rows the
+# third word of its triplet comes from, the first two always coming from
+# the same pair.
+#
+# THE REMAP IS WHAT MAKES THE NUMBER SMALL. $1D080 compares against 12:
+# at or under, the argument indexes this 13-byte table, which maps
+# 0..12 onto 0..6; over, six is subtracted outright. So the remap is a
+# compression of the low thirteen and the arithmetic above it is linear.
+RLINK_REMAP_ADDR = 0x24E1A
+# $1D07E's `moveq #12` and the `blt` after it: the table is indexed by
+# 0 through this, so its count is this plus one.
+#
+# NOTHING IN THE DATA BOUNDS THE COUNT. The byte after the thirteenth is
+# $00, which is a plausible remap entry, so a fourteenth would read as
+# valid and no check here would notice. MEASURED: widening the count
+# passes every check below. Deriving it from the compare is what leaves
+# only one number to get wrong, rather than adding a check that cannot
+# fail.
+RLINK_REMAP_BOUND = 12
+RLINK_REMAP_COUNT = RLINK_REMAP_BOUND + 1
+# The largest value in it, which is what bounds the opcode index for any
+# argument at or under 12.
+RLINK_REMAP_MAX = 6
+
+# The opcode run. 22 live bytes and then eight terminators, which the
+# walk needs: $1D0D4's `tst.b` with a `blt` is how a run shorter than
+# four steps stops.
+RLINK_OP_ADDR = 0x24C7A
+RLINK_OP_COUNT = 30
+RLINK_OP_LIVE = 22
+RLINK_OP_END = 0xFF
+# The largest opcode, which is the arm that writes a triplet and returns.
+RLINK_OP_MAX = 4
+
+# The selector. $1D0A6 loads $24C98 and $1D09A..$1D0A2 compute
+# `(((n - 7) & 3) + 7) * 4`, which for EVERY n is one of 28, 32, 36 and
+# 40: the four groups transcribed here, and no other. The 28 bytes
+# before them are read by nothing, so they are not transcribed: a
+# transcription nothing reads cannot be wrong in a way anything notices.
+RLINK_SEL_BASE = 0x24C98
+RLINK_SEL_FIRST = 28
+RLINK_SEL_ADDR = RLINK_SEL_BASE + RLINK_SEL_FIRST
+RLINK_SEL_GROUPS = 4
+RLINK_SEL_WIDTH = 4
+
+# The nine word rows. $1D072 and $1D078 hold rows 0 and 2 in registers
+# because every opcode arm reads them; the rest are literal bases, and
+# the stride between them is $26.
+RLINK_WORD_ADDR = 0x24CC4
+RLINK_WORD_ROWS = 9
+RLINK_WORD_COLS = 19
+# The row bases the ROM names, in the order the arms read them.
+RLINK_WORD_BASES = (
+    0x24CC4,
+    0x24CEA,
+    0x24D10,
+    0x24D36,
+    0x24D5C,
+    0x24D82,
+    0x24DA8,
+    0x24DCE,
+    0x24DF4,
+)
+# The boundary a signed byte sits on, which both the terminator test and
+# the emitter below need: $FF is -1 to the ROM's `tst.b`.
+RLINK_SIGNED_MAX = 127
+RLINK_REMAP_NAME = "sis_rlink_remap"
+RLINK_OP_NAME = "sis_rlink_op"
+RLINK_SEL_NAME = "sis_rlink_sel"
+RLINK_WORD_NAME = "sis_rlink_word"
+# Spot values, so a base off by one group or one row is caught by value
+# and not only by the arithmetic above.
+RLINK_SEL_EXPECT = {
+    0: (2, 13, 18, 12),
+    3: (6, 15, 17, 10),
+}
+# Four spots across three rows. Row 4 runs consecutively, so its two
+# ends catch a column shift as well as a row one; row 8 is the only row
+# that mixes a repeated word with a rising run, and its last word is
+# where a stride short by a row lands.
+RLINK_WORD_EXPECT = {
+    (0, 0): 0xF004,
+    (4, 0): 0x9F84,
+    (4, 18): 0x9FA2,
+    (8, 18): 0x0170,
+}
+
+
+def check_rlink_extents():
+    """The shapes against each other, which is what a wrong stride breaks.
+
+    NAME THE EDIT THAT MAKES IT FAIL: move the word rows by one row and
+    the nine of them no longer end where the remap begins; change the
+    stride and a row base stops matching the one the ROM names.
+    """
+    want_end = RLINK_WORD_ADDR + RLINK_WORD_ROWS * RLINK_WORD_COLS * 2
+    if want_end != RLINK_REMAP_ADDR:
+        fail(
+            f"{RLINK_WORD_ROWS} rows of {RLINK_WORD_COLS} words from "
+            f"${RLINK_WORD_ADDR:05X} end at ${want_end:05X}, where the remap "
+            f"is at ${RLINK_REMAP_ADDR:05X}: the shape and the next table "
+            f"disagree"
+        )
+    for i, base in enumerate(RLINK_WORD_BASES):
+        want = RLINK_WORD_ADDR + i * RLINK_WORD_COLS * 2
+        if base != want:
+            fail(
+                f"row {i} is at ${base:05X} in the ROM and ${want:05X} on a "
+                f"stride of {RLINK_WORD_COLS} words: the stride is wrong"
+            )
+
+
+def check_rlink_values(remap, ops, sel):
+    """The three index tables' values against the bounds they must respect.
+
+    NAME THE EDIT THAT MAKES IT FAIL: a base that landed in the middle of
+    something else. A selector byte must index a row, a remap byte must
+    leave the opcode index inside the live run, and the bytes past the
+    live run must be terminators, which is what the walk reads to stop.
+    """
+    for i, v in enumerate(remap):
+        if v > RLINK_REMAP_MAX:
+            fail(
+                f"remap[{i}] is ${v:02X}, over the {RLINK_REMAP_MAX} that "
+                f"keeps the opcode index inside the live run"
+            )
+    for i, v in enumerate(ops[:RLINK_OP_LIVE]):
+        if v > RLINK_OP_MAX:
+            fail(
+                f"opcode[{i}] is ${v:02X}, which is either a terminator "
+                f"inside the live run or an arm the routine does not have"
+            )
+    for i, v in enumerate(ops[RLINK_OP_LIVE:], RLINK_OP_LIVE):
+        if v != RLINK_OP_END:
+            fail(
+                f"opcode[{i}] is ${v:02X}, expected the ${RLINK_OP_END:02X} "
+                f"terminator: the live run is not {RLINK_OP_LIVE} long"
+            )
+    for g, row in enumerate(sel):
+        for i, v in enumerate(row):
+            if v >= RLINK_WORD_COLS:
+                fail(
+                    f"selector[{g}][{i}] is ${v:02X}, past the "
+                    f"{RLINK_WORD_COLS} words a row holds"
+                )
+    for g, want in RLINK_SEL_EXPECT.items():
+        if sel[g] != want:
+            fail(
+                f"selector group {g} reads "
+                + " ".join(f"${v:02X}" for v in sel[g])
+                + ", expected "
+                + " ".join(f"${v:02X}" for v in want)
+            )
+
+
+def emit_rlink_tables(img, out, check):
+    """$1D06A's remap, opcode run, selector and nine word rows.
+
+    WHAT THE ROUTINE DOES WITH THEM: one number in, up to four triplets
+    of words out, written into sis_rlinks three at a time. The number is
+    remapped, then its low two bits pick a selector group and its upper
+    bits pick where in the opcode run to start; each opcode names the
+    row the triplet's third word comes from.
+
+    NAME THE EDIT THAT MAKES IT FAIL: move the word rows by one row and
+    the nine of them no longer end where the remap begins, which the
+    extent check below catches; move the selector by one group and both
+    spot values change, since the four groups are two mirrored pairs and
+    no two are alike; shorten the opcode run and the terminators are no
+    longer where the walk needs them. The value bounds catch a base that
+    landed in the middle of something else: a selector byte must index a
+    row, and a remap byte must leave the opcode index inside the live
+    run.
+    """
+    check_rlink_extents()
+    remap = [img[RLINK_REMAP_ADDR + i] for i in range(RLINK_REMAP_COUNT)]
+    ops = [img[RLINK_OP_ADDR + i] for i in range(RLINK_OP_COUNT)]
+    sel = [
+        tuple(
+            img[RLINK_SEL_ADDR + g * RLINK_SEL_WIDTH + i]
+            for i in range(RLINK_SEL_WIDTH)
+        )
+        for g in range(RLINK_SEL_GROUPS)
+    ]
+    check_rlink_values(remap, ops, sel)
+
+    words = []
+    for r in range(RLINK_WORD_ROWS):
+        at = RLINK_WORD_ADDR + r * RLINK_WORD_COLS * 2
+        words.append(tuple(be16(img, at + c * 2) for c in range(RLINK_WORD_COLS)))
+    for (r, c), want in RLINK_WORD_EXPECT.items():
+        if words[r][c] != want:
+            fail(
+                f"word row {r} column {c} reads ${words[r][c]:04X}, "
+                f"expected ${want:04X}"
+            )
+
+    total = (
+        RLINK_REMAP_COUNT
+        + RLINK_OP_COUNT
+        + RLINK_SEL_GROUPS * RLINK_SEL_WIDTH
+        + RLINK_WORD_ROWS * RLINK_WORD_COLS * 2
+    )
+    if check:
+        print(
+            f"romdata: {RLINK_WORD_NAME} ${RLINK_WORD_ADDR:05X} "
+            f"{RLINK_WORD_ROWS} x {RLINK_WORD_COLS} words with its remap, "
+            f"opcode run and selector, {total} bytes, transcribed"
+        )
+        return total
+
+    lines = [
+        "/* Generated by tools/romdata.py. Do not edit.",
+        " *",
+        " * $1D06A's four tables. The remap compresses arguments at or",
+        " * under twelve onto 0..6; the opcode run says which word row",
+        " * each triplet's third word comes from, and ends in",
+        " * terminators the walk reads; the selector gives the column,",
+        " * four groups of four, which is every group the routine's",
+        " * index arithmetic can reach.",
+        " */",
+        '#include "../src/romdata.h"',
+        "",
+        f"const int8_t {RLINK_REMAP_NAME}[{RLINK_REMAP_COUNT}] = {{",
+        "    " + ", ".join(f"{v}" for v in remap),
+        "};",
+        "",
+        f"const int8_t {RLINK_OP_NAME}[{RLINK_OP_COUNT}] = {{",
+    ]
+    for at in range(0, RLINK_OP_COUNT, 10):
+        chunk = ops[at : at + 10]
+        lines.append(
+            "    "
+            + ", ".join(f"{v - 256 if v > RLINK_SIGNED_MAX else v}" for v in chunk)
+            + ","
+        )
+    lines.append("};")
+    lines.append("")
+    lines.append(
+        f"const int8_t {RLINK_SEL_NAME}[{RLINK_SEL_GROUPS}][{RLINK_SEL_WIDTH}] = {{"
+    )
+    for row in sel:
+        lines.append("    { " + ", ".join(f"{v}" for v in row) + " },")
+    lines.append("};")
+    lines.append("")
+    lines.append(
+        f"const uint16_t {RLINK_WORD_NAME}[{RLINK_WORD_ROWS}][{RLINK_WORD_COLS}] = {{"
+    )
+    for row in words:
+        lines.append("    { " + ", ".join(f"0x{v:04X}u" for v in row) + " },")
+    lines.append("};")
+    lines.append("")
+
+    name = os.path.join(out, "romdata_rlink.h")
+    with open(name, "w", encoding="utf-8") as fh:
+        fh.write("\n".join(lines))
+    print(
+        f"romdata: wrote {name}, {RLINK_WORD_ROWS} word row(s) from "
+        f"${RLINK_WORD_ADDR:05X} with three index tables, {total} bytes"
+    )
+    return total
+
+
 def emit_scenepal(img, out, check):
     """$26CFA's eight color sets, two per bank, three words each.
 
@@ -2475,6 +2744,7 @@ def main():
     emit_bird_tables(img, args.out, args.check)
     emit_scenepal(img, args.out, args.check)
     emit_award_tables(img, args.out, args.check)
+    emit_rlink_tables(img, args.out, args.check)
 
 
 if __name__ == "__main__":

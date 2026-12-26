@@ -1213,6 +1213,16 @@ let rows = [
         "from": 9040, "args": [0x400018],
     },
     #{
+        /* $1D06A, the triplet filler, with the argument that fills four
+         * triplets: the remap answers 0, whose opcode run is four zeros, so
+         * this is the longest walk the routine has. NO ARM AND NO WARMUP
+         * BEYOND REACH: everything it reads is ROM, so the two machines
+         * agree on its input whatever the snapshot holds, and the only
+         * state it touches is the buffer it writes. */
+        "name": "1D06A", "at": 0x1D06A, "shim": "rom3_1d06a",
+        "from": 9040, "args": [0],
+    },
+    #{
         /* $26196, the cap picker, on player slot 0. ELEVEN
          * INSTRUCTIONS IN FRONT OF $261BC, so what this row measures is
          * almost all the routine it calls, which has its own row below

@@ -330,6 +330,41 @@ SIS_CT_ASSERT(sizeof(sis_scenepal)
               == SIS_SCENEPAL_BANKS * SIS_SCENEPAL_VARIANTS
                  * SIS_SCENEPAL_WORDS * 2);
 
+/* $1D06A'S FOUR TABLES. One number in, up to four triplets of words out.
+ *
+ * THE SHAPES ARE THE ROM'S, not a reading of them: the nine word rows
+ * are nine because $1D06A names nine bases, and nineteen wide because
+ * $26 lies between those bases. tools/romdata.py checks that the nine
+ * of them end exactly where the remap begins, which is what a wrong
+ * stride breaks.
+ *
+ * THE SELECTOR IS FOUR GROUPS AND NOT ELEVEN. The ROM's base is $24C98
+ * and the index arithmetic reaches offsets 28, 32, 36 and 40 for every
+ * argument there is, so the four groups from $24CB4 are the whole
+ * reachable table. The 28 bytes before them are transcribed nowhere,
+ * because nothing reads them and a transcription nothing reads cannot
+ * be caught being wrong. */
+#define SIS_RLINK_REMAP_COUNT 13
+#define SIS_RLINK_OP_COUNT 30
+#define SIS_RLINK_OP_LIVE 22
+#define SIS_RLINK_SEL_GROUPS 4
+#define SIS_RLINK_SEL_WIDTH 4
+#define SIS_RLINK_WORD_ROWS 9
+#define SIS_RLINK_WORD_COLS 19
+
+extern const int8_t sis_rlink_remap[SIS_RLINK_REMAP_COUNT];
+extern const int8_t sis_rlink_op[SIS_RLINK_OP_COUNT];
+extern const int8_t sis_rlink_sel[SIS_RLINK_SEL_GROUPS][SIS_RLINK_SEL_WIDTH];
+extern const uint16_t sis_rlink_word[SIS_RLINK_WORD_ROWS][SIS_RLINK_WORD_COLS];
+
+/* NAME THE EDIT: read the word rows as bytes, or lose a dimension off
+ * the selector. Either changes a sizeof here, and romdata.py checks the
+ * same shapes against the cartridge from the other side. */
+SIS_CT_ASSERT(sizeof(sis_rlink_word)
+              == SIS_RLINK_WORD_ROWS * SIS_RLINK_WORD_COLS * 2);
+SIS_CT_ASSERT(sizeof(sis_rlink_sel)
+              == SIS_RLINK_SEL_GROUPS * SIS_RLINK_SEL_WIDTH);
+
 /* $23CD4 AND $23CF6, THE AWARDS. Two tables indexed by the same number
  * $285B0 takes as a byte: what the award pays, and the animation the
  * slot runs while it is paid.

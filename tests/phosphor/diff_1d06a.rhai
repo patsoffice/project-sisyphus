@@ -1,5 +1,5 @@
-// diff_1d06a.rhai - ROM-vs-C differential for the $1D06A pen
-// emitter, ported as sis_emitpen. Calls the entry across its
+// diff_1d06a.rhai - ROM-vs-C differential for the $1D06A triplet
+// filler, ported as sis_rlink_fill. Calls the entry across its
 // argument range and asserts the triplets it writes, against a
 // walk of the same live ROM tables. Throws on mismatch.
 //
@@ -12,18 +12,35 @@
 // That makes it a pure function of the argument, so the
 // expectations below are a transcription of the same table walk
 // rather than copied values, and they are read from the live
-// tables on each run.
+// tables on each run. A wrong transcription in our own build
+// therefore cannot make this pass.
 //
 // The walk: an argument under $0D is remapped through the byte
 // table at $24E1A, otherwise it loses 6. The remapped value
-// picks a pen column at $24C98 + (((v - 7) & 3) + 7) * 4, a
-// state row at $24C7A + (v >> 2), and an output triplet at
+// picks a column at $24C98 + (((v - 7) & 3) + 7) * 4, a state
+// row at $24C7A + (v >> 2), and an output triplet at
 // $40076E + (v >> 2) * 6. Then up to four steps: a negative
 // state byte stops at once, states 0 to 3 each choose a third
 // table for the triplet's last word, and any other state writes
 // one triplet from a different pair of tables and stops.
+//
+// THE ARGUMENTS ARE NOT ONLY A SWEEP. A run of 0 to $1F reaches
+// the remap, the subtraction and states 0 to 3, but every state
+// row it touches is in the first seven: it never reaches the
+// state that stops the walk after one triplet, nor the
+// terminators past the live run. The four arguments after the
+// sweep are there for those, and each says in its name what it
+// is for.
 
 import "mach" as h;
+
+// THE MODDED SET, so a substituted routine is compared
+// against Atari's rather than against itself
+// (project-sisyphus-8mvb). WITHOUT THIS LINE THIS FILE COMPARED
+// ATARI WITH ATARI: `--machine` opens the stock romset, where
+// the entry patch is absent and both sides of the comparison are
+// the ROM's own code.
+let m = open_lenient("marblemadness", "build/romset-mod");
 
 const OUT = 0x40076E;
 const STATE = 0x24C7A;
@@ -86,6 +103,9 @@ fn expect(m, arg) {
     want
 }
 
+// The window is $60 words, which covers every triplet an
+// argument below 98 names: the furthest is the terminator case
+// at word 66.
 fn check(m, label, arg) {
     for i in 0..0x60 {
         h::poke16(m, 0x40076E + i * 2, 0x5A5A);
@@ -99,7 +119,9 @@ fn check(m, label, arg) {
                 " want " + want[i][1] + " got " + got;
         }
     }
-    // Nothing outside the written triplets moved.
+    // Nothing outside the written triplets moved. This is what a
+    // destination off by one triplet fails: the words it wrote
+    // are right and they are in the wrong place.
     let touched = #{};
     for i in 0..want.len() {
         touched[want[i][0].to_string()] = true;
@@ -122,5 +144,45 @@ for arg in 0..0x20 {
     check(m, "1d06a", arg);
     n += 1;
 }
+
+// 78: THE ONLY ARGUMENT THAT REACHES BOTH ENDS OF THE SWITCH IN
+// ONE WALK. Its state row reads 3, 0, 0, 4, so the first triplet
+// takes its last word from $24DF4 and the fourth is the stopping
+// state's, all three words from the other pair plus $24D82.
+check(m, "1d06a_both", 78);
+n += 1;
+
+// 90: THE STOPPING STATE ON ITS OWN, at the last live byte of
+// the run. Three words where every argument in the sweep writes
+// twelve.
+check(m, "1d06a_stop", 90);
+n += 1;
+
+// 94 AND 97: THE TERMINATORS, which write nothing at all. The
+// eight $FF bytes after the live run are READ, not padding:
+// $1D0D4's `tst.b` with a `blt` runs before the body, so the
+// whole window must still hold the sentinel. Two arguments
+// because they land on different columns and must both write
+// nothing anyway.
+check(m, "1d06a_end", 94);
+check(m, "1d06a_end2", 97);
+n += 2;
+
+// TWO BREAKS NOTHING HERE CAN CATCH, and neither can any other
+// vector, because the ROM's own tables make them invisible:
+//
+//   - WRITING $1D080's COMPARE AS `>=` RATHER THAN `>`. The two
+//     paths differ only at an argument of 12, and the remap's
+//     thirteenth entry is 6, which is exactly 12 - 6. Both
+//     answer the same there. MEASURED, not assumed.
+//
+//   - DROPPING THE `return` FROM THE STOPPING STATE'S ARM. In
+//     every state row there is, that state is either the fourth
+//     step or is followed by a terminator, so going round again
+//     writes nothing more. 78 and 90 both reach it and both pass
+//     with the return replaced by a break.
+//
+// Both stay written the ROM's way regardless: what a table makes
+// invisible today, a table read differently tomorrow does not.
 
 print("1d06a ok: " + n + " arguments");
