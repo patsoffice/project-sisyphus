@@ -12,7 +12,7 @@ answer to.
 
 ## What the format forces on an editor
 
-Three facts out of `docs/level-format.md` and `src/terrain.c` set every
+Three facts out of `docs/level-format.md` set every
 constraint below.
 
 **A level carries a height field, not pixels.** The cartridge holds
@@ -239,7 +239,7 @@ signal worth showing: flat and periodic regions are nearly free, noisy
 ones cost a byte per cell.
 
 Two cautions for whoever writes it. A strip's stream restarts at its
-head on every call, `src/terrain.c:486`, and the painter is called once
+head on every call, and the painter is called once
 per strip per band, so stream position never carries across bands.
 And a patch writes a cell's FIRST corner word only, so patches are
 single-corner touch-ups and not a general fallback for a region the
@@ -253,11 +253,11 @@ strips got wrong.
   uses `$0080` and `$4000`, and `$4000` is not a plausible height.
   Minting our own key table and reference stream defuses this for
   appearance, since we would control both ends, but not for physics:
-  `src/phys.c` adds the per-row value to a per-cell delta in the
+  The height walker adds the per-row value to a per-cell delta in the
   height query, so it decides where the marble actually sits.
 - **How many 8x8 playfield tiles one terrain cell occupies**, and how
   the isometric stagger aligns to the tile grid. Tiles are 8 pixels
-  (`docs/decomp-inventory.md:383`, `src/records.h:454`).
+  (`docs/decomp-inventory.md:383`).
   `sis_1a9cc` packs the 44 cells of a row pair into 54 bytes, which
   reads like about ten bits and one playfield entry per cell, but that
   is arithmetic and not a measurement. It is directly measurable:

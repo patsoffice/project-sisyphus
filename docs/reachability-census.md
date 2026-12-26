@@ -198,7 +198,7 @@ on it before the high-score pass was run properly.
 Being on this list is a statement about the RECORDINGS, not a verdict on
 whether a routine can be compared, and $13D38 is where that distinction
 was first cashed in. Its one call site is `case $0A` of the mode
-dispatcher $253EC, and `src/collide.c` sets that mode only when the
+dispatcher $253EC, and that mode is set only when the
 marble touches a drive record of flavor `$0B` or `$0D` - the marble being
 eaten. No session here loses a marble that way, so no window exists to
 find, however long the scan.

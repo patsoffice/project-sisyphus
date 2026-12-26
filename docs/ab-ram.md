@@ -116,8 +116,8 @@ stride-14 record of six bound words, pre-filled with `$7FFF` for "no
 box". The filler is `$1B12A`, ported as `sis_hitbox`, caught in the
 act by a write watchpoint at `$1B58A` and `$1B592`.
 
-Nothing constructs a `struct sis_hitbox` anywhere in `src/board.c` or
-`src/board_rsp.c`, so that routine is ported, has no board context,
+Nothing constructed a `struct sis_hitbox` in either board module, so
+that routine is ported, has no board context,
 and has no decline counter - which is exactly the class of gap this
 tool exists to find. The pending record covers `$10FCE`'s arms and the
 decline counters cover the five remaining null sub-contexts; a ported

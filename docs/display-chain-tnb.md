@@ -11,11 +11,11 @@ documents them.
 ## Core chain (transitive callees of $1BAB2)
 
 THE PORT COLUMN WAS REWRITTEN ON 2026-12-21 FOR THE FIRST FIVE ROWS.
-Each of them named a routine in `src/phys.c`, and each of those was a
+Each of them named a routine in the physics module, and each was a
 SECOND port of its address - written against the same disassembly as the
 substituted one, onto a `struct sis_pstate` and a `struct sis_wtables`
 instead of the display block and `sis_cells`. All five are retired;
-`src/phys.c` and `src/phys.h` carry the citations. The addresses and the
+That port carried the citations. The addresses and the
 verified call edges are unchanged, which is the point: the survey below
 was right about the chain and wrong only about which C was living it.
 

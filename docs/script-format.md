@@ -50,7 +50,7 @@ committed and its contents are not".
 
 ## The interpreter's state
 
-A script runs out of a drive record (`struct sis_drive_rec`, `src/records.h`).
+A script runs out of a drive record (`struct sis_drive_rec`, `src/mobrec.h`).
 Four of the record's fields are the virtual machine:
 
 | field | offset | meaning |
@@ -100,7 +100,7 @@ from a table in the ROM.
 | `$12` | `IF_ALONE` | 2 | operand is a long: a jump target |
 
 These are the counts `tools/scriptgen.py` decodes with and
-`tests/test_spawn.c` walks with, each transcribed from `$12896`'s switch
+the spawn host test walked with, each transcribed from `$12896`'s switch
 independently; the walk lands on the end of the region only if they
 agree with the bytes.
 

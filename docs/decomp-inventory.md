@@ -5,6 +5,34 @@ as raw binary, `68000:BE:32:default`, base `0x0`. Import and
 auto-analysis succeed (7 s). Image base and language confirm the
 recipe; what follows is read off that analyzed program.
 
+**READ THE ADDRESSES, NOT THE PORT DESCRIPTIONS.** The sections from
+"yce list and emitter port" onward were a progress log for the port that
+now lives in `old-ports/`, written slice by slice as routines landed.
+Three things in them have expired and the ROM facts beside them have
+not:
+
+- the file names are gone. Each entry used to open with
+  "`src/slots.c` gains ...", naming a file that moved; the openings now
+  lead with the routine instead. No entry says anything about what is
+  substituted TODAY, and `tools/frontier.py` plus `src/rom3.c` are the
+  only honest answer to that.
+- the vector provenance is unverifiable. Twenty entries credit a
+  `/tmp/*_model.py` script, and every one of those is deleted. A model
+  written beside a port confirms the port rather than the ROM in any
+  case, so treat those claims as history, not evidence.
+- **the C shapes described are the ones that must NOT be copied.** Where
+  an entry says a block "enters as one base address with `$66A`-relative
+  offsets, matching the mem-offset idiom", or an emitter works "over a
+  flat byte array", it is describing exactly what `AGENTS.md` now
+  forbids: a routine is written from the ROM, reaching named cells
+  through a record type, never a base plus an offset. Those sentences
+  are a record of how it was done before, and reading them as a
+  recommendation is the one way this file can still do harm.
+
+What stays good is everything an address anchors: the table contents,
+the bit layouts, the live register dumps, and the gap analysis. Those
+were read off the ROM and off a running machine.
+
 ## Anchors
 
 | Address | Contents | Ghidra state |
@@ -907,10 +935,10 @@ first rebuilds through `$26CFA`. Direct callers are `$11B18`,
 reads 0: no scatter runs in this window.
 
 Ported (atl, host-checked): `$158F6` lands as `sis_158f6`
-plus the `$158CC` walker `sis_158cc` in `src/slots.c`,
+plus the `$158CC` walker,
 threading the ported retarget, stepper, scroll, gate,
 mover, and `$121B8` leaves through one context struct;
-`$18CD2` lands as `sis_18cd2` in `src/respawn.c` with a
+`$18CD2`, with a
 file-static `$26CFA` palette fill. The census left the
 scroll flag open: the residue is the pushed slot low byte
 (`$A4`/`$20` on the marble path), always nonzero, so the
@@ -962,10 +990,10 @@ were mapped under the loader note above. Live backing: the same
 
 ### yce list and emitter port (live-checked)
 
-`src/olist.c` ports the pure list core: 28CA6 reset (type-0
+The pure list core: 28CA6 reset (type-0
 extents plus 0xFF fill), 28C7E clear (`[param<<6, 0x780)`),
 18E6C sorted spawn (entry 31 never written, full-list insert
-drops entry 30), and the 1A7A8 pass. `src/display.c` ports the
+drops entry 30), and the 1A7A8 pass. The
 1A8D2 emitter over a flat byte array with explicit big-endian
 reads; sprite `0xFFFFFFFF` skips. Host tests pin both against
 an independent Python model (`/tmp/emit_model.py`), which
@@ -977,11 +1005,11 @@ the ROM builder sits on page 1 with count 7 at `$400406`,
 all three word cursors plus the index cursor exactly 7 words
 past their page bases, last indexed triplet FA `$0007`, FE
 `$0DC0`, F6 `$0B00`. The full 26F3E builder switch follows the
-same pattern in `src/display.c` with vectors from
+same pattern, with vectors from
 `/tmp/build_model.py`, which caught a swapped timer field and
 a misordered list before pinning.
 
-`src/tile.c` ports the 1A668 decoder, the 16F6C painter, and
+The 1A668 decoder, the 16F6C painter, and
 the 1344C uploader. The decoder reads the flag bit above the
 13-bit window (the decompile's `uVar2 & 0x2000` on the shifted
 word, not on the masked code) with a flag-prefixed bitstream,
@@ -1000,7 +1028,7 @@ page-1 bases. That completes the yce display pipeline port.
 
 ### y2u physics core port (live-checked)
 
-`src/phys.c` ports the publish (1BAB2), quantize (1BB50),
+The publish (1BAB2), quantize (1BB50),
 ground query (1CC62), height walker (1CABA), direction init
 (25B40), and scroll tracker (1B9CC) over explicit big-endian
 slot bytes. The walker threads step rows, scroll sums, and the
@@ -1053,7 +1081,7 @@ slots (`$400018`/`$4000FA`). Vectors come from
 bytes: single axis, dual axis, the CA normalize pass,
 zero skip, state-4 fill, and both z-scale flavors.
 
-`sis_setup` in `src/slots.c` ports 259B4: per live slot the
+259B4: per live slot the
 level word at `$400474`+`$14`+2s seeds the position longs,
 `$400696`/`$400698` go `$FFFF`, then publish, ground into
 +`$14`, field clearing, windrose from the 1D3F4/1D3FC bytes,
@@ -1086,7 +1114,7 @@ never a silent guard in `src/`.
 
 ### 7u8 slot workers port (first slice, live-checked)
 
-`src/slots.c` ports three leaves of the `$158F6` dispatch:
+Three leaves of the `$158F6` dispatch:
 the position snapshot (`$253BC`: tile coords from the
 position longs, ground from +`$14`, mode from +`$1B` when
 +`$36` is clear), the nearest-record search (`$15D10`:
@@ -1102,7 +1130,7 @@ the `$121B8` call chain stay open.
 
 ### 7u8 mover leaves port (second slice, live-checked)
 
-Seven more slot workers in `src/slots.c`, closing the
+Seven more slot workers, closing the
 `$182BA` dependency cone except the `$15E24` chase and the
 `$121B8` tail call: pair comparison (`$15FE6`, signed
 `+0x1B` order and tile-sum tie-break), flag accumulation
@@ -1122,7 +1150,7 @@ class (zero only when the shifted speed aliases to 0).
 
 ### 7u8 mover core port (third slice, live-checked)
 
-`src/slots.c` gains the chase (`$15E24`: work-RAM scan
+The chase (`$15E24`: work-RAM scan
 with the two-player tiebreak, weighted pick, 0x21/0x22
 mode folding with the s5 slot write), the match
 dispatcher (`$15DB6`: position match clears 0x23, then
@@ -1140,7 +1168,7 @@ full mover pipeline.
 
 ### 7u8 sound and death cluster (fourth slice, live-checked)
 
-`src/slots.c` gains the sound trigger (`$158AC`: flag at
+The sound trigger (`$158AC`: flag at
 `$4003B8` suppresses, else the id is staged at a caller
 latch and 1 is reported; the ROM hands the id to the
 driver through the `$4C6E` thunk, which polls `$F60001`
@@ -1176,7 +1204,7 @@ still waits on the `$2591A` chain behind `$25BAE`.
 
 ### 7u8 support scan (fifth slice, live-checked)
 
-`src/slots.c` gains the support scan (`$160F6`: the 8-bit
+The support scan (`$160F6`: the 8-bit
 support mask from the display globals, the +0x36 state
 settle with the tile anchor, and the mask ride toward the
 support height with a fall back to 2). The display block
@@ -1215,14 +1243,17 @@ untouched state-2 shape, all wired into
 
 ### 7u8 presupport scan (sixth slice, live-checked)
 
-`src/slots.c` gains the presupport scan (`$1C676`: the
+The presupport scan (`$1C676`: the
 four directional flag blocks with per-direction
 interpolation off the extent table, the eight diagonal
 comparisons, and the unconditional height normalization
 against `$694`), plus the velocity swap (`$12886`:
 exchange the first two slot longs). The display block
-and the `$401C28` extent table enter as two bases. Two
-readings from the port: unfired blocks still lose `$694`
+and `$401C28` enter as two bases. **`$401C28` IS NOT AN EXTENT
+TABLE**, which this entry called it: it is `sis_heightgrid`, sixteen
+words holding four cells of four corner heights, and
+`docs/level-format.md` has the layout. Two
+readings, both since confirmed: unfired blocks still lose `$694`
 every call, and the diagonal strict inequalities force
 the neighboring cardinal blocks along, so bit 4 never
 stands alone. Vectors come from the independent
@@ -1243,7 +1274,7 @@ still wait on the `$2591A` chain behind `$25BAE`.
 
 ### 7u8 bounce response (seventh slice, live-checked)
 
-`src/slots.c` gains the bounce cluster: the abs helper
+The bounce cluster: the abs helper
 (`$1B5A6`, two's-complement wrap matching `NEG`), the
 negative-abs helper (`$1B5B4`), and the bounce itself
 (`$1B5C2`: eight directional folds of the two velocity
@@ -1268,7 +1299,7 @@ enemy pair; `$25FC2` and `$1BC88` still wait on the
 
 ### 7u8 sequence stepper (eighth slice, live-checked)
 
-`src/slots.c` gains the sequence stepper (`$15460`: the
+The sequence stepper (`$15460`: the
 mode 0/3 direction pick from the movement direction and
 waypoint target, the mode 1/5/6 pointer plants, the mode
 2 chase latch, the mode 4 spin-direction pick, and the
@@ -1295,7 +1326,7 @@ chain behind `$1BAB2` and the long `$121B8` worker.
 
 ### 7u8 holes and tilt (ninth slice, live-checked)
 
-`src/slots.c` gains the hole trigger (`$19D94`: level 4
+The hole trigger (`$19D94`: level 4
 scan of ten `$38`-stride records, capturing the marble
 in the first live untriggered record whose box holds
 the fine position) and the tilt adder (`$1706C`: slope
@@ -1316,7 +1347,7 @@ display-builder chain behind `$1BAB2`, and the long
 
 ### 7u8 foe engine (tenth slice, live-checked)
 
-`src/slots.c` gains the enemy facing and capture cluster
+The enemy facing and capture cluster
 (`$1953E` animation choice by subtype and velocity sign;
 `$193D8` 12-unit record overlap skipping dead, caught,
 and self records; `$19460` 16 by 16 bitmap solid test
@@ -1350,7 +1381,7 @@ chain behind `$1BAB2`, and the long `$121B8` worker.
 
 ### 7u8 catch scan (eleventh slice, live-checked)
 
-`src/slots.c` gains the caught-by-enemy scan (`$14E92`: on
+The caught-by-enemy scan (`$14E92`: on
 levels 1, 2, and 5, test the marble against four
 stride-`$60` records with the box pointer or the default
 8x8 box, copying the marble velocity into the record and
@@ -1373,7 +1404,7 @@ the display-builder chain, and the `$25FC2` chain.
 
 ### 7u8 T1a bottom layer (twelfth slice, live-checked)
 
-`src/slots.c` gains ten bottom-layer functions: `$1B12A`
+Ten bottom-layer functions: `$1B12A`
 record-box computer, `$1A80A` box overlap, `$12F44` record
 control, `$1D06A` pen triplet emitter, `$26B66` queue push,
 `$1BB50` publish quantize, `$1BB28` publish record,
@@ -1429,7 +1460,7 @@ chain, the `$29CCE` worker, and the `$121B8` worker.
 
 ### k74 cartridge text path (fourteenth slice, live-checked)
 
-New `src/text.c` gains the `$1365C` class transition
+The `$1365C` class transition
 engine and the `$18A1E` text position packer. The engine
 walks the state-indexed table at `$1EB16` when the scroll
 pair moves, firing only when a record range covers the new
@@ -1457,7 +1488,7 @@ the `$121B8` worker.
 
 ### ghw respawn chain (fifteenth slice, live-checked)
 
-New `src/respawn.c` gains the `$25FC2` stepper, the
+The `$25FC2` stepper, the
 `$25BAE` spawn planter, the `$25C74` animation worker, the
 `$2591A` level entry, the `$262B2` reverse spawn search,
 the `$2637A` nearest-entry search, the `$1B9CC` scroll
@@ -1511,7 +1542,7 @@ post-run `m.read` and `hits()` observe the results.
 
 ### t6g worker leaves (sixteenth slice, live-checked)
 
-New `src/t6g.c` ports the `$2648C` publish, the `$13A98`
+The `$2648C` publish, the `$13A98`
 bounded RNG, the `$1BC88` proximity slot swap, and the
 `$1CD00` plane projection. The RNG steps the `$4003A6`
 word, reduces with a signed greater-than compare,
@@ -1543,7 +1574,7 @@ same word-width bug and are fixed here: `sis_killslot`
 reads the count word and `sis_diesound` compares the
 level word, with their fixtures converted to `put16`.
 
-Vectors come from `tests/models/t6g_model.py` (66 host
+Vectors came from a model script since deleted (66 host
 checks: publish, abs, six RNG cases, nearest, the miss,
 both player hits, the keep-velocity case, both kill-tail
 plants, flag -1, the miss, negate, project, the fold,
@@ -1618,7 +1649,7 @@ chain, and the `$121B8` worker.
   `$29CCE` dispatcher and the `$1881C`/`$25E7C`/`$25DF6`/
   `$175C8`/`$1B9CC` leaves. Scope is the shell and its
   dispatch; leaf behavior stays covered by the leaf
-  tests. C `sis_121b8` in `src/w121b8.c` (split out of
+  tests. `$121B8` (split out of
   `t6g.o`: the shell outgrew chunk E, so it lands in
   `.text_c` through the catch-all), RHAI
   `diff_121b8.rhai` (skip/kill/mark/destroy/land). Model
@@ -1635,7 +1666,7 @@ chain, and the `$121B8` worker.
 
 ### cxh display chain (slices A+B, live-checked)
 
-New `src/dchain.c` ports the first two unported feeders
+The first two unported feeders
 from `docs/display-chain-tnb.md`: the X/Y publish leaf
 (`$1BB08`: slot `+0x0C`/`+0x10` into `$400690`/`$400692`,
 then `$1BB50` through the existing `sis_pubsplit`; no Z
@@ -1668,7 +1699,7 @@ interrupts.
 
 ### cxh display chain (slice C, live-checked)
 
-`src/dchain.c` gains the ground-proximity worker
+The ground-proximity worker
 (`$17934`: record select off `$1EFF6`, clamp, three
 state windows, class-list scan, then loop-1 plant and
 loop-2 anchor plus plant with the zero fallback). The
@@ -1695,7 +1726,7 @@ are slices E and F (`$150D0`/`$19E42`/`$19A40`,
 
 ### cxh display chain (slice D, live-checked)
 
-`src/dchain.c` gains the cursor leaf (`$132E0`: +4
+The cursor leaf (`$132E0`: +4
 advance doubled by a nonzero flag, reload from +0x46
 or +0x4A at a -1 entry, countdown to zero) and the
 publish-request driver (`$13068`: flavor-3 countdown
@@ -1725,7 +1756,7 @@ pattern as chunks D and E. Next are slices E and F
 
 ### cxh display chain (slice E, live-checked)
 
-`src/dchain.c` gains the sight publish pack plus
+The sight publish pack plus
 kind-2 walk (`$150D0`: pack the slot words into the
 shared cells and fold the scroll long, then run the
 `$264AA` walk with the record script), the row gate
@@ -1762,7 +1793,7 @@ code hides there.
 
 ### cxh display chain (slice F, live-checked)
 
-`src/dchain.c` gains the per-frame record worker
+The per-frame record worker
 (`$19BAA`: when the flag word is 4, optionally run the
 planter, then walk the ten records ticking the
 countdown, advancing the link past -1 entries with
@@ -1799,9 +1830,6 @@ matching `diff_17934.rhai`. Live boot stays green
 - GUI-verify the `$1344C` `$19`-path absolute addressing through
   `$2BE14`, then draw the `$1D360` row fields and the `$1D8A8`
   `$1C`-record fields in the GUI.
-- The MCP connected program reports 344 functions against this
-  file's 348; find which pass differs before citing counts.
-- Feed the window PCs above into the open FSM trace tool spec.
 - The MCP connected program reports 344 functions against this
   file's 348; find which pass differs before citing counts.
 - Feed the window PCs above into the open FSM trace tool spec.

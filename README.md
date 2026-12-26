@@ -897,8 +897,7 @@ embeds a struct by value cannot be statically initialised in
 ROM3, and a struct assignment lowers to `memcpy`, which the
 cartridge has no libc to resolve. Converting a routine to take
 records and reach named cells is therefore the substitution
-work, not preparation for it. `docs/collide-remaining.md` is a
-worked example of one such subtree.
+work, not preparation for it.
 
 Treat the counts as a midpoint with wide error bars rather than
 a schedule: the port is nearly complete, the substitution is

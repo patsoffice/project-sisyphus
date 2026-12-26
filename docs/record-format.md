@@ -135,7 +135,8 @@ independent parts of the map already disagreed: `sis_drivetab` is 100
 bytes, which is 25 longs; its note walks the entries to `$4012AC`,
 and `$4012AC + $56` is `$401302`; `sis_actorrec`'s note says
 `SIS_CELLS_ADDR + $866` is where the drive records end; and
-`src/collide.c` records that `rom3.c` spells `$401302` that way.
+The port that preceded this recorded that `rom3.c` spells `$401302`
+that way.
 
 Nothing multiplied the count by the stride until `tools/memmap.py`
 grew its RECORDS table, and the error fell out on the first run. That
@@ -376,8 +377,9 @@ shared code, the same fields appear at the same offsets:
 | `+$24` | byte | frame counter |
 | `+$25` | byte | the counter's limit |
 
-**`src/records.h` DOES NOT SPELL THIS AS `struct sis_rec_head`, and
-that type is not coming back.** It was exactly a shared-prefix struct,
+**THERE IS NO `src/records.h`, AND NO `struct sis_rec_head`.** This
+document named that file and that type, and neither is coming back.
+The record types live in `src/mobrec.h` and `src/players.h`. It was exactly a shared-prefix struct,
 `$1C` wide, composed by five kinds, and it was deleted deliberately:
 `tools/memmap.py`'s NO_ROW note gives the reason, which is that it was a
 C shape invented so five kinds could share a signature rather than
@@ -831,7 +833,7 @@ struct sis_spawn_entry {
 };
 ```
 
-**`src/records.h` IS THE AUTHORITY, NOT THIS BLOCK.** It carries the
+**`src/scriptdata.h` IS THE AUTHORITY, NOT THIS BLOCK.** It carries the
 same type with `SIS_CT_ASSERT`s on every offset and the size, so a
 layout error fails the build rather than the reading. It spells `def`
 as `uint8_t def[4]` and not a `uint32_t`, because this is ROM data
@@ -1126,7 +1128,7 @@ WIDTHS of the live fields is what shows the byte against the word.
   the array. But the TYPE SYSTEM is not about enemies: the player
   slots and the marbles are types in it too, and type 4 shares its
   layout with the acid pools, which are a hazard rather than a
-  creature. `src/records.h` calls the layout an ACTOR record, naming
+  creature. `src/mobrec.h` calls the layout an ACTOR record, naming
   what the array provably is. What WAS wrong there was two arrays
   sharing the word, and that is fixed: `$401890` is `B_MINIRECS`,
   not a second `B_FOERECS`.
@@ -1149,7 +1151,7 @@ answer is the interesting one, so it is worth stating what the lookup
 actually does:
 
 ```c
-/* $14A1C, and foe_target() in src/slots.c */
+/* $14A1C */
 static uint32_t foe_target(const uint8_t *mem, uint32_t slot,
                            const struct sis_foestep *t)
 {

@@ -453,6 +453,13 @@ readings and dies to one breakpoint.
 
 ## Outstanding
 
+**THIS WORKLIST WAS THE PRECEDING PORT'S.** The rules above still
+govern and are why `make audit` exists; the items below counted
+artifacts in files that now live in `old-ports/`, so a count here says
+nothing about the current tree. The current port writes each routine
+from the ROM, which is how these artifacts are avoided rather than
+cleaned up. Read this section as the catalog of SHAPES to watch for.
+
 - **THE ANIMATION DATA SHOULD BE C, NOT BYTES.** The frame scripts at
   `$20FAA`, `$20FB6`, `$20FD2` and `$20FDE` are arrays of
   `struct sis_frame *` ended by `-1`, and every reader walks them as
@@ -538,7 +545,7 @@ readings and dies to one breakpoint.
   `sis_176d2`, `sis_foestep`, `sis_foetick` and `sis_text`. Nothing
   forces the next one, so pick by what else it unlocks rather than by
   position in this list.
-- `tests/test_collide.c`: `mem` 985 times, `SLOT` and `BASE0`
+- the collision host test: `mem` 985 times, `SLOT` and `BASE0`
   arithmetic, the `G69x` macros. Deliberately parked until the structs
   land, because the conversion is much smaller afterwards.
 - The address-carrying context fields in `respawn.h` and

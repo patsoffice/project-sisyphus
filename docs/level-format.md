@@ -15,6 +15,15 @@ So, in order: the directory, the header and its fields, the strip
 record, the stream encoding, and the corner heights they decode to -
 all of it in the coordinate system the next section defines.
 
+**ON THE ROUTINE NAMES.** A `sis_*` name here is a CITATION, not an
+address. Many are names from the port that preceded this one, now in
+`old-ports/` and bound for deletion, so grepping `src/` for one finds
+nothing and means nothing. The `$`-prefixed ROM address is the stable
+handle and every finding below rests on one. Where this document said a
+file "records" or "settles" something, the evidence is a comment in that
+preceding port, which `AGENTS.md` permits citing and warns may be wrong:
+re-verify before building on it.
+
 ### On the addresses in this document
 
 An address is PROVENANCE, not a name. `$2BE00` is the level directory;
@@ -83,12 +92,12 @@ wr_be32(r->h.pos_x, (uint32_t)((int32_t)px * 0x80000 + 0x40000));
 wr_be32(r->h.pos_x, ((uint32_t)(int32_t)b0 << 19) + 0x40000u);
 ```
 
-`src/dchain.c` has both forms, `src/slots.c` two more, and `$40000` -
+Both forms appear among the routines that read it, and `$40000` -
 half a tile - is the CENTRE offset that puts a planted object in the
 middle of its cell rather than on a corner. The readback agrees:
 `sis_acidstep` and `sis_acidmove` recover a tile index with
 `(int32_t)rd_be32(rec->h.pos_x) >> 19` to compare against a waypoint's
-tile bytes, and `src/collide.c` does the same on the saved pair.
+tile bytes, and the same shift runs on the saved pair.
 
 So the fine long carries **19 bits of resolution per tile** - about
 524,000 steps across one cell - of which the top 3 are the tile index
@@ -114,7 +123,7 @@ and three more sites say the same from the other direction: the enemy
 publish (`$1BB28`) writes an enemy record as `(int8_t)tile_x << 3`,
 `sis_rsetup` plants a
 respawn point as `(tile * 8 + 4) << 16` - the `+ 4` again the cell
-centre - and `sis_pubsplit` in `src/slots.c` repeats the `>> 3`/`& 7`
+center - and `sis_pubsplit` repeats the `>> 3`/`& 7`
 pair for the ground query.
 
 `slope` IS THE DIAMOND'S DIAGONAL. Comparing the two sub-tile offsets
@@ -260,7 +269,7 @@ has not been traced.
 
 `sis_extents` is the authoritative answer: it writes a six-word box -
 min `(x, y, z)` then max - anchored on the record's published position.
-`src/extents.c` carries the full dispatch; the sizes are:
+That routine carries the full dispatch; the sizes are:
 
 | type | footprint | height | source of the footprint |
 |---|---|---|---|
@@ -593,8 +602,8 @@ branches on.
 | `+$2A` | long | `$080832` | `$081DCE` | `$16F9E` | a level-ROM-start pointer the playfield writer adds to |
 | `+$2E` | long | `$02C27C` | `$02E358` | - | first of a run of in-blob pointers, stride PER LEVEL |
 
-`src/board.c` settles which fields are pointers, and says so in those
-words: "+$08, +$0C, +$1C and +$20 are in-blob, +$00 and +$26 are
+A comment in the port that preceded this settled which fields are
+pointers, in those words: "+$08, +$0C, +$1C and +$20 are in-blob, +$00 and +$26 are
 bank-window" - in-blob meaning inside the cartridge image the
 relocator rewrites, and the other two outside it. That list is this
 table's second source and it agrees with it, `+$26` included, which
@@ -660,7 +669,7 @@ if (at_s16(SIS_TILT_STATE_ADDR) == 4)                    /* level 5 */
 
 `+$10` is SIGNED and large and negative - `$C0F0` is -16144, `$C114` is
 -16108. The camera total is the long at `$40097C`, `.total` in
-`src/board.c`, whose own comment already said "from lvlrec+$10"; its
+the preceding port, whose comment already said "from lvlrec+$10"; its
 low word is the `height_ref` the projection adds.
 
 **Five sites read `+$10` back the same way**: `$134A8`, `$13F2C`,
@@ -724,8 +733,7 @@ than being rejected.
 ### `+$00`: the tile-class key table, two loads deep
 
 The classifier reads the level-header pointer (`$1AA44`), then the long
-that one points at (`$1AA4A`) - so `src/terrain.c` spells the pair as
-three dereferences:
+that one points at (`$1AA4A`), so the pair is three dereferences:
 
 ```c
 base = SIS_AT(rd_be32(SIS_AT(rd_be32(SIS_AT(t->keyptr)))));
@@ -950,7 +958,7 @@ is now a measurement: 1024 codes.
 ### The stream is signed height bytes, and it LOOPS
 
 The streams `+$20` names are not pixels. `paint_cell` in
-`src/terrain.c` is the decoder and it takes **one signed byte per cell
+is the decoder and it takes **one signed byte per cell
 visited**:
 
 ```c
@@ -970,7 +978,7 @@ terminator: reaching it rewinds `cur` to the stream's head, so a
 short stream tiles across a long strip and the pattern repeats.
 
 The cursor advances once per cell VISITED whether or not the cell
-lands in range, which `src/terrain.c` records as the reason its bounds
+lands in range, which is the reason its bounds
 test cannot be hoisted into the caller: the routine owns the stream
 position.
 
@@ -1073,7 +1081,7 @@ The band setup (`$1A4D6`) reads a signed byte from the staging table
 (`$24994`), indexed by the level word, and passes it to the staging
 dispatch (`$2FFB8`).
 
-**WHAT THAT DISPATCH DOES IS NOT KNOWN.** `src/board.c` records that
+**WHAT THAT DISPATCH DOES IS NOT KNOWN.** The preceding port recorded that
 the level stage routine, the band setup and the strip painter all stage
 through it and through `$2FF28`, that `sis_stage_access` only WITNESSES
 the call, and that the performing step is "a dispatch, not a model". So
@@ -1095,7 +1103,7 @@ rather than after:
 - the fields are **big-endian**, so on a little-endian host a cast
   reads every multi-byte field backwards. The port never casts; it
   reads each field through `rd_be16`, `rd_be32`, `at_u16`, `at_u32`,
-  which is why `src/terrain.c` says `rd_be16(h + 2)` where this says
+  which is why the preceding port said `rd_be16(h + 2)` where this says
   `cspan`.
 - the ROM has no padding rules to honour, so a compiler is free to
   insert what the data does not have.
