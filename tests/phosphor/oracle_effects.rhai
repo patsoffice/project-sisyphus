@@ -1961,6 +1961,37 @@ let rows = [
         "density": "the four actor records, live from frame 179",
     },
     #{
+        // $14DEC, the nearest-stop search, on $15148's own window: it
+        // hangs off that routine's mode 5 and 6 arm and runs nowhere
+        // else.
+        //
+        // ONE LONG OF OUTPUT, the cursor at +$4A, which is the whole of
+        // what it writes.
+        //
+        // TWO PROBES, AND THAT IS WHAT THE ARM IS WORTH. Mode 5 and 6
+        // are where an actor has reached a marble and are rare: attract
+        // at 370 supplied no writing call at all, and so did the full
+        // playthrough at 12000. Forty probes were asked for and two came
+        // back.
+        //
+        // WHAT THOSE TWO CALLS CAN SEE WAS MEASURED, not assumed. They
+        // fail the row on the metric swapping its axes and on the cell
+        // shift being sixteen rather than nineteen; they do NOT see a
+        // tie displacing the leader, nor the chain ending on both bytes
+        // instead of either. So the row earns its place and does not
+        // carry the routine: diff_14dec.rhai's nine vectors and
+        // test_actor.c's group O, which sweeps all 256 cells, are what
+        // cover the rest.
+        "name": "14DEC",
+        "at": 0x14DEC,
+        "port": "sis_actor_nearstop",
+        "nargs": 1,
+        "movie": "all_levels",
+        "from": 2000,
+        "probes": 40,
+        "density": "2 writing calls in the window; the arm is rare",
+    },
+    #{
         "name": "1973C",
         "at": 0x1973C,
         "port": "sis_mini_chase",

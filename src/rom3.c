@@ -600,6 +600,22 @@ rom3_1953e(struct sis_mini_rec *rec)
     sis_mini_face(rec);
 }
 
+/* $14DEC: one actor record at $18(SP) in the ROM, which pushes five
+ * registers. ONE CALL SITE, $1544E inside our own $15148, so this patch
+ * is for completeness and for the planted gates.
+ *
+ * AND THE SHIM IS WHERE THE ROM'S D6 WOULD HAVE COME FROM. $14DEC ends
+ * by storing a register it never sets; entered through here, that
+ * register is whatever our own code left. actor.c explains why no call
+ * Atari's data can make reaches that store. */
+void rom3_14dec(struct sis_actor_rec *rec);
+
+__attribute__((section(".rom3_shim"))) void
+rom3_14dec(struct sis_actor_rec *rec)
+{
+    sis_actor_nearstop(rec);
+}
+
 /* $13334: one drive record at $14(SP) in the ROM, which pushes four
  * registers. FIVE CALL SITES, three in $13068 and one in $12990 inside
  * our own $12896; $13068 is still Atari's, so this patch is what gets

@@ -247,6 +247,112 @@ static sis_ptr sis_actor_next(const struct sis_actor_rec *rec)
     return rec->path + (uint32_t)((int32_t)at->next * 4);
 }
 
+/* $14DEC, tagged for tools/audit.py (FUN_00014dec).
+ *
+ * THE NEAREST STOP ON THE PATH. It walks the chain at +$4E, measures
+ * every stop against the cell the actor is standing in, and points +$4A
+ * at the closest. $15148's mode 5 and 6 arm is the only caller, and it
+ * calls this after putting the actor back in the middle of its cell, so
+ * the search runs on a cell and not on a position.
+ *
+ * THE METRIC IS THE OCTAGONAL ONE $1973C USES, the larger axis at full
+ * weight and the smaller at three eighths: `max * 16 + min * 6`, which
+ * is a straight line to within about six percent and costs two shifts.
+ * The ROM reaches the 6 as `(n << 4) >> 3` times 3, all in WORD ops, so
+ * the arithmetic here is 16 bit and wraps where the ROM wraps.
+ *
+ * THE CELL IS THE POSITION SHIFTED RIGHT NINETEEN: three to drop the
+ * 16.16 fraction's low byte and sixteen for the fraction itself, which
+ * leaves eight-pixel tiles. ARITHMETIC, on the long, so an actor in a
+ * negative cell shifts to a negative cell and not to a huge one.
+ *
+ * AND NOW THE PART WORTH THE REST OF THIS COMMENT. $14E88 ends with
+ * `move.l D6,(0x4a,A0)` and NOTHING IN THE ROUTINE EVER SETS D6 except
+ * $14E82, inside the arm that found a closer stop. Its `movem` saves D6
+ * and its one caller does not set it either, so when no stop wins, +$4A
+ * receives whatever register the frame happened to be carrying.
+ *
+ * THIS PORT LEAVES +$4A ALONE INSTEAD, and that is a divergence rather
+ * than a transcription. It is confined to an arm Atari's data cannot
+ * reach, and the argument is in two halves:
+ *
+ *   - A STOP THAT LOSES TO $400 WOULD HAVE TO BE 64 TILES AWAY, the
+ *     threshold being 1024 and the larger axis weighing 16. The grid is
+ *     16 by 16, so every stop on every chain beats it and the first one
+ *     examined always wins.
+ *   - WHICH LEAVES THE EMPTY CHAIN, a base whose first stop is already
+ *     the $FF $FF terminator. mobrec.h's note on sis_waypoint records
+ *     where the chains live and how they end: the six per-level lists
+ *     at $2257A name bases inside $2260A through $22705, and every base
+ *     they name is a real stop.
+ *
+ * AND THE WALK IS LONGER THAN A CHAIN IS, which came out of measuring
+ * the cycle row and is the sharper half of that argument. THE SEARCH IS
+ * BOUNDED BY AN $FF BYTE AND THE `next` CHAIN IS NOT: Atari
+ * concatenated the stops in ROM with no terminator between chains, so a
+ * walk from $22642, the base mobrec.h read off the board, runs 45 stops
+ * to the first $FF $FF at $226F6 and scores every one of them. It can
+ * answer with a stop belonging to another chain entirely. Whatever that
+ * is worth as design, it means a base inside the region has 45 chances
+ * to beat the threshold rather than six.
+ *
+ * So no call can tell the two apart, and diff_14dec.rhai cannot carry a
+ * vector for it: planting an empty chain on both machines would compare
+ * our nothing against Atari's leftover register and fail on a
+ * difference that is not a port bug. test_actor.c asserts the choice
+ * directly instead, as OURS. */
+
+/* THE WORD ABSOLUTE VALUE $14DEC SPELLS OUT TWICE, at $14E30 and
+ * $14E4E. The ROM zero-extends the word into a long and negates the
+ * LONG, which for every value but $8000 is a 16-bit negation and for
+ * $8000 leaves it alone, exactly as this does. A local rather than
+ * $1976E's sis_absw: that is a routine of its own with its own callers,
+ * and this is four instructions Atari wrote inline. */
+static uint16_t stop_absw(int16_t v)
+{
+    return v < 0 ? (uint16_t)(0u - (uint32_t)(uint16_t)v) : (uint16_t)v;
+}
+
+void sis_actor_nearstop(struct sis_actor_rec *rec)
+{
+    const struct sis_waypoint *at =
+        SIS_AS_CONST(struct sis_waypoint, rec->path);
+    uint32_t best = 0x400u;
+    sis_ptr won = 0;
+    int found = 0;
+    int16_t cx = (int16_t)((int32_t)rec->pos_x.all >> 19);
+    int16_t cy = (int16_t)((int32_t)rec->pos_y.all >> 19);
+
+    /* $14E12 and $14E1A: EITHER byte being -1 ends the chain. */
+    while (at->cell_x != -1 && at->cell_y != -1) {
+        uint16_t ax = (uint16_t)(stop_absw((int16_t)(cx - at->cell_x)) << 4);
+        uint16_t ay = (uint16_t)(stop_absw((int16_t)(cy - at->cell_y)) << 4);
+        uint16_t dist;
+
+        /* $14E5E is `bls`, so the axes being EQUAL takes the second arm.
+         * Both arms answer the same there, which is why this is not a
+         * witness any vector can hold. */
+        if (ax > ay) {
+            dist = (uint16_t)((uint16_t)((uint16_t)(ay >> 3) * 3u) + ax);
+        } else {
+            dist = (uint16_t)((uint16_t)((uint16_t)(ax >> 3) * 3u) + ay);
+        }
+
+        /* $14E7C is `bcc`, an UNSIGNED compare, and it keeps the FIRST
+         * of equals: a stop has to be strictly closer to take the lead. */
+        if (dist < best) {
+            best = dist;
+            won = (sis_ptr)SIS_OFF(at);
+            found = 1;
+        }
+        at++;
+    }
+
+    if (found) {
+        rec->path_at = won;
+    }
+}
+
 /* $15148, tagged for tools/audit.py (FUN_00015148).
  *
  * THE ACTOR'S STATE MACHINE: seven modes, a jump table, and a different
@@ -435,7 +541,7 @@ void sis_actor_state(struct sis_actor_rec *rec)
         }
 
         rec->mode = 3;
-        sis_rom_14dec(rec);
+        sis_actor_nearstop(rec);
         sis_rom_15460(rec);
         break;
 

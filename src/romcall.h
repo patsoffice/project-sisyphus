@@ -169,12 +169,6 @@ static inline void sis_rom_15670(struct sis_actor_rec *rec)
     SIS_ROM_FN(0x15670u, void (*)(struct sis_actor_rec *))(rec);
 }
 
-/* $14DEC, run once the snap has happened and the mode is already 3. */
-static inline void sis_rom_14dec(struct sis_actor_rec *rec)
-{
-    SIS_ROM_FN(0x14DECu, void (*)(struct sis_actor_rec *))(rec);
-}
-
 /* $25E7C, THE ONLY ONE WITH A SECOND ARGUMENT, a long pushed above the
  * record. Mode 2 passes 2, and whether other callers pass anything else
  * is not visible from here. */
@@ -216,7 +210,6 @@ struct sis_marble_rec;
 struct sis_actor_rec;
 void sis_rom_15460(struct sis_actor_rec *rec);
 void sis_rom_15670(struct sis_actor_rec *rec);
-void sis_rom_14dec(struct sis_actor_rec *rec);
 void sis_rom_25e7c(struct sis_actor_rec *rec, int32_t op);
 struct sis_mini_rec;
 struct sis_player_rec;

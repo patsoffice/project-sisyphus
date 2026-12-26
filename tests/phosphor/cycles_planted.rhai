@@ -576,6 +576,37 @@ let rows = [
                 [0x401890 + 0x10, 0x02], [0x401890 + 0x11, 0xD8]],
     },
     #{
+        // $14DEC, the nearest-stop search, on the same actor record
+        // $15148's own row uses.
+        //
+        // THE CHAIN IS ARMED, AND IT HAS TO BE. $14DEC is reached only
+        // from $15148's mode 5 and 6 arm, so at the 2200 warmup this
+        // record's +$4E holds whatever was last there rather than a
+        // path: unarmed, the walk ran 119,091 cycles against our 85,253
+        // before it found a byte that looked like a terminator. Those
+        // are real numbers for a walk over nothing, which is worse than
+        // no row at all.
+        //
+        // $22642 IS A CHAIN mobrec.h RECORDS FROM THE BOARD, read at a
+        // breakpoint on $15148 at frame 2001 of the all-levels
+        // recording, where actor 2 carried it in both +$4A and +$4E. Six
+        // stops and a `next` of 0 on the last, so it loops.
+        //
+        // AND THE WALK READS 45 STOPS, NOT 6, which is why this reads
+        // 4461 against 3373 and not a few hundred. The search is bounded
+        // by an $FF byte and the `next` chain is not: the stops are
+        // concatenated in ROM with no terminator between chains, and the
+        // first $FF $FF after $22642 is at $226F6, 180 bytes on. So it
+        // scores 45 stops, most of them belonging to other chains, and
+        // can answer with one of those. That is the ROM's behavior and
+        // not a staging error - src/actor.c says the same from the
+        // routine's side. 0.75x.
+        "name": "14DEC", "at": 0x14DEC, "shim": "rom3_14dec",
+        "from": 2200, "args": [0x401302],
+        "arm": [[0x401302 + 0x4E, 0x00], [0x401302 + 0x4F, 0x02],
+                [0x401302 + 0x50, 0x26], [0x401302 + 0x51, 0x42]],
+    },
+    #{
         // $13334, the projection, on drive record 0 at $400A9C.
         //
         // NO ARM, LIKE $12896 BELOW IT and for the same reason: what

@@ -7,6 +7,7 @@
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "actor.h"
@@ -47,7 +48,6 @@ extern uint8_t *sis_host_image;
 static int n_15460;
 static uint32_t seen_15460[8];
 static int n_15670;
-static int n_14dec;
 static int n_25e7c;
 static int32_t op_25e7c;
 static uint32_t seen_25e7c;
@@ -66,13 +66,6 @@ void sis_rom_15670(struct sis_actor_rec *rec)
 {
     (void)rec;
     n_15670++;
-}
-
-/* cppcheck-suppress constParameterPointer */
-void sis_rom_14dec(struct sis_actor_rec *rec)
-{
-    (void)rec;
-    n_14dec++;
 }
 
 /* cppcheck-suppress constParameterPointer */
@@ -207,9 +200,21 @@ static void stage(uint8_t mode)
     a->path = PATH_AT;
     a->path_at = PATH_AT;
     wr32(PATH_AT, 0x7F7F0000u);
+    /* A SECOND STOP AND AN END, which $14DEC needs and the walk above
+     * does not. The search reads stops until EITHER byte is -1, so the
+     * zeroed image used to leave it walking cell (0, 0) forever; with
+     * the real routine linked that is a read off the end of the image
+     * rather than a stub returning. Stop 1 is near whatever cell the
+     * mode 5 and 6 groups snap the actor to and stop 0 is not, so the
+     * search has a visible answer: PATH_AT + 4.
+     *
+     * $7F stays at stop 0 because the state machine's own walk compares
+     * THAT stop against the actor's cell, and every mode 0 group needs
+     * it to miss. */
+    wr32(PATH_AT + 4u, 0x02020000u);
+    wr32(PATH_AT + 8u, 0xFFFFFF00u);
     n_15460 = 0;
     n_15670 = 0;
-    n_14dec = 0;
     n_25e7c = 0;
     n_cue = 0;
     n_15884 = 0;
@@ -856,7 +861,10 @@ int main(void)
                 assert(s->mode == out[k]);
                 assert(n_15460 == 0);
                 assert(n_15670 == 0);
-                assert(n_14dec == 0);
+                /* AND THE SEARCH DID NOT RUN, read off the cursor: the
+                 * staged chain puts a near stop at PATH_AT + 4, so a
+                 * search that ran would have moved the cursor there. */
+                assert(s->path_at == PATH_AT);
                 assert(n_25e7c == 0);
             }
         }
@@ -1170,7 +1178,12 @@ int main(void)
                 assert(s->pos_x.all == anywhere[k].want);
                 assert(s->pos_y.all == anywhere[k].want);
                 assert(s->mode == 3);
-                assert(n_14dec == 1);
+                /* AND THE SEARCH RAN AND FOUND STOP 1. Stop 0 sits at
+                 * cell $7F, which loses to the $400 threshold from
+                 * anywhere on the grid, so the answer being PATH_AT + 4
+                 * says both that the search ran and that it preferred
+                 * the near stop over the first one. */
+                assert(s->path_at == PATH_AT + 4u);
                 assert(n_15460 == 1);
                 /* AND A MODE 6 COLLECTS NOTHING. */
                 assert(n_rspawn == 0);
@@ -1195,8 +1208,218 @@ int main(void)
         assert(n_rspawn == 1);
         assert(rspawn_rec == SIS_OFF(t));
         assert(rspawn_op == 4);
-        assert(n_14dec == 1);
+        assert(s->path_at == PATH_AT + 4u);
         assert(n_15460 == 1);
+    }
+
+    /* ---- O: $14DEC, the nearest stop ------------------------------- */
+    {
+        struct sis_actor_rec *s;
+
+        /* THE EXPECTED ANSWER IS WORKED OUT FROM THE CHAIN, not from the
+         * routine: walk the stops, score each with the octagonal metric,
+         * and keep the first strictly below the running best. Written
+         * here as a loop over the same data the port reads, so a port
+         * that scored the axes the other way round, or that let a tie
+         * displace the leader, disagrees with it. */
+        static const int8_t chain[][2] = {
+            { 0x7F, 0x7F },   /* far: loses to the threshold */
+            { 0x02, 0x02 },
+            { 0x01, 0x05 },
+            { 0x00, 0x00 },
+            { 0x05, 0x01 },   /* the mirror of stop 2, same distance */
+            { 0x03, 0x03 },
+        };
+        unsigned n_stops = sizeof chain / sizeof chain[0];
+
+        /* O1: THE WHOLE CHAIN, FROM EVERY CELL ON THE GRID. The actor's
+         * cell comes off the position shifted right nineteen, so each
+         * case sets a position inside the cell it names. */
+        {
+            int col;
+            int row;
+            int seen_won = 0;
+            int seen_none = 0;
+
+            for (col = 0; col != 16; col++) {
+                for (row = 0; row != 16; row++) {
+                    uint32_t best = 0x400u;
+                    uint32_t want = 0;
+                    int found = 0;
+                    unsigned k;
+
+                    stage(3);
+                    s = actor();
+                    s->pos_x.all = (uint32_t)col << 19;
+                    s->pos_y.all = (uint32_t)row << 19;
+                    for (k = 0; k != n_stops; k++) {
+                        wr32(PATH_AT + (uint32_t)k * 4u,
+                             ((uint32_t)(uint8_t)chain[k][0] << 24)
+                             | ((uint32_t)(uint8_t)chain[k][1] << 16));
+                    }
+                    wr32(PATH_AT + (uint32_t)n_stops * 4u, 0xFFFFFF00u);
+                    s->path_at = 0x5A5A5A5Au;
+
+                    for (k = 0; k != n_stops; k++) {
+                        uint16_t ax = (uint16_t)(
+                            (uint16_t)abs(col - chain[k][0]) << 4);
+                        uint16_t ay = (uint16_t)(
+                            (uint16_t)abs(row - chain[k][1]) << 4);
+                        uint32_t d = ax > ay
+                            ? (uint16_t)((uint16_t)(ay >> 3) * 3u + ax)
+                            : (uint16_t)((uint16_t)(ax >> 3) * 3u + ay);
+
+                        if (d < best) {
+                            best = d;
+                            want = PATH_AT + (uint32_t)k * 4u;
+                            found = 1;
+                        }
+                    }
+
+                    sis_actor_nearstop(s);
+                    if (found) {
+                        assert(s->path_at == want);
+                        seen_won++;
+                    } else {
+                        /* OUR CHOICE, NOT ATARI'S. $14E88 would store an
+                         * uninitialized D6 here; actor.c says why no
+                         * call reaches it with Atari's data and why the
+                         * board differential cannot hold a vector for
+                         * it. The $5A is what says the field was left. */
+                        assert(s->path_at == 0x5A5A5A5Au);
+                        seen_none++;
+                    }
+                }
+            }
+
+            /* AND SOMETHING WAS FOUND SOMEWHERE. A chain whose every
+             * stop lost would agree with a port that searched nothing. */
+            assert(seen_won == 256);
+            assert(seen_none == 0);
+        }
+
+        /* O2: A TIE DOES NOT DISPLACE THE LEADER. Stops 2 and 4 are
+         * mirror images, so an actor on the diagonal is the same
+         * distance from both; $14E7C keeps the first. A port using
+         * `<=` passes O1 at every cell off the diagonal and fails here. */
+        {
+            stage(3);
+            s = actor();
+            s->pos_x.all = 3u << 19;
+            s->pos_y.all = 3u << 19;
+            wr32(PATH_AT, 0x05010000u);
+            wr32(PATH_AT + 4u, 0x01050000u);
+            wr32(PATH_AT + 8u, 0xFFFFFF00u);
+            sis_actor_nearstop(s);
+            assert(s->path_at == PATH_AT);
+
+            /* AND THE OTHER WAY ROUND, so the row is not passing on
+             * which cell happens to come first in the chain. */
+            stage(3);
+            s = actor();
+            s->pos_x.all = 3u << 19;
+            s->pos_y.all = 3u << 19;
+            wr32(PATH_AT, 0x01050000u);
+            wr32(PATH_AT + 4u, 0x05010000u);
+            wr32(PATH_AT + 8u, 0xFFFFFF00u);
+            sis_actor_nearstop(s);
+            assert(s->path_at == PATH_AT);
+        }
+
+        /* O3: EITHER BYTE ENDS THE CHAIN, which is two `cmpi.b`s at
+         * $14E12 and $14E1A and not one test of a word. A port testing
+         * only the first byte walks into the stop past each of these. */
+        {
+            static const uint32_t ends[] = {
+                0xFF000000u,   /* x alone */
+                0x00FF0000u,   /* y alone */
+                0xFFFF0000u,
+            };
+            unsigned k;
+
+            for (k = 0; k != sizeof ends / sizeof ends[0]; k++) {
+                stage(3);
+                s = actor();
+                s->pos_x.all = 0;
+                s->pos_y.all = 0;
+                wr32(PATH_AT, 0x02020000u);
+                wr32(PATH_AT + 4u, ends[k]);
+                /* A stop at the actor's own cell PAST the end, which a
+                 * walk that ran on would pick over stop 0. */
+                wr32(PATH_AT + 8u, 0x00000000u);
+                wr32(PATH_AT + 12u, 0xFFFFFF00u);
+                s->path_at = 0;
+                sis_actor_nearstop(s);
+                assert(s->path_at == PATH_AT);
+            }
+        }
+
+        /* O4: A NEGATIVE CELL IS A CELL. The shift is arithmetic and the
+         * stop bytes are signed, so a path may run through negative
+         * cells; a port shifting logically puts the actor eight thousand
+         * tiles out.
+         *
+         * THE STOP HAS TO BE AT A HIGHER CELL THAN THE ACTOR, which
+         * cost this group a teeth test to learn. A logical shift reads
+         * the cell as 8192 plus the true one, and the distance to a stop
+         * BELOW it comes out 8192 larger: times sixteen that is 131072,
+         * which is zero in the sixteen bits the score is kept in, so a
+         * stop at the actor's own cell still scores 0 and still wins.
+         * Only a stop ABOVE the actor turns the distance into 8192 minus
+         * the true one, whose low sixteen bits are enormous. The first
+         * version of this row put the stop at the actor's own cell and
+         * passed with the shift broken. */
+        {
+            stage(3);
+            s = actor();
+            s->pos_x.all = (uint32_t)(-3 * (1 << 19));
+            s->pos_y.all = (uint32_t)(-2 * (1 << 19));
+            wr32(PATH_AT, 0x7F7F0000u);
+            wr32(PATH_AT + 4u, 0xFDFE0000u);  /* cell (-3, -2), its own */
+            wr32(PATH_AT + 8u, 0xFFFFFF00u);
+            s->path_at = 0;
+            sis_actor_nearstop(s);
+            assert(s->path_at == PATH_AT + 4u);
+
+            /* AND THE ONE THAT ACTUALLY CATCHES THE SHIFT: the actor
+             * at cell (-5, -5) and the stop three above it at (-2, -2).
+             * Cell -1 cannot be used for either, $FF being the chain's
+             * own terminator, which is the other thing this row learned
+             * the hard way. */
+            stage(3);
+            s = actor();
+            s->pos_x.all = (uint32_t)(-5 * (1 << 19));
+            s->pos_y.all = (uint32_t)(-5 * (1 << 19));
+            wr32(PATH_AT, 0x7F7F0000u);
+            wr32(PATH_AT + 4u, 0xFEFE0000u);  /* cell (-2, -2) */
+            wr32(PATH_AT + 8u, 0xFFFFFF00u);
+            s->path_at = 0;
+            sis_actor_nearstop(s);
+            assert(s->path_at == PATH_AT + 4u);
+        }
+
+        /* O5: AND THE THRESHOLD IS REACHABLE, from a cell far enough out
+         * that every stop loses. This is the arm O1 reports it never
+         * took, and the one place the divergence is visible. */
+        {
+            stage(3);
+            s = actor();
+            s->pos_x.all = 0;
+            s->pos_y.all = 0;
+            wr32(PATH_AT, 0x7F7F0000u);
+            wr32(PATH_AT + 4u, 0xFFFFFF00u);
+            s->path_at = 0x5A5A5A5Au;
+            sis_actor_nearstop(s);
+            assert(s->path_at == 0x5A5A5A5Au);
+
+            /* AND AN EMPTY CHAIN IS THE SAME ANSWER. */
+            stage(3);
+            s = actor();
+            wr32(PATH_AT, 0xFFFFFF00u);
+            s->path_at = 0x5A5A5A5Au;
+            sis_actor_nearstop(s);
+            assert(s->path_at == 0x5A5A5A5Au);
+        }
     }
 
     printf("test_actor: ok\n");

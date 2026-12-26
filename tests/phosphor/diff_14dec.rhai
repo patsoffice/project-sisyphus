@@ -1,11 +1,23 @@
-// diff_14dec.rhai - ROM-vs-C differential for $14DEC, the foe
-// waypoint picker, ported as sis_14dec. Throws on mismatch.
+// diff_14dec.rhai - ROM-vs-C differential for $14DEC, the actor's
+// nearest-stop search, ported as sis_actor_nearstop. Throws on
+// mismatch.
+//
+// NO VECTOR HERE CAN LEAVE THE SEARCH EMPTY-HANDED, and that is a
+// constraint rather than an oversight. $14E88 stores D6, which
+// the routine sets only inside the arm that found a closer stop
+// and which nothing in it or its caller initializes, so with no
+// winner the ROM writes whatever register the frame carried. The
+// port leaves +$4A alone. Planting that case here would compare
+// our nothing against Atari's leftover and fail on a difference
+// that is not a port bug; src/actor.c argues that Atari's data
+// cannot reach it, and test_actor.c's group O5 asserts the
+// choice as ours.
 //
 // Usage:
 //   phosphor-script run tests/phosphor/diff_14dec.rhai \
 //     --machine marblemadness <roms>
 //
-// WHAT THE ROUTINE DOES. Given a foe slot record, it walks the
+// WHAT THE ROUTINE DOES. Given an actor record, it walks the
 // waypoint list the record points to at +0x4E - four bytes per
 // entry, of which only the first two, a signed x and a signed y,
 // are read - and stores the address of the nearest entry at +0x4A.
@@ -97,6 +109,25 @@ fn want(got, exp, what) {
     }
 }
 
+// THE ASSERTION FOR A VECTOR WHERE NOTHING WINS, which cannot be
+// an equality. The ROM stores D6 there and the port leaves +$4A
+// alone, so the two disagree on the value and agree on the only
+// thing a vector can hold them to: whichever stop was offered did
+// NOT take the cursor. That still catches the comparison going
+// from strict to loose, which is what J3 is for.
+fn lost(got, stop, what) {
+    if got == stop {
+        throw what + ": the stop at $" + stop.to_hex() +
+            " won when it should have lost";
+    }
+}
+
+// THE PATCHED CHIPS, NOT THE ONES --machine BOUND. $14DEC is
+// ours, and the set --machine loads is Atari's own, so without
+// this line every vector below plants into the ROM and reports a
+// port check it never made. See beads project-sisyphus-8mvb.
+let m = open_lenient("marblemadness", "build/romset-mod");
+
 h::arm_trap(m);
 
 // J0: the first entry is exact, the second is 32 away. The
@@ -116,20 +147,23 @@ want(call_14dec(m, REC, D6MARK, "j1"), LIST + 4, "j1 nearest is entry 1");
 vectors += 1;
 print("j1 ok");
 
-// J2: an empty list - the terminator is the first entry - so
-// the loop body never runs and the caller's D6 is stored.
-stage(m, REC, LIST, 10, 10);
-put_list(m, LIST, []);
-want(call_14dec(m, REC, D6MARK, "j2"), D6MARK, "j2 empty list stores D6");
-vectors += 1;
-print("j2 ok");
+// J2 USED TO ASSERT THE ROM'S D6 AND NO LONGER CAN. An empty
+// list runs the loop body not once, so the ROM stores a register
+// it never set and the port leaves +$4A where it was. The header
+// says why the port does that and why this vector cannot hold
+// the two to one value; test_actor.c's group O5 asserts the
+// choice as ours. What is left to check here is that the empty
+// list is READ as empty, which J7's terminator vectors cover
+// from the side that has an answer.
 
 // J3: dx of 64 scores exactly 16*64 = $400, and the compare
-// rejects on equal, so nothing wins and D6 is stored again.
-// This is the threshold boundary from the far side.
+// rejects on equal, so that stop loses. The threshold boundary
+// from the far side, and the one surviving vector of the two
+// that used to read D6: it asserts the stop did not win rather
+// than what landed instead.
 stage(m, REC, LIST, 10, 10);
 put_list(m, LIST, [[-54, 10]]);
-want(call_14dec(m, REC, D6MARK, "j3"), D6MARK, "j3 score $400 is rejected");
+lost(call_14dec(m, REC, D6MARK, "j3"), LIST, "j3 score $400 is rejected");
 vectors += 1;
 print("j3 ok");
 
@@ -141,12 +175,16 @@ want(call_14dec(m, REC, D6MARK, "j4"), LIST, "j4 score $3F0 is accepted");
 vectors += 1;
 print("j4 ok");
 
-// J5: every entry out of range leaves D6 even though the list
-// is not empty, which J2 alone would not separate.
+// J5: every entry out of range, in a list that is NOT empty, so
+// the loop runs three times and still finds nothing. Asserted as
+// three stops that lost rather than as the value stored, for the
+// reason the header gives.
 stage(m, REC, LIST, 10, 10);
 put_list(m, LIST, [[-54, 10], [10, -54], [-54, -54]]);
-want(call_14dec(m, REC, D6MARK, "j5"), D6MARK,
-     "j5 all out of range stores D6");
+let got5 = call_14dec(m, REC, D6MARK, "j5");
+lost(got5, LIST, "j5 entry 0 out of range");
+lost(got5, LIST + 4, "j5 entry 1 out of range");
+lost(got5, LIST + 8, "j5 entry 2 out of range");
 vectors += 1;
 print("j5 ok");
 
@@ -160,9 +198,12 @@ vectors += 1;
 print("j6 ok");
 
 // J7: the terminator on the Y byte alone. Entry 0 has y $FF and
-// an x that would otherwise score 0; the list must end there,
-// so nothing is scanned and D6 is stored. A port whose loop
-// condition were && would score entry 0 and return LIST.
+// an x that would otherwise score 0; the list must end there, so
+// nothing is scanned. A port whose loop condition were && would
+// score entry 0 and answer LIST, and entry 1 past the terminator
+// is a second stop it would then reach - so both are asserted to
+// have lost, which is what makes this a test of the || and not
+// only of entry 0.
 stage(m, REC, LIST, 10, 10);
 h::poke8(m, LIST, 10);
 h::poke8(m, LIST + 1, 0xFF);
@@ -170,8 +211,9 @@ h::poke8(m, LIST + 4, 10);
 h::poke8(m, LIST + 5, 10);
 h::poke8(m, LIST + 8, 0xFF);
 h::poke8(m, LIST + 9, 0xFF);
-want(call_14dec(m, REC, D6MARK, "j7"), D6MARK,
-     "j7 ends on the Y byte alone");
+let got7 = call_14dec(m, REC, D6MARK, "j7");
+lost(got7, LIST, "j7 entry 0 is past the Y terminator");
+lost(got7, LIST + 4, "j7 entry 1 is past the Y terminator");
 vectors += 1;
 print("j7 ok");
 
