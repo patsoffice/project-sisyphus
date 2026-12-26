@@ -92,6 +92,11 @@ def declared():
     return {int(m.group(1), 16) for m in ROMCALL_RE.finditer(text)}
 
 
+# WHERE THE CARTRIDGE STARTS. Below this the motherboard's ROM, which
+# this project does not re-port; the frontier lists those entries apart
+# from the work for that reason.
+MOTHERBOARD_TOP = 0x8000
+
 BIOSABI = os.path.join(SRC, "biosabi.h")
 BIOS_THUNK_RE = re.compile(r"#define\s+BIOS_THUNK_[0-9A-Fa-f]+\s+0x([0-9A-Fa-f]+)u")
 
@@ -185,26 +190,69 @@ def report_frontier(inventory, owned, callees, indirect):
 
     front = frontier_of(owned, callees)
     seam = bios_seam() & front
-    print(f"FRONTIER, {len(front)} routine(s) our C still enters:")
-    for a in sorted(front):
+
+    # THE MOTHERBOARD'S ENTRIES ARE NOT WORK AND ARE NOT COUNTED AS WORK.
+    # $000000-$007FFF is the motherboard's ROM, which this project does
+    # not re-port: those routines stay Atari's however our C reaches
+    # them. Counting them in the headline said "5 routines our C still
+    # enters" when four of the five could never be anything else, which
+    # is the number somebody reads to decide what is left to do.
+    #
+    # THEY ARE STILL LISTED, because they are real edges and a NEW one
+    # appearing is worth seeing: a motherboard call our C did not make
+    # before is a change in the seam, not a routine to write.
+    #
+    # THE SPLIT IS BY ADDRESS AND NOT BY THE BIOS SEAM, which is why
+    # $0023C lands below: it is motherboard code reached through a
+    # sis_rom_* wrapper rather than through src/bios.h, so the seam does
+    # not know it and the address does.
+    #
+    # THIS GROUPING ADDS NO CHECK AND SHOULD NOT. What would make it
+    # unsafe is a motherboard call accounted for by neither src/bios.h
+    # nor a sis_rom_* wrapper, listed here as permanent while nothing in
+    # the tree says how it is reached; check() already reports exactly
+    # that, for every frontier address and not just these. A second
+    # check here would restate it from the same two sets.
+    #
+    # TWO EARLIER ATTEMPTS AT ONE ARE WORTH THE WARNING. A partition
+    # check could not fail, `cart` being `front` minus `board` and
+    # `board` built from `front`, so the two always summed to it; the
+    # accounting check that replaced it duplicated check()'s and called
+    # a `fail` this module does not define, so it would have crashed
+    # rather than reported had it ever been reached. Both looked like
+    # diligence and neither was.
+    board = {a for a in front if a < MOTHERBOARD_TOP}
+    cart = front - board
+
+    print(f"FRONTIER, {len(cart)} cartridge routine(s) our C still enters:")
+    for a in sorted(cart):
         who = sorted(c for c in owned if a in callees.get(c, ()))
         print(
             f"  ${a:05X} {inventory[a]:<22} called by "
             + ", ".join(f"${c:X}" for c in who)
-            + ("  [BIOS]" if a in seam else "")
         )
-    if seam:
-        # NOT WORK TO PICK UP, which is the whole reason for the marker:
-        # the BIOS is the motherboard's and stays Atari's. src/bios.h
-        # accounts for these, by calling them through bios_perform or by
-        # modeling the service in C, and --check passes them for that.
+    if not cart:
+        print("  (none: the substituted set is closed under cartridge calls)")
+
+    if board:
         print(
-            "\n  [BIOS] reached through src/bios.h rather than a "
-            "sis_rom_* wrapper, and\n  not a routine to rewrite: the "
-            "motherboard owns $000000-$007FFF."
+            f"\nAND {len(board)} MOTHERBOARD ENTRY(S), which are not work: "
+            "the motherboard owns\n$000000-$007FFF and this project does not "
+            "re-port it."
         )
-    if not front:
-        print("  (none: the substituted set is closed under calls)")
+        for a in sorted(board):
+            who = sorted(c for c in owned if a in callees.get(c, ()))
+            print(
+                f"  ${a:05X} {inventory[a]:<22} called by "
+                + ", ".join(f"${c:X}" for c in who)
+                + ("  [BIOS]" if a in seam else "  [sis_rom_*]")
+            )
+        print(
+            "\n  [BIOS] accounted for by src/bios.h, through bios_perform "
+            "or a modeled\n  service. [sis_rom_*] called through a wrapper "
+            "in src/romcall.h. Both are\n  permanent, and --check passes "
+            "them for being accounted for either way."
+        )
 
     extra = set()
     for a in owned:
