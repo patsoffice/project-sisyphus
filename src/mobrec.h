@@ -586,14 +586,22 @@ struct sis_mini_rec {
      * motion object. */
     uint8_t index;           /* +$19 */
     uint8_t mode;            /* +$1A */
-    uint8_t res_1B;          /* +$1B */
+    /* +$1B, STEPS SINCE THE LAST ANIMATION ADVANCE, and only a kind 7
+     * uses it: $191EE counts it up on each step that record takes and
+     * $19202 clears it at four, which is what paces a Muncher's walk
+     * cycle against its movement. $190A8 clears it on a spawn. */
+    uint8_t steps;           /* +$1B */
     sis_ptr anim SIS_BE;     /* +$1C  struct sis_frame ** */
     /* +$20, THE PROJECTED SCREEN POSITION, as in the bird record beside
      * it and the actor record at +$28. $199D6 assembles the column into
      * the high word and the row into the low and writes the pair with
      * one `move.l`. It was res_20 while nothing here read it. */
     union sis_screenpos screen; /* +$20 */
-    uint8_t res_24;          /* +$24 */
+    /* +$24, THE FRAME COUNTER THE TICKER PACES ITSELF WITH. $1918C
+     * counts it up on every live record and $191B2 clears it once it
+     * reaches the threshold the mode sets: 1 in mode 1 and 3 otherwise,
+     * so a chasing mini moves three times as often. */
+    uint8_t tick;            /* +$24 */
     uint8_t kind;            /* +$25  7, 8 or 9 */
     uint8_t facing;          /* +$26  0 to 15 around the compass, $10 stopped */
     uint8_t res_27;          /* +$27 */
@@ -624,6 +632,8 @@ SIS_CT_ASSERT(offsetof(struct sis_mini_rec, anim) == 0x1C);
 SIS_CT_ASSERT(offsetof(struct sis_mini_rec, index) == 0x19);
 SIS_CT_ASSERT(offsetof(struct sis_mini_rec, status) == 0x18);
 SIS_CT_ASSERT(offsetof(struct sis_mini_rec, screen) == 0x20);
+SIS_CT_ASSERT(offsetof(struct sis_mini_rec, steps) == 0x1B);
+SIS_CT_ASSERT(offsetof(struct sis_mini_rec, tick) == 0x24);
 SIS_CT_ASSERT(offsetof(struct sis_mini_rec, kind) == 0x25);
 /* +$26 IS THE HEADING, from $19976, which sign-extends it, doubles it
  * and indexes two 16-word tables with it. $1969A and $198BC both test

@@ -949,10 +949,20 @@ let rows = [
         "from": 2200, "args": [0x2272E],
     },
     #{
-        // The level 5 record walk. Level 5 runs frames 9020 to 13310,
-        // measured off the level word, and the first call after a 9040
-        // warmup is at frame 9332 - sparse, which is its own reason
-        // ab_cycles could not reach it.
+        // The mini ticker. Level 5 runs frames 9020 to 13310, measured
+        // off the level word, and the first call after a 9040 warmup is
+        // at frame 9332 - sparse, which is its own reason ab_cycles
+        // could not reach it.
+        //
+        // NO ARM, AND THAT IS WHAT THE `from` BUYS. The routine returns
+        // in four instructions unless the level word holds 4, so a
+        // reading taken anywhere else would compare two early returns.
+        // Arming the cell is not enough either, and a second row that
+        // did measured why: from a frame-9040 snapshot with the word
+        // poked to 4 the walk cost 795 cycles, because level 5 has not
+        // spawned the minis yet and all nine records are dead, so the
+        // reading was of nine skips. This row starts at 9340, inside
+        // the level with the records live, and costs 5,735.
         "name": "1912C", "at": 0x1912C, "shim": "rom3_1912c",
         "from": 9340,
     },
@@ -1209,11 +1219,6 @@ let rows = [
          * is player slot 0, whose velocity pair is non-zero in a
          * running game; a zero pair would clamp the magnitude to $100
          * and cost the same on both sides for the wrong reason. */
-        /* $14C46, the actor placer, on a band move of one. ARMED TO
-         * LEVEL 1, because three of the six levels have no entries at
-         * all and the walk over an empty list is a single compare: a
-         * reading taken wherever the snapshot happened to be would be
-         * measuring a terminator. */
         /* $18FFA, the mini spawner. NO ARM AND NO ARGUMENTS: whether
          * it does anything depends on the nine statuses the snapshot
          * holds, and both machines read the same nine.
@@ -1281,6 +1286,11 @@ let rows = [
         "from": 9040, "args": [],
     },
     #{
+        /* $14C46, the actor placer, on a band move of one. ARMED TO
+         * LEVEL 1, because three of the six levels have no entries at
+         * all and the walk over an empty list is a single compare: a
+         * reading taken wherever the snapshot happened to be would be
+         * measuring a terminator. */
         "name": "14C46", "at": 0x14C46, "shim": "rom3_14c46",
         "from": 9040, "args": [5, 6],
         // THE LEVEL IS A WORD and the arm pokes bytes, so both halves

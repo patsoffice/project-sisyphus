@@ -115,11 +115,130 @@ void sis_mini_spawn(void)
         rec->res_08[3] = 0u;
         rec->vel_y.all = 0u;
         rec->vel_x.all = 0u;
-        rec->res_1B = 0u;
+        rec->steps = 0u;
 
         sis_mini_anim(rec);
         sis_mini_project(rec);
         sis_mob_add((int32_t)(int8_t)rec->kind, (int32_t)(int8_t)rec->index);
+    }
+}
+
+/* THE HEIGHT A PLAYER HAS TO BE AT for the minis to notice it, which is
+ * the same long $18FFA spawns them on: they share a floor. $19154
+ * compares only the integer half. */
+#define SIS_MINI_FLOOR 0x3F6Eu
+
+/* $1912C, tagged for tools/audit.py (FUN_0001912c).
+ *
+ * THE MINI TICKER: step every live mini once, on the fifth level only.
+ *
+ * LEVEL 4 AND NOTHING ELSE. $19132 is a WORD compare against the level
+ * cell, which is zero based, so this whole routine is dead on every
+ * other level. That is why ab_cycles cannot reach it and the planted
+ * gate has to arm the cell.
+ *
+ * THE CHASE FLAG IS ONE BIT FOR ALL NINE, and it is computed before any
+ * of them move. A player counts if it is alive, standing at the minis'
+ * own floor, and in region 1: all three, and $19162 then sets the flag
+ * without ever clearing it, so one qualifying player is enough and the
+ * slot it is in does not matter.
+ *
+ * THE SLOT COUNTER IS A BYTE AGAINST A WORD CELL. $19170 sign-extends it
+ * and $19174 compares it to sis_nslots with `bne`, so a count this walk
+ * steps past would run the loop 32,768 times rather than stopping. Two
+ * slots is what the cell holds and the ROM's shape is kept.
+ *
+ * LIVE HERE MEANS NONZERO, not 1. $19184 is `tst.b`, unlike $19006's
+ * `cmpi.b #1` in the spawner beside it, so a mini in any state but dead
+ * keeps ticking: a squashed one at status 2 goes on animating.
+ *
+ * THE MODE IS OVERWRITTEN FROM THE FLAG EVERY TICK, EXCEPT MODE 2.
+ * $19190 tests for 2 and skips the write, so mode 2 is sticky and modes
+ * 0 and 1 are not states at all: they are the chase flag, recomputed.
+ * A mini cannot stay in mode 1 after the player leaves the floor.
+ *
+ * THE THRESHOLD IS A SIGNED BYTE COMPARE and the counter is cleared only
+ * when it fires. $191AA is `cmp.b` with `bgt`, so the work happens when
+ * the counter has REACHED the threshold, 1 in mode 1 and 3 otherwise.
+ *
+ * KIND 7 MOVES ON THE CLOCK AND THE OTHERS MOVE ON THE ANIMATION. That
+ * is the whole of the split at $191B6:
+ *
+ * - a kind 7 in mode 2 advances its animation and calls $194BA only at
+ *   the terminator, moving nothing;
+ * - a kind 7 in any other mode adds its velocity to its position every
+ *   time the threshold fires, and advances the animation only every
+ *   fourth such step;
+ * - a kind 8 or 9 advances the animation first and moves ONLY at the
+ *   terminator, so its position and its walk cycle cannot drift apart.
+ *
+ * THE TERMINATOR IS A LONG READ THROUGH THE POINTER. $191D0 and $19214
+ * compare `(A0)` against -1 after stepping the pointer by four, so the
+ * animation list is a run of longs ending in $FFFFFFFF and the record
+ * holds a cursor into it rather than an index. The comparison is for
+ * equality, so reading it unsigned against $FFFFFFFF is the same test
+ * and does not need a signed accessor the membus has no reason to have.
+ *
+ * AND THE PROJECTION RUNS FOR EVERY LIVE RECORD, whatever any of the
+ * above did: $19230 is the join point of all five arms. */
+void sis_mini_tick(void)
+{
+    uint8_t chase = 0u;
+    int8_t s;
+    uint8_t i;
+
+    if (sis_level != 4u)
+        return;
+
+    for (s = 0; (int16_t)s != (int16_t)sis_nslots; s++) {
+        const struct sis_player_rec *p = &sis_slots[(uint8_t)s];
+
+        if (p->status == 1u
+            && (uint16_t)p->ground.w.whole == SIS_MINI_FLOOR
+            && p->region == 1u)
+            chase = 1u;
+    }
+
+    for (i = 0; i != SIS_MINIREC_COUNT; i++) {
+        struct sis_mini_rec *rec = &sis_minirec[i];
+        int8_t threshold;
+
+        if (rec->status == 0u)
+            continue;
+
+        rec->tick++;
+        if (rec->mode != 2u)
+            rec->mode = chase;
+
+        threshold = rec->mode == 1u ? 1 : 3;
+        if (threshold <= (int8_t)rec->tick) {
+            rec->tick = 0u;
+
+            if (rec->kind == 7u) {
+                if (rec->mode == 2u) {
+                    rec->anim += 4u;
+                    if (at_u32(rec->anim) == 0xFFFFFFFFu)
+                        sis_mini_anim(rec);
+                } else {
+                    rec->pos_x.all += rec->vel_x.all;
+                    rec->pos_y.all += rec->vel_y.all;
+                    rec->steps++;
+                    if ((int8_t)rec->steps >= 4) {
+                        sis_mini_anim(rec);
+                        rec->steps = 0u;
+                    }
+                }
+            } else {
+                rec->anim += 4u;
+                if (at_u32(rec->anim) == 0xFFFFFFFFu) {
+                    rec->pos_x.all += rec->vel_x.all;
+                    rec->pos_y.all += rec->vel_y.all;
+                    sis_mini_anim(rec);
+                }
+            }
+        }
+
+        sis_mini_project(rec);
     }
 }
 

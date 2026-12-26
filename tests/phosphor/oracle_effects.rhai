@@ -1273,7 +1273,7 @@ let rows = [
         // inside the transition.
         "name": "1912C",
         "at": 0x1912C,
-        "port": "sis_1912c",
+        "port": "sis_mini_tick",
         "nargs": 0,
         // TEETH-TESTED ON THE TYPE TEST, which is the arm worth
         // checking: `kind != 7` changed to `!= 8` fails 20 of the 60

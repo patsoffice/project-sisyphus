@@ -97,6 +97,10 @@ void sis_mini_turn(struct sis_mini_rec *rec);
  * still live, which is the whole of the guard. */
 void sis_mini_spawn(void);
 
+/* $1912C. Step every live mini once, on level 4 only: the chase flag
+ * from the player slots, then one tick per record and a projection. */
+void sis_mini_tick(void);
+
 /* $199D6. Project a mini onto the screen, publishing its two world axes
  * on the way: the pair sis_pub_x and sis_pub_y is left holding them. */
 void sis_mini_project(struct sis_mini_rec *rec);

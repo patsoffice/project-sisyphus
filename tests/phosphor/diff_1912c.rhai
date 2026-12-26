@@ -1,5 +1,5 @@
 // diff_1912c.rhai - ROM-vs-C differential for $1912C, the
-// record walk, ported as sis_1912c. Throws on mismatch.
+// mini ticker, ported as sis_mini_tick. Throws on mismatch.
 //
 // Usage:
 //   phosphor-script run tests/phosphor/diff_1912c.rhai \
@@ -31,6 +31,11 @@
 // No boot is needed or wanted: every cell read is poked first.
 
 import "mach" as h;
+
+// THE MODDED SET, so a substituted routine is compared
+// against Atari's rather than against itself
+// (project-sisyphus-8mvb).
+let m = open_lenient("marblemadness", "build/romset-mod");
 
 const GATE = 0x400394;   // the word the whole routine is gated on
 const PLAY = 0x400018;   // player slots, stride $E2
@@ -205,5 +210,73 @@ want(h::rd16(m, RECS + 8 * 0x28 + 0x24) / 0x100, 1,
      "j8 the ninth record is walked");
 vectors += 1;
 print("j8 ok");
+
+// J9: A SQUASHED RECORD STILL TICKS. $19184 is `tst.b`, not
+// `cmpi.b #1` as the spawner beside it uses, so any status but
+// zero keeps a record in the walk. Every case above stages its
+// live records at 1, where the two readings agree, and a port
+// testing for exactly 1 passed the whole row: MEASURED.
+h::poke16(m, GATE, 4);
+clear_recs(m, RECS);
+clear_play(m, PLAY, CNT);
+put_rec(m, RECS, 0, 5, 0, 0x401F00);
+h::poke8(m, RECS + 0x18, 2);
+h::poke32(m, 0x401F00, 0);
+call_1912c(m, "j9");
+want(h::rd16(m, RECS + 0x24) / 0x100, 1,
+     "j9 a record at status 2 is walked");
+vectors += 1;
+print("j9 ok");
+
+// J10: A PLAYER OFF THE FLOOR DOES NOT SET THE CHASE FLAG. All
+// three tests have to hold, and the cases above fail the scan on
+// the status or on the region, so dropping the $3F6E test
+// altogether passed the row: MEASURED. Here the player is live
+// and in region 1 and ONLY the height is wrong, so a port
+// missing that test puts the record in mode 1.
+h::poke16(m, GATE, 4);
+clear_recs(m, RECS);
+clear_play(m, PLAY, CNT);
+h::poke8(m, PLAY + 0x18, 1);
+h::poke16(m, PLAY + 0x14, 0x3F6D);
+h::poke8(m, PLAY + 0x1B, 1);
+put_rec(m, RECS, 0, 0, 0, 0x401F00);
+call_1912c(m, "j10");
+// +0x1A is the HIGH byte of the word at +0x1A.
+want(h::rd16(m, RECS + 0x1A) / 0x100, 0,
+     "j10 a player one unit low leaves the record in mode 0");
+vectors += 1;
+print("j10 ok");
+
+// J11: THE CURSOR IS STEPPED BEFORE IT IS READ. $1920A adds four
+// and $19214 reads what that lands on, so the terminator test is
+// about the NEXT long and never the current one. Every case above
+// stages both cells alike or only ever reaches one of them, so a
+// port that read first and stepped after passed the row:
+// MEASURED.
+//
+// Here the cursor's own cell holds the terminator and the next
+// one does not, which is the arrangement the two orders disagree
+// on: the ROM steps past the $FFFFFFFF, finds $11111111, and
+// leaves the record alone.
+h::poke16(m, GATE, 4);
+clear_recs(m, RECS);
+clear_play(m, PLAY, CNT);
+put_rec(m, RECS, 0, 5, 0, 0x401F00);
+// THE COUNTER HAS TO BE AT THE THRESHOLD or none of this is
+// reached: mode 5 is not 2, so the scan writes the chase flag
+// over it, and a mode of 0 waits three ticks. J11 read the
+// cursor unstepped on its first run for exactly that reason.
+h::poke8(m, RECS + 0x24, 3);
+h::poke32(m, 0x401F00, 0xFFFFFFFF);
+h::poke32(m, 0x401F04, 0x11111111);
+h::poke32(m, RECS, 0x10000);
+h::poke32(m, RECS + 0x0C, 0x40000);
+call_1912c(m, "j11");
+want(h::rd32(m, RECS + 0x1C), 0x401F04, "j11 the cursor stepped once");
+want(h::rd32(m, RECS + 0x0C), 0x40000,
+     "j11 a kind 8 off its terminator does not move");
+vectors += 1;
+print("j11 ok");
 
 print("diff_1912c: " + vectors + " vectors ok");

@@ -625,6 +625,15 @@ rom3_14c0c(const struct sis_actor_spawn *entry)
     return sis_actor_held(entry);
 }
 
+/* $1912C: no arguments, and its one call site is $11004's neighbor in
+ * Atari's per-frame walk, so the entry patch carries it. */
+void rom3_1912c(void);
+
+__attribute__((section(".rom3_shim"))) void rom3_1912c(void)
+{
+    sis_mini_tick();
+}
+
 /* $18FFA: no arguments. Its one call site is $145DC inside $144E4,
  * beside $190EE's, so the entry patch is what carries this. */
 void rom3_18ffa(void);
