@@ -214,8 +214,17 @@ def collect_rows(inventory, ports, refs, done, callees):
             continue
         if not sites[addr]:
             continue  # no direct call site: not substitutable by one
-        if movea[addr] or bsr[addr]:
-            continue  # a partial redirect waiting to happen
+        # A movea or bsr REFERENCE IS NOT A DISQUALIFICATION, and this
+        # line used to `continue` past one as "a partial redirect waiting
+        # to happen". $1A8D2 is why it does not any more: it has ZERO
+        # direct call sites and twenty-three `jsr (A4)`, and it ports
+        # correctly because every one of them arrives through the entry
+        # JMP. substitute.py was relaxed to say so in the same session;
+        # this filter was not, so it went on hiding $121B8, the highest
+        # boundary reduction in the ROM at net +13, and $28DB8 at +1.
+        # They are reported as partial instead, because what the operand
+        # rewrite cannot reach the entry patch still catches.
+        partial = bool(movea[addr] or bsr[addr])
         if room(addr, inventory) < JMP_BYTES:
             continue  # no room for the entry patch
         out = callees.get(addr, set())
@@ -233,6 +242,7 @@ def collect_rows(inventory, ports, refs, done, callees):
                 "closes": closes,
                 "adds": adds,
                 "net": closes - adds,
+                "partial": partial,
             }
         )
     return rows
@@ -279,12 +289,22 @@ def report(rows, census, movie, limit):
         "which is the\nranking signal once nothing is left called out in our "
         "own source"
     )
+    shown = rows[:limit]
+    if any(r["partial"] for r in shown):
+        print(
+            "PARTIAL marks a routine with a movea or bsr reference whose "
+            "operand\nsubstitute.py cannot rewrite. Those arrive through the "
+            "entry JMP, which\nis how $1A8D2 works with no direct site at all, "
+            "so it is a note and not\na blocker. Only --no-entry-patch makes it "
+            "one."
+        )
     print()
     for row in rows[:limit]:
         print(
             f"  ${row['addr']:05X}  {row['sites']} site(s), "
             f"closes {row['closes']} adds {row['adds']} net {row['net']:+d}"
             f"{census_mark(row, census, movie)}"
+            f"{' PARTIAL' if row['partial'] else ''}"
         )
         if row["sig"] is not None:
             print(f"      {row['name']}({row['sig']}), {row['ctx']} struct(s)")
