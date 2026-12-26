@@ -621,6 +621,43 @@ rom3_1973c(struct sis_t789_rec *rec)
     sis_t789_chase(rec);
 }
 
+/* $1937C: one t789 record at $4(SP), and a WHOLE LONG back. Two call
+ * sites, $196C4 and $1970A, both inside our own $19692.
+ *
+ * THE ANSWER'S WIDTH IS THE REASON THIS RETURNS int32_t rather than a
+ * narrower thing the two values would fit: $193CC widens the byte with
+ * `ext.w` and `ext.l` before the rts, so a ROM caller's `tst.l` is
+ * reading all 32 bits and a shim that left the top three bytes alone
+ * would answer from whatever D0 held. */
+int32_t rom3_1937c(struct sis_t789_rec *rec);
+
+__attribute__((section(".rom3_shim"))) int32_t
+rom3_1937c(struct sis_t789_rec *rec)
+{
+    return sis_t789_blocked(rec);
+}
+
+/* $193D8: a t789 record at $4(SP) and two longs at $8(SP) and $C(SP)
+ * whose LOW WORDS are the coordinates. One call site, $193A0, inside our
+ * own $1937C above. */
+int32_t rom3_193d8(const struct sis_t789_rec *rec, int32_t x, int32_t y);
+
+__attribute__((section(".rom3_shim"))) int32_t
+rom3_193d8(const struct sis_t789_rec *rec, int32_t x, int32_t y)
+{
+    return sis_t789_near(rec, (int16_t)x, (int16_t)y);
+}
+
+/* $19460: two longs at $4(SP) and $8(SP), low words again. One call
+ * site, $193BC, inside our own $1937C. */
+int32_t rom3_19460(int32_t x, int32_t y);
+
+__attribute__((section(".rom3_shim"))) int32_t
+rom3_19460(int32_t x, int32_t y)
+{
+    return sis_t789_wall((int16_t)x, (int16_t)y);
+}
+
 /* $15148: one actor record at $4(SP). Three call sites, $14988, $149F6
  * and $14A00, all inside our own $14966. */
 void rom3_15148(struct sis_actor_rec *rec);

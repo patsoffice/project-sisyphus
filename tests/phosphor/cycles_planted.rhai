@@ -503,6 +503,32 @@ let rows = [
                 [0x401358, 0x00], [0x401359, 0x00]],
     },
     #{
+        // $1937C, the blocked test, on t789 record 0 at $401890.
+        //
+        // THE ARM IS WHAT MAKES THE WALK REAL. The records are dead
+        // outside level 5, and $193D8 skips a dead one, so without this
+        // the measurement is nine iterations of two byte tests and a
+        // pointer bump: the cheap path, timed as if it were the work.
+        // Marking records 1 and 2 live and placing them off the point
+        // costs the box arithmetic on both without ending the walk
+        // early, which is the shape the game actually runs.
+        //
+        // AND THE POSITION IS INSIDE THE GRID, $2D0 by $2D8, so the wall
+        // test reaches its table read rather than returning from the
+        // range check. Both halves of the routine are then on the clock.
+        //
+        // IT READS 1681 AGAINST 1397 ON LEVEL 1, so 0.83x, and 1271
+        // against 1111 on level 5, so 0.87x. The gate times this row at
+        // both, and the two differ because the walk's early exits depend
+        // on which records the level left live.
+        "name": "1937C", "at": 0x1937C, "shim": "rom3_1937c",
+        "from": 200, "args": [0x401890],
+        "arm": [[0x401890 + 0x0C, 0x02], [0x401890 + 0x0D, 0xD0],
+                [0x401890 + 0x10, 0x02], [0x401890 + 0x11, 0xD8],
+                [0x4018B8 + 0x18, 0x01], [0x4018B8 + 0x0C, 0x09],
+                [0x4018E0 + 0x18, 0x01], [0x4018E0 + 0x0C, 0x0A]],
+    },
+    #{
         // $12896, the script interpreter, on drive record 0 at $400A9C.
         //
         // NO ARM AT ALL, and that is the measurement rather than a gap:

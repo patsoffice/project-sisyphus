@@ -1,6 +1,6 @@
-// diff_19460.rhai - ROM-vs-C differential for the $19460 solid
-// map test, ported as sis_bitmap. Calls the entry across the
-// grid and its edges and asserts the answer against the live ROM
+// diff_19460.rhai - ROM-vs-C differential for the $19460 wall
+// test, ported as sis_t789_wall. Calls the entry across the grid
+// and its edges and asserts the answer against the live ROM
 // table. Throws on mismatch.
 //
 // Usage:
@@ -49,6 +49,15 @@ fn check(m, label, x, y) {
             " got " + got;
     }
 }
+
+// THE PATCHED CHIPS, NOT THE ONES --machine BOUND. $19460 is ours
+// now, and the set --machine loads is Atari's own, so this script
+// was answering for the ROM and calling it a port check: with the
+// port deliberately broken it still reported every vector ok. The
+// entry patch lives in build/romset-mod, which is what these open.
+// Every other diff_*.rhai whose routine is substituted has the same
+// hole; see beads project-sisyphus for the sweep.
+let m = open_lenient("marblemadness", "build/romset-mod");
 
 h::arm_trap(m);
 

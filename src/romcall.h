@@ -165,21 +165,6 @@ static inline void sis_rom_19976(struct sis_t789_rec *rec)
     SIS_ROM_FN(0x19976u, void (*)(struct sis_t789_rec *))(rec);
 }
 
-/* $1937C, IS THE RECORD'S POSITION BLOCKED: 1 if $193D8 or the terrain
- * bitmap at $19460 says so, 0 if it may stand there. 90 bytes and two
- * callees of its own.
- *
- * THE ANSWER IS A WHOLE LONG. $193CC is `move.b D2b,D0b` followed by
- * `ext.w` and `ext.l`, so the search's `tst.l D0` at $196CA reads a
- * value this routine wrote entire. That is worth stating because the
- * same instruction after $13A98 does NOT: see src/rom3asm.S.
- *
- * Two call sites, $196C4 and $1970A, both in the search. */
-static inline int32_t sis_rom_1937c(struct sis_t789_rec *rec)
-{
-    return SIS_ROM_FN(0x1937Cu, int32_t (*)(struct sis_t789_rec *))(rec);
-}
-
 /* THE ACTOR STATE MACHINE'S REMAINING ROM CALLEES. $15148 is ours, in
  * actor.c, and these four are what its arms still reach. Each takes one
  * actor record pushed bare, except where the comment says otherwise. */
@@ -251,7 +236,6 @@ void sis_rom_25e7c(struct sis_actor_rec *rec, int32_t op);
 struct sis_t789_rec;
 void sis_rom_198bc(struct sis_t789_rec *rec);
 void sis_rom_19976(struct sis_t789_rec *rec);
-int32_t sis_rom_1937c(struct sis_t789_rec *rec);
 struct sis_player_rec;
 
 #endif /* __m68k__ */

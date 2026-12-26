@@ -39,6 +39,9 @@
  * atari-assets/ again. */
 #include "../atari-assets/romdata_height.h"
 
+/* $19460's wall bitmap, the arena level 5's creatures walk. */
+#include "../atari-assets/romdata_maze.h"
+
 /* $19A40's five candidate tiles and their sounds. */
 #include "../atari-assets/romdata_birds.h"
 

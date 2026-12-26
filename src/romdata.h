@@ -247,6 +247,24 @@ extern const uint32_t sis_birdsound[SIS_BIRDSPAWN_COUNT];
 SIS_CT_ASSERT(sizeof(sis_birdspawn) == SIS_BIRDSPAWN_COUNT * 2);
 SIS_CT_ASSERT(sizeof(sis_birdsound) == SIS_BIRDSPAWN_COUNT * 4);
 
+/* $24496, THE ARENA LEVEL 5'S CREATURES WALK. Sixteen rows of sixteen
+ * bits, one word a row, a set bit meaning wall. $19460 is the only
+ * reader: it shifts a position right by 3, biases each axis by a byte
+ * subtract, and tests one bit.
+ *
+ * WORDS AND NOT BYTE PAIRS, which $194A2 settles: `move.w (0,A0,D0w)`
+ * after doubling the row, so a row is one 16-bit read and the column is
+ * a bit position within it rather than a byte to pick. The emitter draws
+ * the grid as a picture in the generated header, which is the readable
+ * form of the same claim. */
+#define SIS_MAZE_ROWS 16
+
+extern const uint16_t sis_maze[SIS_MAZE_ROWS];
+
+/* NAME THE EDIT THAT MAKES IT FAIL: hold the rows as byte pairs, which
+ * the hex dump invites. That halves the sizeof. */
+SIS_CT_ASSERT(sizeof(sis_maze) == SIS_MAZE_ROWS * 2);
+
 /* $20BB4, THE ATTRACT MARBLES' COLORS. Eight palette banks, two sets
  * per bank and three words per set: $26CFA picks between the sets with
  * a coin flip and writes the winner after two fixed words.

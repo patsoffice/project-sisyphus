@@ -16,6 +16,7 @@
 #include "recmap.h"
 #include "rng.h"     /* sis_rand, which mode 0's head draws from four times */
 #include "romcall.h"
+#include "romdata.h" /* sis_maze, the arena $19460 reads */
 #include "score.h"
 #include "sndcue.h"
 
@@ -367,7 +368,7 @@ void sis_t789_steer(struct sis_t789_rec *rec)
     turn = rec->kind == 7 ? 1u : 4u;
 
     sis_rom_19976(rec);
-    if (sis_rom_1937c(rec) != 0) {
+    if (sis_t789_blocked(rec) != 0) {
         /* $196D2 clears the counter inside this arm, below the first
          * verdict, and so does this. */
         uint8_t n = 0;
@@ -379,7 +380,7 @@ void sis_t789_steer(struct sis_t789_rec *rec)
                 rec->res_26[0] =
                     (uint8_t)((uint8_t)(rec->res_26[0] + turn) & 0x0Fu);
                 sis_rom_19976(rec);
-                if (sis_rom_1937c(rec) == 0) {
+                if (sis_t789_blocked(rec) == 0) {
                     break;
                 }
             }
@@ -406,10 +407,115 @@ void sis_t789_steer(struct sis_t789_rec *rec)
  * word, which is a 16-bit negation and wraps for $8000 exactly as this
  * does. `(uint16_t)-v` on the promoted int would be the same value; the
  * cast pair is here to say that the wrap is Atari's and not an accident.
+ *
+ * $193D8 BELOW SPELLS ITS TWO THE SAME WAY, at $19414 and $1942E, so one
+ * helper covers three sites in two routines.
  */
 static uint16_t sis_absw(int16_t v)
 {
     return v < 0 ? (uint16_t)(0u - (unsigned)(uint16_t)v) : (uint16_t)v;
+}
+
+/* $19460, tagged for tools/audit.py (FUN_00019460).
+ *
+ * IS THIS POSITION INSIDE A WALL? The arena is 16 rows of 16 bits in
+ * sis_maze, transcribed from $24496; a set bit is wall. Both coordinates
+ * are shifted right by 3 and biased to index it, and anything off the
+ * grid is wall too, which is what keeps a creature inside.
+ *
+ * NOTHING RANGE-CHECKS THE POSITION BEFORE THE BIAS, so each axis wraps
+ * in eight bits and a position 256 cells away comes back INSIDE the
+ * grid. $1946E and $19476 are `subi.b`, which is where the wrap lives;
+ * group X5 in tests/test_t789.c is what holds it, against the plausible
+ * fix of rejecting a far position outright.
+ *
+ * THE WIDTH OF THAT SUBTRACT IS NOT OBSERVABLE, and a comment here used
+ * to claim it was. Narrowing commutes with subtraction, so taking the
+ * low byte and then subtracting gives what subtracting and then taking
+ * the low byte gives, for every input. A teeth test on the difference
+ * passed, which is the only reason this is written down rather than
+ * asserted: there is no edit for a group to catch.
+ *
+ * THE COLUMN COMES FROM X AND THE ROW FROM Y, which is only visible in
+ * the order the two are consumed: $1949A doubles the ROW to index the
+ * table and $194AA shifts by the COLUMN to pick the bit.
+ *
+ * ATARI SIGN-EXTENDS THE ROW WORD AND IT CHANGES NOTHING. $194A6 is
+ * `ext.l` on the table entry, so a row with bit 15 set is $FFFF8000
+ * before the mask; every extended bit is above bit 15 and the mask never
+ * reaches them, so the answer is the same and this does not model it. */
+int32_t sis_t789_wall(int16_t x, int16_t y)
+{
+    int8_t col = (int8_t)(uint8_t)((uint8_t)(int16_t)(x >> 3) - 0x59u);
+    int8_t row = (int8_t)(uint8_t)((uint8_t)(int16_t)(y >> 3) - 0x5Au);
+
+    if (col < 0 || col > 15 || row < 0 || row > 15) {
+        return 1;
+    }
+
+    return (sis_maze[row] & (uint16_t)(1u << (unsigned)col)) != 0u ? 1 : 0;
+}
+
+/* $193D8, tagged for tools/audit.py (FUN_000193d8).
+ *
+ * IS ANOTHER CREATURE STANDING HERE? It walks all nine t789 records and
+ * answers 1 at the first live one, other than the record passed, whose
+ * position is inside a box 12 each way of the coordinates asked about.
+ *
+ * THE RECORD PASSED IS COMPARED BY ADDRESS, not by index: $193F0 is
+ * `cmp.l A1,D3`. So this skips the caller's own record wherever it sits
+ * in the array, and a caller that passed a copy would get an answer
+ * against itself.
+ *
+ * A FLATTENED ONE IS NOT AN OBSTACLE. $193FE skips mode 2, which
+ * mobrec.h records as the squashed state, so a creature walks over a
+ * splat.
+ *
+ * THE BOX IS COMPARED UNSIGNED. $19440 and $19446 are `bls` against 12,
+ * on a 16-bit absolute value, so the test is `< 12` on an unsigned word
+ * and a difference of exactly 12 is clear.
+ *
+ * THE COORDINATES ARE THE CALLER'S, NOT THE RECORD'S. $1937C reads the
+ * words at +$0C and +$10 and pushes them, which matters because the
+ * search above moves the record provisionally before asking: the
+ * position tested is the one it would move TO. */
+int32_t sis_t789_near(const struct sis_t789_rec *rec, int16_t x, int16_t y)
+{
+    const struct sis_t789_rec *p = sis_t789rec;
+    uint8_t i = 0;
+
+    do {
+        if (p != rec && p->status != 0u && p->mode != 2u
+            && sis_absw((int16_t)(p->pos_x.w.whole - x)) < 0x0Cu
+            && sis_absw((int16_t)(p->pos_y.w.whole - y)) < 0x0Cu) {
+            return 1;
+        }
+        p++;
+        i = (uint8_t)(i + 1u);
+    } while (i != SIS_T789REC_COUNT);
+
+    return 0;
+}
+
+/* $1937C, tagged for tools/audit.py (FUN_0001937c).
+ *
+ * MAY THE RECORD STAND WHERE IT IS? The two tests in order, stopping at
+ * the first objection: another creature first, then the wall.
+ *
+ * THE ORDER IS VISIBLE AND WORTH KEEPING. $193AC branches straight out on
+ * a crowded answer, so the wall is never consulted for a position already
+ * occupied. Swapping them answers the same for every input, which is why
+ * no host group can see the order and why this comment carries it. */
+int32_t sis_t789_blocked(struct sis_t789_rec *rec)
+{
+    int16_t x = rec->pos_x.w.whole;
+    int16_t y = rec->pos_y.w.whole;
+
+    if (sis_t789_near(rec, x, y) != 0) {
+        return 1;
+    }
+
+    return sis_t789_wall(x, y) != 0 ? 1 : 0;
 }
 
 /* $1973C, tagged for tools/audit.py (FUN_0001973C).

@@ -43,4 +43,30 @@ void sis_t789_steer(struct sis_t789_rec *rec);
  * nearest live marble. One call site, in the dispatch above. */
 void sis_t789_chase(struct sis_t789_rec *rec);
 
+/* $1937C. MAY THE RECORD STAND WHERE IT IS? Nonzero if not. It asks the
+ * two below in order and stops at the first objection, so a position
+ * inside another creature is never also tested against the wall.
+ *
+ * THE ANSWER IS A WHOLE LONG. $193CC is `move.b D2b,D0b` followed by
+ * `ext.w` and `ext.l`, so a caller's `tst.l` reads a value this wrote
+ * entire. The same instruction after $13A98 does NOT: see src/rom3asm.S.
+ *
+ * Two call sites, both in the heading search above. */
+int32_t sis_t789_blocked(struct sis_t789_rec *rec);
+
+/* $193D8. IS ANOTHER CREATURE STANDING HERE? Nonzero if one of the other
+ * eight records is live, not flattened, and inside a box 12 each way of
+ * the position asked about. The record passed is the one to skip, so a
+ * creature never blocks itself.
+ *
+ * One call site, in $1937C above. */
+int32_t sis_t789_near(const struct sis_t789_rec *rec, int16_t x, int16_t y);
+
+/* $19460. IS THIS POSITION INSIDE A WALL? Nonzero if so, and nonzero for
+ * anything off the 16 by 16 grid, which is what keeps a creature inside
+ * the arena. The grid is sis_maze, transcribed from $24496.
+ *
+ * One call site, in $1937C above. */
+int32_t sis_t789_wall(int16_t x, int16_t y);
+
 #endif /* SISYPHUS_T789_H */

@@ -101,9 +101,23 @@ void sis_rom_198bc(struct sis_t789_rec *rec)
     saw_dispatch(0x198BCu, rec);
 }
 
-/* $19976, THE PROVISIONAL STEP, and $1937C, the verdict on where it
- * landed: the pair the search turns around. Both staged, for the reason
- * the draws below are, and because the verdict is what picks the arm.
+/* WHERE THE ARENA IS. $19460 shifts a position right by 3 and biases
+ * each axis by a byte, $59 across and $5A down, so cell (c, r) begins at
+ * ((c + $59) * 8, (r + $5A) * 8). The two the groups below use are read
+ * off Atari's own bitmap: row 1 column 1 is clear and row 0 column 0 is
+ * wall, as is everything outside the grid.
+ *
+ * THIS IS WHAT REPLACED A DIAL. The verdict used to be a stub answering
+ * from a counter, which meant the search's groups agreed with any
+ * $1937C at all. Now the step below places the record in one of these
+ * two cells and the REAL verdict decides: inverting the bit sense in
+ * $19460 fails group S as well as X, which is a reach the dial did not
+ * have. */
+#define ARENA_X(c) ((int16_t)(((c) + 0x59) * 8))
+#define ARENA_Y(r) ((int16_t)(((r) + 0x5A) * 8))
+
+/* $19976, THE PROVISIONAL STEP: still Atari's, so still staged, and the
+ * search turns around it.
  *
  * THE STEP MOVES THE RECORD, which is the whole point of the search
  * saving its position: a stub that left the position alone would let a
@@ -112,40 +126,37 @@ void sis_rom_198bc(struct sis_t789_rec *rec)
  * before each retry and a port that skipped that restore would step
  * from the already-stepped position, which the final restore hides.
  *
+ * WHICH CELL IT STEPS INTO is what `blocked_until` now sets: the first
+ * that many steps land in wall and the rest land clear, which is every
+ * case the groups want - none blocked, some blocked, all blocked. The
+ * placement is ABSOLUTE rather than a delta, so a search that forgot to
+ * restore would hand the next step this cell instead of the saved one
+ * and the step_pos asserts would catch it.
+ *
  * IT ALSO WRITES A VELOCITY, so the groups can say that the step's own
  * work survives the restore while the position does not. */
 static int n_step;
 static uint8_t step_head[16];
 static uint32_t step_pos[16];
-static int n_probe;
 static int blocked_until;
 
 void sis_rom_19976(struct sis_t789_rec *rec)
 {
+    int wall = n_step < blocked_until;
+
     if (n_step < (int)(sizeof step_head / sizeof step_head[0])) {
         step_head[n_step] = rec->res_26[0];
         step_pos[n_step] = rec->pos_x.all;
     }
     n_step++;
-    rec->pos_x.all += 0x00010000u;
-    rec->pos_y.all += 0x00020000u;
+    rec->pos_x.w.whole = wall ? ARENA_X(0) : ARENA_X(1);
+    rec->pos_y.w.whole = wall ? ARENA_Y(0) : ARENA_Y(1);
     rec->vel_x.all = 0xBEEF0000u;
-}
-
-/* 1 is BLOCKED and 0 is CLEAR, which the search's `beq` makes easy to
- * read backwards: a zero ends it. The first blocked_until probes answer
- * blocked and the rest clear, which is every case the groups want: none
- * blocked, some blocked, all blocked. */
-int32_t sis_rom_1937c(struct sis_t789_rec *rec)
-{
-    (void)rec;
-    return n_probe++ < blocked_until ? 1 : 0;
 }
 
 static void stage_probes(int blocked)
 {
     n_step = 0;
-    n_probe = 0;
     blocked_until = blocked;
     memset(step_head, 0, sizeof step_head);
     memset(step_pos, 0, sizeof step_pos);
@@ -678,7 +689,6 @@ int main(void)
                 assert(t->res_26[0] == arms[k].head);
                 assert(n_step == 1);
                 assert(step_head[0] == arms[k].head);
-                assert(n_probe == 1);
             }
         }
     }
@@ -814,7 +824,6 @@ int main(void)
         px = t->pos_x.all;
         sis_t789_steer(t);
         assert(n_step == 0);
-        assert(n_probe == 0);
         assert(t->pos_x.all == px);
         assert(t->res_26[0] == 0x10);
 
@@ -829,7 +838,6 @@ int main(void)
         py = t->pos_y.all;
         sis_t789_steer(t);
         assert(n_step == 1);
-        assert(n_probe == 1);
         assert(step_head[0] == 3);
         assert(t->res_26[0] == 3);
         assert(t->pos_x.all == px);
@@ -849,7 +857,6 @@ int main(void)
         py = t->pos_y.all;
         sis_t789_steer(t);
         assert(n_step == 2);
-        assert(n_probe == 2);
         assert(step_head[0] == 3 && step_head[1] == 7);
         assert(step_pos[0] == px && step_pos[1] == px);
         assert(t->res_26[0] == 7);
@@ -908,7 +915,6 @@ int main(void)
                 py = t->pos_y.all;
                 sis_t789_steer(t);
                 assert(n_step == spin[k].steps);
-                assert(n_probe == spin[k].steps);
                 assert(t->res_26[0] == 0x10);
                 assert(t->vel_x.all == 0);
                 assert(t->vel_y.all == 0);
@@ -1175,6 +1181,187 @@ int main(void)
         assert(t->res_26[0] == 0x0C);
 
         #undef WHERE
+    }
+
+    /* ---- X: $19460, the wall -------------------------------------- */
+    {
+        /* READ OFF THE PICTURE in atari-assets/romdata_maze.h, which the
+         * emitter draws from the same bytes: row 1 is
+         * `#..###..###...##`, so columns 1 and 2 are clear and 0 and 3
+         * are wall. These rows name the cell rather than the coordinate
+         * so the bias arithmetic is stated once, in ARENA_X and ARENA_Y.
+         */
+
+        /* X1: A CLEAR CELL READS CLEAR. */
+        assert(sis_t789_wall(ARENA_X(1), ARENA_Y(1)) == 0);
+        assert(sis_t789_wall(ARENA_X(2), ARENA_Y(1)) == 0);
+
+        /* X2: A WALL CELL READS WALL. Column 0 is the arena's left edge
+         * and column 3 is an interior wall, so this is not only the
+         * border answering. */
+        assert(sis_t789_wall(ARENA_X(0), ARENA_Y(1)) == 1);
+        assert(sis_t789_wall(ARENA_X(3), ARENA_Y(1)) == 1);
+
+        /* X3: ANY CELL WITHIN A CELL'S WIDTH OF A CLEAR ONE IS STILL IT.
+         * A cell is eight units, so the seven after the boundary read the
+         * same; the eighth is the next cell, which here is wall. This is
+         * what pins the shift at 3: a shift of 4 would make the clear
+         * run sixteen wide and row 1 column 3 clear with it. */
+        assert(sis_t789_wall((int16_t)(ARENA_X(1) + 7), ARENA_Y(1)) == 0);
+        assert(sis_t789_wall((int16_t)(ARENA_X(2) + 7), ARENA_Y(1)) == 0);
+        assert(sis_t789_wall((int16_t)(ARENA_X(2) + 8), ARENA_Y(1)) == 1);
+
+        /* X4: OFF THE GRID IS WALL, on all four sides. The range check is
+         * what holds a creature in, and dropping any one of its four
+         * branches fails exactly one of these. */
+        assert(sis_t789_wall(ARENA_X(-1), ARENA_Y(1)) == 1);
+        assert(sis_t789_wall(ARENA_X(16), ARENA_Y(1)) == 1);
+        assert(sis_t789_wall(ARENA_X(1), ARENA_Y(-1)) == 1);
+        assert(sis_t789_wall(ARENA_X(1), ARENA_Y(16)) == 1);
+
+        /* X5: AND THE GRID WRAPS EVERY 256 CELLS. A column 256 cells to
+         * the right comes back as column 1 and reads CLEAR, because
+         * nothing range-checks the position before the bias narrows it.
+         * The third row says the wrap lands on the right column rather
+         * than merely somewhere clear.
+         *
+         * WHAT THIS CATCHES is the plausible fix: rejecting a position
+         * far outside the arena up front, which reads wall for all three
+         * and is what a reader who had not checked would write. It does
+         * NOT catch a subtract done on the word instead of the byte;
+         * those two are the same routine for every input, and t789.c says
+         * why. */
+        assert(sis_t789_wall((int16_t)(ARENA_X(1) + 0x800), ARENA_Y(1)) == 0);
+        assert(sis_t789_wall(ARENA_X(1), (int16_t)(ARENA_Y(1) + 0x800)) == 0);
+        assert(sis_t789_wall((int16_t)(ARENA_X(3) + 0x800), ARENA_Y(1)) == 1);
+    }
+
+    /* ---- Y: $193D8, the neighbor box ------------------------------- */
+    {
+        struct sis_t789_rec *t = &sis_t789rec[4];
+        struct sis_t789_rec *o = &sis_t789rec[0];
+        const int16_t x = ARENA_X(1);
+        const int16_t y = ARENA_Y(1);
+
+        /* Y1: AN EMPTY ARRAY IS CLEAR. stage() leaves every record but
+         * one dead, so this is the walk finding nothing. */
+        (void)stage(8, 0, 0);
+        assert(sis_t789_near(t, x, y) == 0);
+
+        /* Y2: A LIVE ONE AT THE POINT IS NOT. */
+        (void)stage(8, 0, 0);
+        o->status = 1;
+        o->pos_x.w.whole = x;
+        o->pos_y.w.whole = y;
+        assert(sis_t789_near(t, x, y) == 1);
+
+        /* Y3: THE BOX IS TWELVE, EXCLUSIVE, on both axes and both signs.
+         * Eight rows, because `< 12` against `<= 12` is one character and
+         * only the exact edge can see it. */
+        {
+            static const struct {
+                int16_t dx;
+                int16_t dy;
+                int32_t want;
+            } edge[] = {
+                { 11, 0, 1 },  { 12, 0, 0 },  { -11, 0, 1 }, { -12, 0, 0 },
+                { 0, 11, 1 },  { 0, 12, 0 },  { 0, -11, 1 }, { 0, -12, 0 },
+            };
+            size_t k;
+
+            for (k = 0; k != sizeof edge / sizeof edge[0]; k++) {
+                (void)stage(8, 0, 0);
+                o->status = 1;
+                o->pos_x.w.whole = (int16_t)(x + edge[k].dx);
+                o->pos_y.w.whole = (int16_t)(y + edge[k].dy);
+                assert(sis_t789_near(t, x, y) == edge[k].want);
+            }
+        }
+
+        /* Y4: A DEAD ONE IS NOT THERE AT ALL, however close. */
+        (void)stage(8, 0, 0);
+        o->status = 0;
+        o->pos_x.w.whole = x;
+        o->pos_y.w.whole = y;
+        assert(sis_t789_near(t, x, y) == 0);
+
+        /* Y5: AND NEITHER IS A FLATTENED ONE. Mode 2 is the squashed
+         * state, so a creature walks over a splat; dropping that test
+         * would make every squashed creature an obstacle for the rest of
+         * the level. */
+        (void)stage(8, 0, 0);
+        o->status = 1;
+        o->mode = 2;
+        o->pos_x.w.whole = x;
+        o->pos_y.w.whole = y;
+        assert(sis_t789_near(t, x, y) == 0);
+
+        /* Y6: A RECORD DOES NOT BLOCK ITSELF. The staged one is live and
+         * sitting exactly where it is asked about, and the answer is
+         * still clear, because the skip is by ADDRESS. */
+        (void)stage(8, 0, 0);
+        t->pos_x.w.whole = x;
+        t->pos_y.w.whole = y;
+        assert(sis_t789_near(t, x, y) == 0);
+
+        /* Y7: AND IT ONLY SKIPS ITSELF. The same position in a DIFFERENT
+         * record is an obstacle, which is what says the skip is not just
+         * "a record at this point". */
+        (void)stage(8, 0, 0);
+        t->pos_x.w.whole = x;
+        t->pos_y.w.whole = y;
+        o->status = 1;
+        o->pos_x.w.whole = x;
+        o->pos_y.w.whole = y;
+        assert(sis_t789_near(t, x, y) == 1);
+
+        /* Y8: THE WALK REACHES ALL NINE. The only neighbor is the LAST
+         * record, so a loop one short reads clear. */
+        (void)stage(8, 0, 0);
+        sis_t789rec[SIS_T789REC_COUNT - 1].status = 1;
+        sis_t789rec[SIS_T789REC_COUNT - 1].pos_x.w.whole = x;
+        sis_t789rec[SIS_T789REC_COUNT - 1].pos_y.w.whole = y;
+        assert(sis_t789_near(t, x, y) == 1);
+    }
+
+    /* ---- Z: $1937C, the two tests together ------------------------- */
+    {
+        struct sis_t789_rec *t = &sis_t789rec[4];
+        struct sis_t789_rec *o = &sis_t789rec[0];
+
+        /* Z1: CLEAR CELL, NO NEIGHBORS. */
+        (void)stage(8, 0, 0);
+        t->pos_x.w.whole = ARENA_X(1);
+        t->pos_y.w.whole = ARENA_Y(1);
+        assert(sis_t789_blocked(t) == 0);
+
+        /* Z2: THE WALL ALONE BLOCKS. */
+        (void)stage(8, 0, 0);
+        t->pos_x.w.whole = ARENA_X(3);
+        t->pos_y.w.whole = ARENA_Y(1);
+        assert(sis_t789_blocked(t) == 1);
+
+        /* Z3: AND A NEIGHBOR ALONE BLOCKS, in a cell the wall says is
+         * clear. Z2 and Z3 together are what say both tests are wired:
+         * dropping either one fails exactly one of them. */
+        (void)stage(8, 0, 0);
+        t->pos_x.w.whole = ARENA_X(1);
+        t->pos_y.w.whole = ARENA_Y(1);
+        o->status = 1;
+        o->pos_x.w.whole = ARENA_X(1);
+        o->pos_y.w.whole = ARENA_Y(1);
+        assert(sis_t789_blocked(t) == 1);
+
+        /* Z4: IT READS THE RECORD'S OWN POSITION. The same record, moved
+         * between the two calls and nothing else changed, answers
+         * differently; a port that took the coordinates from anywhere
+         * else would answer the same twice. */
+        (void)stage(8, 0, 0);
+        t->pos_x.w.whole = ARENA_X(1);
+        t->pos_y.w.whole = ARENA_Y(1);
+        assert(sis_t789_blocked(t) == 0);
+        t->pos_x.w.whole = ARENA_X(3);
+        assert(sis_t789_blocked(t) == 1);
     }
 
     /* NOTHING PRINTED. The squash asks for score through $28608, which
