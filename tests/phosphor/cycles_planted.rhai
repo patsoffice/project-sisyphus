@@ -1213,6 +1213,19 @@ let rows = [
         "from": 9040, "args": [0x400018],
     },
     #{
+        /* $261BC, the speed limit, on player slot 0 with the cap the
+         * $26196 wrapper passes for mode 0. NO ARM: the routine reads
+         * the record and nothing else, and both machines read the same
+         * snapshot.
+         *
+         * THE CLAMP IS THE EXPENSIVE HALF and whether it runs depends on
+         * how fast the marble was going at 9040. The odometer runs
+         * either way, interpolation included, because the record is a
+         * slot: that part is measured whatever the snapshot holds. */
+        "name": "261BC", "at": 0x261BC, "shim": "rom3_261bc",
+        "from": 9040, "args": [0x400018, 0x40000],
+    },
+    #{
         /* $18FFA, the mini spawner. NO ARM AND NO ARGUMENTS: whether
          * it does anything depends on the nine statuses the snapshot
          * holds, and both machines read the same nine.

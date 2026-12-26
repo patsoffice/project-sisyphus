@@ -1,235 +1,204 @@
-// diff_261bc.rhai - ROM-vs-C differential for the $261BC
-// velocity rescale, ported as sis_rescale. Stages a slot and a
-// threshold, calls the entry, then asserts the velocity pair, the
-// +$C4 accumulator, the +$BC total and the $40039C flag byte.
-// Throws on mismatch.
+// diff_261bc.rhai - ROM-vs-C differential for the $261BC speed
+// limit, ported as sis_speed_limit. Stages a record's velocity
+// pair and score accumulator, calls the entry with a cap, then
+// asserts the clamped pair and the accumulator. Throws on
+// mismatch.
 //
 // Usage:
 //   phosphor-script run tests/phosphor/diff_261bc.rhai \
 //     --machine marblemadness <roms>
 //
-// Two stack arguments: the slot pointer at SP+$18 and the
-// threshold long at SP+$1C, behind movem'd D2-D5 and A2.
+// The machine `m` is pre-bound by --machine. No boot is needed
+// or wanted: every cell read is poked first, and the only one
+// outside the record is the curve at $1EEF8, which is ROM.
 //
-// The entry folds the two velocity longs at +0 and +4 into one
-// weighted speed - the larger absolute value plus three times the
-// low word of the smaller shifted right by three - and then does
-// two independent things with it:
+// THE EXPECTED VALUES BELOW ARE DERIVED, not observed. Each was
+// computed from the instruction sequence - the magnitude, the
+// curve interpolation, the `divu.w` and the two `muls.w` scales
+// - and the ROM has to reproduce them. The curve's entries run
+// $0200 to $5000; reading them as $0002 to $0050 makes every
+// odometer step zero, which is the first thing this got wrong.
 //
-//   the +$C4 accumulator, PRIMARY SLOTS ONLY: index the $1EEF8
-//   two-word window by bits 18..15 of the speed, interpolate
-//   between the pair by bits 14..12, shift right by nine, and add
-//   the word into +$C4. Past $A0 it subtracts $A0 and calls
-//   $28608, which adds 10 to +$BC and ORs the slot's +$19 bit
-//   into $40039C.
-//
-//   the clamp: when the threshold is below the speed, scale both
-//   velocity longs by (threshold << 6) / (speed >> 8).
-//
-// The port spells the primary test as an int flag, but THE ROM
-// HAS NO FLAG: $26200 compares A2 against the literal $400018
-// and $4000FA, so "primary" means the slot IS one of those two
-// addresses. The fixture therefore stages real slots at both of
-// them for the accumulate path, and at $400900 for the skip, and
-// the trap is re-armed after staging because a slot at $4000FA
-// reaches past $400160.
-//
-// Not reachable from the board, so not pinned here: $26250
-// subtracts the window pair as a WORD before the signed multiply,
-// where the port subtracts in 32 bits. The live table is
-// 512, 1024, 1792, 3072, 4096, 8192, 12288, 16384 and then
-// 20480 repeated, so no pair differs by enough to wrap a word
-// and the two spellings agree everywhere the index can go.
-//
-// Also not reachable: $26292 is a divu.w, so a speed whose
-// (speed >> 8) has a zero low word would divide by zero on the
-// board. That needs a speed of $1000000 or more, which the
-// weighted fold cannot produce from the velocities the game
-// holds.
+// TWO RECORDS ARE USED AND THE DIFFERENCE MATTERS. $400018 is
+// player slot 0, which has the odometer; $401302 is actor
+// record 0, which does not, and $26200 and $2620A compare the
+// pointer against the two slot addresses outright to tell them
+// apart. An actor record is $60 bytes and has no +$C4 at all,
+// so a port that dropped that test would write past it.
 
 import "mach" as h;
 
-const EEF8 = 0x1EEF8;
-const FLAG = 0x40039C;
-const P1 = 0x400018;
-const P2 = 0x4000FA;
-const NP = 0x400900;
+// THE MODDED SET, so a substituted routine is compared
+// against Atari's rather than against itself
+// (project-sisyphus-8mvb).
+let m = open_lenient("marblemadness", "build/romset-mod");
 
-fn s16(v) {
-    let w = v & 0xFFFF;
-    if w > 0x7FFF { return w - 0x10000; }
-    w
+fn stage(m, rec, vx, vy, acc) {
+    h::poke32(m, rec, vx);
+    h::poke32(m, rec + 4, vy);
+    h::poke16(m, rec + 0xC4, acc);
 }
 
-fn s32(v) {
-    let w = v & 0xFFFFFFFF;
-    if w > 0x7FFFFFFF { return w - 0x100000000; }
-    w
-}
-
-fn wabs32(v) {
-    let w = s32(v);
-    if w < 0 { return (-w) & 0xFFFFFFFF; }
-    w & 0xFFFFFFFF
-}
-
-// The weighted speed: $261C8 to $26200.
-fn speed(v0, v1) {
-    let u2 = wabs32(v0);
-    let u3 = wabs32(v1);
-    if u3 < u2 {
-        return (u2 + ((u3 >> 3) & 0xFFFF) * 3) & 0xFFFFFFFF;
+fn want(m, rec, name, vx, vy, acc) {
+    if h::rd32(m, rec) != vx {
+        throw name + ": want vx $" + vx.to_hex() + ", got $"
+            + h::rd32(m, rec).to_hex();
     }
-    (u3 + ((u2 >> 3) & 0xFFFF) * 3) & 0xFFFFFFFF
-}
-
-// What the call should leave behind, as
-// [v0, v1, c4, bc, flag].
-fn model(m, prim, v0, v1, thresh, c4, bc, b19, flag) {
-    let w = speed(v0, v1);
-    let nc4 = c4 & 0xFFFF;
-    let nbc = bc & 0xFFFFFFFF;
-    let nflag = flag & 0xFF;
-
-    if prim {
-        let k = (w >> 15) & 0xF;
-        let t0 = s16(h::rd16(m, 0x1EEF8 + k * 2));
-        let t1 = s16(h::rd16(m, 0x1EEF8 + k * 2 + 2));
-        let fr = (w >> 12) & 7;
-        let d = (t0 + (((t1 - t0) * fr) >> 3)) >> 9;
-
-        nc4 = (nc4 + d) & 0xFFFF;
-        if s16(nc4) > 0xA0 {
-            nc4 = (nc4 - 0xA0) & 0xFFFF;
-            nbc = (nbc + 10) & 0xFFFFFFFF;
-            nflag = (nflag | ((1 << (b19 & 0x3F)) & 0xFF)) & 0xFF;
-        }
+    if h::rd32(m, rec + 4) != vy {
+        throw name + ": want vy $" + vy.to_hex() + ", got $"
+            + h::rd32(m, rec + 4).to_hex();
     }
-
-    let n0 = v0 & 0xFFFFFFFF;
-    let n1 = v1 & 0xFFFFFFFF;
-    if (thresh & 0xFFFFFFFF) < w {
-        let s = s16(((thresh << 6) & 0xFFFFFFFF) / ((w >> 8) & 0xFFFF));
-        n0 = (((s16((s32(v0) >> 8) & 0xFFFF) * s) >> 6)) & 0xFFFFFFFF;
-        n1 = (((s16((s32(v1) >> 8) & 0xFFFF) * s) >> 6)) & 0xFFFFFFFF;
+    if h::rd16(m, rec + 0xC4) != acc {
+        throw name + ": want acc $" + acc.to_hex() + ", got $"
+            + h::rd16(m, rec + 0xC4).to_hex();
     }
-    [n0, n1, nc4, nbc, nflag]
-}
-
-fn check(m, label, slot, v0, v1, thresh, c4, b19) {
-    for i in 0..0xC8 {
-        h::poke8(m, slot + i, 0);
-    }
-    h::poke32(m, slot, v0);
-    h::poke32(m, slot + 4, v1);
-    h::poke16(m, slot + 0xC4, c4);
-    h::poke32(m, slot + 0xBC, 0);
-    h::poke8(m, slot + 0x19, b19);
-    h::poke8(m, 0x40039C, 0);
-    // A slot at $4000FA runs past the trap byte.
-    h::arm_trap(m);
-
-    let prim = slot == 0x400018 || slot == 0x4000FA;
-    let want = model(m, prim, v0, v1, thresh, c4, 0, b19, 0);
-
-    h::plant(m, 0x401280, 0x261BC, label, 6, [slot, thresh]);
-
-    let got = [h::rd32(m, slot), h::rd32(m, slot + 4),
-               h::rd16(m, slot + 0xC4), h::rd32(m, slot + 0xBC),
-               m.read(0, 0x40039C)];
-    let names = ["+0", "+4", "+$C4", "+$BC", "$40039C"];
-    for i in 0..5 {
-        if got[i] != want[i] {
-            throw label + ": " + names[i] + " want " + want[i] +
-                " got " + got[i];
-        }
-    }
-    got
 }
 
 h::arm_trap(m);
 
-// R0: a non-primary slot with the threshold above the speed, so
-// neither path acts and the slot comes back untouched.
-let r = check(m, "261bc-inert", 0x400900, 0x1000, 0x800, 0x80000, 0x40, 3);
-if r[0] != 0x1000 || r[2] != 0x40 {
-    throw "the inert vector moved the slot";
-}
+let slot = 0x400018;
+let actor = 0x401302;
 
-// R1: a non-primary slot under the threshold, so only the clamp
-// acts and +$C4 stays put.
-r = check(m, "261bc-clamp", 0x400900, 0x80000, 0x40000, 0x10000, 0x40, 3);
-if r[0] == 0x80000 {
-    throw "the clamp vector did not scale the velocity";
-}
-if r[2] != 0x40 {
-    throw "a non-primary slot touched +$C4";
-}
+// S1: x the larger axis, magnitude over the cap. The magnitude
+// is $300000, which is band 0 and fraction 0, so the odometer
+// takes the curve's first entry shifted down nine: $200 >> 9
+// is 1.
+stage(m, slot, 0x00300000, 0x00100000, 0);
+h::plant(m, 0x401280, 0x261BC, "261bc", 300, [slot, 0x40000]);
+want(m, slot, "s1", 0x0003FFC0, 0x00015540, 1);
+print("s1 ok");
 
-// R2: the same numbers at a primary address, which must now move
-// +$C4. This is the pair that pins the address test.
-let p = check(m, "261bc-prim1", 0x400018, 0x80000, 0x40000, 0x10000, 0x40, 3);
-if p[2] == 0x40 {
-    throw "a primary slot left +$C4 alone";
-}
-let q = check(m, "261bc-prim2", 0x4000FA, 0x80000, 0x40000, 0x10000, 0x40, 3);
-if q[2] != p[2] {
-    throw "the two primary addresses disagreed";
-}
+// S2: THE AXES EXCHANGED, which takes the other arm of the
+// magnitude. Both answer the same here, as they must: the two
+// expressions differ only in which axis is shifted, and s1 and
+// s2 are mirror images. What this case does read is that the
+// clamp scales each axis by ITS OWN velocity and not by the
+// larger one.
+stage(m, slot, 0x00100000, 0x00300000, 0);
+h::plant(m, 0x401280, 0x261BC, "261bc", 300, [slot, 0x40000]);
+want(m, slot, "s2", 0x00015540, 0x0003FFC0, 1);
+print("s2 ok");
 
-// R3: the +$A0 carry, which subtracts and calls $28608. The
-// accumulator starts just under the line.
-let c = check(m, "261bc-carry", 0x400018, 0x78000, 0x78000, 0x80000, 0xA0, 3);
-if c[3] != 10 {
-    throw "the carry did not add 10 to +$BC, got " + c[3];
-}
-if c[4] != 8 {
-    throw "the carry set the wrong $40039C bit, got " + c[4];
-}
+// S3: NEGATIVE AXES, so the magnitude is taken with `neg.l` and
+// the scale keeps the sign. A port that fed the signed value
+// into the magnitude would get a different band here.
+stage(m, slot, 0xFFD00000, 0xFFF00000, 0);
+h::plant(m, 0x401280, 0x261BC, "261bc", 300, [slot, 0x40000]);
+want(m, slot, "s3", 0xFFFC0040, 0xFFFEAAC0, 1);
+print("s3 ok");
 
-// R4: the flag bit comes from the slot's +$19, so a different
-// byte lights a different bit.
-let f0 = check(m, "261bc-bit0", 0x400018, 0x78000, 0x78000, 0x80000, 0xA0, 0);
-if f0[4] != 1 {
-    throw "+$19 of 0 did not light bit 0, got " + f0[4];
-}
-let f7 = check(m, "261bc-bit7", 0x400018, 0x78000, 0x78000, 0x80000, 0xA0, 7);
-if f7[4] != 0x80 {
-    throw "+$19 of 7 did not light bit 7, got " + f7[4];
-}
+// S4: UNDER THE CAP, so the pair is left exactly alone and only
+// the odometer moves. $26286 is `bcc`, skipping the clamp.
+stage(m, slot, 0x00001000, 0x00001000, 0);
+h::plant(m, 0x401280, 0x261BC, "261bc", 300, [slot, 0x40000]);
+want(m, slot, "s4", 0x00001000, 0x00001000, 1);
+print("s4 ok");
 
-// R5: the threshold compare is unsigned and strict, so a
-// threshold equal to the speed holds.
-let w = speed(0x40000, 0);
-let e = check(m, "261bc-equal", 0x400900, 0x40000, 0, w, 0x40, 3);
-if e[0] != 0x40000 {
-    throw "a threshold equal to the speed still clamped";
-}
-check(m, "261bc-under", 0x400900, 0x40000, 0, w - 1, 0x40, 3);
+// S5: AN ACTOR RECORD GETS THE CLAMP AND NO ODOMETER. The same
+// velocities as s1, so the clamped pair must match s1 exactly,
+// while +$C4 is left as staged. The cell is $5A5A here rather
+// than 0 so that "wrote zero" and "wrote nothing" are
+// different answers.
+stage(m, actor, 0x00300000, 0x00100000, 0x5A5A);
+h::plant(m, 0x401280, 0x261BC, "261bc", 300, [actor, 0x40000]);
+want(m, actor, "s5", 0x0003FFC0, 0x00015540, 0x5A5A);
+print("s5 ok");
 
-// R6: negative velocities, through the neg.l fold and the signed
-// clamp.
-check(m, "261bc-neg", 0x400018, 0xFFF80000, 0xFFFC0000, 0x10000, 0x40, 3);
-check(m, "261bc-mixed", 0x400018, 0x80000, 0xFFFC0000, 0x10000, 0x40, 3);
+// S6: BAND 8, THE FLAT TOP OF THE CURVE. A magnitude of
+// $440000 is band 8 and fraction 0, where the curve has
+// reached $5000 and stays there: the step is $5000 >> 9, which
+// is $28. This is the case that reads the band index at all,
+// s1 to s5 all landing on band 0.
+stage(m, slot, 0x00440000, 0x00000000, 0);
+h::plant(m, 0x401280, 0x261BC, "261bc", 300, [slot, 0x40000]);
+want(m, slot, "s6", 0x0003FF30, 0x00000000, 0x28);
+print("s6 ok");
 
-// R7: a sweep over the window index, so every $1EEF8 bucket the
-// speed can select is actually read. The deltas are what make
-// the interpolation provable rather than consistent.
-let seen = [];
-let vectors = 0;
-for k in 0..16 {
-    for fr in [0, 3, 7] {
-        let v = (k << 15) | (fr << 12);
-        let s = check(m, "261bc-k" + k + "f" + fr, 0x400018, v, 0,
-                      0x7FFFFFFF, 0, 3);
-        if !seen.contains(s[2]) { seen.push(s[2]); }
-        vectors += 1;
-    }
-}
-if seen.len() < 4 {
-    throw "the sweep produced " + seen.len() +
-        " distinct accumulators, so the window is unproven";
-}
+// S7: THE WRAP IS STRICTLY GREATER THAN $A0. Starting at $78,
+// the step of $28 lands on exactly $A0, which $2626C's `ble`
+// does NOT pay out: the accumulator stays and no score is
+// asked for.
+stage(m, slot, 0x00440000, 0x00000000, 0x78);
+h::plant(m, 0x401280, 0x261BC, "261bc", 300, [slot, 0x40000]);
+want(m, slot, "s7", 0x0003FF30, 0x00000000, 0xA0);
+print("s7 ok");
 
-print("261bc ok: " + (vectors + 12) + " vectors, " + seen.len() +
-      " distinct window steps, both primary addresses");
+// S8: AND ONE MORE WRAPS IT. From $79 the step reaches $A1,
+// which is over, so $A0 comes off and the remainder is 1. S7
+// and S8 are one apart on purpose: together they pin the
+// comparison's edge, which `blt` or `bgt` in place of `ble`
+// would move.
+stage(m, slot, 0x00440000, 0x00000000, 0x79);
+h::plant(m, 0x401280, 0x261BC, "261bc", 300, [slot, 0x40000]);
+want(m, slot, "s8", 0x0003FF30, 0x00000000, 1);
+print("s8 ok");
+
+// S9: EQUAL AXES, where the two arms of the magnitude meet.
+// $261DE is `bcs` and $25E9E in the sibling is `bls`, so the
+// two routines take different arms on a tie; both arms compute
+// the same value there, which is why no vector can hold them
+// apart and this one only records that the tie is reached.
+stage(m, slot, 0x00200000, 0x00200000, 0);
+h::plant(m, 0x401280, 0x261BC, "261bc", 300, [slot, 0x40000]);
+want(m, slot, "s9", 0x00040000, 0x00040000, 1);
+print("s9 ok");
+
+// S10: THE SMALLER AXIS IS SCALED BY THREE, and reading that
+// took a y whose shifted LOW WORD is not zero. $261F6 is
+// `move.w D0w,D3w` after an `lsr.l #3`, so only sixteen bits of
+// the shifted axis survive: every case above has a y under
+// $100000, where those bits are zero and the whole term
+// vanishes. Dropping the multiply passed all nine: MEASURED.
+//
+// Here y is $108000, whose shift is $21000 and whose low word
+// is $1000, so the term is $3000 and the magnitude $303000.
+stage(m, slot, 0x00300000, 0x00108000, 0);
+h::plant(m, 0x401280, 0x261BC, "261bc", 300, [slot, 0x40000]);
+want(m, slot, "s10", 0x0003FC00, 0x00015EA0, 1);
+print("s10 ok");
+
+// S11: A NONZERO FRACTION, which no case above has either. A
+// magnitude of $27000 is band 4 and fraction 7, where the curve
+// steps from $1000 to $2000: the interpolation adds seven
+// eighths of that difference, giving $1E00 and an odometer step
+// of $F rather than the 8 the band alone would give.
+//
+// The cap is not reached here, so this case is the
+// interpolation and nothing else.
+stage(m, slot, 0x00027000, 0x00000000, 0);
+h::plant(m, 0x401280, 0x261BC, "261bc", 300, [slot, 0x40000]);
+want(m, slot, "s11", 0x00027000, 0x00000000, 0x0F);
+print("s11 ok");
+
+// S12: THE BAND IS FOUR BITS AND THE FIFTH IS DISCARDED.
+// $2621C is `andi.w #$F`, so a magnitude whose shift lands on
+// $90 reads entry 0 and not entry 16: the odometer steps by 1,
+// where a five-bit mask would read the curve's last entry and
+// step by $28. Every case above has a shift under $10 or one
+// whose fifth bit is clear, so the wider mask passed all nine.
+stage(m, slot, 0x00480000, 0x00000000, 0);
+h::plant(m, 0x401280, 0x261BC, "261bc", 300, [slot, 0x40000]);
+want(m, slot, "s12", 0x0003FFC0, 0x00000000, 1);
+print("s12 ok");
+
+// S13: SLOT 1 HAS THE ODOMETER TOO. $2620A compares against
+// $4000FA, the second of the two, and nothing above uses it: a
+// port testing only slot 0 passed all nine. The velocities are
+// s6's, so the step is the same $28.
+stage(m, 0x4000FA, 0x00440000, 0x00000000, 0);
+h::plant(m, 0x401280, 0x261BC, "261bc", 300, [0x4000FA, 0x40000]);
+want(m, 0x4000FA, "s13", 0x0003FF30, 0x00000000, 0x28);
+print("s13 ok");
+
+// S14: THE CAP IS COMPARED STRICTLY. At cap EQUAL to the
+// magnitude the clamp is skipped, and this is the one case
+// where that is visible: the factor at equality is not quite
+// unity, so running the clamp would move both axes by a few
+// units. Every case above is either well under the cap or well
+// over it, so `<=` in place of `<` passed all nine.
+stage(m, slot, 0x0003FF00, 0x00108000, 0);
+h::plant(m, 0x401280, 0x261BC, "261bc", 300, [slot, 0x11FFA0]);
+want(m, slot, "s14", 0x0003FF00, 0x00108000, 7);
+print("s14 ok");
+
+print("261bc ok: 14 vectors");

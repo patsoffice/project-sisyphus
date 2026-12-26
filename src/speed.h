@@ -1,0 +1,17 @@
+/* The speed limit on a rolling record, and the odometer that scores it.
+ * Copyright (C) 2026.
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
+
+#ifndef SISYPHUS_SPEED_H
+#define SISYPHUS_SPEED_H
+
+#include <stdint.h>
+
+struct sis_player_rec;
+
+/* $261BC. Clamp a record's velocity pair to `cap`, and for a player slot
+ * add the distance it just covered to the score accumulator. */
+void sis_speed_limit(struct sis_player_rec *rec, uint32_t cap);
+
+#endif /* SISYPHUS_SPEED_H */

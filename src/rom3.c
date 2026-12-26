@@ -47,6 +47,7 @@
 #include "drive.h"
 #include "script.h"
 #include "palette.h"
+#include "speed.h"
 #include "pace.h"
 #include "rng.h"
 #include "score.h"
@@ -623,6 +624,16 @@ __attribute__((section(".rom3_shim"))) int32_t
 rom3_14c0c(const struct sis_actor_spawn *entry)
 {
     return sis_actor_held(entry);
+}
+
+/* $261BC: a record at $18(SP) and the cap at $1C(SP), past the twenty
+ * bytes `movem.l` saved and the return address. */
+void rom3_261bc(struct sis_player_rec *rec, uint32_t cap);
+
+__attribute__((section(".rom3_shim"))) void rom3_261bc(struct sis_player_rec *rec,
+                                                       uint32_t cap)
+{
+    sis_speed_limit(rec, cap);
 }
 
 /* $19D94: one player record at $C(SP), past the eight bytes `movem.l`

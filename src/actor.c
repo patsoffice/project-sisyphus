@@ -676,12 +676,6 @@ void sis_actor_target(struct sis_actor_rec *rec)
  * 68010 would take a divide-by-zero trap; the velocities this game
  * produces are 16.16 and stay far below that, and no guard is written
  * here because a guard would answer where the board traps. */
-static uint32_t drag_absl(uint32_t v)
-{
-    /* $25E8C: `neg.l`, so $80000000 negates to itself. */
-    return ((int32_t)v < 0) ? (uint32_t)(0u - v) : v;
-}
-
 /* $25F88 AND $25F9C, both `divu.w`, which cpuops.h already spells. The
  * shift by six is the ROM's own and goes in the dividend.
  *
@@ -696,8 +690,8 @@ static uint16_t drag_div(uint32_t num, uint32_t mag)
 
 void sis_actor_drag(struct sis_actor_rec *rec, int32_t mode)
 {
-    uint32_t ax = drag_absl(rec->vel_x.all);
-    uint32_t ay = drag_absl(rec->vel_y.all);
+    uint32_t ax = absl_l(rec->vel_x.all);
+    uint32_t ay = absl_l(rec->vel_y.all);
     uint32_t mag;
     int32_t amount;
     uint32_t forx;

@@ -295,4 +295,19 @@ static inline uint32_t mulu_w(uint16_t a, uint16_t b)
     return (uint32_t)a * (uint32_t)b;
 }
 
+/* `neg.l` AND THEN THE SIGN TEST, which is how the ROM takes a magnitude
+ * and is not what C's negation does. At $80000000 the instruction yields
+ * $80000000 again; writing `-v` on a signed int is undefined there and
+ * GCC acts on it, so the negation goes through unsigned.
+ *
+ * TWO ROUTINES INLINE THIS, $25E7C at $25E8C and $261BC at $261CA, and
+ * both are ports here. It was drag_absl in actor.c until the second one
+ * landed; keeping two copies would have been the ROM's own shape, but
+ * this header is where a 68010 operation goes, and the object actor.c
+ * compiles to is byte for byte the same either way. */
+static inline uint32_t absl_l(uint32_t v)
+{
+    return ((int32_t)v < 0) ? (uint32_t)(0u - v) : v;
+}
+
 #endif /* SISYPHUS_CPUOPS_H */
