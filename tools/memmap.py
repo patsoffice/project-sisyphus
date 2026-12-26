@@ -1122,6 +1122,31 @@ CELLS = [
         "board.c reached it as B_F45C.",
     ),
     (
+        "sis_palcyc_phase",
+        0x40045E,
+        1,
+        RAM,
+        "The palette cycle's phase, counting 0..5. $26D6A steps it "
+        "each time the prescaler beside it wraps, $26D6C wraps it with "
+        "a signed inclusive `cmpi.b #5; ble`, and $26D74 sign-extends "
+        "it and adds 12 to make the set number it hands $26B66. So the "
+        "sets it cycles are 12 through 17. A byte: every access is a "
+        "byte op, and $1059C seeds it with `clr.b`.",
+    ),
+    (
+        "sis_palcyc_pre",
+        0x400460,
+        1,
+        RAM,
+        "The palette cycle's prescaler, counting 0..6, so the phase "
+        "beside it steps once every seven calls. A NEGATIVE VALUE "
+        "DISABLES THE WHOLE CYCLE: $26D5A is `tst.b` followed by "
+        "`blt`, and $105A2 is `move.b #$FF,($400460).l`, so the round "
+        "prep switches the cycling off by writing -1 rather than by "
+        "clearing a separate flag. Five routines seed it and only "
+        "$26D4E steps it.",
+    ),
+    (
         "sis_respawn_x",
         0x400462,
         4,
@@ -3356,7 +3381,7 @@ TYPE_TAG_MAX = 0xFF
 # declarations below along with the image they were overlaid on.
 #
 #   ("u8",)/("u16",)/("u32",)   a scalar, as an LVALUE
-#   ("i16",)            a SIGNED scalar, for a cell the ROM reads with
+#   ("i8",)/("i16",)    a SIGNED scalar, for a cell the ROM reads with
 #                       arithmetic instructions: $1BB50 takes sis_pub_x
 #                       apart with `asr`, not `lsr`, and the coordinate
 #                       it splits comes from a record's int16_t
@@ -3547,6 +3572,13 @@ CELL_VARS = {
     # adds the whole long to the pointer. Every access to it anywhere
     # is `move.w`.
     "sis_ram_45c": ("i16",),
+    # BOTH SIGNED BYTES, and in this routine the sign is the point.
+    # $26D5A tests the prescaler with `tst.b` and branches on `blt`, so
+    # a negative value is how the cycle is switched off; and $26D74
+    # sign-extends the phase through `ext.w` and `ext.l` before adding
+    # 12, so the set number is signed arithmetic on a signed byte.
+    "sis_palcyc_phase": ("i8",),
+    "sis_palcyc_pre": ("i8",),
     "sis_norm": ("i16",),
     # UNSIGNED, unlike the published point they come from: $1BB5A and
     # $1BB6A store `pub & 7`, so the value is 0 to 7 whatever the sign

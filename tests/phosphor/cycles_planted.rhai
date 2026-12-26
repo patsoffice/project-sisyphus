@@ -1728,6 +1728,32 @@ let rows = [
         "name": "2893C", "at": 0x2893C, "shim": "rom3_2893c",
         "from": 600,
     },
+    #{
+        /* The palette cycle, ARMED ONTO ITS LONG PATH ON PURPOSE.
+         *
+         * Six calls in seven return after three instructions, and the
+         * round prep leaves the prescaler at $FF, which returns after
+         * two. So an unarmed row here would time a `tst.b` and a
+         * branch, agree to the cycle on both images, and say nothing
+         * about the carry, the wrap or the push that are the whole
+         * routine. Poking the prescaler to 6 puts both legs on the
+         * seventh call: the carry runs, the phase steps, and $26B66
+         * is entered. Taking the arm away must collapse the number,
+         * or the arm is doing nothing.
+         *
+         * The cursor is armed with it so the push has somewhere
+         * bounded to land and both legs do the same work. THE CURSOR
+         * IS A LONG and the arm pokes bytes, so all four are named:
+         * $0040040C is the queue floor, and arming only the low byte
+         * would leave the top three to whatever the snapshot held.
+         * This times the PAIR, since the stock leg's $26D4E calls
+         * Atari's $26B66 and ours calls ours. */
+        "name": "26D4E", "at": 0x26D4E, "shim": "rom3_26d4e",
+        "from": 600,
+        "arm": [[0x400460, 0x06],
+                [0x400408, 0x00], [0x400409, 0x40],
+                [0x40040A, 0x04], [0x40040B, 0x0C]],
+    },
 ];
 
 let ONLY = "";

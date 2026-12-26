@@ -8,6 +8,7 @@
 #include "memmap.h"
 #include "membus.h"
 #include "palette.h"
+#include "recmap.h" /* the typed cells: sis_palcyc_pre, sis_palcyc_phase */
 
 /* THE QUEUE'S GEOMETRY, as the cell's own note in build/memmap.h spells
  * it: eight bytes at $400408, a cursor long at +0 and the four queued
@@ -78,4 +79,59 @@ void sis_palette_push(int16_t set)
      * the drain would walk one byte further down than the queue holds.
      * A volatile store cannot be duplicated, which settles it. */
     at_put32_live(SIS_DISPQ_ADDR, p > SIS_DISPQ_CAP ? SIS_DISPQ_CAP : p);
+}
+
+/* $26D4E, tagged for tools/audit.py (FUN_00026d4e).
+ *
+ * THE PALETTE CYCLE, which is two counters and one push. The prescaler
+ * at $400460 counts seven calls; on the seventh it clears and steps the
+ * phase at $40045E, which counts six values and wraps; and the phase
+ * plus 12 is the set number pushed. So the cycle walks sets 12 through
+ * 17, one step every seven calls, and $28788 drains what it pushes.
+ *
+ * A NEGATIVE PRESCALER IS THE OFF SWITCH. $26D5A is `tst.b` and $26D5C
+ * is `blt`, so the guard is on SIGN and not on a sentinel, and $105A2
+ * is `move.b #$FF,($400460).l`: the round prep disables the cycling by
+ * writing -1 rather than by clearing a flag of its own. That is why
+ * both cells are int8_t in the map rather than unsigned.
+ *
+ * BOTH WRAP TESTS ARE SIGNED AND INCLUSIVE. `cmpi.b #6; ble` and
+ * `cmpi.b #5; ble` both fall through only on GREATER, so the prescaler
+ * runs the seven values 0..6 and the phase the six values 0..5. A `<`
+ * in place of either `>` here costs one value off each cycle, which is
+ * a sixth of the hue span and a seventh of its rate.
+ *
+ * THE WIDTH OF THE COUNTERS IS THE WHOLE OF THE BOUNDARY, and it lives
+ * in the map rather than here. At 127 the ROM's `addq.b` wraps to -128
+ * and the next call's sign guard finds the cycle switched off; our
+ * `++` gets there the same way, because int8_t promotes to int, the
+ * addition cannot overflow, and the narrowing back is GCC's defined
+ * wrap. A counter declared ANY WIDER would step 127 to 128 instead,
+ * find 128 greater than 6, and carry and push where the ROM goes
+ * quiet. That is what test_palette's 127 vector pins, and it is a real
+ * difference rather than a theoretical one: comparing the stepped
+ * value before narrowing it reaches the same wrong branch.
+ *
+ * THIS COMMENT SAID THE OPPOSITE until the mutation was run. It
+ * claimed a `++` here was signed overflow that UBSan would catch, and
+ * the host group passed with the `++` in place, which is what a claim
+ * about undefined behavior is worth without one. */
+void sis_palette_cycle(void)
+{
+    if (sis_palcyc_pre < 0) {
+        return;
+    }
+
+    sis_palcyc_pre++;
+    if (sis_palcyc_pre <= 6) {
+        return;
+    }
+
+    sis_palcyc_pre = 0;
+    sis_palcyc_phase++;
+    if (sis_palcyc_phase > 5) {
+        sis_palcyc_phase = 0;
+    }
+
+    sis_palette_push((int16_t)(sis_palcyc_phase + 12));
 }

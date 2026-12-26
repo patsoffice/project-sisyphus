@@ -785,6 +785,15 @@ __attribute__((section(".rom3_shim"))) void rom3_26b66(int16_t set)
     sis_palette_push(set);
 }
 
+/* $26D4E: no arguments, and the one thing it calls is $26B66 above, so
+ * both sides of the pair are now ours. */
+void rom3_26d4e(void);
+
+__attribute__((section(".rom3_shim"))) void rom3_26d4e(void)
+{
+    sis_palette_cycle();
+}
+
 /* $14BCE: no arguments, the answer in D0. Its one call site is $14C6C
  * inside $14C46, which is ours, so the entry patch is all that carries
  * this and the site itself no longer runs.

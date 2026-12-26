@@ -18,6 +18,7 @@
 #include "membus.h"
 #include "memmap.h"
 #include "palette.h"
+#include "recmap.h" /* the cycle's two counters, as typed variables */
 
 #define IMAGE_LEN 0x00401000u
 #define FLOOR (SIS_DISPQ_ADDR + 4u)
@@ -108,6 +109,66 @@ int main(void)
     assert(at_b(FLOOR + 2u) == 0x33u);
     assert(at_b(CAP) == 0x55u);
     assert(at_u32(SIS_DISPQ_ADDR) == CAP);
+
+    /* ---- E: $26D4E, AND THE TWO THINGS THE BOARD ROW CANNOT REACH ---
+     *
+     * tests/phosphor/diff_26d4e.rhai covers the guard, both wrap
+     * boundaries and the pushed set over 33 vectors, against the real
+     * ROM. These two are not a second copy of that.
+     *
+     * THE SIGNED MAXIMUM, which pins the WIDTH of the counter. The
+     * ROM's `addq.b` at 127 wraps to -128, and the next call's sign
+     * guard then finds the cycle switched off. A counter declared any
+     * wider steps to 128 instead, finds it greater than 6, and carries
+     * and pushes where the ROM goes quiet, so this vector fails for a
+     * cell retyped off int8_t in the map and for a port that compares
+     * the stepped value before narrowing it. The edit it does NOT
+     * catch is writing the `++` as a cast or the other way round:
+     * int8_t promotes, so the two are the same code.
+     *
+     * THE WHOLE PERIOD. Six vectors can show that the prescaler wraps
+     * at 6 and the phase at 5; only a walk shows the two composing
+     * into one push every seven calls and a cycle of six sets. */
+    {
+        sis_palcyc_pre = 127;
+        sis_palcyc_phase = 2;
+        memset(&image[SIS_DISPQ_ADDR], 0, 24);
+        at_put32(SIS_DISPQ_ADDR, FLOOR);
+        sis_palette_cycle();
+        assert(sis_palcyc_pre == -128);
+        assert(sis_palcyc_phase == 2);
+        assert(at_b(FLOOR) == 0u);
+
+        /* And from there the cycle is off until something reseeds it. */
+        sis_palette_cycle();
+        assert(sis_palcyc_pre == -128);
+        assert(at_b(FLOOR) == 0u);
+    }
+
+    {
+        static const uint8_t want[6] = {13, 14, 15, 16, 17, 12};
+        int step;
+
+        sis_palcyc_pre = 0;
+        sis_palcyc_phase = 0;
+        for (step = 0; step < 6; step++) {
+            int call;
+
+            memset(&image[SIS_DISPQ_ADDR], 0, 24);
+            at_put32(SIS_DISPQ_ADDR, FLOOR);
+            /* Six calls that do nothing, then the seventh. */
+            for (call = 0; call < 6; call++) {
+                sis_palette_cycle();
+                assert(at_b(FLOOR) == 0u);
+            }
+            sis_palette_cycle();
+            assert(at_b(FLOOR) == want[step]);
+        }
+        /* FORTY-TWO CALLS RETURN IT WHERE IT STARTED, which is the
+         * claim neither counter makes on its own. */
+        assert(sis_palcyc_pre == 0);
+        assert(sis_palcyc_phase == 0);
+    }
 
     printf("test_palette: ok\n");
     return 0;

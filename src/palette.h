@@ -17,4 +17,10 @@
  * word in the ROM and only its low byte is stored. */
 void sis_palette_push(int16_t set);
 
+/* $26D4E. STEP THE PALETTE CYCLE, which is a prescaler and a phase: six
+ * calls out of every seven do nothing, and the seventh advances the
+ * phase through the six sets 12 to 17 and pushes it. A negative
+ * prescaler switches the whole thing off. */
+void sis_palette_cycle(void);
+
 #endif /* SISYPHUS_PALETTE_H */
