@@ -2499,6 +2499,35 @@ CELLS = [
         "reason these lengths are numbers and not guesses.",
     ),
     (
+        "sis_pulsetab0",
+        0x20B34,
+        32,
+        ROM,
+        "The marble color pulse for the slot whose +$19 is zero: 16 "
+        "words, which $26BEE walks one per call and writes into the "
+        "palette word at $B00006. THE LENGTH IS THE CURSOR'S RANGE "
+        "rather than a guess: $26C4E wraps the cursor past $3F and "
+        "$26C2A turns it into an offset with `asr.l #2` then `add.l "
+        "D0,D0`, so 64 cursor values index 16 words and the sixteenth "
+        "is the last. The data corroborates it: $F00F $F22F climbing "
+        "to $FFFF and symmetrically back down, a ramp that ends "
+        "exactly here.",
+    ),
+    (
+        "sis_pulsetab1",
+        0x20B54,
+        32,
+        ROM,
+        "The same pulse for the slot whose +$19 is non-zero, written "
+        "to $B0000E instead: 16 words of the same shape in a different "
+        "hue, $AF00 climbing to $FFFF and back. TWO CELLS AND NOT ONE "
+        "SHAPED TABLE, because $26BEE chooses between two LITERAL "
+        "bases at $26C14 and $26C1C rather than indexing one. A 2x16 "
+        "array here would invite the port to multiply where the ROM "
+        "branches, and that trade is measured: a ternary between two "
+        "arms is a btst and a lea.",
+    ),
+    (
         "sis_access_seq",
         0x2BC5C,
         6,

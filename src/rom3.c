@@ -803,6 +803,15 @@ __attribute__((section(".rom3_shim"))) void rom3_26b88(void)
     sis_palette_drain();
 }
 
+/* $26BEE: no arguments, and it reaches the slots through sis_slots
+ * rather than being handed a record. */
+void rom3_26bee(void);
+
+__attribute__((section(".rom3_shim"))) void rom3_26bee(void)
+{
+    sis_pulse_step();
+}
+
 /* $14BCE: no arguments, the answer in D0. Its one call site is $14C6C
  * inside $14C46, which is ours, so the entry patch is all that carries
  * this and the site itself no longer runs.

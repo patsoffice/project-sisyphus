@@ -1,5 +1,6 @@
-/* The palette-update queue: $26B66 pushes a set number and $26B88
- * drains the queue into color RAM.
+/* The palette: $26B66 pushes a set number, $26D4E cycles sets into the
+ * queue, $26B88 drains it into color RAM, and $26BEE writes a per-slot
+ * color pulse straight there.
  * Copyright (C) 2026.
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
@@ -28,5 +29,11 @@ void sis_palette_cycle(void);
  * and the words to scatter through it. A zero cursor returns at once,
  * which is the lock the push takes. */
 void sis_palette_drain(void);
+
+/* $26BEE. STEP EVERY SLOT'S MARBLE COLOR PULSE, one word per slot per
+ * call, written into the palette directly rather than queued. A cursor
+ * of $FF is off, and a set +$D8 suppresses the slot while a score
+ * award animates. */
+void sis_pulse_step(void);
 
 #endif /* SISYPHUS_PALETTE_H */

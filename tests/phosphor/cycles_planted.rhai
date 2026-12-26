@@ -1776,6 +1776,27 @@ let rows = [
                 [0x400408, 0x00], [0x400409, 0x40],
                 [0x40040A, 0x04], [0x40040B, 0x0D]],
     },
+    #{
+        /* The marble color pulse, ARMED SO BOTH SLOTS PUBLISH AND BY
+         * DIFFERENT ARMS. The walk runs sis_nslots records and does
+         * nothing for a slot whose cursor is $FF, which is what
+         * setup.c seeds, so an unarmed row would time a walk that
+         * skips everything.
+         *
+         * Slot 0 is armed with +$19 clear and slot 1 with it set, so
+         * one call takes BOTH sides of the two branches: sis_pulsetab0
+         * into palette word 3 and sis_pulsetab1 into word 7. That is
+         * the cost of the routine doing all the work it can do.
+         *
+         * $400018 and $4000FA are the two slot bases, $E2 apart. The
+         * count is a WORD at $400396 and the arm pokes bytes, so both
+         * halves are named. */
+        "name": "26BEE", "at": 0x26BEE, "shim": "rom3_26bee",
+        "from": 600,
+        "arm": [[0x400396, 0x00], [0x400397, 0x02],
+                [0x400088, 0x04], [0x4000F0, 0x00], [0x400031, 0x00],
+                [0x40016A, 0x04], [0x4001D2, 0x00], [0x400113, 0x01]],
+    },
 ];
 
 let ONLY = "";

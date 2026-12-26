@@ -1,4 +1,4 @@
-/* The palette-update queue.
+/* The palette: the update queue, and the per-slot color pulse.
  * Copyright (C) 2026.
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
@@ -8,7 +8,8 @@
 #include "memmap.h"
 #include "membus.h"
 #include "palette.h"
-#include "recmap.h" /* the typed cells: sis_palcyc_pre, sis_palcyc_phase */
+#include "players.h" /* struct sis_player_rec, for the pulse cursor */
+#include "recmap.h"  /* the typed cells: the cycle's counters, sis_slots */
 
 /* THE QUEUE'S GEOMETRY, as the cell's own note in build/memmap.h spells
  * it: eight bytes at $400408, a cursor long at +0 and the four queued
@@ -217,5 +218,70 @@ void sis_palette_drain(void)
 
             at_put16(dst, at_u16(rec + 2u + (uint32_t)i * 2u));
         }
+    }
+}
+
+/* $26BEE, tagged for tools/audit.py (FUN_00026bee).
+ *
+ * STEP EVERY SLOT'S MARBLE COLOR PULSE. One word per slot per call,
+ * written straight into the palette rather than through the queue
+ * above: this routine and the drain both end up in color RAM, by
+ * different routes.
+ *
+ * TWO GUARDS, AND THEY MEAN DIFFERENT THINGS. $26BFE skips a slot whose
+ * cursor is $FF, which is the off state setup.c seeds at $259DE; $26C08
+ * skips one whose +$D8 is set, which sis_award sets in the same breath
+ * as it clears the cursor, so a score award suppresses the pulse while
+ * its own animation runs. Either guard alone would read as "the slot is
+ * not pulsing" and they are not the same slots.
+ *
+ * +$19 CHOOSES BOTH THE TABLE AND THE DESTINATION, and it is read
+ * TWICE: $26C0E picks sis_pulsetab0 or sis_pulsetab1, and $26C32 picks
+ * palette word 3 or word 7. Two branches on one field rather than one
+ * branch setting both, which is what the ROM wrote and what keeps each
+ * choice next to the literal it selects.
+ *
+ * THE CURSOR IS QUARTERED. $26C2A is `asr.l #2` and $26C2C is `add.l
+ * D0,D0`, so the 64 cursor values walk 16 words and each word is held
+ * for four calls. An `asr` and not an `lsr`, on a byte sign-extended
+ * all the way to a long, so the shift rounds toward minus infinity for
+ * a negative cursor; the $FF guard above takes the only negative value
+ * anything writes.
+ *
+ * THE WRAP IS SIGNED AND INCLUSIVE, `cmpi.b #$3F` with `ble`, so $3F is
+ * a value the cursor takes and $40 is the one it never reaches.
+ *
+ * COST: 613 cycles against the ROM's 717, 0.85x. IT WALKS A POINTER
+ * AND NOT AN INDEX, and that is the whole difference: written as
+ * `&sis_slots[i]` this measured 861 cycles, 1.20x, because the slot
+ * stride is $E2 and GCC reaches the record by MULTIPLYING on every
+ * iteration. The ROM adds $E2 to A1 at $26C5C, which is what `rec++`
+ * on a record pointer compiles to, and 248 cycles of the 861 were that
+ * one difference. A loop over sis_slots is worth writing this way
+ * wherever the body is this small. */
+void sis_pulse_step(void)
+{
+    struct sis_player_rec *rec = &sis_slots[0];
+    int8_t i = 0;
+
+    while ((int16_t)i != (int16_t)sis_nslots) {
+        if (rec->pulse != 0xFFu && rec->flag_d8 == 0u) {
+            const uint32_t tab =
+                rec->index != 0u ? SIS_PULSETAB1_ADDR : SIS_PULSETAB0_ADDR;
+            const uint32_t dst =
+                rec->index != 0u ? SIS_PALETTE_ADDR + 0x0Eu
+                                 : SIS_PALETTE_ADDR + 0x06u;
+            const int32_t word = ((int32_t)(int8_t)rec->pulse >> 2) * 2;
+
+            at_put16(dst, at_u16(tab + (uint32_t)word));
+
+            rec->pulse++;
+            if ((int8_t)rec->pulse > 0x3F) {
+                rec->pulse = 0;
+            }
+        }
+
+        rec++;
+        i = (int8_t)(i + 1);
     }
 }

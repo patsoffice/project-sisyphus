@@ -246,7 +246,7 @@ int main(void)
 
         /* G2: and the four bytes that start the animation over. A port
          * that cleared +$69 with the other two would leave $00 here. */
-        assert(p->unk_70 == 0);
+        assert(p->pulse == 0);
         assert(p->res_68[0] == 0);
         assert(p->res_68[1] == 0xFF);
         assert(p->flag_d8 == 1);

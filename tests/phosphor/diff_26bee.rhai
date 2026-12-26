@@ -40,6 +40,10 @@
 
 import "mach" as h;
 
+// OUR IMAGE AND NOT THE STOCK ONE, now that $26BEE is substituted. The
+// $26C78 half below is still Atari's code either way.
+let m = open_lenient("marblemadness", "build/romset-mod");
+
 const REC = 0x400018;
 const STRIDE = 226;
 const NPLAY = 0x400396;
@@ -133,6 +137,18 @@ h::poke8(m, 0x400018 + 226 + 112, 8);
 h::plant(m, 0x401280, 0x26BEE, "26bee two", 30, []);
 want(m.read(0, 0x400018 + 112), 5, "26bee player 0 advances");
 want(m.read(0, 0x400018 + 226 + 112), 9, "26bee player 1 advances");
+vectors += 2;
+
+// A COUNT OF ZERO RUNS NO ITERATIONS, which is a real case and not a
+// formality: $26BFA is a `bra` to the test at the BOTTOM, so the walk
+// is test-first. A port written as a do-while would publish one word
+// and step one cursor here, with a count that says there are no
+// players to step.
+stage(m, 0);
+h::poke8(m, 0x400018 + 112, 4);
+h::plant(m, 0x401280, 0x26BEE, "26bee none", 30, []);
+want(m.read(0, 0x400018 + 112), 4, "26bee a zero count steps nothing");
+want(h::rd16(m, 0xB00006), 0, "26bee a zero count publishes nothing");
 vectors += 2;
 
 // ---------------- $26C78 ----------------

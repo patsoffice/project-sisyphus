@@ -226,7 +226,13 @@ struct sis_player_rec {
      * guess about what they have in common. */
     uint8_t unk_6E;          /* +$6E  $25AFA stores $FF */
     uint8_t res_6F[1];       /* +$6F  never touched */
-    uint8_t unk_70;          /* +$70  $259DE stores $FF */
+    /* +$70. THE MARBLE COLOR PULSE CURSOR, and $FF IS OFF rather than a
+     * step. $26BEE reads it, turns it into a word index with `asr.l #2`
+     * and `add.l D0,D0`, writes sis_pulsetab0 or sis_pulsetab1 through
+     * it into the palette, steps it, and wraps it past $3F. $26C04
+     * compares it with $FF first and skips the slot on a match, which
+     * is what $259DE and setup.c's seed are saying. */
+    uint8_t pulse;
     uint8_t unk_71;          /* +$71  $259DA stores $FF */
     uint8_t res_72[2];       /* +$72..$73 */
     /* THE WIND ROSE, AND THE ROM SHOWS BOTH SUBSCRIPTS. $1C408 is one
@@ -351,7 +357,7 @@ SIS_CT_ASSERT(offsetof(struct sis_player_rec, effect_on) == 0x67);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, bonus_units) == 0x6A);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, unk_6C) == 0x6C);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, unk_6E) == 0x6E);
-SIS_CT_ASSERT(offsetof(struct sis_player_rec, unk_70) == 0x70);
+SIS_CT_ASSERT(offsetof(struct sis_player_rec, pulse) == 0x70);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, ori) == 0xA4);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, anim) == 0xCC);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, unk_71) == 0x71);

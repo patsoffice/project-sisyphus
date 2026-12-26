@@ -93,7 +93,7 @@ void sis_award(struct sis_player_rec *rec, int32_t award)
 
     sis_score_add(rec, sis_awarddelta[n]);
     wr_be32(rec->res_D4, sis_awardanim[n]);
-    rec->unk_70 = 0;
+    rec->pulse = 0;
     rec->res_68[0] = 0;
     rec->res_68[1] = 0xFF;
     rec->flag_d8 = 1;
