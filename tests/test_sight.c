@@ -143,8 +143,8 @@ static void fill(struct sis_sight_tri *t, int n)
 
     for (i = 0; i < n; i++) {
         t[i].first = FILL;
-        t[i].unk_02 = FILL;
-        t[i].unk_04 = FILL;
+        t[i].off_x = FILL;
+        t[i].off_y = FILL;
     }
 }
 
@@ -240,8 +240,8 @@ int main(void)
         assert(p->shadow == 0);
         for (i = 0; i < 5; i++) {
             assert(p->sight[i].first == 0);
-            assert(p->sight[i].unk_02 == FILL);
-            assert(p->sight[i].unk_04 == FILL);
+            assert(p->sight[i].off_x == FILL);
+            assert(p->sight[i].off_y == FILL);
         }
     }
 
@@ -403,10 +403,10 @@ int main(void)
         /* Three columns, three triples, the steep shape in each. */
         for (i = 0; i < 3; i++) {
             assert(p->sight[i].first == SIS_SIGHTSHAPE_STEEP);
-            assert(p->sight[i].unk_02 == (uint16_t)((7 + i) << 3));
+            assert(p->sight[i].off_x == (uint16_t)((7 + i) << 3));
         }
         /* The window starts one column back from 8 for a span of 3. */
-        assert(p->sight[0].unk_02 == (uint16_t)(7 << 3));
+        assert(p->sight[0].off_x == (uint16_t)(7 << 3));
         /* Every column blocked, so the flag goes. */
         assert(p->shadow == 0);
         /* And the cursor advanced three words per column. */
@@ -538,8 +538,8 @@ int main(void)
 
         /* 37 > 36, so the span becomes 36 - 34 and two columns report. */
         assert(sis_sightcur == (uint16_t *)(void *)&p->sight[2]);
-        assert(p->sight[0].unk_02 == (uint16_t)(34 << 3));
-        assert(p->sight[1].unk_02 == (uint16_t)(35 << 3));
+        assert(p->sight[0].off_x == (uint16_t)(34 << 3));
+        assert(p->sight[1].off_x == (uint16_t)(35 << 3));
     }
 
     /* N: AND THE LOW END WALKS THE PATTERN FORWARD. A window starting
@@ -577,7 +577,7 @@ int main(void)
         sis_sight((struct sis_mob_head *)p, 1);
 
         /* Span 3 starting at -1 becomes span 2 starting at 0. */
-        assert(p->sight[0].unk_02 == 0);
+        assert(p->sight[0].off_x == 0);
         /* And the cursor landed on the pattern's third byte, a zero, so
          * column 1 scans from row 4 and finds the bit set there. */
         assert(n_probe >= 2);

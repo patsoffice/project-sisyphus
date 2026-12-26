@@ -242,13 +242,13 @@ int main(void)
         sis_award(p, 3);
         assert(p->score == (uint32_t)sis_awarddelta[3]);
         assert(sis_score_request[0] == 0x01);
-        assert(rd_be32(p->res_D4) == sis_awardanim[3]);
+        assert(p->anim_alt == sis_awardanim[3]);
 
         /* G2: and the four bytes that start the animation over. A port
          * that cleared +$69 with the other two would leave $00 here. */
         assert(p->pulse_slow == 0);
-        assert(p->res_68[0] == 0);
-        assert(p->res_68[1] == 0xFF);
+        assert(p->col_bias == 0);
+        assert(p->unk_69 == 0xFF);
         assert(p->flag_d8 == 1);
     }
     {
@@ -260,12 +260,12 @@ int main(void)
         reset();
         sis_award(p, 13);
         assert(p->score == 6000);
-        assert(rd_be32(p->res_D4) == sis_awardanim[13]);
+        assert(p->anim_alt == sis_awardanim[13]);
 
         reset();
         sis_award(p, 0);
         assert(p->score == 250);
-        assert(rd_be32(p->res_D4) == sis_awardanim[0]);
+        assert(p->anim_alt == sis_awardanim[0]);
     }
     {
         /* G4: AN AWARD THAT PAYS NOTHING STILL ASKS FOR THE UPLOAD.
@@ -277,7 +277,7 @@ int main(void)
         sis_award(p, 14);
         assert(p->score == 0);
         assert(sis_score_request[0] == 0x01);
-        assert(rd_be32(p->res_D4) == sis_awardanim[14]);
+        assert(p->anim_alt == sis_awardanim[14]);
         assert(p->flag_d8 == 1);
     }
     {
@@ -288,7 +288,7 @@ int main(void)
         reset();
         sis_award(p, 0x103);
         assert(p->score == (uint32_t)sis_awarddelta[3]);
-        assert(rd_be32(p->res_D4) == sis_awardanim[3]);
+        assert(p->anim_alt == sis_awardanim[3]);
     }
     {
         /* G6: and the award lands on the slot it was handed. */

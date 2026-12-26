@@ -196,7 +196,16 @@ struct sis_player_rec {
     uint32_t anim_aux SIS_BE; /* +$62 */
     uint8_t anim_aux_tick;   /* +$66 */
     uint8_t effect_on;       /* +$67 */
-    uint8_t res_68[2];       /* +$68..$69 */
+    /* +$68. A SIGNED NUDGE ON THE COLUMN, read only by $26F3E's last
+     * emit: $277B8 is `move.b ($68,A5),D0b` then `ext.w`/`ext.l` before
+     * the add, so the sign is the instruction's and not a reading of
+     * ours. It shifts where flag_d8's sprite is drawn relative to the
+     * record's own column and nothing else touches it. */
+    int8_t col_bias;         /* +$68 */
+    /* +$69. NOT PADDING: $285B0 stores $FF here in the same breath as
+     * it clears col_bias. Nothing in the ROM reads it back, $26F3E
+     * included, so what it is for is open. */
+    uint8_t unk_69;          /* +$69 */
     /* +$6A. THE LEVEL CLOCK, in seconds, and the name is what it is
      * SPENT on rather than what it holds: $28C66 counts it down once
      * every 60 frames, and the number at the top of the screen holds
@@ -343,11 +352,19 @@ struct sis_player_rec {
      * $285B0 is the writer, from a table of twelve-byte animation
      * records.
      *
-     * STILL RESERVED BYTES rather than a sis_ptr, because what it
-     * points at is not declared anywhere in this tree and a pointer
-     * type would invite somebody to walk it. The port writes the long
-     * and nothing here reads through it. */
-    uint8_t res_D4[4];       /* +$D4..$D7 */
+     * IT HELD RESERVED BYTES until $26F3E was written, on the grounds
+     * that a pointer type would invite somebody to walk it. sis_ptr is
+     * the type that makes that promise the other way: it is an address
+     * and nothing is claimed about what sits there, which is exactly
+     * what sis_mob_emit takes.
+     *
+     * ONE DEREFERENCE, NOT TWO, and this is the field that differs.
+     * $277A8 pushes the long itself, where +$5A, +$62 and +$CC are all
+     * reached as `movea.l ($xx,A5),A0` then `move.l (A0),-(SP)`. So the
+     * three of those hold a pointer TO a frame address and this one
+     * holds the frame address. Reading it like its neighbors is a
+     * double dereference of a value that was already the answer. */
+    sis_ptr anim_alt SIS_BE; /* +$D4..$D7 */
     uint8_t flag_d8;         /* +$D8 */
     uint8_t res_D9[9];       /* +$D9..$E1 */
 } SIS_BE_STRUCT;

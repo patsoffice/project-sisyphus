@@ -143,17 +143,27 @@ SIS_CT_ASSERT(offsetof(struct sis_frame, ext_y) == 0x07);
  * whatever the last level left there. Clearing all three is a port bug
  * that no host fixture reading back only the first word can see.
  *
- * TWO OF THE THREE ARE STILL UNNAMED because the walk that writes them
- * is not ported. They are not reserved: they are written on every entry,
- * and naming them is the walk's job. */
+ * THE LAST TWO WERE UNNAMED UNTIL $26F3E READ THEM, and this note said
+ * naming them was the writing walk's job. The reader settles it instead,
+ * which is the cheaper half: $281B8 through $281FA emits one motion
+ * object per triple and spends all three words doing it, so the triple
+ * IS a sprite part. The attribute word takes `first & $7FF`, the x
+ * stream takes `off_x + $18` scaled by 32, and the y stream takes
+ * `off_y + $10` scaled by 32 with `first`'s bit 15 and its bits 11
+ * through 13 laid into the low bits. So `first` is an 11-bit code with
+ * three bits of something the hardware reads out of the y word and a
+ * flip on top, and the other two are offsets from the record's own
+ * position. Five of these per record, four or three walked depending on
+ * the arm, stopping at a `first` of zero - which is exactly the one word
+ * $264F6 clears. */
 struct sis_sight_tri {
     uint16_t first SIS_BE;   /* +$0  the only word $264F6 clears */
-    uint16_t unk_02 SIS_BE;  /* +$2 */
-    uint16_t unk_04 SIS_BE;  /* +$4 */
+    int16_t off_x SIS_BE;    /* +$2  added to $18 for the x stream */
+    int16_t off_y SIS_BE;    /* +$4  added to $10 for the y stream */
 } SIS_BE_STRUCT;
 
 SIS_CT_ASSERT(sizeof(struct sis_sight_tri) == 6);
-SIS_CT_ASSERT(offsetof(struct sis_sight_tri, unk_04) == 4);
+SIS_CT_ASSERT(offsetof(struct sis_sight_tri, off_y) == 4);
 
 /* A STOP ON AN ACTOR'S PATH, in CELLS rather than pixels. $151AE and
  * $151BC compare the first two bytes against the actor's position
@@ -857,10 +867,58 @@ struct sis_hud_rec {
     int16_t x;               /* +$00 */
     int16_t y;               /* +$02 */
     int16_t z;               /* +$04 */
-    uint8_t res_06[6];       /* +$06..$0B */
+    /* +$06, THE PROJECTED POSITION OF THE WORLD TRIPLE ABOVE, and the
+     * same `(column << 16) | row` long every other record carries.
+     * $26F3E is the only reader: $2790A bounds the ROW at +$08 against
+     * -$40 and $100 before drawing anything, and the COLUMN at +$06 is
+     * what the two emits are placed from. Reading these as the triple's
+     * own continuation is what the $0C stride would suggest and it is
+     * wrong - +$00 through +$04 are world, these are screen. */
+    union sis_screenpos screen; /* +$06..$09 */
+    /* +$0A. WHICH OF TWO SPRITE PAIRS TO DRAW, and it moves the column
+     * as well as the code: clear takes codes $100/$101 at column +$0C,
+     * set takes $102/$103 at column +$17. */
+    uint8_t style;           /* +$0A */
+    uint8_t res_0B;          /* +$0B */
 } SIS_BE_STRUCT;
+
+/* Type $2C: THE DRIFTING MARBLES, TEN BYTES EACH, AND THEY OVERLAY THE
+ * DRIVE RECORDS. $27906 reads them at SIS_DRIVEREC_ADDR with `mulu.w
+ * #$a` where sis_drivetab's own records sit on a $56 stride from the
+ * same base, so the two layouts share the memory and never the frame:
+ * these are what the attract screens and the congratulations screen
+ * draw, and sis_attract_count is how many of them are live (three in
+ * attract state 2, six on high-score entry, 28 on the congratulations
+ * screen). $18DCA is the other routine that walks them on this stride.
+ *
+ * NO CELL OF ITS OWN, deliberately. The map's overlap check is flat and
+ * a second row at $400A9C would have to be a lie about one of the two
+ * readings; the honest form is one cell under the name its larger
+ * reading earned and this overlay beside it. SIS_DRIVEREC_ADDR is the
+ * base for both.
+ *
+ * TWELVE-POINT-FOUR, NOT WHOLE NUMBERS: $2791C and $27922 are both
+ * `asr.w #4` on the way out, which is a fixed-point position with four
+ * fractional bits and not the sixteen every `union sis_fixed` field in
+ * this tree carries. Shifting by four is the whole conversion. */
+struct sis_drift_rec {
+    int16_t col SIS_BE;      /* +$00  12.4, >> 4 for the column */
+    int16_t row SIS_BE;      /* +$02  12.4, >> 4 then + $10 */
+    uint8_t res_04[4];       /* +$04..$07 */
+    /* +$08. THE CODE BOTH EMITS ARE BUILT FROM, or'd with $10001 for the
+     * first and $10003 for the second: the high half of that constant
+     * lands in the y stream's low bits and the low half picks the pair,
+     * so one record draws two objects two codes apart. */
+    int16_t code SIS_BE;     /* +$08 */
+} SIS_BE_STRUCT;
+
+SIS_CT_ASSERT(sizeof(struct sis_drift_rec) == 10);
+SIS_CT_ASSERT(offsetof(struct sis_drift_rec, row) == 0x02);
+SIS_CT_ASSERT(offsetof(struct sis_drift_rec, code) == 0x08);
 
 SIS_CT_ASSERT(sizeof(struct sis_hud_rec) == 0x0C);
 SIS_CT_ASSERT(offsetof(struct sis_hud_rec, z) == 0x04);
+SIS_CT_ASSERT(offsetof(struct sis_hud_rec, screen) == 0x06);
+SIS_CT_ASSERT(offsetof(struct sis_hud_rec, style) == 0x0A);
 
 #endif /* SISYPHUS_MOBREC_H */

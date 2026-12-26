@@ -561,7 +561,7 @@ int main(void)
         rec->sight[0].first = 0x1111;
         rec->sight[1].first = 0x2222;
         rec->sight[2].first = 0x3333;
-        rec->sight[1].unk_02 = 0x4444;
+        rec->sight[1].off_x = 0x4444;
         rec->pos_x.w.whole = 0x30 * 8;
         rec->pos_y.w.whole = 0x40 * 8;
         sis_bird_project(rec);
@@ -572,7 +572,7 @@ int main(void)
 
         /* J5: AND ONLY THE FIRST WORD OF EACH, which is all $264F6
          * clears. A port clearing the whole triple wipes this. */
-        assert(rec->sight[1].unk_02 == 0x4444);
+        assert(rec->sight[1].off_x == 0x4444);
 
         /* J6: THE THREE COLUMNS, each over the row bound, reach the
          * sight walk with mode 3 and leave the triples alone. */

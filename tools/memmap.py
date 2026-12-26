@@ -4316,6 +4316,14 @@ NO_ROW = {
     "src/mobrec.h carries the extent evidence",
     "sis_oridesc": "INNER: one of the four segment descriptors at a slot's "
     "+$A4, pinned by sis_player_rec's own offsetof assert on ori",
+    "sis_drift_rec": "OVERLAY: the ten-byte drifting marbles $26F3E's type "
+    "$2C arm and $18DCA both read at $400A9C, which is sis_driverec's base "
+    "on a $56 stride. Two layouts over one region, so a row of its own "
+    "would need a second cell there and the overlap check is flat - and "
+    "rightly, because a cell per reading is how a region ends up with two "
+    "lengths and no authority. The larger reading keeps the cell and this "
+    "struct takes SIS_DRIVEREC_ADDR as its base; src/mobrec.h carries the "
+    "stride evidence and the `mulu.w #$a` that settles it",
     "sis_crossing": "MIGRATED: tools/romdata.py emits the six per-level "
     "boundary lists as C arrays in atari-assets/romdata_crossing.h and "
     "crossing.c reads sis_crossing[level]. The same shape of reason as "
