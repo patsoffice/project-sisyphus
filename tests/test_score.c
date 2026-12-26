@@ -12,7 +12,7 @@
 #include "memmap.h"
 #include "players.h"
 #include "recmap.h"
-#include "romcall.h" /* for the stub's prototype: $28E3C is still Atari's */
+#include "bios.h"    /* for the three stubs' prototypes */
 #include "romdata.h"
 #include "score.h"
 
@@ -21,38 +21,87 @@
  * makes carries an index of 0 or 1, so a board row cannot tell the
  * ROM's `asl.l` apart from any of the three C spellings that disagree
  * with it above 7. These groups stage the indices the game does not. */
-/* $28E3C, THE NUMBER PRINTER, STUBBED, because what $28624 decides is
- * which slots it calls for and with what: the digits it lays down are
- * the printer's business and it reaches a BIOS entry to do it. Six
- * arrays rather than one of structs, to match how the arguments
+/* THE BIOS SEAM, STUBBED, and that is what the printer being ours
+ * changed here. There is no longer a ROM call under $28624 to count:
+ * $28E3C is in score.c now, and what it does is ask $3874 to format,
+ * $255A to position and $2572 to blit. The three stubs below record
+ * each of those in order, so the six arguments the upload passes are
+ * still visible one call at a time: the value, the flags and the width
+ * through the formatter, the column and the row through the
+ * positioner, the mode through the blit.
+ *
+ * THE REAL SERVICES ARE NOT WANTED HERE. bios_fmt_dec is tested where
+ * it lives; running it in these groups would lay digits into a buffer
+ * nothing reads, and stubbing it is also what lets group L see whether
+ * the trim ran at all.
+ *
+ * Six arrays rather than one of structs, to match how the arguments
  * arrive. */
 #define MAX_PRINTS 8
-static int n_28e3c;
+static int n_print;
+static int n_desc;
+static int n_blit;
 static int32_t e3c_value[MAX_PRINTS];
 static int32_t e3c_flags[MAX_PRINTS];
 static int32_t e3c_col[MAX_PRINTS];
 static int32_t e3c_row[MAX_PRINTS];
 static int32_t e3c_width[MAX_PRINTS];
 static int32_t e3c_mode[MAX_PRINTS];
+static uint32_t e3c_buf[MAX_PRINTS];
+static uint32_t desc_at[MAX_PRINTS];
+static uint32_t blit_entry[MAX_PRINTS];
+static uint32_t blit_desc[MAX_PRINTS];
 
-void sis_rom_28e3c(int32_t value, int32_t flags, int32_t col, int32_t row,
-                   int32_t width, int32_t mode)
+/* The field the descriptor points at, and the image SIS_AT reads it
+ * through. $28F28 walks real bytes, so the groups that reach it need
+ * real storage rather than an address nothing backs. */
+#define IMAGE_LEN 0x200
+#define FIELD_AT 0x80
+static uint8_t image[IMAGE_LEN];
+extern uint8_t *sis_host_image;
+
+void bios_fmt_dec(uint32_t buf, int32_t value, uint8_t flags, uint8_t width)
 {
-    assert(n_28e3c < MAX_PRINTS);
-    e3c_value[n_28e3c] = value;
-    e3c_flags[n_28e3c] = flags;
-    e3c_col[n_28e3c] = col;
-    e3c_row[n_28e3c] = row;
-    e3c_width[n_28e3c] = width;
-    e3c_mode[n_28e3c] = mode;
-    n_28e3c++;
+    assert(n_print < MAX_PRINTS);
+    e3c_value[n_print] = value;
+    e3c_flags[n_print] = flags;
+    e3c_width[n_print] = width;
+    e3c_buf[n_print] = buf;
+    n_print++;
+}
+
+void bios_desc(uint32_t desc, uint8_t x, uint8_t y)
+{
+    assert(n_desc < MAX_PRINTS);
+    e3c_col[n_desc] = x;
+    e3c_row[n_desc] = y;
+    desc_at[n_desc] = desc;
+    n_desc++;
+}
+
+void bios_stage_blit(struct bios_blit *stage, uint32_t entry, uint32_t desc,
+                     uint16_t arg)
+{
+    assert(n_blit < MAX_PRINTS);
+    e3c_mode[n_blit] = arg;
+    blit_entry[n_blit] = entry;
+    blit_desc[n_blit] = desc;
+    n_blit++;
+    ++stage->n;
 }
 
 static void reset(void)
 {
     memset(sis_slots, 0, sizeof sis_slots);
+    memset(image, 0, sizeof image);
+    memset(&sis_score_blit, 0, sizeof sis_score_blit);
+    sis_host_image = image;
+    sis_textdesc.text = FIELD_AT;
     sis_score_request[0] = 0;
     sis_nslots = 0;
+    n_print = 0;
+    n_desc = 0;
+    n_blit = 0;
 }
 
 int main(void)
@@ -258,12 +307,12 @@ int main(void)
          * that transposed the flags and the column would put 2 where
          * the table's 3 belongs. */
         reset();
-        n_28e3c = 0;
+        n_print = 0;
         sis_nslots = 1;
         sis_slots[0].score = 1234;
         sis_score_request[0] = 0x01;
         sis_score_upload();
-        assert(n_28e3c == 1);
+        assert(n_print == 1);
         assert(e3c_value[0] == 1234);
         assert(e3c_flags[0] == 2);
         assert(e3c_col[0] == sis_scorecol[0]);
@@ -280,13 +329,13 @@ int main(void)
          * counter being zero, so slot 1 and any later slot share
          * $2400; the pair is what pins which way round that is. */
         reset();
-        n_28e3c = 0;
+        n_print = 0;
         sis_nslots = 2;
         sis_slots[0].score = 1234;
         sis_slots[1].score = 9999;
         sis_score_request[0] = 0x03;
         sis_score_upload();
-        assert(n_28e3c == 2);
+        assert(n_print == 2);
         assert(e3c_value[0] == 1234);
         assert(e3c_mode[0] == 0x2000);
         assert(e3c_col[0] == 0x03);
@@ -296,12 +345,12 @@ int main(void)
 
         /* And a bit that is clear is skipped, not reordered. */
         reset();
-        n_28e3c = 0;
+        n_print = 0;
         sis_nslots = 2;
         sis_slots[1].score = 9999;
         sis_score_request[0] = 0x02;
         sis_score_upload();
-        assert(n_28e3c == 1);
+        assert(n_print == 1);
         assert(e3c_value[0] == 9999);
         assert(e3c_col[0] == 0x20);
     }
@@ -319,19 +368,19 @@ int main(void)
          * case caught the sign, and reading the byte unsigned passed
          * it, so the port now reads it unsigned and says so. */
         reset();
-        n_28e3c = 0;
+        n_print = 0;
         sis_nslots = 2;
         sis_score_request[0] = 0x80;
         sis_score_upload();
-        assert(n_28e3c == 0);
+        assert(n_print == 0);
         assert(sis_score_request[0] == 0);
 
         reset();
-        n_28e3c = 0;
+        n_print = 0;
         sis_nslots = 2;
         sis_score_request[0] = 0x7F;
         sis_score_upload();
-        assert(n_28e3c == 2);
+        assert(n_print == 2);
     }
     {
         /* H5: A COUNT OF ZERO RUNS NO ITERATIONS AND STILL CLEARS.
@@ -339,12 +388,181 @@ int main(void)
          * that cleared the byte inside the `if` would leave $01 here
          * and ask for the same upload for ever. */
         reset();
-        n_28e3c = 0;
+        n_print = 0;
         sis_nslots = 0;
         sis_score_request[0] = 0x01;
         sis_score_upload();
-        assert(n_28e3c == 0);
+        assert(n_print == 0);
         assert(sis_score_request[0] == 0);
+    }
+
+    /* ---- I: $28F28, ending the field at its first space ------------- */
+    {
+        /* I1: THE TWO COUNTER TESTS ARE NOT ONE TEST. $28F36 asks about
+         * the byte before $28F42 asks about the counter, so the walk can
+         * stop on a space that sits exactly at the limit, and $28F4C
+         * then declines to write it. These two rows differ only in where
+         * the space is and they want opposite answers: a port with a
+         * single test keeps "a b" wrong or "ab " wrong, whichever way it
+         * ordered the pair. */
+        reset();
+        memcpy(&image[FIELD_AT], "ab ", 4);
+        sis_num_trim(FIELD_AT, 2);
+        assert(memcmp(&image[FIELD_AT], "ab ", 4) == 0);
+
+        reset();
+        memcpy(&image[FIELD_AT], "a b", 4);
+        sis_num_trim(FIELD_AT, 2);
+        assert(memcmp(&image[FIELD_AT], "a\0b", 4) == 0);
+
+        /* I2: A SPACE AT THE FRONT ENDS AN EMPTY FIELD, which is the
+         * walk running zero times. Nothing else in the field moves. */
+        reset();
+        memcpy(&image[FIELD_AT], " 12", 4);
+        sis_num_trim(FIELD_AT, 7);
+        assert(memcmp(&image[FIELD_AT], "\00012", 4) == 0);
+
+        /* I3: AND A FIELD WITH NO SPACE IN RANGE IS LEFT WHOLE. The
+         * walk ends on the counter and the tail's own test declines. */
+        reset();
+        memcpy(&image[FIELD_AT], "1234567 ", 9);
+        sis_num_trim(FIELD_AT, 7);
+        assert(memcmp(&image[FIELD_AT], "1234567 ", 9) == 0);
+
+        /* I4: A LIMIT OF ZERO WRITES NOTHING AT ALL, even over a space
+         * sitting at the first byte: $28F4C's `bge` fires on 0 >= 0. A
+         * port whose tail tested `>` would clear it. */
+        reset();
+        memcpy(&image[FIELD_AT], " ab", 4);
+        sis_num_trim(FIELD_AT, 0);
+        assert(memcmp(&image[FIELD_AT], " ab", 4) == 0);
+
+        /* I5: A NEGATIVE LIMIT IS THE SAME ANSWER, not a long walk.
+         * $28F42 compares signed, so the first comparison already
+         * fails; an unsigned port would read -1 as four billion, walk
+         * the whole image and clear a space the ROM leaves alone. */
+        reset();
+        memcpy(&image[FIELD_AT], " ab", 4);
+        sis_num_trim(FIELD_AT, -1);
+        assert(memcmp(&image[FIELD_AT], " ab", 4) == 0);
+    }
+
+    /* ---- J: $28F62, placing the descriptor ------------------------- */
+    {
+        /* J1: TWO BIOS CALLS IN ORDER, both naming the text descriptor,
+         * and the position is the column then the row. A port that
+         * passed them the other way round would put the score's column
+         * in the row byte. */
+        reset();
+        sis_num_place(0x20, 2, 0x2400);
+        assert(n_desc == 1 && n_blit == 1);
+        assert(desc_at[0] == SIS_TEXTDESC_ADDR);
+        assert(blit_desc[0] == SIS_TEXTDESC_ADDR);
+        assert(e3c_col[0] == 0x20);
+        assert(e3c_row[0] == 2);
+        assert(e3c_mode[0] == 0x2400);
+
+        /* J2: THE BLITTER ASKED FOR IS $2572, AS AN ENTRY AND NOT AS A
+         * THUNK. bios_thunk_for maps the entry to the $142 the cartridge
+         * calls; handing it $142 instead matches nothing, stages the
+         * record anyway and draws nothing on the board, which is the
+         * failure src/bios.c describes at length. */
+        assert(blit_entry[0] == BIOS_BLIT_WORDS);
+
+        /* J3: ALL THREE ARGUMENTS NARROW. The ROM reads each as a word
+         * and the position pair then reaches the descriptor as bytes,
+         * so a column of $0100 is a column of 0 and a mode's high word
+         * never reaches the blit. */
+        reset();
+        sis_num_place(0x0100, 0x7FF02, 0x12340000 | 0x2400);
+        assert(e3c_col[0] == 0);
+        assert(e3c_row[0] == 2);
+        assert(e3c_mode[0] == 0x2400);
+    }
+
+    /* ---- K: $28E3C, the printer's own composition ------------------- */
+    {
+        /* K1: THE BUFFER IS THE DESCRIPTOR'S POINTER, not the
+         * descriptor. $28E5E pushes the long AT $40041E, so what the
+         * formatter writes into is the field elsewhere; a port handing
+         * it $40041C would format over the descriptor itself. */
+        reset();
+        sis_textdesc.text = FIELD_AT + 0x10u;
+        sis_num_print(1234, 0, 3, 2, 7, 0x2000);
+        assert(n_print == 1);
+        assert(e3c_buf[0] == FIELD_AT + 0x10u);
+        assert(e3c_value[0] == 1234);
+        assert(e3c_width[0] == 7);
+
+        /* K2: AND THE PLACE RUNS AFTER THE FORMAT, with the arguments
+         * the printer was given rather than the ones it passed on. */
+        assert(n_desc == 1 && n_blit == 1);
+        assert(e3c_col[0] == 3);
+        assert(e3c_row[0] == 2);
+        assert(e3c_mode[0] == 0x2000);
+
+        /* K3: THE TRIM IS GATED ON FLAGS == 2, which is the one setting
+         * that pads on the right. The space planted here survives every
+         * other flag value and is overwritten by that one. NAME THE EDIT
+         * THAT MAKES THIS FAIL: drop the `if` and row 0 loses its space;
+         * invert it and row 2 keeps one. */
+        {
+            static const struct {
+                int32_t flags;
+                int trims;
+            } gate[] = {
+                { 0, 0 }, { 1, 0 }, { 2, 1 }, { 3, 0 }, { -1, 0 },
+            };
+            unsigned k;
+
+            for (k = 0; k != sizeof gate / sizeof gate[0]; k++) {
+                reset();
+                memcpy(&image[FIELD_AT], "12 45", 6);
+                sis_num_print(1234, gate[k].flags, 3, 2, 7, 0x2000);
+                assert(image[FIELD_AT + 2] == (gate[k].trims ? 0 : ' '));
+                /* AND THE REST OF THE WORK HAPPENS EITHER WAY: the gate
+                 * is on the trim alone, not on the print. */
+                assert(n_print == 1 && n_desc == 1 && n_blit == 1);
+            }
+        }
+
+        /* K4: THE GATE IS A WORD TEST. $28E6C is a `cmp.w`, so a flag
+         * long whose low word is 2 trims and one whose low word is not
+         * does nothing, however the high half reads. A port comparing
+         * the whole long agrees with every call the game makes and
+         * differs here. */
+        reset();
+        memcpy(&image[FIELD_AT], "12 45", 6);
+        sis_num_print(1234, 0x00010002, 3, 2, 7, 0x2000);
+        assert(image[FIELD_AT + 2] == 0);
+
+        reset();
+        memcpy(&image[FIELD_AT], "12 45", 6);
+        sis_num_print(1234, 0x00020000, 3, 2, 7, 0x2000);
+        assert(image[FIELD_AT + 2] == ' ');
+
+        /* K5: THE TRIM'S LIMIT IS THE WIDTH, SIGN-EXTENDED FROM ITS
+         * WORD. $28E76 re-reads the same argument the formatter took and
+         * pushes it as a long, so a width of 2 leaves a space at column
+         * 2 alone where a width of 7 ends the field there. The second
+         * row is what a port passing the byte the formatter takes would
+         * get wrong: $FFFF as a byte is 255 and would trim. */
+        reset();
+        memcpy(&image[FIELD_AT], "12 45", 6);
+        sis_num_print(1234, 2, 3, 2, 2, 0x2000);
+        assert(image[FIELD_AT + 2] == ' ');
+
+        reset();
+        memcpy(&image[FIELD_AT], "12 45", 6);
+        sis_num_print(1234, 2, 3, 2, 0xFFFF, 0x2000);
+        assert(image[FIELD_AT + 2] == ' ');
+
+        /* K6: THE VALUE IS THE ONE ARGUMENT READ WHOLE. $28E40 is a
+         * `move.l`, so a score above a word reaches the formatter
+         * entire; every other argument arrives through a `move.w`. */
+        reset();
+        sis_num_print(0x00123456, 0, 3, 2, 7, 0x2000);
+        assert(e3c_value[0] == 0x00123456);
     }
 
     printf("test_score: ok\n");

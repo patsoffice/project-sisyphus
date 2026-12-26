@@ -92,6 +92,47 @@ def declared():
     return {int(m.group(1), 16) for m in ROMCALL_RE.finditer(text)}
 
 
+BIOSABI = os.path.join(SRC, "biosabi.h")
+BIOS_THUNK_RE = re.compile(r"#define\s+BIOS_THUNK_[0-9A-Fa-f]+\s+0x([0-9A-Fa-f]+)u")
+
+# BIOS SERVICES THE SEAM MODELS RATHER THAN CALLS, so no thunk constant
+# names them: the port writes what the routine would have written, and
+# src/bios.h says per service which treatment it gets and why.
+#
+# DERIVED WHERE IT CAN BE. The thunks the seam CALLS come out of
+# biosabi.h, so adding a BIOS call cannot quietly widen this exemption -
+# it has to add the constant that reaches it. Only the modeled ones are
+# listed by hand, because a routine nobody calls has no constant to read.
+BIOS_MODELED = {
+    0x13C: "$255A, the three descriptor bytes, modeled by bios_desc",
+}
+
+
+def bios_seam():
+    """Thunk addresses accounted for by src/bios.h, not src/romcall.h.
+
+    THE SECOND SEAM, AND THE GATE DID NOT KNOW ABOUT IT. A port that
+    reaches the BIOS reaches it through bios_perform or through a C
+    model of the service, never through a sis_rom_* wrapper, so the
+    declaration this check asks for does not exist and should not: a
+    `sis_rom_142` would be a direct JSR into the blitter, past the
+    witness record every host vector reads.
+
+    $28E3C AND $28F62 ARE THE FIRST PORTS TO HIT IT. $28232 stages blits
+    too, but Atari's own $28232 reaches them through $2A24, so the ROM's
+    call graph never put a thunk on its frontier.
+
+    NOT A BLANKET PASS FOR $100-$3FF. $23C is in that range and is
+    declared in romcall.h, where it belongs: our C calls it as a plain
+    routine. What is exempt is the specific thunks the BIOS seam
+    accounts for, and the count is printed so the exemption is visible.
+    """
+    with open(BIOSABI, encoding="utf-8") as handle:
+        text = handle.read()
+    called = {int(m.group(1), 16) for m in BIOS_THUNK_RE.finditer(text)}
+    return called | set(BIOS_MODELED)
+
+
 def call_graph(inventory=None):
     """(callees, callers, indirect) over the cartridge image.
 
@@ -143,12 +184,24 @@ def report_frontier(inventory, owned, callees, indirect):
     print("\n  * already substituted, so the call is ours and not a boundary\n")
 
     front = frontier_of(owned, callees)
+    seam = bios_seam() & front
     print(f"FRONTIER, {len(front)} routine(s) our C still enters:")
     for a in sorted(front):
         who = sorted(c for c in owned if a in callees.get(c, ()))
         print(
             f"  ${a:05X} {inventory[a]:<22} called by "
             + ", ".join(f"${c:X}" for c in who)
+            + ("  [BIOS]" if a in seam else "")
+        )
+    if seam:
+        # NOT WORK TO PICK UP, which is the whole reason for the marker:
+        # the BIOS is the motherboard's and stays Atari's. src/bios.h
+        # accounts for these, by calling them through bios_perform or by
+        # modeling the service in C, and --check passes them for that.
+        print(
+            "\n  [BIOS] reached through src/bios.h rather than a "
+            "sis_rom_* wrapper, and\n  not a routine to rewrite: the "
+            "motherboard owns $000000-$007FFF."
         )
     if not front:
         print("  (none: the substituted set is closed under calls)")
@@ -212,8 +265,9 @@ def check(inventory, owned, callees, indirect):
     for a in owned:
         reached |= indirect.get(a, set())
     have = declared()
+    seam = bios_seam() & front
     errors = []
-    for a in sorted(front - have):
+    for a in sorted(front - have - seam):
         who = sorted(c for c in owned if a in callees.get(c, ()))
         errors.append(
             f"${a:05X} {inventory.get(a, '?')} is called by "
@@ -238,6 +292,12 @@ def check(inventory, owned, callees, indirect):
     print(
         f"frontier ok: {len(front)} routine(s) on the boundary, each declared "
         "in src/romcall.h and no declaration stale"
+        + (
+            f"; {len(seam)} of them a BIOS thunk src/bios.h accounts for "
+            "instead (" + ", ".join(f"${a:05X}" for a in sorted(seam)) + ")"
+            if seam
+            else ""
+        )
         + (
             f"; {len(taken)} more declared for an address a port TAKES rather "
             "than calls directly (" + ", ".join(f"${a:05X}" for a in taken) + ")"

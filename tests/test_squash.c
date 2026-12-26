@@ -28,6 +28,7 @@
 #include "recmap.h"
 #include "rng.h"      /* for $13A98's stub: the port is not linked here */
 #include "romcall.h"
+#include "bios.h"     /* for the three BIOS stubs' prototypes */
 #include "score.h"
 #include "sndcue.h"
 
@@ -145,20 +146,37 @@ static void stage_draws(int16_t a, int16_t b, int16_t c, int16_t d)
     draw_queue[3] = d;
 }
 
-/* $28E3C comes with score.c, not with the squash: $28624 prints through
- * it and nothing here reaches that. Counted rather than left out, so a
- * case that somehow did print would say so. */
+/* THE NUMBER PRINTER COMES WITH score.c, which these groups link for
+ * the payout, and it asks the BIOS for three things. Nothing here
+ * reaches it - $28624 is what prints and no case calls that - so the
+ * three stubs exist to satisfy the link and to say so if one ever runs.
+ * Counted rather than left out, for that second reason. */
 static int n_28e3c;
 
-void sis_rom_28e3c(int32_t value, int32_t flags, int32_t col, int32_t row,
-                   int32_t width, int32_t mode)
+void bios_fmt_dec(uint32_t buf, int32_t value, uint8_t flags, uint8_t width)
 {
+    (void)buf;
     (void)value;
     (void)flags;
-    (void)col;
-    (void)row;
     (void)width;
-    (void)mode;
+    n_28e3c++;
+}
+
+void bios_desc(uint32_t desc, uint8_t x, uint8_t y)
+{
+    (void)desc;
+    (void)x;
+    (void)y;
+    n_28e3c++;
+}
+
+void bios_stage_blit(struct bios_blit *stage, uint32_t entry, uint32_t desc,
+                     uint16_t arg)
+{
+    (void)stage;
+    (void)entry;
+    (void)desc;
+    (void)arg;
     n_28e3c++;
 }
 

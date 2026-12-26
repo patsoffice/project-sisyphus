@@ -90,7 +90,34 @@ DECL_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_ \t\*]*?\b([a-z_][a-z0-9_]*)\s*\(", 
 # where it calls the scroll rather than $158CC handing it down. Both
 # entries are debt, and counting them as justified would have frozen
 # the one thing the audit exists to find.
-JUSTIFIED = {}
+# THE ONE ENTRY, AND IT IS NOT A SURPLUS PARAMETER AT ALL: it is this
+# scan reading five arguments where the entry reads six. $28E3C takes
+# (value, flags, col, row, width, mode) and the row is the one the
+# prologue cannot see, because the ROM reads it THROUGH A SHIFTED FRAME:
+#
+#   $28E8C  move.w (0x22,SP),D0w   the mode, at the frame's own offset
+#   $28E92  move.l D0,-(SP)        and now every offset is four lower
+#   $28E94  move.w (0x1e,SP),D0w   $1E+4 = $22-8: the ROW, not the width
+#
+# rom_arg_count stops at the first SP move on purpose, and says so where
+# nothing at all was read before one. Here four arguments ARE read in the
+# prologue, so the scan reports a count rather than a `?`, and that count
+# is a lower bound: the gap it leaves is argument 4 exactly.
+#
+# WHICH IS WHY THE PARAMETER NAMED IS `mode` AND THE ARGUMENT MISSED IS
+# `row`. The scan has no way to say which index it failed to see, so it
+# attributes the shortfall to the last parameter. Reading the entry is
+# what settles it, and project-sisyphus-ij0e is the tool fix: tracking
+# SP across the body would make the count exact and empty this table
+# again.
+JUSTIFIED = {
+    "sis_num_print": (
+        1,
+        "$28E94 reads the row through a frame $28E92's push had just "
+        "shifted, so the entry reads six arguments where a scan that "
+        "stops at the first push sees five",
+    ),
+}
 
 # THE DEBT, as it stood when this audit was written.
 #

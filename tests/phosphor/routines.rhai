@@ -2726,21 +2726,101 @@ fn routines(AT, LEN) {
         // decides and a single byte would only catch it in one place.
         // WATCHED AT OUR OWN SYMBOL, since $28624 was substituted
         // and its text blit was what reached this entry. rom3_28f28
-        // runs zero times now while sis_spcterm still runs from
+        // runs zero times now while sis_num_trim still runs from
         // inside our own code.
         //
         // The arguments line up without help, unlike $13068's:
-        // sis_spcterm takes (str, n) and so does the ROM, with no
+        // sis_num_trim takes (str, n) and so does the ROM, with no
         // `mem` in front to shift them. That is the condition a
         // watched row needs.
+        //
+        // THE ROW WOKE UP STALE: it named sis_spcterm, which went to
+        // old-ports/ with the rest, and a dormant row and a passing row
+        // print the same line. Both teeth above were re-run against the
+        // new port rather than carried over on the strength of the old
+        // note, and they still land the same way: the NUL's position is
+        // what this proves, and group I in tests/test_score.c is what
+        // covers the arm where no space falls inside the limit.
+        //
+        // 207 CYCLES AGAINST 217, 1.08x. The one routine of the three
+        // that calls nothing, and the one whose ratio is near Atari's.
         "name": "28F28",
         "control": 0x28F28,
-        "watch": "sis_spcterm",
+        "watch": "sis_num_trim",
         "nargs": 2,
         "inputs": [],
         "outputs": [[0, 4, 0x00], [0, 4, 0x04]],
         "after": [],
         // First fire is frame 377, measured in attract.
+        "warmup": 370,
+        "answer": false
+    },
+    #{
+        // $28F62, THE PLACEMENT: three stack arguments read as words,
+        // and the only work RAM it touches is the three bytes $255A
+        // stages in the text descriptor. The blit it then asks for goes
+        // to video RAM, which no row here compares and the effects
+        // oracle does not either - src/bios.c's thunk note is the price
+        // of that, and tools/audit.py is what guards it.
+        //
+        // WATCHED AT OUR OWN SYMBOL for the same reason $28F28 is: every
+        // call site of this routine is inside $28E3C, which is ours, so
+        // rom3_28f62 is never entered.
+        //
+        // `after` NAMES THE POSITION PAIR AND THE LINK SEPARATELY
+        // because +$2..+$5 between them is the string pointer, which
+        // this routine does not write: declaring all seven bytes would
+        // compare a field the previous text call set and this one leaves
+        // alone.
+        //
+        // 1051 CYCLES AGAINST 1967, 1.77x, AND IT IS THE SEAM. Atari
+        // reaches the blitter with `pea; pea; jsr $142; addq`; we go
+        // through bios_stage_blit and bios_perform, three nested calls
+        // where the ROM has one. The register save in biosabi.S is 50
+        // of the 916, measured by removing it, and the rest is the call
+        // structure. project-sisyphus-dbr9 carries it, because every
+        // BIOS call site pays the same and no row measured it before.
+        "name": "28F62",
+        "control": 0x28F62,
+        "watch": "sis_num_place",
+        "nargs": 3,
+        "inputs": [],
+        "outputs": [],
+        "after": [[AT.sis_textdesc, 2], [AT.sis_textdesc + 6, 1]],
+        // First fire is frame 377, the same call that reaches $28F28.
+        "warmup": 370,
+        "answer": false
+    },
+    #{
+        // $28E3C, THE NUMBER PRINTER. Six stack arguments, three callees
+        // and two of them BIOS services.
+        //
+        // COST ONLY, and the reason is the formatter. What this routine
+        // leaves in work RAM is mostly the DIGITS, in a field the
+        // descriptor points at rather than one the map names, so an
+        // `after` region cannot name it and a row restricted to the
+        // descriptor would compare three bytes of the eleven it writes.
+        // The effects oracle has no such limit - it compares every write
+        // below the stack floor, including that field, over 40 probes -
+        // so correctness belongs there and this row carries the ratio.
+        //
+        // NAME THE EDIT THAT MAKES IT FAIL: nothing, which is what
+        // `abtest: false` says out loud. It is a measurement, and
+        // ab_cycles failing on "not reached" is the only way it reports.
+        //
+        // 2397 CYCLES AGAINST 4451, 1.85x, for the same reason $28F62
+        // reads 1.77x: two BIOS calls through the seam rather than two
+        // `jsr`s through the low table. See that row and
+        // project-sisyphus-dbr9.
+        "name": "28E3C",
+        "control": 0x28E3C,
+        "watch": "sis_num_print",
+        "nargs": 6,
+        "inputs": [],
+        "outputs": [],
+        "after": [],
+        "abtest": false,
+        // First fire is frame 377, from the same upload.
         "warmup": 370,
         "answer": false
     },

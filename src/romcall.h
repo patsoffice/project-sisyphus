@@ -172,23 +172,7 @@ static inline void sis_rom_15148(struct sis_actor_rec *rec)
     SIS_ROM_FN(0x15148u, void (*)(struct sis_actor_rec *))(rec);
 }
 
-/* $28E3C, THE NUMBER PRINTER, and six longs is its real arity: it
- * reads the first whole and the low word of four of the others, and
- * what it does with them is lay digits into the field at $40041C
- * describes. $28624 is one of its four call sites and the only one in
- * our tree; of the six it passes, three are literals.
- *
- * NOT PORTABLE FROM HERE YET. It calls $112, which is a BIOS entry
- * below $400, and two more routines in the $28Fxx band that nothing
- * has read. */
 struct sis_player_rec;
-static inline void sis_rom_28e3c(int32_t value, int32_t flags, int32_t col,
-                                 int32_t row, int32_t width, int32_t mode)
-{
-    SIS_ROM_FN(0x28E3Cu,
-               void (*)(int32_t, int32_t, int32_t, int32_t, int32_t,
-                        int32_t))(value, flags, col, row, width, mode);
-}
 
 /* $177F8 HAS GONE THE SAME WAY, and for the same reason `make audit`
  * gave for $264AA: it is substituted, so a ROM-call declaration for it
@@ -216,8 +200,6 @@ static inline void sis_rom_28e3c(int32_t value, int32_t flags, int32_t col,
 void sis_rom_23c(int32_t sound);
 void sis_rom_12896(struct sis_drive_rec *rec);
 void sis_rom_26f3e(void);
-void sis_rom_28e3c(int32_t value, int32_t flags, int32_t col, int32_t row,
-                   int32_t width, int32_t mode);
 struct sis_marble_rec;
 struct sis_actor_rec;
 void sis_rom_15148(struct sis_actor_rec *rec);

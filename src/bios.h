@@ -29,7 +29,43 @@
 #ifndef SISYPHUS_BIOS_H
 #define SISYPHUS_BIOS_H
 
+#include <stddef.h>
 #include <stdint.h>
+
+#include "membus.h"  /* sis_ptr, for the descriptor's string pointer */
+#include "romabi.h"  /* SIS_BE_STRUCT and SIS_CT_ASSERT */
+
+/* THE SEVEN-BYTE BLIT DESCRIPTOR, as $255A fills it and $2572 reads
+ * it. Two map cells are one of these: sis_textdesc at $40041C, which
+ * the text family uses, and sis_blitdesc at $400434, which $286EE
+ * does. The BIOS owns the layout, so the type lives here beside the
+ * model of the routine that writes it rather than with the cartridge's
+ * own records.
+ *
+ * +$2 IS A POINTER TO STORAGE ELSEWHERE, not an inline string: $28E3C
+ * reads it with a `move.l` and hands it to the formatter as the buffer
+ * to write into. The link byte at +$6 is the BIOS's own and $255A
+ * clears it; +$3..+$5 are the rest of the pointer.
+ *
+ * PACKED, AND THE POINTER CARRIES NO SIS_BE OF ITS OWN, which is the
+ * one place this record differs from every record in mobrec.h. Seven
+ * bytes is an odd number, and SIS_BE is `aligned(2)`, which raises the
+ * whole struct's alignment and rounds its size up to eight however
+ * tightly the fields themselves are laid out. Packing the struct gives
+ * every field alignment 1 instead, which is what the pointer at an odd
+ * offset needed SIS_BE for. recmap.h's length assert is what catches
+ * getting this wrong: the map says seven bytes and sis_blitdesc is
+ * eleven on from here. */
+struct bios_desc_rec {
+    uint8_t col;      /* +$0 */
+    uint8_t row;      /* +$1 */
+    sis_ptr text;     /* +$2  char *, into cartridge RAM */
+    uint8_t link;     /* +$6  cleared by $2566 */
+} __attribute__((packed)) SIS_BE_STRUCT;
+
+SIS_CT_ASSERT(sizeof(struct bios_desc_rec) == 7);
+SIS_CT_ASSERT(offsetof(struct bios_desc_rec, text) == 2);
+SIS_CT_ASSERT(offsetof(struct bios_desc_rec, link) == 6);
 
 /* The format selector the cartridge passes to $3874. All three
  * call sites ($286EE, $28E3C, $28EB2) pass 'd'; the b/o/x/X/s

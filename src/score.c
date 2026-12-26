@@ -5,12 +5,18 @@
 
 #include "score.h"
 
+#include "bios.h"    /* the three BIOS services the number printer uses */
 #include "membus.h"  /* wr_be32, for the animation pointer at +$D4 */
 #include "memmap.h"
 #include "players.h"
 #include "recmap.h"
-#include "romcall.h" /* sis_rom_28e3c, the number printer */
 #include "romdata.h" /* sis_awarddelta and sis_awardanim */
+
+/* THE BLIT WITNESS, which is why this is a variable and not a local:
+ * bios_stage_blit records every request so a host vector can say what
+ * was asked for, and on the cartridge it then makes the call. One
+ * record for the whole file, as $28F62 is the only asker here. */
+struct bios_blit sis_score_blit;
 
 /* $28608, tagged for tools/audit.py (FUN_00028608).
  *
@@ -140,11 +146,100 @@ void sis_score_upload(void)
         uint32_t req = sis_score_request[0];
 
         if ((bit & req) != 0u) {
-            sis_rom_28e3c((int32_t)rec->score, 2, (int32_t)sis_scorecol[i], 2,
+            sis_num_print((int32_t)rec->score, 2, (int32_t)sis_scorecol[i], 2,
                           7, i != 0 ? 0x2400 : 0x2000);
         }
         i = (int8_t)(i + 1);
     }
 
     sis_score_request[0] = 0;
+}
+
+/* $28F28, tagged for tools/audit.py (FUN_00028f28).
+ *
+ * END THE FORMATTED FIELD AT ITS FIRST SPACE. The formatter pads with
+ * spaces on two of its three flag settings, and a blit stops at a NUL,
+ * so this is what keeps the pad out of the picture. One pointer and one
+ * counter: walk forward while the byte is not a space and fewer than
+ * `limit` bytes have been passed, then overwrite that space with a NUL.
+ *
+ * THE SECOND TEST IS NOT THE FIRST ONE REPEATED, which is the whole
+ * subtlety of the routine. $28F36's space test runs BEFORE $28F42's
+ * counter test, so the loop can leave on a space that sits exactly at
+ * the limit; $28F4C then asks the counter again and declines to write.
+ * With `limit` 2 the field "ab " keeps its space and "a b" loses it, and
+ * a port with one test instead of two gets the first of those wrong.
+ *
+ * THE COUNTER IS A BYTE, sign-extended for both comparisons, so a limit
+ * above 127 never ends the walk: it wraps to -128 and the loop runs
+ * until it finds a space. Every call site passes 7. */
+void sis_num_trim(uint32_t buf, int32_t limit)
+{
+    uint32_t at = buf;
+    int8_t n = 0;
+
+    while (*SIS_AT(at) != 0x20 && (int32_t)n < limit) {
+        ++at;
+        n = (int8_t)(n + 1);
+    }
+
+    if ((int32_t)n < limit && *SIS_AT(at) == 0x20) {
+        *SIS_AT(at) = 0;
+    }
+}
+
+/* $28F62, tagged for tools/audit.py (FUN_00028f62).
+ *
+ * PUT THE TEXT DESCRIPTOR WHERE THE NUMBER GOES AND ASK FOR THE BLIT.
+ * Two BIOS calls through the low jump table: $13C is $255A, which
+ * stages the two position bytes, and $142 is $2572, the word blitter.
+ * Both are given $40041C, so the descriptor this positions is the one
+ * $28E3C filled the pointer of.
+ *
+ * ALL THREE ARGUMENTS ARRIVE AS LONGS AND ARE READ AS WORDS, each with
+ * a `move.w` of the low half followed by `ext.l` for the push. The
+ * position pair then narrows again to the bytes $2566 stores, so a
+ * column of $0100 reaches the descriptor as 0. */
+void sis_num_place(int32_t col, int32_t row, int32_t mode)
+{
+    bios_desc(SIS_TEXTDESC_ADDR, (uint8_t)(int16_t)col,
+              (uint8_t)(int16_t)row);
+    bios_stage_blit(&sis_score_blit, BIOS_BLIT_WORDS, SIS_TEXTDESC_ADDR,
+                    (uint16_t)(int16_t)mode);
+}
+
+/* $28E3C, tagged for tools/audit.py (FUN_00028e3c).
+ *
+ * THE NUMBER PRINTER: format a value into the text buffer, trim the
+ * pad, place the descriptor and ask for the blit. $28624's score upload
+ * is one of its callers, with (score, LEFT, column, 2, 7, mode).
+ *
+ * THE TRIM IS GATED ON THE FLAGS AND ON THE WORD. $28E6C compares the
+ * flag argument's LOW WORD against 2, which is BIOS_FMT_LEFT, the one
+ * setting that pads on the right: ZEROS and BLANK hold the leading
+ * columns instead, so there is no trailing space to end the field at
+ * and $28F28 is skipped. A port testing the whole long would agree on
+ * every call the game makes and differ on a flag word of $00010002.
+ *
+ * THE DESCRIPTOR'S POINTER IS READ TWICE in the ROM, once for the
+ * formatter at $28E5E and once for the trim at $28E7E. Nothing between
+ * them writes the descriptor, so the port reads it once.
+ *
+ * SIX ARGUMENTS AND THE SIXTH IS NOT THE LAST ONE READ. $28E8C takes
+ * the mode from $22(SP) and pushes it, and $28E94's `$1E(SP)` then
+ * reads the ROW through the frame that push just moved: it is a1 value,
+ * a2 flags, a3 column, a4 row, a5 width, a6 mode, and reading the
+ * offsets without tracking the pushes makes the row look unused. */
+void sis_num_print(int32_t value, int32_t flags, int32_t col, int32_t row,
+                   int32_t width, int32_t mode)
+{
+    uint32_t buf = sis_textdesc.text;
+
+    bios_fmt_dec(buf, value, (uint8_t)(int16_t)flags, (uint8_t)(int16_t)width);
+
+    if ((int16_t)flags == BIOS_FMT_LEFT) {
+        sis_num_trim(buf, (int32_t)(int16_t)width);
+    }
+
+    sis_num_place(col, row, mode);
 }

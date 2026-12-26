@@ -3371,6 +3371,12 @@ CELL_VARS = {
     # Nine records of one struct and three kinds, which the struct's
     # own `kind` field is what distinguishes.
     "sis_t789rec": ("arr", "struct sis_t789_rec", "SIS_T789REC_COUNT"),
+    # $28E3C reads the string pointer at +$2 with a move.l and hands it
+    # to the formatter, and $28F62 fills the two position bytes through
+    # bios_desc. Four fields with four readers, so the cell stops being
+    # seven bytes and becomes the descriptor it is. sis_blitdesc is the
+    # same shape and stays a blob until something reads it.
+    "sis_textdesc": ("rec", "struct bios_desc_rec"),
     # $14966 saves both position longs here before a provisional move
     # and reads them back when the arc changed, with move.l either way.
     "sis_save_x": ("u32",),
@@ -3548,6 +3554,11 @@ def cell_var_decl(cell, spec):
         return f"int{kind[1:]}_t {cell}"
     if kind == "ptr":
         return f"{spec[1]} *{cell}"
+    if kind == "rec":
+        # ONE record, not an array of one. The length assert below is
+        # the same claim an `arr` row makes and catches the same edit:
+        # a field added to the struct without the map's length growing.
+        return f"{spec[1]} {cell}"
     if kind == "arr":
         # A third element names the count macro the record binding
         # already emits. Preferred over `LEN / sizeof(T)` because that
@@ -4655,6 +4666,10 @@ def emit_recmap(path):
         # The sizeof asserts below need the definition, not the tag.
         '#include "../src/mobrec.h"',
         '#include "../src/display_mob.h"',
+        # bios.h for struct bios_desc_rec, which sis_textdesc now is.
+        # The BIOS owns that layout, so the type sits beside the model
+        # of $255A rather than with the cartridge's own records.
+        '#include "../src/bios.h"',
         "",
     ]
     cells = {name: (addr, length) for name, addr, length, _, _ in CELLS}

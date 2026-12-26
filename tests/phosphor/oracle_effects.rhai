@@ -2889,6 +2889,57 @@ let rows = [
         "density": "40 probes, 3 with a request bit set",
     },
     #{
+        // $28E3C, THE NUMBER PRINTER, and the one row of the three that
+        // sees the digits. Everything it leaves behind is in work RAM
+        // below the stack floor: the field the formatter fills, the two
+        // position bytes and the cleared link in sis_textdesc. The blit
+        // itself goes to $A03000 and is not compared here, which is what
+        // $28232's note above is about: a row that compared video would
+        // have caught the thunk-for-entry bug, and a row that compares
+        // work RAM catches everything else.
+        //
+        // SIX LONGS. The upload above passes three literals, so what
+        // varies between probes is the score, the column and the mode.
+        "name": "28E3C",
+        "at": 0x28E3C,
+        "port": "sis_num_print",
+        "nargs": 6,
+        "from": 410,
+        "probes": 40,
+        "density": "40 probes from frame 410, every one writing digits",
+    },
+    #{
+        // $28F28, the trim. One of its two tests is reachable only with
+        // a field whose space sits at the limit, which no call the game
+        // makes produces, so the host groups are what cover that half:
+        // see group I in tests/test_score.c.
+        "name": "28F28",
+        "at": 0x28F28,
+        "port": "sis_num_trim",
+        "nargs": 2,
+        "from": 410,
+        "probes": 40,
+        // 34 OF THE 40 ASKED FOR, with no drop note of any kind: the
+        // scan simply runs out of calls in the window rather than
+        // dropping any for crossing a frame. Worth knowing before
+        // reading the count as 40, and worth not padding: every one of
+        // the 34 compared and agreed.
+        "density": "34 calls in the window from frame 410",
+    },
+    #{
+        // $28F62, the placement. Its whole effect on work RAM is the
+        // three bytes bios_desc writes, so a probe where the descriptor
+        // already holds that position writes nothing the comparison can
+        // see and the oracle skips it as silent.
+        "name": "28F62",
+        "at": 0x28F62,
+        "port": "sis_num_place",
+        "nargs": 3,
+        "from": 410,
+        "probes": 40,
+        "density": "40 probes from frame 410, none skipped as silent",
+    },
+    #{
         // $288F8, the three-way cue, AND THE ROUTINE THE WITNESS-SHARING
         // TEST TURNED DOWN. routines.rhai records it: Atari's copy
         // changes no work RAM at all, so an ab_sub row had nothing to

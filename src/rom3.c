@@ -294,6 +294,35 @@ rom3_28624(void)
     sis_score_upload();
 }
 
+/* $28E3C, $28F28 and $28F62: the number printer and the two routines
+ * only it calls. Six longs at $4(SP) for the first, two for the second,
+ * three for the third; every call site of all three is direct. The
+ * upload above is the only caller inside our tree, so the entry patches
+ * are what reach the coin and credit text that is still Atari's. */
+void rom3_28e3c(int32_t value, int32_t flags, int32_t col, int32_t row,
+                int32_t width, int32_t mode);
+void rom3_28f28(uint32_t buf, int32_t limit);
+void rom3_28f62(int32_t col, int32_t row, int32_t mode);
+
+__attribute__((section(".rom3_shim"))) void
+rom3_28e3c(int32_t value, int32_t flags, int32_t col, int32_t row,
+           int32_t width, int32_t mode)
+{
+    sis_num_print(value, flags, col, row, width, mode);
+}
+
+__attribute__((section(".rom3_shim"))) void
+rom3_28f28(uint32_t buf, int32_t limit)
+{
+    sis_num_trim(buf, limit);
+}
+
+__attribute__((section(".rom3_shim"))) void
+rom3_28f62(int32_t col, int32_t row, int32_t mode)
+{
+    sis_num_place(col, row, mode);
+}
+
 /* $175C8. */
 __attribute__((section(".rom3_shim"))) int32_t
 rom3_175c8(struct sis_player_rec *rec)
