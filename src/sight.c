@@ -156,8 +156,8 @@ void sis_sight(struct sis_mob_head *rec, int16_t mode)
         const struct sis_frame *f =
             SIS_AS_CONST(struct sis_frame, rd_be32(SIS_AT(a->anim)));
 
-        span = ((int8_t)f->res_00[2] > 2) ? 5 : 3;
-        ybound = (int16_t)((int16_t)(int8_t)f->res_00[3] << 3);
+        span = (f->unk_02 > 2) ? 5 : 3;
+        ybound = (int16_t)((int16_t)f->unk_03 << 3);
         /* THE PAIR IS THE RECORD'S SCREEN POSITION, +$28 and +$2A, which
          * $265C4 reaches with one `lea $28(a4),a0` and then walks with a
          * post-increment. READING sight[0] INSTEAD IS FOUR BYTES OFF and
@@ -165,13 +165,11 @@ void sis_sight(struct sis_mob_head *rec, int16_t mode)
          * triples begin where the pair ends, so the wrong read lands on
          * the buffer this routine is about to fill and the column comes
          * out of last frame's shape word. */
-        col = (int16_t)((int16_t)(int8_t)f->res_00[0]
-                        + (int16_t)a->screen.w.col);
+        col = (int16_t)((int16_t)f->base_x + (int16_t)a->screen.w.col);
         /* $265E2 WRITES A BYTE INTO THE LOW HALF OF A WORD SLOT and then
          * sign-extends THAT BYTE, discarding whatever the high half
          * held, so this is one signed byte and not a word. */
-        ylow = (int16_t)((int16_t)(int8_t)f->res_00[1]
-                         + (int16_t)a->screen.w.row);
+        ylow = (int16_t)((int16_t)f->base_y + (int16_t)a->screen.w.row);
     } else {
         const struct sis_bird_rec *g = (const struct sis_bird_rec *)rec;
 

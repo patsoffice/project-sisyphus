@@ -53,14 +53,47 @@
  * and the real $0C extent. The collision was invisible while no
  * translation unit included both.
  *
- * +$08 IS A ROM ADDRESS and nothing more is claimed about it. */
+ * +$08 IS THE PART LIST, with the horizontal flip in bit 0. That was
+ * "a ROM address and nothing more is claimed about it" until $1A8D2
+ * was ported and turned out to be what walks it. */
 struct sis_frame {
-    uint8_t res_00[4];       /* +$00..$03  read signed by the ROM, unread here */
+    /* +$00 AND +$01 ARE THE POSITION BASES, which $1A8D2 adds to the
+     * dx and dy it is handed before encoding either: $1A90C and $1A912
+     * read them with `move.b` and widen with `ext.w`, so both are
+     * SIGNED and a sprite group hangs left of and above its anchor as
+     * readily as right and below. This comment used to say the pair was
+     * "read signed by the ROM, unread here", which was true until the
+     * emitter was ported; the reading has not changed, only who does
+     * it.
+     *
+     * AND sight.c AGREES INDEPENDENTLY, which is the corroboration
+     * worth having: $265C4's chain adds +$00 to a record's screen
+     * COLUMN and +$01 to its screen ROW, the same two bases against a
+     * different anchor. Two unrelated readers reaching the same
+     * reading is what fixes these names rather than one port's guess.
+     *
+     * +$02 AND +$03 ARE NOT RESERVED EITHER and are not named, because
+     * only one reader has an opinion: sight.c takes +$02 greater than 2
+     * as selecting a span of 5 over 3, and +$03 shifted left three as a
+     * bound. Both signed. The emitter does not read either. */
+    int8_t base_x;           /* +$00 */
+    int8_t base_y;           /* +$01 */
+    int8_t unk_02;           /* +$02  sight.c's span selector */
+    int8_t unk_03;           /* +$03  sight.c's y bound, times 8 */
     int8_t off_x;            /* +$04 */
     int8_t off_y;            /* +$05 */
     int8_t ext_x;            /* +$06 */
     int8_t ext_y;            /* +$07 */
-    uint8_t data[4];         /* +$08  a ROM address; $21A6A's is $2993C */
+    /* +$08 IS THE PART LIST, AND BIT 0 IS THE HORIZONTAL FLIP. $1A91A
+     * reads the long and $1A91E clears bit 0 with `bclr.l`, testing the
+     * bit it cleared: set means the group is mirrored, which turns the
+     * emitter's x step from +$100 to -$100 and ors $8000 into every
+     * part's y word. So the address is always even and the odd bit is
+     * carrying a flag rather than an address.
+     *
+     * A uint32_t AND NOT FOUR BYTES, now that something reads it.
+     * $21A6A's value is $2993C. */
+    uint32_t parts SIS_BE;   /* +$08 */
 } SIS_BE_STRUCT;
 
 /* $0C AND NOT 8, which is what the deleted copy in scriptdata.h knew and
@@ -70,7 +103,9 @@ struct sis_frame {
  * quietly leaving the type unchecked. */
 SIS_CT_ASSERT(sizeof(struct sis_frame) == 0x0C);
 SIS_CT_ASSERT(offsetof(struct sis_frame, off_x) == 0x04);
-SIS_CT_ASSERT(offsetof(struct sis_frame, data) == 0x08);
+SIS_CT_ASSERT(offsetof(struct sis_frame, base_x) == 0x00);
+SIS_CT_ASSERT(offsetof(struct sis_frame, base_y) == 0x01);
+SIS_CT_ASSERT(offsetof(struct sis_frame, parts) == 0x08);
 SIS_CT_ASSERT(offsetof(struct sis_frame, ext_y) == 0x07);
 
 /* A FRAME CURSOR IS A POINTER TO A POINTER, and every arm that has one

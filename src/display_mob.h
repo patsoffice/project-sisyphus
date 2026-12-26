@@ -24,6 +24,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "membus.h"  /* sis_ptr, for the emitter's frame address */
 #include "romabi.h"
 
 /* ONE MOTION OBJECT, 14 bytes, and the stride is what names it. The
@@ -120,5 +121,18 @@ void sis_mob_box(struct sis_mob *e);
  * the terminator in the first 31 of the display list's 32 bytes, drives
  * the display twice and asks for a latch. */
 void sis_mob_reset(void);
+
+/* $1A8D2. EMIT ONE SPRITE GROUP into the four motion-object streams,
+ * appending through sis_mobcur and numbering from sis_mobseq.
+ *
+ * `frame` is the descriptor's ADDRESS, not a pointer, because $26F3E
+ * reaches it by a double dereference - `movea.l ($5A,A5),A0` then
+ * `move.l (A0),-(SP)` at $27614 - and a frame of -1 is a legal
+ * argument meaning "nothing", which a typed pointer would have to
+ * carry as a cast anyway.
+ *
+ * dx, dy and attr arrive as longs and are used as words: $1A8DA,
+ * $1A8DE and $1A8E2 read the low half of each. */
+void sis_mob_emit(sis_ptr frame, int32_t dx, int32_t dy, int32_t attr);
 
 #endif /* SISYPHUS_DISPLAY_MOB_H */

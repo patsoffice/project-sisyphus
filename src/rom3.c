@@ -1058,6 +1058,19 @@ rom3_1a7a8(int32_t gap)
     sis_mob_sortpass(gap);
 }
 
+/* $1A8D2: a frame ADDRESS at $4(SP) and three longs after it, all three
+ * used as words. Twenty-three of its call sites are inside $26F3E,
+ * which is Atari's, and every one of them is `jsr (A4)` off the entry
+ * $26F46 loaded once - so substitute.py cannot rewrite any of them and
+ * all twenty-three arrive through the entry JMP. */
+void rom3_1a8d2(sis_ptr frame, int32_t dx, int32_t dy, int32_t attr);
+
+__attribute__((section(".rom3_shim"))) void
+rom3_1a8d2(sis_ptr frame, int32_t dx, int32_t dy, int32_t attr)
+{
+    sis_mob_emit(frame, dx, dy, attr);
+}
+
 /* $1A80A: two record pointers, at $4(SP) and $8(SP) because this entry
  * saves nothing before reading its frame. STILL ENTERED FOR REAL: its
  * other call site is $1A7E6 inside $1A7A8, the swap pass, which is

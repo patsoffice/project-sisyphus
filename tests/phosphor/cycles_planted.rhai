@@ -1887,6 +1887,53 @@ let rows = [
                 [0x400018 + 226 + 0xC8, 0x10],
                 [0x400018 + 226 + 0xC9, 0x10]],
     },
+    #{
+        /* $1A8D2, the sprite emitter. PLANTED BECAUSE NOTHING CALLS IT
+         * DIRECTLY: all 23 of its sites are `jsr (A4)` against the
+         * entry that $26F46 loads once, so there is no call for
+         * substitute.py to rewrite and no `before` for ab_cycles to
+         * pair on. The entry JMP is the whole redirect, which is also
+         * why this row is the only cost figure the routine has.
+         *
+         * THE ARM STAGES THE WHOLE INPUT, because the emitter reads
+         * nothing the machine has: a frame descriptor at $401400, a
+         * format A part list of 8 at $401420, the four stream cursors
+         * pointed into motion object RAM and the sequence counter
+         * zeroed. Eight parts rather than one so the figure is of the
+         * loop and not of the prologue.
+         *
+         * WHAT THE ARM IS WORTH is the entire measurement here and not
+         * a correction to it. Unarmed, the four cursors hold whatever
+         * the warmup left and the frame pointer is read out of
+         * uninitialized RAM, so the run either emits a different number
+         * of parts or walks a list that is not there. There is no
+         * meaningful unarmed number to compare against, which is the
+         * opposite of $1AC18's 847-against-797. */
+        "name": "1A8D2", "at": 0x1A8D2, "shim": "rom3_1a8d2",
+        "from": 600, "args": [0x401400, 0x10, 0x20, 0x4000],
+        "arm": [[0x401400, 0x02], [0x401401, 0x03],
+                [0x401408, 0x00], [0x401409, 0x40],
+                [0x40140A, 0x14], [0x40140B, 0x20],
+                [0x401420, 0x08], [0x401421, 0x01],
+                [0x401422, 0x00], [0x401423, 0x02],
+                [0x401424, 0x11], [0x401425, 0x11],
+                [0x401426, 0x12], [0x401427, 0x12],
+                [0x401428, 0x13], [0x401429, 0x13],
+                [0x40142A, 0x14], [0x40142B, 0x14],
+                [0x40142C, 0x15], [0x40142D, 0x15],
+                [0x40142E, 0x16], [0x40142F, 0x16],
+                [0x401430, 0x17], [0x401431, 0x17],
+                [0x401432, 0x18], [0x401433, 0x18],
+                [0x4003F6, 0x00], [0x4003F7, 0xA0],
+                [0x4003F8, 0x20], [0x4003F9, 0x00],
+                [0x4003FA, 0x00], [0x4003FB, 0xA0],
+                [0x4003FC, 0x20], [0x4003FD, 0x80],
+                [0x4003FE, 0x00], [0x4003FF, 0xA0],
+                [0x400400, 0x21], [0x400401, 0x00],
+                [0x400402, 0x00], [0x400403, 0xA0],
+                [0x400404, 0x21], [0x400405, 0x80],
+                [0x400406, 0x00], [0x400407, 0x00]],
+    },
 ];
 
 let ONLY = "";

@@ -7,6 +7,8 @@
 
 #include "display_mob.h"
 
+#include "cpuops.h"  /* SIS_REG, to pin the emitter's five pointers */
+
 #include "membus.h"  /* at_u32 and SIS_AS_CONST, for the pointer tables */
 #include "mobrec.h"  /* the per-kind record types $1B12A reads */
 #include "pace.h"    /* sis_frame_wait, which $28CA6 ends on */
@@ -673,4 +675,154 @@ void sis_mob_box(struct sis_mob *e)
     e->hi[0] = (int16_t)(lo_x + ext_x);
     e->hi[1] = (int16_t)(lo_y + ext_y);
     e->hi[2] = (int16_t)(lo_z + ext_z);
+}
+
+/* $1A8D2, tagged for tools/audit.py (FUN_0001a8d2).
+ *
+ * THE SPRITE EMITTER. One frame descriptor in, and a run of motion
+ * object entries out, appended through the four cursors of sis_mobcur
+ * and numbered from sis_mobseq. $26F3E calls it twenty-three times,
+ * always through A4, which $26F46 loads with this entry once.
+ *
+ * FOUR PARALLEL STREAMS, ONE ENTRY EACH PER PART, and which cursor
+ * takes what is the thing to get right: sis_mobcur[1] (at $4003FA)
+ * takes the picture word ored with the caller's attribute,
+ * sis_mobcur[2] ($4003FE) the encoded x, sis_mobcur[0] ($4003F6) the
+ * encoded y ored with the flip bit, and sis_mobcur[3] ($400402) the
+ * sequence number. All four advance by one word together.
+ *
+ * THE POSITION ENCODING IS SHIFT FIVE AND MASK $3FE0, applied to a sum
+ * that has already been made: the caller's delta, plus the frame's
+ * signed base, plus the part's signed offset. The mask is applied
+ * AFTER the shift, so a sum outside nine bits wraps into the field
+ * rather than clamping, and that is the ROM's arithmetic.
+ *
+ * TWO LIST FORMATS, CHOSEN BY THE FIRST BYTE. A count there is format
+ * A: one x offset, one attribute byte and one y offset follow, then
+ * that many picture words, so every part of the run shares a row and a
+ * palette and differs only in x. A $FF there is format B: a byte is
+ * skipped, a count and one x offset follow, and then each part carries
+ * its OWN attribute byte and y offset before its word. B resets the
+ * attribute byte each time round ($1A982 ands $8000 back down to the
+ * flip bit alone) where A ors it in once.
+ *
+ * THE FLIP IS BIT 0 OF THE PART POINTER and it does two things at
+ * once: it ors $8000 into every y word and it turns the x step from
+ * +$100 to -$100, so a mirrored group is laid out right to left. The
+ * bit is cleared out of the address before it is followed.
+ *
+ * A FRAME OF -1 EMITS NOTHING AND MOVES NOTHING. $1A906 tests it and
+ * jumps to $1A9A8, the epilogue rather than the `rts`, so all four
+ * cursors and the counter are stored back with the values just loaded.
+ * This code keeps that shape because it is free, NOT because anything
+ * checks it: the stored values are the loaded ones, so an early
+ * `return` leaves memory byte for byte identical and no vector and no
+ * state-comparing oracle can tell the two apart. The teeth run carries
+ * that mutation in a known-equivalent list for exactly that reason. */
+/* THE FIVE POINTERS ARE PINNED and this is why. There are exactly five
+ * live addresses in the loop - the part cursor and the four streams -
+ * which is exactly how many address registers the 68010 ABI leaves
+ * free, and Atari's code holds them in A0 through A4. Left to itself
+ * GCC spilled one to the stack and round-tripped three more through
+ * A6 every iteration:
+ *
+ *   moveal %d5,%fp ; movew %a5@+,%d7 ; orw %sp@(74),%d7
+ *   movew %d7,%fp@+ ; movel %fp,%d5          <- and again for d4, d3
+ *   moveal %sp@(46),%fp ; addql #2,%sp@(46)  <- the fourth, in memory
+ *
+ * which measured 2201 cycles against the ROM's 1179, a ratio of 1.86x
+ * for arithmetic that is instruction for instruction the same.
+ *
+ * THE DATA REGISTERS MATTER AS MUCH AS THE ADDRESS ONES. Pinning the
+ * five pointers alone took it to 1.50x and no further: GCC then spent
+ * d7 on a precomputed loop limit, which pushed the sequence counter
+ * onto the stack and put a4 back to round-tripping through a5. Atari's
+ * loop holds x, y, the attribute, the step, the count and the sequence
+ * in six fixed data registers with d0 as the only scratch, and binding
+ * the same six took it to 1.12x. The store-then-bump below took it to
+ * 1.09x, which is where this stopped: 110 cycles over eight parts, in a
+ * routine whose prologue is a third of its work.
+ *
+ * REWRITING THE C IS WHAT DID NOT HELP, at any point in that sequence.
+ * The arithmetic was the ROM's from the first version. */
+void sis_mob_emit(sis_ptr frame, int32_t dx, int32_t dy, int32_t attr)
+{
+    SIS_REG(uint16_t *, s_attr, "a1") = sis_mobcur[1];
+    SIS_REG(uint16_t *, s_x, "a2") = sis_mobcur[2];
+    SIS_REG(uint16_t *, s_y, "a3") = sis_mobcur[0];
+    SIS_REG(uint16_t *, s_seq, "a4") = sis_mobcur[3];
+    SIS_REG(uint16_t, seq, "d7") = sis_mobseq;
+
+    if (frame != 0xFFFFFFFFu) {
+        const struct sis_frame *const f =
+            SIS_AS_CONST(struct sis_frame, frame);
+        SIS_REG(int16_t, x, "d1") = (int16_t)((int16_t)dx + (int16_t)f->base_x);
+        SIS_REG(int16_t, y, "d2") = (int16_t)((int16_t)dy + (int16_t)f->base_y);
+        SIS_REG(uint16_t, a, "d3") = (uint16_t)attr;
+        const uint32_t raw = f->parts;
+        SIS_REG(uint16_t, hi, "d4") = (raw & 1u) != 0u ? 0x8000u : 0u;
+        SIS_REG(int16_t, step, "d5") = (raw & 1u) != 0u ? (int16_t)-0x100
+                                                        : 0x100;
+        SIS_REG(const uint8_t *, p, "a0") = SIS_AT(raw & ~(uint32_t)1u);
+        SIS_REG(uint8_t, left, "d6") = *p++;
+
+        if (left != 0xFFu) {
+            x = (int16_t)(x + (int16_t)(int8_t)*p++);
+            x = (int16_t)((uint16_t)((uint16_t)x << 5) & 0x3FE0u);
+            hi = (uint16_t)(hi | (uint16_t)((uint16_t)*p++ & 0xFFu));
+            y = (int16_t)(y + (int16_t)(int8_t)*p++);
+            y = (int16_t)((uint16_t)((uint16_t)y << 5) & 0x3FE0u);
+            y = (int16_t)((uint16_t)y | hi);
+
+            do {
+                *s_attr++ = (uint16_t)(rd_be16(p) | a);
+                p += 2;
+                *s_x++ = (uint16_t)x;
+                *s_y++ = (uint16_t)y;
+                /* STORE THEN BUMP, in that order and as two statements.
+                 * `*s_seq++ = seq++` is the same thing to C and costs
+                 * an extra `movew %d7,%d4`, because GCC takes a copy of
+                 * the old value before incrementing rather than storing
+                 * from the register it already has. $1A964 is
+                 * `move.w D7,(A4)+` then `addq.w #1,D7`. */
+                *s_seq++ = seq;
+                seq++;
+                x = (int16_t)(x + step);
+                left--;
+            } while (left != 0u);
+        } else {
+            p++;
+            left = *p++;
+            x = (int16_t)(x + (int16_t)(int8_t)*p++);
+            x = (int16_t)((uint16_t)((uint16_t)x << 5) & 0x3FE0u);
+
+            do {
+                uint16_t ey;
+
+                *s_x++ = (uint16_t)x;
+                /* THE RESET IS THE ROM'S `andi.w #$8000,D4`, which keeps
+                 * the flip and drops the previous part's attribute byte
+                 * before oring this one in. Format A ors once; this does
+                 * it every time round. */
+                hi = (uint16_t)((hi & 0x8000u)
+                                | (uint16_t)((uint16_t)*p++ & 0xFFu));
+                ey = (uint16_t)((uint16_t)((uint16_t)(y + (int16_t)(int8_t)*p++)
+                                           << 5)
+                                & 0x3FE0u);
+                *s_y++ = (uint16_t)(ey | hi);
+                *s_attr++ = (uint16_t)(rd_be16(p) | a);
+                p += 2;
+                *s_seq++ = seq;
+                seq++;
+                x = (int16_t)(x + step);
+                left--;
+            } while (left != 0u);
+        }
+    }
+
+    sis_mobcur[1] = s_attr;
+    sis_mobcur[2] = s_x;
+    sis_mobcur[0] = s_y;
+    sis_mobcur[3] = s_seq;
+    sis_mobseq = seq;
 }

@@ -2608,6 +2608,35 @@ CELLS = [
         "an absolute address and a name can.",
     ),
     (
+        "sis_mobcur",
+        0x4003F6,
+        16,
+        RAM,
+        "The four MOB stream cursors $1A8D2 appends through, one long "
+        "each at $4003F6, $4003FA, $4003FE and $400402. ONE CELL AND "
+        "NOT FOUR, because the routine advances all four by one entry "
+        "per sprite part and writes one word through each: they are "
+        "four parallel arrays indexed in lockstep, which is how the "
+        "hardware takes its motion-object parameters. $26F3E pins the "
+        "first of them in A2 for its whole body at $26F4C. The words "
+        "they point at are the position pair, the attribute and the "
+        "sequence number, in that order; diff_26f3e stages them at "
+        "$A02000, $A02080, $A02100 and $A02180 and reads the entries "
+        "back from there.",
+    ),
+    (
+        "sis_mobseq",
+        0x400406,
+        2,
+        RAM,
+        "The sequence number $1A8D2 writes through the fourth cursor "
+        "and then increments, one per emitted sprite part. A WORD: "
+        "$1A8D2 reads and writes it with move.w, and $26F3E holds its "
+        "address in A3 from $26F52. It sits between sis_mobcur's four "
+        "longs and sis_dispq, which is what fixes its width at two "
+        "rather than letting it run into either.",
+    ),
+    (
         "sis_dispq",
         0x400408,
         8,
@@ -3722,6 +3751,11 @@ CELL_VARS = {
     # and a pointer cell is already exempt from the size assert for
     # exactly that reason.
     "sis_tsearch_bounds": ("arr", "const uint16_t *", "2"),
+    # The four MOB stream cursors, as $1A8D2 advances them: each points
+    # at the next word of its own parallel array, so they are writable
+    # pointers to words rather than the const ones above.
+    "sis_mobcur": ("arr", "uint16_t *", "4"),
+    "sis_mobseq": ("u16",),
 }
 
 

@@ -427,9 +427,32 @@ def main():
         target = int(lhs, 16)
         dest = int(rhs, 16)
         sites = find_sites(img, target)
+        # ZERO DIRECT SITES IS LEGAL WHEN THE ENTRY PATCH IS ON, and
+        # $1A8D2 is why this is not a blanket refusal any more: all 23
+        # of its callers are `jsr (A4)` against the entry that $26F46
+        # loads once, so find_sites answers nothing and the entry JMP
+        # catches every one of them. That is the case patch_entry's own
+        # docstring was written for.
+        #
+        # IT STILL FAILS WITH --no-entry-patch, because then nothing at
+        # all would be rewritten and the redirect would be a silent
+        # no-op. The mirrored oracle asks for exactly that combination,
+        # so the refusal has to stay reachable rather than become a
+        # warning.
+        if not sites and args.no_entry_patch:
+            fail(
+                f"no direct JSR or JMP to ${target:05X} in the cartridge and "
+                f"--no-entry-patch leaves nothing to rewrite"
+            )
         if not sites:
-            fail(f"no direct JSR or JMP to ${target:05X} in the cartridge")
-        print(f"substitute: ${target:05X} -> ${dest:05X}, {len(sites)} call site(s)")
+            print(
+                f"substitute: ${target:05X} -> ${dest:05X}, reached only "
+                f"indirectly; the entry JMP is the whole redirect"
+            )
+        else:
+            print(
+                f"substitute: ${target:05X} -> ${dest:05X}, {len(sites)} call site(s)"
+            )
         for addr, op in sites:
             at = addr + 2 - REGION_BASE
             old = bytes(img[at : at + 4])
