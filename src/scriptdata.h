@@ -354,18 +354,27 @@ struct sis_spawn_entry {
 /* NO RECORD IS DECLARED HERE FOR sis_olist, AND ONE WAS - WRONGLY.
  *
  * The 31 records at $4001DC on a $0E stride, the ones sis_idmap's
- * pointer table indexes, ARE struct sis_extent_head in src/extents.h:
- * `{uint8_t type; uint8_t index; int16_t v[6];}` is exactly 14 bytes,
- * and src/display.c casts an idmap-resolved record straight to it. A
+ * pointer table indexes, are struct sis_extent_head:
+ * `{uint8_t type; uint8_t index; int16_t v[6];}` is exactly 14 bytes. A
  * `struct sis_olist_entry` went in here first with the same two bytes
- * and `unk_02[12]` where the existing type already names six words -
- * strictly worse, and a second name for one layout.
+ * and `unk_02[12]` where that type already names six words: strictly
+ * worse, and a second name for one layout.
  *
  * SO THE RULE IS NOT JUST "A STRIDE IS A STRUCT". It is: a stride is a
  * struct, AND the struct may already exist. Search the strides and the
  * field pairs before declaring, which here would have meant noticing
- * that 1 + 1 + 12 is the shape extents.h had all along. extents.h now
- * carries the size assert this nearly duplicated the type to get. */
+ * that 1 + 1 + 12 is that shape.
+ *
+ * WHERE IT IS NOW, AND WHY THAT CHANGES THE ADVICE. This comment used
+ * to place the type in src/extents.h and credit a cast in
+ * src/display.c. Neither file exists: the ports moved, and the
+ * declaration is old-ports/extents.h:49, which nothing in src/ includes
+ * or uses. Its size assert lives there too and therefore NEVER RUNS,
+ * old-ports being outside every build. So a routine substituted into
+ * this area does not get to reuse the type; per AGENTS.md it writes it
+ * again from the ROM, and the duplicate this comment warns about is a
+ * duplicate of something that is not here. The warning still holds for
+ * the records.h types, which are live and asserted. */
 
 SIS_CT_ASSERT(offsetof(struct sis_spawn_entry, def) == 0x2);
 SIS_CT_ASSERT(offsetof(struct sis_spawn_entry, attr) == 0x6);

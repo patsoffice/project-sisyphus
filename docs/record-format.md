@@ -14,11 +14,32 @@ at setup, and `$262B2` picks a spawn point to write back there on a
 respawn. Otherwise ROM is read-only input and the records are the
 working set.
 
-**How to read this document.** Sections 1 through 4 are the model and
-are current. Section 5 is per-type detail. Section 6 is traps that
-have cost real bugs. Section 7 is what remains open. Section 8 holds
-readings that were WRONG and are kept only so nobody re-derives them;
-nothing in sections 1 through 7 depends on it.
+**How to read this document.** Section 5 is per-type detail. Section 6
+is traps that have cost real bugs. Section 7 is what remains open.
+Section 8 holds readings that were WRONG and are kept only so nobody
+re-derives them; nothing in sections 1 through 7 depends on it.
+
+**MOST OF THIS WAS WRITTEN BEFORE THE PORTS MOVED TO `old-ports/`, and
+it shows.** Sections 1 through 4 used to say they were "current", which
+is the one claim a document cannot make about itself. Three errors had
+accumulated behind it: a struct named as living in `src/` that was
+deleted on purpose, a type described as two bytes wide ten lines above
+its own fourteen-byte definition, and an open question resting on a
+non-conflict that does conflict. Each is corrected below and recorded
+in section 8.
+
+So treat a ROUTINE NAME here as a citation, not an address. Most are
+`old-ports/` names, which `AGENTS.md` permits citing and warns may be
+wrong: `sis_foetick`, `sis_1725a`, `sis_extents`, `sis_overlap`,
+`sis_spawn`, `sis_spawnrec`, `sis_boxover`, `sis_ptrmatch`,
+`sis_pubreq`, `sis_armreset` and `sis_foestep` are all in that set, so
+grepping `src/` for one finds nothing and means nothing. A `$`-prefixed
+ROM address is the stable handle; a `struct sis_*_rec` name is live and
+checkable.
+
+What HAS been re-verified against the tree, on 2026-12-26: every stride
+in section 2's table, every struct name, and the shared-prefix claims in
+section 4. The method is in section 2.
 
 ---
 
@@ -157,6 +178,23 @@ instruction that establishes it, and the ROM side corroborates every
 one: `$1493C` holds `$60` as an immediate and adds it four times,
 `$158CC` holds `$7C`, the row driver `$10`.
 
+**NINE OF THE TEN ARE COMPILE-TIME ASSERTS, so this table is checked by
+every build rather than by this document.** `grep -n 'CT_ASSERT(sizeof'
+src/` lists them: `$E2`, `$7C`, `$60`, `$42`, `$28`, `$38`, `$10`,
+`$0C` and `$56`, each beside the struct it sizes. Name the edit that
+makes them fail: add or reorder a field in any record type. The tenth,
+`sis_extent_head`'s `$0E`, has no assert because the type is not in
+`src/` at all; see section 3.
+
+**`$24AC6` corroborates two strides at once, from a ROM TABLE rather
+than an instruction.** It is a four-entry directory of record addresses
+that `$1BC88` walks: `$400018`, `$4000FA`, `$4009A4`, `$400A20`. The
+first two are the player slots and differ by `$E2`; the last two are
+the marbles and differ by `$7C`. Atari's own data agreeing with two
+strides derived separately from two immediates is a stronger check than
+either, and `tools/romdata.py` carries the four addresses as
+`BUMP_SLOT_EXPECT` so the build fails if the table moves.
+
 ### Each array is sized to the max number of its type
 
 The array holds exactly as many records as can be live at once. The
@@ -227,6 +265,11 @@ count.
 Nor is the type dispatch a jump table. `$1B12A` opens with a chain of
 byte compares, each arm loading its own table as an immediate:
 
+**`sis_resolve` BELOW IS AN INVENTED NAME FOR A SKETCH.** No such
+routine exists in `src/` or in `old-ports/`: the block is `$1B12A`'s
+front end rewritten as C to show the shape, and the name was coined
+here. Cite `$1B12A`.
+
 ```c
 /* $1B12A's front end, which is the whole of the mechanism */
 uint32_t sis_resolve(const struct sis_extent_head *h)
@@ -249,16 +292,29 @@ table through the compare chain, the INDEX picks a record within it,
 and the result is used as a record base, at `+$3A` or `+$58` for the
 sequence cursor depending on which type it was.
 
-That is what `struct sis_extent_head` is: the two-byte pair
-`sis_spawnrec` builds on the stack and hands to `sis_boxover`, and
-why a two-byte struct is the argument to a routine about boxes.
+What the dispatch reads of `struct sis_extent_head` is just its
+two-byte HEAD, the `type`/`index` pair that `sis_spawnrec` builds on the
+stack and hands to `sis_boxover`, which is what the name records. The
+struct itself is fourteen bytes; this document used to call it "a
+two-byte struct" ten lines above its own `$0E` definition below, and
+section 8 keeps that reading.
 
 Dispatch on MODE, the `+$1A` byte, is a different mechanism;
 `$1605C` is the one that does it.
 
 ### The olist slot
 
+**THIS TYPE IS NOT IN `src/`.** It is `old-ports/extents.h:49`, and
+nothing in the tree uses it: the only mention left in live code is a
+comment in `src/scriptdata.h` that points at `src/extents.h`, a path
+that no longer exists, and credits a cast in `src/display.c`, a file
+that no longer exists either. The 31 records at `$4001DC` are real and
+so is the `$0E` stride; what is stale is where this says to find the
+declaration. A routine substituted into this area will have to write
+the type again from the ROM, per `AGENTS.md` on `old-ports/`.
+
 ```c
+/* old-ports/extents.h:49, transcribed. NOT a type in src/. */
 struct sis_extent_head {   /* $4001DC, stride $0E, 31 slots */
     uint8_t type;          /* +$00  selects the array */
     uint8_t index;         /* +$01  selects within it */
@@ -320,8 +376,28 @@ shared code, the same fields appear at the same offsets:
 | `+$24` | byte | frame counter |
 | `+$25` | byte | the counter's limit |
 
-`src/records.h` spells this as `struct sis_rec_head`, `$1C` wide,
-and every kind composes it.
+**`src/records.h` DOES NOT SPELL THIS AS `struct sis_rec_head`, and
+that type is not coming back.** It was exactly a shared-prefix struct,
+`$1C` wide, composed by five kinds, and it was deleted deliberately:
+`tools/memmap.py`'s NO_ROW note gives the reason, which is that it was a
+C shape invented so five kinds could share a signature rather than
+anything Atari wrote. `src/bump.c` records the same thing at the one
+place a port most wants it.
+
+What stands in for it is a PAIR OF ASSERTS PER FIELD, at the routine
+that needs two types to agree:
+
+```c
+SIS_CT_ASSERT(offsetof(struct sis_player_rec, vel_x)
+              == offsetof(struct sis_marble_rec, vel_x));
+```
+
+`src/bump.c` carries ten of those, one per field `$1BC88` touches, plus
+`sizeof(struct sis_player_rec) == 0xE2`. Name the edit that makes them
+fail: add a byte anywhere in the first `$59` bytes of either struct, or
+reorder a field. That is strictly better than the struct was, because it
+fails at the routine that depends on the agreement instead of asserting
+a shape nothing in the ROM has.
 
 Confirmed in three kinds whose TICK routines share no code (they do
 meet later, in `sis_extents`):
@@ -370,6 +446,57 @@ move. Fields specific to type 4:
 
 On player slots `+$14` holds the ground the record stands on, packed
 with a hop height in its high word.
+
+### `$1BC88` is the strongest evidence, and it reaches past `+$25`
+
+The three confirmations above are three routines independently agreeing.
+`$1BC88` is better than that: it is ONE routine walking records of TWO
+DIFFERENT TYPES through one address register, reading the same offsets
+on each. That is Atari treating the prefix as shared, not us noticing
+that it could be.
+
+Its directory at `$24AC6` names four records: `sis_slots[0]` and `[1]`
+at `$400018` and `$4000FA`, then `sis_marbrec[0]` and `[1]` at `$4009A4`
+and `$400A20`. One pointer, two strides, ten fields.
+
+**Three of those ten sit well past the `$1C` prefix**, which is how they
+got their names. They were `res_36`, `res_56` and `res_58` on the marble
+record until this routine proved the player record's names apply there
+too:
+
+| off | name | what |
+|---|---|---|
+| `+$36` | `support_state` | zero means the marble is unsupported |
+| `+$56` | `drag` | `$1BC88` adds `$14` to it on a hit |
+| `+$58` | `cls` | a class byte; 10 bars a collision |
+
+So the shared region is not `$1C` and then divergence. It is a prefix
+plus named fields agreeing as far as `+$58`, with the gaps between them
+reserved on one type and live on the other.
+
+### Where types 1 and 2 actually conflict
+
+Past `+$58` the two layouts stop agreeing, and they do CONFLICT rather
+than merely name different subsets. Section 7 used to say they never
+conflict below `+$74`. They do, in three places:
+
+| off | type 1, the player slot | type 2, the marble |
+|---|---|---|
+| `+$6C` | `unk_6C`, a BYTE, `$25AF4` stores 9 | `unk_6c`, a WORD, `$15AFA` writes -1 |
+| `+$6E` | `unk_6E`, a byte, `$25AFA` stores `$FF` | `path`, a 4-byte pointer |
+| `+$70` | `unk_70`, `unk_71`, both `$FF` | still inside `path` |
+| `+$72` | reserved | `path_start`, a second 4-byte pointer |
+
+A byte against a word at `+$6C` is a genuine incompatibility, not two
+names for one cell, and it is why `src/bump.c` reaches `+$6C` through a
+cast to the marble type guarded on the record not being a player. The
+earlier divergence point, `+$74`, is only where the PLAYER's windrose
+starts; by then the marble has had two pointers and two bound words.
+
+The first disagreement is earlier still and is not a conflict: at
+`+$59` the player has a live script pointer where the marble has
+fourteen reserved bytes. Reserved is not conflicting, which is the
+distinction section 7's question was missing.
 
 ---
 
@@ -873,11 +1000,15 @@ no tool could do.
 ## 7. Open questions
 
 - whether type 1's `$E2` slots are a superset of type 2's `$7C`, or
-  two layouts that happen to share a prefix. They never CONFLICT
-  below `+$74`, only name different subsets, and several pairs are
-  plainly one cell under two names; they part company at `+$74`,
-  where the player's windrose starts and the marble's `+$7A` cannot
-  fit
+  two layouts that happen to share a prefix. **SUPERSET IS NOW RULED
+  OUT**, so what is left is narrower: the two agree field for field as
+  far as `+$58`, which `$1BC88` walks both types through one pointer to
+  reach, and then CONFLICT at `+$6C`, `+$6E` and `+$72`, where a byte
+  faces a word and two bytes face a pointer. Section 4 has the table.
+  The open part is whether the agreeing region is one layout Atari
+  shared or two that were edited in step, and the conflicts do not
+  settle it: a shared head with private tails is an ordinary way to
+  write this, and so is copy and paste
 - which of the 43 drive flavors are what. `$0C` hammers, `$0A`
   vacuum, `$05` goal are established; `$03`, `$19`, `$3E` and `$B8`
   were observed with no arm at all
@@ -951,6 +1082,35 @@ through a real playthrough, since `disasm replay --movie` emitted
 only a PNG and `disasm trace --watch` took no movie. That gap is
 closed: phosphor loads a `.phmi` and reads memory, and `make
 timeline` is the result.
+
+### "Sections 1 through 4 are current"
+
+The preamble said so until 2026-12-26. Three claims behind it were
+false by then, all of them from the tree the document was written
+against, before the ports moved to `old-ports/`:
+
+- `struct sis_rec_head` was named as living in `src/records.h`. It was
+  deleted on purpose and `tools/memmap.py`'s NO_ROW note says it is not
+  coming back. Paired `offsetof` asserts replace it.
+- `struct sis_extent_head` was called "a two-byte struct" ten lines
+  above its own fourteen-byte definition. Two bytes is its head, the
+  `type`/`index` pair the dispatch compares.
+- the type for that struct was cited as `src/extents.h`, with a cast in
+  `src/display.c`. Neither file exists; the type is in
+  `old-ports/extents.h` and nothing in `src/` uses it.
+
+The lesson is not that the three were wrong. It is that a document
+cannot assert its own currency, because nothing fails when that stops
+being true. The strides in section 2 have compile-time asserts behind
+them and did NOT drift.
+
+### "Types 1 and 2 never conflict below `+$74`"
+
+Section 7 carried this while the types conflicted at `+$6C`, `+$6E` and
+`+$72`. The reading came of comparing which offsets each layout NAMES,
+where the marble's reserved blobs look like agreement; comparing the
+WIDTHS of the live fields is what shows the byte against the word.
+`src/bump.c`'s guarded cast is the code that had to know.
 
 ### Two invented names
 
