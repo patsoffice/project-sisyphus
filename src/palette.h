@@ -34,6 +34,12 @@ void sis_palette_drain(void);
  * call, written into the palette directly rather than queued. A cursor
  * of $FF is off, and a set +$D8 suppresses the slot while a score
  * award animates. */
-void sis_pulse_step(void);
+void sis_pulse_slow_step(void);
+
+/* $26C78. THE SECOND PULSE: the same walk over the same slots, reading
+ * the +$71 cursor instead of +$70, at twice the rate, into palette
+ * words 11 and 15. IT HAS NO +$D8 GATE, which is the one asymmetry
+ * between the two and the reason they are two functions. */
+void sis_pulse_fast_step(void);
 
 #endif /* SISYPHUS_PALETTE_H */

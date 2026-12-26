@@ -259,25 +259,83 @@ void sis_palette_drain(void)
  * on a record pointer compiles to, and 248 cycles of the 861 were that
  * one difference. A loop over sis_slots is worth writing this way
  * wherever the body is this small. */
-void sis_pulse_step(void)
+void sis_pulse_slow_step(void)
 {
     struct sis_player_rec *rec = &sis_slots[0];
     int8_t i = 0;
 
     while ((int16_t)i != (int16_t)sis_nslots) {
-        if (rec->pulse != 0xFFu && rec->flag_d8 == 0u) {
+        if (rec->pulse_slow != 0xFFu && rec->flag_d8 == 0u) {
             const uint32_t tab =
                 rec->index != 0u ? SIS_PULSETAB1_ADDR : SIS_PULSETAB0_ADDR;
             const uint32_t dst =
                 rec->index != 0u ? SIS_PALETTE_ADDR + 0x0Eu
                                  : SIS_PALETTE_ADDR + 0x06u;
-            const int32_t word = ((int32_t)(int8_t)rec->pulse >> 2) * 2;
+            const int32_t word = ((int32_t)(int8_t)rec->pulse_slow >> 2) * 2;
 
             at_put16(dst, at_u16(tab + (uint32_t)word));
 
-            rec->pulse++;
-            if ((int8_t)rec->pulse > 0x3F) {
-                rec->pulse = 0;
+            rec->pulse_slow++;
+            if ((int8_t)rec->pulse_slow > 0x3F) {
+                rec->pulse_slow = 0;
+            }
+        }
+
+        rec++;
+        i = (int8_t)(i + 1);
+    }
+}
+
+/* $26C78, tagged for tools/audit.py (FUN_00026c78).
+ *
+ * THE SECOND PULSE, AND A NEAR-TWIN OF THE ONE ABOVE. Same walk, same
+ * $FF guard, same two-branches-on-+$19 shape. Five things differ, and
+ * every one of them is a single instruction:
+ *
+ *   cursor      +$71 rather than +$70      $26C88 against $26BFE
+ *   gate        NONE                       $26BEE also tests +$D8
+ *   shift       asr.l #1 rather than #2     $26CAC against $26C2A
+ *   tables      sis_pulsetab2 and 3        $26C96 against $26C14
+ *   publish     palette words 11 and 15    $26CBA against $26C38
+ *   wrap        $1F rather than $3F        $26CD0 against $26C4E
+ *
+ * THE MISSING GATE IS THE ONE WORTH NOTICING. $26BEE skips a slot
+ * whose +$D8 is set, which sis_award sets while a score animates; this
+ * routine does not, so the two pulses part company exactly then. A
+ * port that factored these two into one function with flags would have
+ * to carry that asymmetry as a parameter, which is how the difference
+ * stops being visible.
+ *
+ * THE RATE FOLLOWS FROM THE SHIFT AND THE WRAP TOGETHER, not from
+ * either alone: a cursor of 32 values shifted by one indexes the same
+ * 16 words a cursor of 64 shifted by two does, so both tables are the
+ * same length and this one is walked at twice the speed. The tables
+ * are byte-identical copies of the first pair, which the map's cells
+ * say and which is the reason this cannot be told apart from $26BEE by
+ * the published VALUE alone: the differential separates them by the
+ * cursor, the destination and the rate.
+ *
+ * COST: written with the pointer walk from the start, for the reason
+ * measured on $26BEE above. */
+void sis_pulse_fast_step(void)
+{
+    struct sis_player_rec *rec = &sis_slots[0];
+    int8_t i = 0;
+
+    while ((int16_t)i != (int16_t)sis_nslots) {
+        if (rec->pulse_fast != 0xFFu) {
+            const uint32_t tab =
+                rec->index != 0u ? SIS_PULSETAB3_ADDR : SIS_PULSETAB2_ADDR;
+            const uint32_t dst =
+                rec->index != 0u ? SIS_PALETTE_ADDR + 0x1Eu
+                                 : SIS_PALETTE_ADDR + 0x16u;
+            const int32_t word = ((int32_t)(int8_t)rec->pulse_fast >> 1) * 2;
+
+            at_put16(dst, at_u16(tab + (uint32_t)word));
+
+            rec->pulse_fast++;
+            if ((int8_t)rec->pulse_fast > 0x1F) {
+                rec->pulse_fast = 0;
             }
         }
 

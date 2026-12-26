@@ -809,7 +809,15 @@ void rom3_26bee(void);
 
 __attribute__((section(".rom3_shim"))) void rom3_26bee(void)
 {
-    sis_pulse_step();
+    sis_pulse_slow_step();
+}
+
+/* $26C78: $26BEE's near-twin, no arguments either. */
+void rom3_26c78(void);
+
+__attribute__((section(".rom3_shim"))) void rom3_26c78(void)
+{
+    sis_pulse_fast_step();
 }
 
 /* $14BCE: no arguments, the answer in D0. Its one call site is $14C6C

@@ -443,8 +443,8 @@ void sis_setup(void)
 
         /* $259DA, $259DE: two separate byte stores of $FF, in that
          * order, before anything else touches the record. */
-        rec->unk_71 = 0xFF;
-        rec->pulse = 0xFF;
+        rec->pulse_fast = 0xFF;
+        rec->pulse_slow = 0xFF;
 
         /* $259F2 reads the slot's word once per axis and masks it
          * down: $259F6 shifts eight for X, $25A10 masks for Y. */

@@ -1797,6 +1797,19 @@ let rows = [
                 [0x400088, 0x04], [0x4000F0, 0x00], [0x400031, 0x00],
                 [0x40016A, 0x04], [0x4001D2, 0x00], [0x400113, 0x01]],
     },
+    #{
+        /* $26BEE's twin, armed the same way and for the same reason:
+         * both slots publishing, one by each arm. The cursor is +$71
+         * here, at $400089 and $40016B, and there is no +$D8 gate to
+         * clear. Two rows rather than one because the routines differ
+         * in their shift and their bound, so their costs are not the
+         * same measurement. */
+        "name": "26C78", "at": 0x26C78, "shim": "rom3_26c78",
+        "from": 600,
+        "arm": [[0x400396, 0x00], [0x400397, 0x02],
+                [0x400089, 0x04], [0x400031, 0x00],
+                [0x40016B, 0x04], [0x400113, 0x01]],
+    },
 ];
 
 let ONLY = "";

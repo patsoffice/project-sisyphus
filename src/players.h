@@ -232,8 +232,16 @@ struct sis_player_rec {
      * it into the palette, steps it, and wraps it past $3F. $26C04
      * compares it with $FF first and skips the slot on a match, which
      * is what $259DE and setup.c's seed are saying. */
-    uint8_t pulse;
-    uint8_t unk_71;          /* +$71  $259DA stores $FF */
+    uint8_t pulse_slow;
+    /* +$71. THE SECOND PULSE CURSOR, read by $26C78 exactly as $26BEE
+     * reads the one above it, and $FF is off here too. SLOW AND FAST
+     * NAME THE RATE, which is the only thing that differs: $26CAC
+     * shifts this cursor by ONE where $26C2A shifts the other by two,
+     * and $26CD0 wraps it at $1F where $26C4E wraps at $3F. So both
+     * walk 16 words and this one holds each word for two calls instead
+     * of four. The tables are byte-identical copies, and the
+     * destinations are palette words 11 and 15 rather than 3 and 7. */
+    uint8_t pulse_fast;
     uint8_t res_72[2];       /* +$72..$73 */
     /* THE WIND ROSE, AND THE ROM SHOWS BOTH SUBSCRIPTS. $1C408 is one
      * instruction, and its read addresses are slot+$74, +$84 and +$94:
@@ -357,10 +365,10 @@ SIS_CT_ASSERT(offsetof(struct sis_player_rec, effect_on) == 0x67);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, bonus_units) == 0x6A);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, unk_6C) == 0x6C);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, unk_6E) == 0x6E);
-SIS_CT_ASSERT(offsetof(struct sis_player_rec, pulse) == 0x70);
+SIS_CT_ASSERT(offsetof(struct sis_player_rec, pulse_slow) == 0x70);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, ori) == 0xA4);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, anim) == 0xCC);
-SIS_CT_ASSERT(offsetof(struct sis_player_rec, unk_71) == 0x71);
+SIS_CT_ASSERT(offsetof(struct sis_player_rec, pulse_fast) == 0x71);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, unk_CB) == 0xCB);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, unk_D1) == 0xD1);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, anim_tick) == 0x5F);

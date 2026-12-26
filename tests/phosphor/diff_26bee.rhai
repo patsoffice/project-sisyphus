@@ -37,6 +37,16 @@
 //
 // Neither is reachable while the routine's own wrap keeps the index
 // in range, but the port reads them the same way the ROM does.
+//
+// AND THE NEGATIVE INDEX IS NOT A CURIOSITY HERE, IT IS THE ONLY
+// VECTOR THAT CAN TELL THE TABLES APART. $20B74 and $20B94 are
+// byte-for-byte copies of $20B34 and $20B54, so a $26C78 that read
+// the first pair publishes the IDENTICAL WORD for every index the
+// wrap allows: pointing it at sis_pulsetab0 was mutated in and every
+// in-range vector passed. Only an index that reaches below the base
+// separates them, because 128 bytes below $20B74 and 128 below
+// $20B34 are different ROM. Deleting this vector would leave the
+// table choice unchecked in both routines.
 
 import "mach" as h;
 
@@ -235,5 +245,32 @@ want(h::rd16(m, 0xB00016), h::rd16(m, 0x20B74 - 128),
 want(m.read(0, 0x400018 + 113), 0x81,
      "26c78 a negative index never wraps");
 vectors += 2;
+
+// And a zero count runs no iterations here either, for the same
+// reason: $26C84 is a `bra` to the test at the bottom.
+stage(m, 0);
+h::poke8(m, 0x400018 + 113, 4);
+h::plant(m, 0x401280, 0x26C78, "26c78 none", 30, []);
+want(m.read(0, 0x400018 + 113), 4, "26c78 a zero count steps nothing");
+want(h::rd16(m, 0xB00016), 0, "26c78 a zero count publishes nothing");
+vectors += 2;
+
+// TWO PLAYERS, AND THE SECOND BY THE OTHER ARM. The $26BEE half walks
+// two records but both with +$19 clear, so nothing there shows the
+// walk carrying the per-record choice rather than making it once.
+// Here slot 1 has the flag set, so one call must publish to BOTH
+// $B00016 and $B0001E out of different tables.
+stage(m, 2);
+h::poke8(m, 0x400018 + 113, 4);
+h::poke8(m, 0x400018 + 226 + 113, 6);
+h::poke8(m, 0x400018 + 226 + 25, 1);
+h::plant(m, 0x401280, 0x26C78, "26c78 two arms", 30, []);
+want(h::rd16(m, 0xB00016), h::rd16(m, 0x20B74 + 4),
+     "26c78 slot 0 took the clear arm");
+want(h::rd16(m, 0xB0001E), h::rd16(m, 0x20B94 + 6),
+     "26c78 slot 1 took the set arm in the same call");
+want(m.read(0, 0x400018 + 113), 5, "26c78 slot 0 advanced");
+want(m.read(0, 0x400018 + 226 + 113), 7, "26c78 slot 1 advanced");
+vectors += 4;
 
 print("diff_26bee ok: " + vectors + " vectors");

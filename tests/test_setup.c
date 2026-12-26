@@ -462,8 +462,8 @@ static void group_a_one_live_slot(void)
     check(sis_tile_y == 0xFFFF, "A tile_y invalidated");
 
     check(r->unk_6E == 0xFF, "A +$6E stored");
-    check(r->pulse == 0xFF, "A +$70 stored");
-    check(r->unk_71 == 0xFF, "A +$71 stored");
+    check(r->pulse_slow == 0xFF, "A +$70 stored");
+    check(r->pulse_fast == 0xFF, "A +$71 stored");
     /* +$6F is NOT written: the ROM stores at +$6E, +$70 and +$71 and
      * skips the byte between them, which is why those are three fields
      * here rather than one array of four. */

@@ -2528,6 +2528,29 @@ CELLS = [
         "arms is a btst and a lea.",
     ),
     (
+        "sis_pulsetab2",
+        0x20B74,
+        32,
+        ROM,
+        "$26C78's pulse for the slot whose +$19 is zero, published to "
+        "$B00016. BYTE FOR BYTE sis_pulsetab0, which is worth saying "
+        "because the obvious reading of four tables is four ramps: "
+        "Atari duplicated the pair rather than pointing both routines "
+        "at one copy. What differs between the two routines is the "
+        "RATE and the destination, not the data - $26CAC shifts the "
+        "cursor by one where $26C2A shifts by two, so this pair is "
+        "walked twice as fast over half the cursor range.",
+    ),
+    (
+        "sis_pulsetab3",
+        0x20B94,
+        32,
+        ROM,
+        "$26C78's pulse for the slot whose +$19 is non-zero, published "
+        "to $B0001E, and byte for byte sis_pulsetab1. The same "
+        "duplication as sis_pulsetab2 above.",
+    ),
+    (
         "sis_access_seq",
         0x2BC5C,
         6,
