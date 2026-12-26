@@ -1778,7 +1778,7 @@ let rows = [
         // which is where it is CALLED from; what it does is dispatch
         // again, on the record's own mode. Modes 0 and 1 each run an
         // ordered pair of the routines above, mode 2 plants a sequence
-        // by kind, and nothing else does anything. squash.c carries the
+        // by kind, and nothing else does anything. t789.c carries the
         // reading, and the port is sis_t789_anim rather than the
         // sis_194ba this row named while that port sat in old-ports/.
         //
@@ -1797,14 +1797,14 @@ let rows = [
         "probes": 40,
         // TEETH, AND THEY WERE EARNED THE HARD WAY: this row failed on
         // probe 35 with the head still Atari's, for 13 bytes, and the
-        // finding is written up in squash.c. With both routines ours it
+        // finding is written up in t789.c. With both routines ours it
         // agrees 40 for 40, and inverting the dispatch's pair order
         // fails host group S1.
         "density": "40 probes from frame 9040, all writing",
     },
     #{
         // $1960E, mode 0's head, which lands with the dispatch above it
-        // and for its sake: see squash.c. Same window and the same
+        // and for its sake: see t789.c. Same window and the same
         // reasoning as $194BA, and the two rows are not redundant - this
         // one plants the head directly, so its probes carry the record
         // states the dispatch happened to be holding rather than only

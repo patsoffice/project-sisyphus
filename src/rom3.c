@@ -49,7 +49,7 @@
 #include "pace.h"
 #include "rng.h"
 #include "score.h"
-#include "squash.h"
+#include "t789.h"
 #include "sndcue.h"
 #include "spawnpoint.h"
 
@@ -580,7 +580,7 @@ rom3_194ba(struct sis_t789_rec *rec)
 
 /* $1960E: one t789 record at $4(SP). ONE CALL SITE, $194E8, which is now
  * our own dispatch and reaches the port as a C call; the entry patch is
- * for nothing but completeness. src/squash.c says why the two had to be
+ * for nothing but completeness. src/t789.c says why the two had to be
  * substituted together. */
 void rom3_1960e(struct sis_t789_rec *rec);
 

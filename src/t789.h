@@ -1,10 +1,10 @@
-/* $1924E: the marble squashing level 5's creatures.
+/* Types 7, 8 and 9: level 5's creatures, their movement and their death.
  * Copyright (C) 2026.
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
 
-#ifndef SISYPHUS_SQUASH_H
-#define SISYPHUS_SQUASH_H
+#ifndef SISYPHUS_T789_H
+#define SISYPHUS_T789_H
 
 #include <stdint.h>
 
@@ -21,13 +21,13 @@ void sis_t789_squash(struct sis_player_rec *rec);
 
 /* $194BA. One t789 record, pushed bare at all five call sites. Modes 0
  * and 1 each run a pair of ROM routines, mode 2 plants a sequence by
- * kind, and every other mode returns. squash.c says why a negative mode
+ * kind, and every other mode returns. t789.c says why a negative mode
  * matters. */
 struct sis_t789_rec;
 void sis_t789_anim(struct sis_t789_rec *rec);
 
 /* $1960E. The head of the dispatch's mode 0 arm, and its only caller is
- * that arm. It picks the byte at +$26 and runs $19692. squash.c says why
+ * that arm. It picks the byte at +$26 and runs $19692. t789.c says why
  * it could not stay Atari's once $194BA stopped being so. */
 void sis_t789_mode0(struct sis_t789_rec *rec);
 
@@ -43,4 +43,4 @@ void sis_t789_steer(struct sis_t789_rec *rec);
  * nearest live marble. One call site, in the dispatch above. */
 void sis_t789_chase(struct sis_t789_rec *rec);
 
-#endif /* SISYPHUS_SQUASH_H */
+#endif /* SISYPHUS_T789_H */

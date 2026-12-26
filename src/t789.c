@@ -1,14 +1,14 @@
-/* $1924E: the marble squashing level 5's creatures.
+/* Types 7, 8 and 9: level 5's creatures, their movement and their death.
  * Copyright (C) 2026.
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
- * See squash.h for the argument, and docs/record-format.md for what the
+ * See t789.h for the argument, and docs/record-format.md for what the
  * nine records are and where their kinds come from.
  */
 
 #include <stdint.h>
 
-#include "squash.h"
+#include "t789.h"
 
 #include "memmap.h"
 #include "mobrec.h"

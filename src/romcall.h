@@ -134,7 +134,7 @@ static inline void sis_rom_26f3e(void)
 }
 
 /* THE T789 MOVEMENT FAMILY'S REMAINING ROM ROUTINES. All three of
- * $194BA's arms are now ours, in squash.c, and what is left here is
+ * $194BA's arms are now ours, in t789.c, and what is left here is
  * what those arms call: the second heading search and the two routines
  * both searches turn around. Each takes one t789 record pushed bare. */
 struct sis_t789_rec;

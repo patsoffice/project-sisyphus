@@ -1,4 +1,4 @@
-/* $1924E, on the host: the two gates, the thresholds and the payout.
+/* Types 7, 8 and 9 on the host: the gates, the thresholds and the payout.
  * Copyright (C) 2026.
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
@@ -20,7 +20,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "squash.h"
+#include "t789.h"
 
 #include "memmap.h"
 #include "mobrec.h"
@@ -36,7 +36,7 @@ static int n_cue;
 static int32_t cue[8];
 
 /* THE FOLD IS OURS NOW, so there is no call left to count: $194BA is
- * sis_t789_anim in squash.c and the groups below read the records
+ * sis_t789_anim in t789.c and the groups below read the records
  * instead. Every record's sequence pointer is parked at a sentinel
  * before each call, and a fold is the only thing in this file that
  * moves one: mode 2 plants by kind, and the squash then puts its own
@@ -1182,6 +1182,6 @@ int main(void)
      * above calls it. */
     assert(n_28e3c == 0);
 
-    printf("test_squash: ok\n");
+    printf("test_t789: ok\n");
     return 0;
 }
