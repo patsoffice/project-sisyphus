@@ -176,3 +176,31 @@ void sis_drive_project(struct sis_drive_rec *rec)
     /* $13440: and the frame is now the one shown. */
     rec->anim_shown = rec->anim;
 }
+
+/* $12D46, tagged for tools/audit.py (FUN_00012d46).
+ *
+ * FOURTEEN INSTRUCTIONS, and the whole of it is the sentinel. $12D6E
+ * answers a record ADDRESS or -1, both in D0, and $12D56 compares the
+ * FULL LONG against -1 rather than testing its sign.
+ *
+ * WHICH MAKES NO DIFFERENCE ON ANY REACHABLE INPUT, and saying so is
+ * worth more than implying a hazard. sis_drivetab holds 25 fixed
+ * addresses, $400A9C to $4012AC on a $56 stride, every one of them
+ * positive, so `>= 0` and `!= -1` agree on all 26 values D0 can carry
+ * here. The long compare is kept because it is what the ROM does, not
+ * because a sign test would be wrong; a teeth run found the two
+ * indistinguishable and the mutation was dropped as unreachable
+ * rather than left looking uncaught.
+ *
+ * THE RECORD IS NOT RE-READ. $12D48 saves the caller's long in D2
+ * across the search and $12D5A pushes it back, so the script that
+ * lands at +$3A is the one the caller passed and not anything $12D6E
+ * leaves behind. */
+void sis_drive_plant(int32_t script)
+{
+    const int32_t rec = sis_rom_12d6e();
+
+    if (rec != -1) {
+        sis_drive_op(SIS_AS(struct sis_drive_rec, (uint32_t)rec), 0, script);
+    }
+}

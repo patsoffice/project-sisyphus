@@ -1,5 +1,5 @@
 // diff_12d46.rhai - ROM-vs-C differential for the $12D46
-// record planter. Pokes the +0x18 status bytes of the 25
+// record planter, ported as sis_drive_plant in src/drive.c. Pokes the +0x18 status bytes of the 25
 // live records, calls the entry with the pointer argument,
 // then asserts the planted record fields, or their silence
 // when the table is full. Throws on mismatch.
@@ -20,6 +20,11 @@
 // sis_recctl and the script pins memory only.
 
 import "mach" as h;
+
+// WHAT THIS FILE WAS BEFORE: a ROM characterization test, green against
+// the stock set for as long as $12D46 was unported, so both vectors
+// below were checked against Atari's own behavior first.
+let m = open_lenient("marblemadness", "build/romset-mod");
 
 // Poke the +0x18 bytes of all 25 records, clearing only
 // the keep-th.

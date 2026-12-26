@@ -1992,6 +1992,21 @@ let rows = [
         "name": "26F3E", "at": 0x26F3E, "shim": "rom3_26f3e",
         "from": 900, "args": [],
     },
+    #{
+        /* $12D46, AND THE NUMBER IS MOSTLY NOT OURS. Fourteen
+         * instructions around two calls: $12D6E, which is still
+         * Atari's and which BOTH runs enter through the same reverse
+         * entry, and sis_drive_op, which is ours already and has its
+         * own row. What is left to measure is a sentinel test and
+         * three pushes, so a ratio near 1.00x here says the wrapper
+         * costs nothing and nothing more than that.
+         *
+         * MEASURED BECAUSE THE RULE SAYS TO, and recorded with this
+         * caveat so the figure is not read as covering the chain. The
+         * argument is the script pointer diff_12d46.rhai uses. */
+        "name": "12D46", "at": 0x12D46, "shim": "rom3_12d46",
+        "from": 600, "args": [0x1D854],
+    },
 ];
 
 let ONLY = "";

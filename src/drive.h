@@ -27,6 +27,15 @@
  * would inline either half. The arity is Atari's, though, and a shim has
  * to match it, so the split would have to be undone at the boundary. */
 void sis_drive_op(struct sis_drive_rec *rec, int32_t op, int32_t arg);
+/* $12D46. ARM THE FIRST FREE DRIVE RECORD with a script, and do nothing
+ * at all when none is free. Two calls and a sentinel test: $12D6E finds
+ * the record, and unless it answers -1 the record is handed to
+ * sis_drive_op's sub-op 0 with the caller's long.
+ *
+ * THE ANSWER IS DEAD. The ROM leaves $12D6E's residue in D0 on the hit
+ * path and -1 on a miss, and its only caller at $13012 reads neither,
+ * so this is void and the differential pins memory only. */
+void sis_drive_plant(int32_t script);
 
 /* $13334. WHERE A DRIVE RECORD LANDS ON SCREEN: the world position
  * becomes the packed isometric pair at +$4E, the column being y less x

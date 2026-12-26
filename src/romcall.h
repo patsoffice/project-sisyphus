@@ -131,6 +131,20 @@ static inline void sis_rom_160d4(int32_t rec)
     SIS_ROM_FN(0x160D4u, void (*)(int32_t))(rec);
 }
 
+/* $12D6E, THE FIRST-FREE DRIVE RECORD SCAN. No arguments, and it
+ * answers the RECORD'S ADDRESS in D0 or -1 when all 25 are busy, which
+ * is why the sentinel is compared as a long rather than tested for
+ * sign: an address and a failure share the register.
+ *
+ * IT IS SMALL AND IT HAS ITS OWN DIFFERENTIAL, so it is a candidate in
+ * its own right rather than a permanent frontier entry; porting it
+ * would turn $12D46's one new entry into none. Left here because
+ * $12D46 is what was asked for. */
+static inline int32_t sis_rom_12d6e(void)
+{
+    return SIS_ROM_FN(0x12D6Eu, int32_t (*)(void))();
+}
+
 /* THE T789 MOVEMENT FAMILY'S REMAINING ROM ROUTINES. All three of
  * $194BA's arms are now ours, in mini.c, and what is left here is
  * what those arms call: the second heading search and the two routines
@@ -183,6 +197,7 @@ struct sis_player_rec;
  * callees with identical state. */
 void sis_rom_23c(int32_t sound);
 void sis_rom_160d4(int32_t rec);
+int32_t sis_rom_12d6e(void);
 struct sis_marble_rec;
 struct sis_actor_rec;
 struct sis_mini_rec;

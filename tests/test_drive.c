@@ -49,6 +49,20 @@ void sis_display_build(void)
     n_26f3e++;
 }
 
+/* $12D6E, THE FREE-RECORD SCAN, stubbed so this file can drive
+ * sis_drive_plant's sentinel from both sides: a host has no ROM and
+ * romcall.h declares this without defining it. The answer is what the
+ * test sets, so -1 and a real record are both reachable, which is the
+ * whole of what $12D46 decides. */
+static int n_12d6e;
+static int32_t free_rec;
+
+int32_t sis_rom_12d6e(void)
+{
+    n_12d6e++;
+    return free_rec;
+}
+
 void sis_frame_wait(void)
 {
     n_wait++;
@@ -589,6 +603,34 @@ int main(void)
      * across every case above. */
     assert(n_26f3e == 0);
     assert(n_wait == 0);
+
+    /* $12D46. THE SENTINEL, FROM BOTH SIDES. A -1 from the scan must
+     * leave the record untouched, and an address must reach sub-op 0
+     * with the CALLER's script: the ROM saves it in D2 across the
+     * search, so a port reading it back from the scan's answer would
+     * pass this only by accident. */
+    {
+        struct sis_drive_rec *r = stage(REC_AT, 0, 0);
+
+        r->status = 0x5A;
+        r->mode = 0x5B;
+        r->script_park = 0xDEADBEEFu;
+        free_rec = -1;
+        n_12d6e = 0;
+        sis_drive_plant(0x1D854);
+        assert(n_12d6e == 1);
+        assert(r->status == 0x5A);
+        assert(r->mode == 0x5B);
+        assert(r->script_park == 0xDEADBEEFu);
+
+        free_rec = (int32_t)REC_AT;
+        n_12d6e = 0;
+        sis_drive_plant(0x1D854);
+        assert(n_12d6e == 1);
+        assert(r->status == 1);
+        assert(r->mode == 3);
+        assert(r->script_park == 0x1D854u);
+    }
 
     printf("test_drive: ok\n");
     return 0;

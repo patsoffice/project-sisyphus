@@ -834,6 +834,15 @@ __attribute__((section(".rom3_shim"))) int32_t rom3_28c38(struct sis_timer *t)
     return sis_timer_tick(t);
 }
 
+/* $12D46: one long argument, the script. Its one call site is $13012
+ * inside $12FD0, which is still Atari's. */
+void rom3_12d46(int32_t script);
+
+__attribute__((section(".rom3_shim"))) void rom3_12d46(int32_t script)
+{
+    sis_drive_plant(script);
+}
+
 /* $1AA38: three long arguments, pushed flag-ref-pointer, of which the
  * first two are read as words only. Its one call site is $1A5DE inside
  * $1A444, which is still Atari's, so this entry is live. */
