@@ -345,10 +345,17 @@ rewrite, so read it first rather than last.
 
 What may not come across is the SHAPE. A ROUTINE IS WRITTEN FROM THE
 ROM, NEVER BY EDITING THE COPY IN `old-ports/`. Improving a
-transcription is how every artifact in `docs/cleanup-intent.md` arrived:
-a context struct of addresses, a byte blob where a field belongs, a
-fixture staging an image at an address it chose. Each looks locally
-reasonable, which is why only replacing the whole body gets rid of it.
+transcription is how these arrive: a bare address passed as an integer,
+a `mem` base plus an offset, a byte blob where a wide field belongs, a
+context struct carrying addresses, a shift standing in for structure, a
+register name as a variable name, and a fixture staging an image at an
+address it chose. Each looks locally reasonable, which is why only
+replacing the whole body gets rid of it.
+
+That list was a document of its own, and it is gone with the port it
+described: cleaning that port up was abandoned because starting over
+from the ROM was cheaper than fixing it. The measurements it carried are
+in `docs/codegen-measurements.md`.
 
 Verify before a cited fact enters new code. Some names in there are
 wrong: `state_addr` was read as a game state for months when `$400394`

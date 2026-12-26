@@ -61,6 +61,11 @@
  * clang-tidy does not enable clang-diagnostic-*, and .clangd
  * suppresses unknown-attributes, so neither reports it. Nothing but
  * GCC compiles this tree. */
+/* The `aligned(2)` half is NOT optional and has nothing to do with byte
+ * order: without it a wide member pads to its natural alignment and the
+ * offset asserts fire. Packing the WHOLE struct instead costs 31
+ * instructions where a packed member costs 4, measured on m68k with
+ * this project's flags. docs/codegen-measurements.md has the table. */
 #define SIS_BE_STRUCT __attribute__((scalar_storage_order("big-endian")))
 #define SIS_BE __attribute__((packed, aligned(2)))
 

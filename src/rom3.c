@@ -25,8 +25,9 @@
  * A RETURNING ROUTINE brings three things: the routine itself in src/,
  * its shim here, and its row in the oracle table. It is written from
  * Ghidra and the map, never by editing the copy in old-ports/ - see
- * docs/cleanup-intent.md, "The discipline around the work", for why
- * that rule is the one the rest depends on.
+ * AGENTS.md, "old-ports (this repo's own transcription)", for why that
+ * rule is the one the rest depends on and for the shapes that arrive
+ * when it is broken.
  */
 
 #include "heightfield.h"
