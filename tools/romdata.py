@@ -148,6 +148,12 @@ SIGHTPAIR_LEN = 17
 SIGHTSHAPE_STEEP = 0x6CE0
 
 SNDCUE_BASE = 0x1ECCA
+# THE THREE BIASES, SPELLED THE WAY src/romdata.h SPELLS THEM so the
+# two files can be read against each other. check_sndcue_bases below is
+# what makes them mean anything: each is recomputed against the ROM's
+# own arithmetic at the base its routine uses.
+SNDCUE_BIAS2 = 0x86
+SNDCUE_BIAS3 = 0xAA
 SNDCUE_LEN = 0x100
 SNDCUE_BIAS = 0x80
 # Where Atari's own entries begin, as an index into the array above.
@@ -435,6 +441,48 @@ DERIVED = [
 # Six levels because the table is 24 bytes and ends exactly where
 # sis_ringoffs begins at $1EF32 - the same two-tables-meeting evidence
 # the map already records for that cell.
+# $1365C'S SIX PER-LEVEL CROSSING LISTS, and the two respawn
+# coordinate tables that follow them in the cartridge.
+#
+# THE THREE BASES CHAIN: six longs from $1EB16 end exactly at $1EB2E,
+# six bytes from there end exactly at $1EB34, and six more end at
+# $1EB3A, where a table nothing here reads begins. The chain constrains
+# the level count and both byte bases, but it compares three constants
+# this file wrote, so the check that carries the weight is the one
+# against the DATA: every list's terminator must land exactly on the
+# next list's directory pointer, which compares the walk with the
+# directory and nothing with itself.
+CROSSING_ADDR = 0x1EB16
+CROSSING_LEVELS = 6
+CROSSING_STRIDE = 6
+CROSSING_TERMINATOR = 0xFF
+CROSSING_SPAWN_X = 0x1EB2E
+CROSSING_SPAWN_Y = 0x1EB34
+CROSSING_AFTER = 0x1EB3A
+
+# EVERY RECORD'S SIXTH BYTE IS ZERO. The stride is six and five bytes
+# are read, so the last is padding; checking it is how a stride misread
+# as five or seven is caught, every other field still looking sane.
+CROSSING_PAD = 0
+
+# SPOT VALUES, one per level, read from the cartridge and written here
+# by hand. A base off by a record keeps the walk working and changes
+# every one of these.
+CROSSING_SPOT = {
+    (0, 0): (0xD5, 0x3C, 0x36, 0x00, 0x01),
+    (1, 0): (0xF1, 0x19, 0x12, 0x00, 0x01),
+    (2, 0): (0xD6, 0x20, 0x2B, 0x00, 0x01),
+    (3, 0): (0xE1, 0x24, 0x23, 0x00, 0x1E),
+    (4, 0): (0xED, 0x11, 0x16, 0x06, 0xFF),
+    (5, 0): (0x1E, 0xE1, 0x20, 0x00, 0x01),
+}
+
+# THE RESPAWN COORDINATES, which $13822 and $13854 shift into the high
+# word of the position longs. Spot-checked against the cartridge: level
+# 0 is the only one whose x is 2 and level 5 the only one whose x is 1.
+CROSSING_SPAWN_X_EXPECT = (0x02, 0x00, 0x00, 0x00, 0x00, 0x01)
+CROSSING_SPAWN_Y_EXPECT = (0x00, 0x02, 0x02, 0x02, 0x02, 0x00)
+
 RESPAWNTAB = 0x1EF1A
 RESPAWN_LEVELS = 6
 RESPAWN_STRIDE = 4
@@ -454,8 +502,16 @@ def be32(buf, at):
     return (buf[at] << 24) | (buf[at + 1] << 16) | (buf[at + 2] << 8) | buf[at + 3]
 
 
+BYTE_MAX = 0x7F
+
+
 def be16(buf, at):
     return (buf[at] << 8) | buf[at + 1]
+
+
+def s8(v):
+    """A byte read as the 68010 reads it with ext.w: signed."""
+    return v - 0x100 if v > BYTE_MAX else v
 
 
 def be16s(buf, at):
@@ -1133,6 +1189,37 @@ def emit_sighttabs(img, out, check):
     return SIGHTROW_ROWS * SIGHTROW_STRIDE + FIRSTBIT_LEN + 4 * SIGHTPAIR_LEN
 
 
+def check_sndcue_bases():
+    """The three bases three routines read this one table at.
+
+    $13966 computes $1EF42 + (attr - $1E) * 4, $12896 computes
+    $1EF5A + (region - $1E) * 4 six longs further along, and $1365C
+    computes $1EF72 + index * 4 thirty-six longs past that, its index
+    being a PLAYER INDEX rather than a region. Each is checked by
+    recomputing the ROM's arithmetic against this array's own index,
+    over a range wider than the hardware produces: what that catches is
+    a bias that is wrong, not an index out of range.
+
+    NAME THE EDIT THAT MAKES IT FAIL: change any of the three biases or
+    move SNDCUE_BASE. A stride of six longs between two bases is exactly
+    the error neither the transcription nor the A/B rows can see, both
+    reading whatever this arithmetic names.
+    """
+    for base, bias, origin, who, probes in (
+        (0x1EF42, SNDCUE_BIAS, 0x1E, "$13966", (-0x80, -1, 0, 0x0A, 0x1E, 0x7F)),
+        (0x1EF5A, SNDCUE_BIAS2, 0x1E, "$12896", (-0x80, -1, 0, 0x1E, 0x23, 0x7F)),
+        (0x1EF72, SNDCUE_BIAS3, 0, "$1365C", (-0x80, -1, 0, 1, 0x55, 0x7F)),
+    ):
+        for i in probes:
+            rom = base + (i - origin) * 4
+            ours = SNDCUE_BASE + (i + bias) * 4
+            if rom != ours:
+                fail(
+                    f"index {i}: {who} reads ${rom:05X} but the table "
+                    f"would be indexed at ${ours:05X}"
+                )
+
+
 def emit_sndcue(img, out, check):
     """$13966's spawn-cue sounds, and the three tables its index runs into."""
     got = [be32(img, SNDCUE_BASE + 4 * i) for i in range(SNDCUE_LEN)]
@@ -1149,35 +1236,7 @@ def emit_sndcue(img, out, check):
                 f"0x{at_attr(attr):08X}, expected 0x{want:08X}"
             )
 
-    # THE BIAS, CHECKED AGAINST THE ROM'S OWN ARITHMETIC. The routine
-    # computes $1EF42 + (attr - $1E) * 4; this array is read at
-    # SNDCUE_BASE + (attr + SNDCUE_BIAS) * 4. Those must be the same
-    # address for every attr, and one mismatch here is the whole table
-    # off by a stride.
-    for attr in (-0x80, -1, 0, 0x0A, 0x1E, 0x7F):
-        rom = 0x1EF42 + (attr - 0x1E) * 4
-        ours = SNDCUE_BASE + (attr + SNDCUE_BIAS) * 4
-        if rom != ours:
-            fail(
-                f"attr {attr}: the ROM reads ${rom:05X} but the table "
-                f"would be indexed at ${ours:05X}"
-            )
-
-    # AND THE SECOND BASE, $12896's. Opcode $12 computes
-    # $1EF5A + (region - $1E) * 4, which is the same table six entries
-    # further along, so the port's bias is SNDCUE_BIAS + 6 and not
-    # SNDCUE_BIAS. Checked the same way and for the same reason: a stride
-    # of six longs between two bases is exactly the error neither the
-    # transcription nor the A/B rows can see, both reading whatever this
-    # arithmetic names.
-    for region in (-0x80, -1, 0, 0x1E, 0x23, 0x7F):
-        rom = 0x1EF5A + (region - 0x1E) * 4
-        ours = SNDCUE_BASE + (region + SNDCUE_BIAS + 6) * 4
-        if rom != ours:
-            fail(
-                f"region {region}: $12896 reads ${rom:05X} but the table "
-                f"would be indexed at ${ours:05X}"
-            )
+    check_sndcue_bases()
 
     # THE OVERLAP, CHECKED AND NOT CLAIMED. sis_respawntab's six longs are
     # generated from RESPAWNTAB a few hundred lines above, so this
@@ -1815,6 +1874,190 @@ def emit_step_tables(img, out, check):
         f"romdata: wrote {name}, {STEP_COUNT} heading(s) from "
         f"${STEPX_ADDR:05X} and ${STEPY_ADDR:05X}"
     )
+    return total
+
+
+def check_crossing_lists(img, lists, ends):
+    """The six lists against the directory and against each record's shape.
+
+    NAME THE EDIT THAT MAKES IT FAIL: move CROSSING_ADDR by a byte, read
+    the directory little-endian, take the stride as five or seven, or
+    end a list on either region byte alone rather than on both.
+    """
+    for lv in range(CROSSING_LEVELS - 1):
+        if ends[lv] != lists[lv + 1][1]:
+            fail(
+                f"crossing list {lv} ends at ${ends[lv]:05X} but list "
+                f"{lv + 1} starts at ${lists[lv + 1][1]:05X}: the walk and "
+                "the directory disagree"
+            )
+    for lv, ptr, recs in lists:
+        for i, r in enumerate(recs):
+            if r[5] != CROSSING_PAD:
+                fail(
+                    f"crossing list {lv} record {i} at "
+                    f"${ptr + i * CROSSING_STRIDE:05X} has ${r[5]:02X} in its "
+                    f"sixth byte, expected ${CROSSING_PAD:02X}: the stride is "
+                    "not six"
+                )
+        for i, r in enumerate(recs[:-1]):
+            start = abs(s8(r[0])) if s8(r[0]) < 0 else abs(s8(r[1]))
+            if start > s8(r[2]):
+                fail(
+                    f"crossing list {lv} record {i} spans "
+                    f"{start} to {s8(r[2])}, which is empty: the axis byte or "
+                    "the limit is misread"
+                )
+    for (lv, i), want in CROSSING_SPOT.items():
+        got = lists[lv][2][i][:5]
+        if got != want:
+            fail(
+                f"crossing list {lv} record {i} is "
+                + " ".join(f"${b:02X}" for b in got)
+                + ", expected "
+                + " ".join(f"${b:02X}" for b in want)
+            )
+
+
+def check_crossing_spawn(img):
+    """The two respawn byte tables, and the chain the three bases form.
+
+    NAME THE EDIT THAT MAKES IT FAIL: give either base the other's
+    address, or read seven levels from the directory.
+    """
+    if CROSSING_ADDR + CROSSING_LEVELS * 4 != CROSSING_SPAWN_X:
+        fail(
+            f"{CROSSING_LEVELS} longs from ${CROSSING_ADDR:05X} do not end at "
+            f"the x table at ${CROSSING_SPAWN_X:05X}"
+        )
+    if CROSSING_SPAWN_X + CROSSING_LEVELS != CROSSING_SPAWN_Y:
+        fail(
+            f"the x table at ${CROSSING_SPAWN_X:05X} does not end at the y "
+            f"table at ${CROSSING_SPAWN_Y:05X} on {CROSSING_LEVELS} bytes"
+        )
+    if CROSSING_SPAWN_Y + CROSSING_LEVELS != CROSSING_AFTER:
+        fail(
+            f"the y table at ${CROSSING_SPAWN_Y:05X} does not end at "
+            f"${CROSSING_AFTER:05X}"
+        )
+    xs = tuple(img[CROSSING_SPAWN_X + i] for i in range(CROSSING_LEVELS))
+    ys = tuple(img[CROSSING_SPAWN_Y + i] for i in range(CROSSING_LEVELS))
+    if xs != CROSSING_SPAWN_X_EXPECT:
+        fail(
+            "the respawn x table is "
+            + " ".join(f"${b:02X}" for b in xs)
+            + ", expected "
+            + " ".join(f"${b:02X}" for b in CROSSING_SPAWN_X_EXPECT)
+        )
+    if ys != CROSSING_SPAWN_Y_EXPECT:
+        fail(
+            "the respawn y table is "
+            + " ".join(f"${b:02X}" for b in ys)
+            + ", expected "
+            + " ".join(f"${b:02X}" for b in CROSSING_SPAWN_Y_EXPECT)
+        )
+    return xs, ys
+
+
+def emit_crossing_lists(img, out, check):
+    """$1365C's six per-level region-crossing lists, as C arrays.
+
+    $1EB16 holds one long per level; each points at a list of six-byte
+    records, and a record whose BOTH region bytes are -1 ends it. A
+    record is a signed x byte, a signed y byte, a limit byte, two region
+    bytes and a pad.
+
+    THE TERMINATOR IS EXAMINED BEFORE IT IS RECOGNIZED. $1394A tests for
+    it at the BOTTOM of the walk, so the last record goes through the
+    crossing test like any other. It cannot match: its x byte is -1, so
+    the span runs from 1 to its limit of -1 and the scan runs zero
+    times. That is why a list can end this way at all.
+    """
+    lists = []
+    ends = []
+    for lv in range(CROSSING_LEVELS):
+        ptr = be32(img, CROSSING_ADDR + lv * 4)
+        recs = []
+        at = ptr
+        while True:
+            if at + CROSSING_STRIDE > len(img):
+                fail(
+                    f"crossing list {lv} from ${ptr:05X} runs off the "
+                    f"cartridge at ${at:05X} without a terminator"
+                )
+            r = tuple(img[at : at + CROSSING_STRIDE])
+            recs.append(r)
+            at += CROSSING_STRIDE
+            if r[3] == CROSSING_TERMINATOR and r[4] == CROSSING_TERMINATOR:
+                break
+        lists.append((lv, ptr, recs))
+        ends.append(at)
+
+    check_crossing_lists(img, lists, ends)
+    xs, ys = check_crossing_spawn(img)
+
+    total = sum(len(r) for _, _, r in lists) * CROSSING_STRIDE
+    total += 2 * CROSSING_LEVELS
+    if check:
+        counts = ", ".join(str(len(r) - 1) for _, _, r in lists)
+        print(
+            f"romdata: sis_crossing ${CROSSING_ADDR:05X}, {CROSSING_LEVELS} "
+            f"lists, {counts} live records, {total} bytes, transcribed; every "
+            f"list ending exactly where the next begins and every sixth byte "
+            f"zero"
+        )
+        return total
+
+    lines = [
+        "/* Generated by tools/romdata.py. Do not edit, do not commit:",
+        " * this is ROM data and atari-assets/ is gitignored.",
+        " *",
+        " * $1365C's per-level region-crossing lists and the two respawn",
+        " * coordinate tables that follow them, read out of the cartridge",
+        " * and emitted with the record type romdata.h declares.",
+        " *",
+        " * SPDX-License-Identifier: GPL-2.0-or-later",
+        " */",
+        '#include "../src/romdata.h"',
+        "",
+    ]
+    for lv, ptr, recs in lists:
+        lines.append(f"/* Level {lv}, from ${ptr:05X} in the cartridge. */")
+        lines.append(f"static const struct sis_crossing crossing_lvl{lv}[] = {{")
+        for r in recs:
+            last = r[3] == CROSSING_TERMINATOR and r[4] == CROSSING_TERMINATOR
+            tail = "  /* terminator */" if last else ","
+            lines.append(
+                f"    {{ (int8_t)0x{r[0]:02X}, (int8_t)0x{r[1]:02X}, "
+                f"(int8_t)0x{r[2]:02X}, 0x{r[3]:02X}, 0x{r[4]:02X}, "
+                f"0x{r[5]:02X} }}{tail}"
+            )
+        lines.append("};")
+        lines.append("")
+
+    lines.append("/* THE DIRECTORY IS A C ARRAY NOW, not six big-endian longs")
+    lines.append(" * at $1EB16. */")
+    lines.append(
+        f"const struct sis_crossing *const sis_crossing[{CROSSING_LEVELS}] = {{"
+    )
+    for lv, _, _ in lists:
+        lines.append(f"    crossing_lvl{lv},")
+    lines.append("};")
+    lines.append("")
+    lines.append("/* $1EB2E and $1EB34, the respawn tile per level. */")
+    lines.append(f"const uint8_t sis_crossing_spawn_x[{CROSSING_LEVELS}] = {{")
+    lines.append("    " + ", ".join(f"0x{b:02X}" for b in xs) + ",")
+    lines.append("};")
+    lines.append("")
+    lines.append(f"const uint8_t sis_crossing_spawn_y[{CROSSING_LEVELS}] = {{")
+    lines.append("    " + ", ".join(f"0x{b:02X}" for b in ys) + ",")
+    lines.append("};")
+    lines.append("")
+
+    name = os.path.join(out, "romdata_crossing.h")
+    with open(name, "w", encoding="utf-8") as fh:
+        fh.write("\n".join(lines))
+    print(f"romdata: wrote {name}, {CROSSING_LEVELS} list(s) from ${CROSSING_ADDR:05X}")
     return total
 
 
@@ -2919,6 +3162,7 @@ def main():
     emit_award_tables(img, args.out, args.check)
     emit_rlink_tables(img, args.out, args.check)
     emit_enemy_tables(img, args.out, args.check)
+    emit_crossing_lists(img, args.out, args.check)
 
 
 if __name__ == "__main__":

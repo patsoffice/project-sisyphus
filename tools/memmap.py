@@ -1599,8 +1599,10 @@ CELLS = [
         "only writer, at $1220C, in the same routine that saves the "
         "position at $121EA, and $160F6 reads it at $16130 only to "
         "take `this minus sis_tile_x` and test the difference against "
-        "1 and -1 - so the pair names WHICH BOUNDARY was crossed, not "
-        "a position. $1365C, $1B5C2 and $29CCE read it the same way.",
+        "1 and -1. $1B5C2 and $29CCE read it the same way. $1365C DOES "
+        "NOT: it compares this cell whole against a boundary record's "
+        "own tile byte, so the pair is a POSITION there and the earlier "
+        "claim that every reader differences it was wrong.",
     ),
     (
         "sis_prev_tile_y",
@@ -3429,6 +3431,19 @@ CELL_VARS = {
     "sis_level": ("u16",),
     "sis_tile_x": ("u16",),
     "sis_tile_y": ("u16",),
+    # SIGNED, AND THE TWO ABOVE ARE NOT. Both readings are the ROM's and
+    # they differ: $16130 takes `prev minus current` and tests it
+    # against -1, which needs the sign, while $121B8 writes the pair
+    # from an `asr.l #19` of a position that can be negative.
+    #
+    # THE CURRENT PAIR STAYS UNSIGNED because its own rows said so
+    # before anything read them and changing a committed choice here
+    # would be churn; a reader that needs them signed casts, which is
+    # what $13704's `movea.w` does to sis_tile_x anyway. $121B8 plants
+    # $FFFF in that cell at $121FC, so the difference between the two
+    # readings is reachable and not theoretical.
+    "sis_prev_tile_x": ("i16",),
+    "sis_prev_tile_y": ("i16",),
     # THE THREE CELLS $262B2 ANSWERS AND $2591A READS BACK. Longs for the
     # first two from the instructions on both sides: $262C2 and $2635A
     # write with `move.l`, and $25928 and $25936 read with `move.l` and
@@ -3997,6 +4012,11 @@ NO_ROW = {
     "src/mobrec.h carries the extent evidence",
     "sis_oridesc": "INNER: one of the four segment descriptors at a slot's "
     "+$A4, pinned by sis_player_rec's own offsetof assert on ori",
+    "sis_crossing": "MIGRATED: tools/romdata.py emits the six per-level "
+    "boundary lists as C arrays in atari-assets/romdata_crossing.h and "
+    "crossing.c reads sis_crossing[level]. The same shape of reason as "
+    "sis_respawn_pt below, and for the same directory-of-six-lists shape "
+    "of data: a C array needs no address",
     "sis_respawn_pt": "MIGRATED: tools/romdata.py emits the six lists as C "
     "arrays in atari-assets/romdata_respawn.h and respawn.c reads "
     "sis_respawntab[level]. A C array needs no address, so no cell "

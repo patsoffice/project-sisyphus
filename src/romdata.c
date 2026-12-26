@@ -55,6 +55,7 @@
 #include "../atari-assets/romdata_scenepal.h"
 #include "../atari-assets/romdata_rlink.h"
 #include "../atari-assets/romdata_enemy.h"
+#include "../atari-assets/romdata_crossing.h"
 
 /* $285B0's seventeen awards: what each pays and what it draws. */
 #include "../atari-assets/romdata_award.h"

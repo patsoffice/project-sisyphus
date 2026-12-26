@@ -272,6 +272,7 @@ ROMDATA_SRC = $(ATARI_ASSETS)/romdata_respawn.h \
               $(ATARI_ASSETS)/romdata_award.h \
               $(ATARI_ASSETS)/romdata_rlink.h \
               $(ATARI_ASSETS)/romdata_enemy.h \
+              $(ATARI_ASSETS)/romdata_crossing.h \
               $(BUILD)/romdata_sine.h \
               $(BUILD)/romdata_sqrttab.h \
               $(BUILD)/romdata_oritab.h \

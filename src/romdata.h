@@ -330,6 +330,53 @@ SIS_CT_ASSERT(sizeof(sis_scenepal)
               == SIS_SCENEPAL_BANKS * SIS_SCENEPAL_VARIANTS
                  * SIS_SCENEPAL_WORDS * 2);
 
+/* $1365C'S REGION-CROSSING LISTS, one per level.
+ *
+ * A RECORD IS A LINE OF TILES AND THE TWO REGIONS ON ITS SIDES. The
+ * SIGN of the x byte picks which axis the line runs along: negative
+ * means x varies, from the negation of that byte up to the limit, with
+ * y fixed; non-negative means y varies, from the absolute value of the
+ * y byte up to the limit, with x fixed at the x byte.
+ *
+ * THE Y BYTE IS NEGATED IN BOTH CASES and in the cartridge only one of
+ * those negations can matter: no record has both bytes negative, so on
+ * the x-varying path the y byte is already positive. tools/romdata.py
+ * checks that, because a port that dropped the negation would agree
+ * with Atari on all 92 records and diverge on the 93rd.
+ *
+ * BOTH REGION BYTES $FF ENDS A LIST, and a record with ONE of them $FF
+ * is the finish transition rather than a terminator: eight live records
+ * carry exactly one. */
+struct sis_crossing {
+    int8_t x;        /* +$0, and its sign picks the axis */
+    int8_t y;        /* +$1 */
+    int8_t limit;    /* +$2, the last tile of the varying axis */
+    uint8_t below;   /* +$3, taken when the new tile is at or below */
+    uint8_t above;   /* +$4 */
+    uint8_t pad;     /* +$5, zero in every record in the cartridge */
+};
+
+#define SIS_CROSSING_LEVELS 6
+#define SIS_CROSSING_TERMINATOR 0xFF
+
+extern const struct sis_crossing *const sis_crossing[SIS_CROSSING_LEVELS];
+extern const uint8_t sis_crossing_spawn_x[SIS_CROSSING_LEVELS];
+extern const uint8_t sis_crossing_spawn_y[SIS_CROSSING_LEVELS];
+
+/* NAME THE EDIT: add a field, or reorder the two region bytes. The
+ * record is read from the cartridge six bytes at a time and emitted
+ * field by field, so a struct that is not six bytes puts every record
+ * after the first at the wrong offset. */
+SIS_CT_ASSERT(sizeof(struct sis_crossing) == 6);
+SIS_CT_ASSERT(offsetof(struct sis_crossing, below) == 3);
+
+/* $1365C READS THE CUE TABLE AT A THIRD BASE. $13868 computes
+ * $1EF72 + index * 4, where $13966 reads $1EF42 and $12896 reads
+ * $1EF5A, so all three are one table and this is the bias for the
+ * player index rather than for a region. romdata.py checks the
+ * arithmetic the same way it checks the other two. */
+#define SIS_SNDCUE_BIAS3 0xAA
+
 /* THE TYPE $29 RECORDS' DELAYS AND SOUNDS.
  *
  * TWO DELAY TABLES OF THE SAME SHAPE: [0] is where a record's countdown
