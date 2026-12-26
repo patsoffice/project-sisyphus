@@ -50,6 +50,28 @@ NM      = m68k-none-elf-nm
 OBJDUMP = m68k-none-elf-objdump
 ATARI_ASSETS = atari-assets
 
+# THE TWO ROM SETS, DEFINED UP HERE AND NOT BESIDE THE RULES THAT BUILD
+# THEM, because a PATTERN RULE EXPANDS ITS PREREQUISITES WHEN IT IS READ.
+# These sat next to their own build rules at the bottom of the file while
+# `check-phosphor-%: $(ROMSET_STOCK) $(ROMSET_MOD)` was read hundreds of
+# lines earlier, so both expanded to EMPTY and that rule had no
+# prerequisites at all. GNU Make reported it without complaint:
+#
+#     File 'check-phosphor-diff_26e14' does not exist.
+#     Must remake target 'check-phosphor-diff_26e14'.
+#
+# and ran the script against whatever chips were on disk. Touching a
+# source file and running one row recompiled NOTHING, so a differential
+# could pass against a stale image: the $26E14 teeth run scored 0 of 14
+# breaks caught, every one of them Atari compared with Atari. `all` and
+# `romset-mod` were unaffected, their rules being read after line 825,
+# which is why the combined gate invocation always looked sound.
+#
+# `run-%: $(BUILD)/%` is the only other pattern rule and BUILD is set
+# above it, so this was the one.
+ROMSET_STOCK = $(BUILD)/romset-stock/marble.zip
+ROMSET_MOD = $(BUILD)/romset-mod/marble.zip
+
 # -m68010 stays explicit on every invocation even though the toolchain
 # defaults to it: belt and braces, and it documents the one CPU this
 # game runs on. WARNFLAGS rides on both the cross build and every
@@ -711,6 +733,22 @@ check-phosphor: $(addprefix check-phosphor-,$(PHOSPHOR_CHECKS))
 #
 # Running one of these by hand is the same hazard with nothing to catch
 # it, which is what `make probe` below is for.
+# THE PREREQUISITES BELOW MUST NOT BE EMPTY, and nothing but this says
+# so. A pattern rule expands its prerequisites where it is READ, so a
+# $(ROMSET_*) that is still unset here leaves the rule with none and
+# every row runs against whatever chips are on disk. That failed open:
+# make printed "Must remake target" and ran the script, so a row passed
+# while the image was stale.
+#
+# NAME THE EDIT: move the two definitions back down beside their build
+# rules, as they were, and this stops the build at parse time where the
+# old arrangement stayed quiet and scored 0 of 14 teeth as green.
+ifneq ($(words $(ROMSET_STOCK) $(ROMSET_MOD)),2)
+$(error check-phosphor-% is being read with empty romset prerequisites: \
+set ROMSET_STOCK and ROMSET_MOD before this line, because a pattern rule \
+expands its prerequisites when it is read)
+endif
+
 check-phosphor-%: $(ROMSET_STOCK) $(ROMSET_MOD)
 	$(PHOSPHOR_SCRIPT) run tests/phosphor/$*.rhai --machine marblemadness $(MAME_ROMS)
 
@@ -821,8 +859,10 @@ rom3: $(ROM3_BIN)
 # absorb them.
 CART_STOCK = $(ATARI_ASSETS)/marble_stock.bin
 CART_MOD = $(ATARI_ASSETS)/marble_mod.bin
-ROMSET_STOCK = $(BUILD)/romset-stock/marble.zip
-ROMSET_MOD = $(BUILD)/romset-mod/marble.zip
+# ROMSET_STOCK and ROMSET_MOD are set near the top of this file, with a
+# note on why their position is not a style choice. Do not move them
+# back here beside their build rules: check-phosphor-% is read first and
+# would silently lose its prerequisites again.
 
 $(CART_STOCK): tools/substitute.py $(ATARI_ASSETS)/marble_program.bin $(MAKEDEPS)
 	python3 tools/substitute.py --image $(ATARI_ASSETS)/marble_program.bin \
