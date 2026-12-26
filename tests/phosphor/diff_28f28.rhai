@@ -23,6 +23,13 @@ fn call_28f28(m, str, n) {
     h::plant(m, 0x401280, 0x28F28, "28f28", 300, [str, n]);
 }
 
+// THE PATCHED CHIPS, NOT THE ONES --machine BOUND. $28F28 is ours,
+// and the set --machine loads is Atari's own, so without this line
+// every vector below plants into the ROM and reports a port check it
+// never made. See beads project-sisyphus-8mvb; tools/audit.py keeps it
+// true from here on.
+let m = open_lenient("marblemadness", "build/romset-mod");
+
 h::arm_trap(m);
 
 // S0: the space at 2 terminates with n=8.

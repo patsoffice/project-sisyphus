@@ -43,6 +43,13 @@ fn call_19e42(m, slot) {
     h::plant(m, 0x401280, 0x19E42, "19e42", 50, [slot]);
 }
 
+// THE PATCHED CHIPS, NOT THE ONES --machine BOUND. $19E42 is ours,
+// and the set --machine loads is Atari's own, so without this line
+// every vector below plants into the ROM and reports a port check it
+// never made. See beads project-sisyphus-8mvb; tools/audit.py keeps it
+// true from here on.
+let m = open_lenient("marblemadness", "build/romset-mod");
+
 h::arm_trap(m);
 
 // Scratch row table: bound plus bit-record pointers.

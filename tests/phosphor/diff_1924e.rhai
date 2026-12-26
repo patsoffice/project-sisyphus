@@ -183,6 +183,13 @@ fn check(m, label, lvl, s1b, recs, px, py) {
     want
 }
 
+// THE PATCHED CHIPS, NOT THE ONES --machine BOUND. $1924E is ours,
+// and the set --machine loads is Atari's own, so without this line
+// every vector below plants into the ROM and reports a port check it
+// never made. See beads project-sisyphus-8mvb; tools/audit.py keeps it
+// true from here on.
+let m = open_lenient("marblemadness", "build/romset-mod");
+
 h::arm_trap(m);
 
 // S0: THE LEVEL GATE. Only a word of 4 opens it; a word of

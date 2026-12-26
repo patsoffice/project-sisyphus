@@ -1490,7 +1490,7 @@ static void group_m_mob_box(void)
      * and differ only in the mode byte at +$1A, which is the whole
      * point: $1B33E tests it against 2. */
     reset(1, 1);
-    put_ptr(SIS_EXTAB_MINI_ADDR, 8, 0x400A00);
+    put_ptr(SIS_EXTAB_T789_ADDR, 8, 0x400A00);
     put_pos(0x400A00, 70, 80, 90);
     put_ptr(0x400A00 + 0x1C, 0, 0x400B00);
     put_ptr(0x400B00, 0, 0x400C00);
@@ -1507,7 +1507,7 @@ static void group_m_mob_box(void)
           "M10 mode 2 sits eight below with no height");
 
     reset(1, 1);
-    put_ptr(SIS_EXTAB_MINI_ADDR, 8, 0x400A00);
+    put_ptr(SIS_EXTAB_T789_ADDR, 8, 0x400A00);
     put_pos(0x400A00, 70, 80, 90);
     put_ptr(0x400A00 + 0x1C, 0, 0x400B00);
     put_ptr(0x400B00, 0, 0x400C00);

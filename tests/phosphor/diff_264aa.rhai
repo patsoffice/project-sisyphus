@@ -153,6 +153,17 @@ fn run(m, label, kind, mode, sx, sy) {
 // Attract plays a real level, which is what gives it something to see -
 // and is also why a host fixture cannot hold these vectors: its tables
 // are invented, where these are the ROM's.
+// THE PATCHED CHIPS, NOT THE ONES --machine BOUND. $264AA is ours,
+// and the set --machine loads is Atari's own, so without this line
+// every vector below plants into the ROM and reports a port check it
+// never made. See beads project-sisyphus-8mvb; tools/audit.py keeps it
+// true from here on.
+//
+// THE WARMUP COMES AFTER IT, not before: the 600 frames are what this
+// file's vectors need the machine to have run, and running them on a
+// machine that is then thrown away warms nothing.
+let m = open_lenient("marblemadness", "build/romset-mod");
+
 m.run_frames(600);
 h::arm_trap(m);
 

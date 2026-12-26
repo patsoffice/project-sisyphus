@@ -105,6 +105,13 @@ fn debounce(m, prev, state, edges, live) {
     h::plant(m, 0x401280, 0x2893C, "2893c", 30, []);
 }
 
+// THE PATCHED CHIPS, NOT THE ONES --machine BOUND. $288F8 is ours,
+// and the set --machine loads is Atari's own, so without this line
+// every vector below plants into the ROM and reports a port check it
+// never made. See beads project-sisyphus-8mvb; tools/audit.py keeps it
+// true from here on.
+let m = open_lenient("marblemadness", "build/romset-mod");
+
 debounce(m, 0x00, 0xFF, 0, 0);
 let live = m.read(0, 0x4003AA);
 print("input at $F60001 measures $" + live.to_hex());

@@ -218,6 +218,95 @@ def scan_test_rules(errors):
     return errors
 
 
+def scan_diff_romsets(errors):
+    """Flag a differential that plants into a SUBSTITUTED routine on the
+    stock set, where it can only compare Atari with Atari.
+
+    WHAT WENT WRONG. check-phosphor runs every diff_*.rhai as
+    `--machine marblemadness $(MAME_ROMS)`, which is the stock ROM
+    directory; the entry patches that point a ROM address at our C live
+    in build/romset-mod. So a differential for a routine we have
+    substituted plants its call into Atari's routine. It still reports
+    every vector ok, and what it checked was the ROM against
+    expectations derived from the ROM.
+
+    That is not hypothetical either. diff_193d8 was given a vector
+    asserting its walk reaches the ninth record, the port's loop was cut
+    to eight, the break was confirmed in build/rom3.elf, and the gate
+    passed. Opening the patched set made the same break fail it.
+
+    A diff for a routine that is NOT substituted must keep the stock
+    set, which is why this is per-file rather than a change to the
+    recipe: the two kinds look identical and only redirects.txt tells
+    them apart.
+
+    NAME THE EDIT THAT MAKES IT FAIL: substitute a routine that has a
+    differential and leave the file alone, which is the exact mistake
+    this exists to catch; or delete the open_lenient line from one of
+    the fifty-six that carry it.
+
+    THE EXEMPTION IS NARROW AND HAS ITS OWN TEETH. A file may say
+
+        // STOCK SET ON PURPOSE (project-sisyphus-xxxx): reason
+
+    when its vectors assert something the port does not carry, which is
+    the six in that issue. The marker must name an issue, a file may not
+    carry both the marker and romset-mod, and a marker on a routine that
+    is NOT substituted is itself reported: each of those three is an
+    edit that makes this fail, so the escape hatch cannot quietly become
+    the rule.
+    """
+    redirects = ROOT / "build" / "redirects.txt"
+    if not redirects.exists():
+        # Nothing is substituted yet, or this ran before a build. A
+        # check that cannot read its input says so rather than passing.
+        errors.append(
+            f"{redirects}: missing, so no differential can be checked "
+            "against the substituted set; build it first"
+        )
+        return errors
+
+    subs = set()
+    for line in redirects.read_text(encoding="utf-8").splitlines():
+        if "=" in line:
+            subs.add(line.split("=")[0].strip().lower())
+
+    marker = re.compile(r"STOCK SET ON PURPOSE \((project-sisyphus-[a-z0-9]+)\)")
+    for path in sorted((ROOT / "tests" / "phosphor").glob("diff_*.rhai")):
+        stem = path.stem[len("diff_") :]
+        text = path.read_text(encoding="utf-8")
+        exempt = marker.search(text)
+        patched = "romset-mod" in text
+
+        if exempt and patched:
+            errors.append(
+                f"{path}: claims the stock set on purpose and also opens "
+                "build/romset-mod; one of the two is wrong"
+            )
+            continue
+        if "STOCK SET ON PURPOSE" in text and not exempt:
+            errors.append(
+                f"{path}: a stock-set exemption must name the issue that "
+                "holds its reason, as (project-sisyphus-xxxx)"
+            )
+            continue
+        if stem not in subs:
+            if exempt:
+                errors.append(
+                    f"{path}: ${stem.upper()} is not substituted, so the "
+                    "stock set is simply right and the exemption says "
+                    "nothing; drop it"
+                )
+            continue
+        if not patched and not exempt:
+            errors.append(
+                f"{path}: ${stem.upper()} is substituted, but this runs "
+                "on the stock set, so it compares Atari with Atari; open "
+                "build/romset-mod with open_lenient"
+            )
+    return errors
+
+
 def scan_reference(errors):
     """Flag tracked files under reference/ beyond the submodule link."""
     for path in tracked("reference"):
@@ -234,6 +323,7 @@ def main():
     scan_rom_literals(errors)
     scan_binaries(errors)
     scan_test_rules(errors)
+    scan_diff_romsets(errors)
     scan_reference(errors)
     for error in errors:
         print(error)

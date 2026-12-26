@@ -54,6 +54,13 @@ fn stage_rebuild(m) {
     h::poke16(m, 0x400B00 + 0x2CE, 0);
 }
 
+// THE PATCHED CHIPS, NOT THE ONES --machine BOUND. $1CC62 is ours,
+// and the set --machine loads is Atari's own, so without this line
+// every vector below plants into the ROM and reports a port check it
+// never made. See beads project-sisyphus-8mvb; tools/audit.py keeps it
+// true from here on.
+let m = open_lenient("marblemadness", "build/romset-mod");
+
 h::arm_trap(m);
 
 // G0: no rebuild, fold arm zero. C38-C42 lands in G6A4

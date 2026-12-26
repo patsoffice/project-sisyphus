@@ -43,6 +43,13 @@ fn call_19a40(m) {
     h::plant(m, 0x401280, 0x19A40, "19a40", 200, []);
 }
 
+// THE PATCHED CHIPS, NOT THE ONES --machine BOUND. $19A40 is ours,
+// and the set --machine loads is Atari's own, so without this line
+// every vector below plants into the ROM and reports a port check it
+// never made. See beads project-sisyphus-8mvb; tools/audit.py keeps it
+// true from here on.
+let m = open_lenient("marblemadness", "build/romset-mod");
+
 h::arm_trap(m);
 
 // Nine busy records with a foreign class, one free.

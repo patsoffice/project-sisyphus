@@ -1271,12 +1271,12 @@ let rows = [
         // outside 7..9 writes nothing and is skipped as silent.
         "name": "1953E",
         "at": 0x1953E,
-        "port": "sis_mini_face",
+        "port": "sis_t789_face",
         "nargs": 1,
         "movie": "all_levels",
         "from": 9040,
         "probes": 60,
-        "density": "the nine mini records, live from about frame 9400",
+        "density": "the nine t789 records, live from about frame 9400",
     },
     // $18F46 HAS NO ROW, AND NOT FOR WANT OF TRYING. It is substituted
     // and it is movie-only - zero attract entries, eight or more under
@@ -1766,7 +1766,7 @@ let rows = [
         // THREE OF THE NINE CAN NEVER HAVE A ROW HERE, and the shim
         // signatures say which: $1937C, $193D8 and $19460 answer
         // int32_t where the other six are void. $1937C is sis_collide
-        // and its port takes a `const struct sis_mini_rec *` - it
+        // and its port takes a `const struct sis_t789_rec *` - it
         // provably writes nothing, so an oracle that compares writes
         // has nothing to compare. Measured before that was understood:
         // 26 calls at frame 9400, every one either spanning a frame or
@@ -1778,8 +1778,8 @@ let rows = [
         // which is where it is CALLED from; what it does is dispatch
         // again, on the record's own mode. Modes 0 and 1 each run an
         // ordered pair of the routines above, mode 2 plants a sequence
-        // by kind, and nothing else does anything. mini.c carries the
-        // reading, and the port is sis_mini_anim rather than the
+        // by kind, and nothing else does anything. t789.c carries the
+        // reading, and the port is sis_t789_anim rather than the
         // sis_194ba this row named while that port sat in old-ports/.
         //
         // WHAT THE WINDOW REACHES IS THE PAIR. The first call once the
@@ -1790,28 +1790,28 @@ let rows = [
         // hands them the same record in the same order.
         "name": "194BA",
         "at": 0x194BA,
-        "port": "sis_mini_anim",
+        "port": "sis_t789_anim",
         "nargs": 1,
         "movie": "all_levels",
         "from": 9040,
         "probes": 40,
         // TEETH, AND THEY WERE EARNED THE HARD WAY: this row failed on
         // probe 35 with the head still Atari's, for 13 bytes, and the
-        // finding is written up in mini.c. With both routines ours it
+        // finding is written up in t789.c. With both routines ours it
         // agrees 40 for 40, and inverting the dispatch's pair order
         // fails host group S1.
         "density": "40 probes from frame 9040, all writing",
     },
     #{
         // $1960E, mode 0's head, which lands with the dispatch above it
-        // and for its sake: see mini.c. Same window and the same
+        // and for its sake: see t789.c. Same window and the same
         // reasoning as $194BA, and the two rows are not redundant - this
         // one plants the head directly, so its probes carry the record
         // states the dispatch happened to be holding rather than only
         // those the mode 0 arm reached.
         "name": "1960E",
         "at": 0x1960E,
-        "port": "sis_mini_mode0",
+        "port": "sis_t789_mode0",
         "nargs": 1,
         "movie": "all_levels",
         "from": 9040,
@@ -1831,7 +1831,7 @@ let rows = [
         // THE ROW WOKE UP NAMING sis_retry12, which went to old-ports/.
         "name": "19692",
         "at": 0x19692,
-        "port": "sis_mini_steer",
+        "port": "sis_t789_steer",
         "nargs": 1,
         "movie": "all_levels",
         "from": 9040,
@@ -1922,7 +1922,7 @@ let rows = [
     #{
         "name": "1973C",
         "at": 0x1973C,
-        "port": "sis_mini_chase",
+        "port": "sis_t789_chase",
         "nargs": 1,
         "movie": "all_levels",
         "from": 9600,
@@ -2402,7 +2402,7 @@ let rows = [
         // called.
         "name": "1924E",
         "at": 0x1924E,
-        "port": "sis_mini_squash",
+        "port": "sis_t789_squash",
         "nargs": 1,
         "movie": "all_levels",
         "from": 9630,

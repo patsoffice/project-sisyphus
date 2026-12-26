@@ -181,6 +181,13 @@ fn check(m, label, state, live, pos) {
     acted
 }
 
+// THE PATCHED CHIPS, NOT THE ONES --machine BOUND. $259B4 is ours,
+// and the set --machine loads is Atari's own, so without this line
+// every vector below plants into the ROM and reports a port check it
+// never made. See beads project-sisyphus-8mvb; tools/audit.py keeps it
+// true from here on.
+let m = open_lenient("marblemadness", "build/romset-mod");
+
 h::arm_trap(m);
 
 // P0: the liveness pre-pass. Only a +$18 of exactly 3 survives;

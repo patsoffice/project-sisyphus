@@ -34,6 +34,17 @@ fn call_175c8(m, slot) {
     h::plant(m, 0x400190, 0x175C8, "175c8", 30, [slot])
 }
 
+// STOCK SET ON PURPOSE (project-sisyphus-vg2n):
+// its dead walk asserts that a run finding no live
+// pool returns the caller's D2 low byte. src/acid.c reproduces every
+// other corner of that shared register and returns 0 here on purpose,
+// which its comment calls the only value in the routine that is ours
+// rather than the ROM's.
+//
+// This file is therefore NOT a check on the port, and the
+// routine it names is substituted. tools/audit.py holds the
+// marker to an issue so that stays visible.
+
 h::arm_trap(m);
 
 // Shared zeroing: the leaf reads the level word, the

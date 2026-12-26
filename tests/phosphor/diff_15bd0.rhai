@@ -37,6 +37,13 @@ fn call_15bd0(m, slot, grant, clear) {
     h::plant(m, 0x400190, 0x15BD0, "15bd0", 8, [slot]);
 }
 
+// THE PATCHED CHIPS, NOT THE ONES --machine BOUND. $15BD0 is ours,
+// and the set --machine loads is Atari's own, so without this line
+// every vector below plants into the ROM and reports a port check it
+// never made. See beads project-sisyphus-8mvb; tools/audit.py keeps it
+// true from here on.
+let m = open_lenient("marblemadness", "build/romset-mod");
+
 h::arm_trap(m);
 
 // Live award words: t2 idx 3 is 1000, t3 idx 3 is 140202.

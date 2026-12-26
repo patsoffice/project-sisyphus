@@ -39,6 +39,13 @@ fn call_159d8(m, want) {
     h::plant(m, 0x401280, 0x159D8, "159d8", 60, [0x400500])
 }
 
+// THE PATCHED CHIPS, NOT THE ONES --machine BOUND. $159D8 is ours,
+// and the set --machine loads is Atari's own, so without this line
+// every vector below plants into the ROM and reports a port check it
+// never made. See beads project-sisyphus-8mvb; tools/audit.py keeps it
+// true from here on.
+let m = open_lenient("marblemadness", "build/romset-mod");
+
 h::arm_trap(m);
 
 // R0: live record holds the caller long.

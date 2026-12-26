@@ -25,6 +25,13 @@ fn call_12f44(m, rec, sub, ptr) {
     h::plant(m, 0x401280, 0x12F44, "12f44", 300, [rec, sub, ptr]);
 }
 
+// THE PATCHED CHIPS, NOT THE ONES --machine BOUND. $12F44 is ours,
+// and the set --machine loads is Atari's own, so without this line
+// every vector below plants into the ROM and reports a port check it
+// never made. See beads project-sisyphus-8mvb; tools/audit.py keeps it
+// true from here on.
+let m = open_lenient("marblemadness", "build/romset-mod");
+
 h::arm_trap(m);
 
 // R0: sub 0 plants the pointer and wakes the record.

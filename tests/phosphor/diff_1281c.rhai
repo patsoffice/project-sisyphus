@@ -90,6 +90,14 @@ fn gate_to_builder(m, slot, w20, label) {
     [h::rd16(m, slot + 0x1C) / 0x100, a, b]
 }
 
+// STOCK SET ON PURPOSE (project-sisyphus-vg2n):
+// it watches $264AA, reached from $1281C, and
+// substituting the caller takes that entry with it the same way.
+//
+// This file is therefore NOT a check on the port, and the
+// routine it names is substituted. tools/audit.py holds the
+// marker to an issue so that stays visible.
+
 h::arm_trap(m);
 
 // J0: an ordinary slot inside the window. +0x1C comes back 1,

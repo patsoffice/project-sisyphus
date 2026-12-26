@@ -85,6 +85,17 @@ fn check(m, label, r0, r1, lo0, hi0, lo1, hi1, want_cmp, want_swap) {
     }
 }
 
+// STOCK SET ON PURPOSE (project-sisyphus-vg2n):
+// S5 stages display-list byte 32, and the ROM's
+// pointer table at $1F0E2 holds 31 entries, 0 to 30. Index 32 reads
+// $1F162 and lands on a record at $22972; sis_mob_sortpass computes
+// &sis_olist[32] = $40039C, which is zeros, and does not swap. Both
+// were read off their own machines to settle it.
+//
+// This file is therefore NOT a check on the port, and the
+// routine it names is substituted. tools/audit.py holds the
+// marker to an issue so that stays visible.
+
 h::arm_trap(m);
 
 let r0 = h::rd32(m, 0x1F0E2);

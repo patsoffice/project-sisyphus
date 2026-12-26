@@ -185,6 +185,15 @@ fn via_script(m, state, flags, cls, recs, idx, plant) {
     h::rd32(m, 0x400A9C + idx * 0x56 + 0x36)
 }
 
+// STOCK SET ON PURPOSE (project-sisyphus-vg2n):
+// R3 compares the script pointer left at +$36.
+// Ours points into our transcription of the script, $36776, where
+// Atari's points at $1D772. The bytes agree and the pointers cannot.
+//
+// This file is therefore NOT a check on the port, and the
+// routine it names is substituted. tools/audit.py holds the
+// marker to an issue so that stays visible.
+
 h::arm_trap(m);
 
 fn none() { [] }

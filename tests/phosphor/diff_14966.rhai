@@ -69,6 +69,13 @@ fn call_14966(m, foe, label) {
     h::plant(m, 0x401280, 0x14966, label, 200000, [foe]);
 }
 
+// THE PATCHED CHIPS, NOT THE ONES --machine BOUND. $14966 is ours,
+// and the set --machine loads is Atari's own, so without this line
+// every vector below plants into the ROM and reports a port check it
+// never made. See beads project-sisyphus-8mvb; tools/audit.py keeps it
+// true from here on.
+let m = open_lenient("marblemadness", "build/romset-mod");
+
 h::arm_trap(m);
 
 // J0: a dead slot returns before the counter is even bumped.

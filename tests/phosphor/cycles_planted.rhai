@@ -101,7 +101,7 @@ const SENTINEL = 0x3FFFFE;
 // point of having one.
 const CEILING = 2000000;
 
-// Record 0 of the nine mini records, sis_cells + $DF4. $193E8 loads
+// Record 0 of the nine t789 records, sis_cells + $DF4. $193E8 loads
 // that base as an immediate, and the memmap overlap check is what
 // established it lives inside sis_cells rather than owning a cell.
 const T789_REC = 0x401890;
@@ -503,7 +503,7 @@ let rows = [
                 [0x401358, 0x00], [0x401359, 0x00]],
     },
     #{
-        // $1937C, the blocked test, on mini record 0 at $401890.
+        // $1937C, the blocked test, on t789 record 0 at $401890.
         //
         // THE ARM IS WHAT MAKES THE WALK REAL. The records are dead
         // outside level 5, and $193D8 skips a dead one, so without this

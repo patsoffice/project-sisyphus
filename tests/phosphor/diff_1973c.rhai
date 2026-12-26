@@ -204,6 +204,13 @@ fn check(m, label, tab, st) {
     [want[0], want[1]]
 }
 
+// THE PATCHED CHIPS, NOT THE ONES --machine BOUND. $1973C is ours,
+// and the set --machine loads is Atari's own, so without this line
+// every vector below plants into the ROM and reports a port check it
+// never made. See beads project-sisyphus-8mvb; tools/audit.py keeps it
+// true from here on.
+let m = open_lenient("marblemadness", "build/romset-mod");
+
 h::arm_trap(m);
 
 // An open cell for the tail to succeed in, found the way

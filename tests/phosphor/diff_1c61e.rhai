@@ -67,6 +67,15 @@ fn lerp(m, tab, v, label) {
          label + " sign-extended to a long");
 }
 
+// STOCK SET ON PURPOSE (project-sisyphus-vg2n):
+// J4 passes $F000, whose index is 48 and past the
+// end of the table at $1EE6E. The model reads the ROM's own
+// neighbors; our port reads its transcription's.
+//
+// This file is therefore NOT a check on the port, and the
+// routine it names is substituted. tools/audit.py holds the
+// marker to an issue so that stays visible.
+
 h::arm_trap(m);
 
 // J0: a fraction of zero lands exactly on an entry.

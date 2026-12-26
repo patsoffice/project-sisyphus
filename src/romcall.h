@@ -134,10 +134,10 @@ static inline void sis_rom_26f3e(void)
 }
 
 /* THE T789 MOVEMENT FAMILY'S REMAINING ROM ROUTINES. All three of
- * $194BA's arms are now ours, in mini.c, and what is left here is
+ * $194BA's arms are now ours, in t789.c, and what is left here is
  * what those arms call: the second heading search and the two routines
- * both searches turn around. Each takes one mini record pushed bare. */
-struct sis_mini_rec;
+ * both searches turn around. Each takes one t789 record pushed bare. */
+struct sis_t789_rec;
 
 /* $198BC, THE SEARCH AGAIN WITH A NINE-ATTEMPT BUDGET. 186 bytes, the
  * same loop as $19692 around the same two callees, with two
@@ -147,9 +147,9 @@ struct sis_mini_rec;
  * it started from.
  *
  * One call site, $198AE, at the end of the chase. */
-static inline void sis_rom_198bc(struct sis_mini_rec *rec)
+static inline void sis_rom_198bc(struct sis_t789_rec *rec)
 {
-    SIS_ROM_FN(0x198BCu, void (*)(struct sis_mini_rec *))(rec);
+    SIS_ROM_FN(0x198BCu, void (*)(struct sis_t789_rec *))(rec);
 }
 
 /* $19976, THE HEADING STEP: it turns the heading byte at +$26 into a
@@ -160,9 +160,9 @@ static inline void sis_rom_198bc(struct sis_mini_rec *rec)
  * adding both tables to tools/romdata.py first.
  *
  * Two call sites, $196BC and $19702, both inside the search below. */
-static inline void sis_rom_19976(struct sis_mini_rec *rec)
+static inline void sis_rom_19976(struct sis_t789_rec *rec)
 {
-    SIS_ROM_FN(0x19976u, void (*)(struct sis_mini_rec *))(rec);
+    SIS_ROM_FN(0x19976u, void (*)(struct sis_t789_rec *))(rec);
 }
 
 /* THE ACTOR STATE MACHINE'S REMAINING ROM CALLEES. $15148 is ours, in
@@ -233,9 +233,9 @@ void sis_rom_15460(struct sis_actor_rec *rec);
 void sis_rom_15670(struct sis_actor_rec *rec);
 void sis_rom_14dec(struct sis_actor_rec *rec);
 void sis_rom_25e7c(struct sis_actor_rec *rec, int32_t op);
-struct sis_mini_rec;
-void sis_rom_198bc(struct sis_mini_rec *rec);
-void sis_rom_19976(struct sis_mini_rec *rec);
+struct sis_t789_rec;
+void sis_rom_198bc(struct sis_t789_rec *rec);
+void sis_rom_19976(struct sis_t789_rec *rec);
 struct sis_player_rec;
 
 #endif /* __m68k__ */

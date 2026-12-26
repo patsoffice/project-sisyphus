@@ -44,7 +44,7 @@ $400A9C  drives[25]      $56 x 25 = $866   -> ends $401302
 $401302  actors[4]       $60 x  4 = $180
 $401482  acids[7]        $42 x  7 = $1CE
 $401650  rows[36]        $10 x 36 = $240
-$401890  minis[9]        $28 x  9 = $168
+$401890  t789s[9]        $28 x  9 = $168
 $4019F8  birds[10]        $38 x 10 = $230   -> ends $401C28
 ```
 
@@ -128,7 +128,7 @@ Because the region has two tenants, it had one name for years:
 `sis_cells`, a single 4492-byte map entry whose note already said
 "IT IS ALSO SEVEN RECORD ARRAYS" and then listed six. The map now
 carries the six arrays as `sis_driverec`, `sis_actorrec`,
-`sis_acidrec`, `sis_enemyrec`, `sis_minirec` and `sis_birdrec`, which is
+`sis_acidrec`, `sis_enemyrec`, `sis_t789rec` and `sis_birdrec`, which is
 what lets the enemy records be their own cell instead of an offset
 `$1B12A`'s shim had to spell by hand.
 
@@ -145,7 +145,7 @@ and a ROM disagree about a count or a step, start here.
 | 2 | `sis_marble_rec` | `$4009A4` | `$7C` | 2, HARDCODED | `$1EFFE` | `$15A12` / `$22706` | the steel marbles |
 | 4 | `sis_actor_rec` | `$401302` | `$60` | 4 | `$1F006` | `$14C46` / `$2257A` | the Marble Munchers |
 | `$0E` | `sis_acid_rec` | `$401482` | `$42` | 7 | `$1F07A` | `$17346` / `$23D4A` | the moving acid pools |
-| 7, 8, 9 | `sis_mini_rec` | `$401890` | `$28` | 9, as 3+3+3 | `$1F096` | `$18FFA`, a seeder | level 5's squashables, 3 seconds each |
+| 7, 8, 9 | `sis_t789_rec` | `$401890` | `$28` | 9, as 3+3+3 | `$1F096` | `$18FFA`, a seeder | level 5's squashables, 3 seconds each |
 | `$0F` | `sis_bird_rec` | `$4019F8` | `$38` | 10 | `$1F0BA` | `$19A40`, a band gate | level 5's birds |
 | `$29` | `sis_enemy_rec` | `$401650` | `$10` | 36, as 3x12 | none, `$1B272` direct | filled by `$186AC` | the detaching playfield, Atari's "alien" |
 | `$2A` | `sis_hud_rec` | `$40098C` | `$0C` | 2 | none | - | the HUD |
@@ -959,7 +959,7 @@ timeline` is the result.
   the moving acid pools. The rename happened and no reference
   remains. Four differentials had also declared
   `const GHOSTS = 0x401890`, which is types 7, 8 and 9, not the acid
-  pools at `$401482`; they say `MINIRECS` now.
+  pools at `$401482`; they say `T789RECS` now.
 - **"foe" was a guess that happened to land**, and is kept out of the
   names anyway. The ROM calls `$401302`'s four records type 4 and
   every live one measured is hostile, so the name is accurate for
@@ -968,7 +968,7 @@ timeline` is the result.
   layout with the acid pools, which are a hazard rather than a
   creature. `src/records.h` calls the layout an ACTOR record, naming
   what the array provably is. What WAS wrong there was two arrays
-  sharing the word, and that is fixed: `$401890` is `B_MINIRECS`,
+  sharing the word, and that is fixed: `$401890` is `B_T789RECS`,
   not a second `B_FOERECS`.
 - **Type `$29` is `sis_enemy_rec` anyway, by choice.** Atari's design
   document calls it an ALIEN, section 2.1.5, "parts of the playfield

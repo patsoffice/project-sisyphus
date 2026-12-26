@@ -47,6 +47,16 @@ fn through(m, ret_exp, what) {
     arg
 }
 
+// STOCK SET ON PURPOSE (project-sisyphus-vg2n):
+// it watches $14966, which $1493C reaches four
+// times. Substituting the caller takes the callee's entry with it, so
+// the inner address is never reached and the run hits the planted
+// sentinel instead.
+//
+// This file is therefore NOT a check on the port, and the
+// routine it names is substituted. tools/audit.py holds the
+// marker to an issue so that stays visible.
+
 h::arm_trap(m);
 h::budget(m, 0);
 h::poke32(m, 0x401280, 0x400160);

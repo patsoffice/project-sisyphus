@@ -44,7 +44,7 @@ passes, not a measured extent.
 | `sis_awarddelta` | `$23CD4` | `$22` | `$285C2` | score deltas, one word per award index; bounded by `sis_awardlong` starting `$22` later |
 | `sis_awardlong` | `$23CF6` | `$40` | `$285DE` | award longs copied to a player's `+$D4`; sixteen, the indexing reaching 15 |
 | `sis_solidmap` | `$24496` | `$20` | `$1949C` | the 16-word collision grid, one bit per column; both coordinates range-checked to `0..$F` first |
-| `sis_stepx` | `$244B6` | `$20` | `$19984` | x deltas indexed by a mini record's `facing`, shifted left 8 before use |
+| `sis_stepx` | `$244B6` | `$20` | `$19984` | x deltas indexed by a t789 record's `facing`, shifted left 8 before use |
 | `sis_stepy` | `$244D6` | `$20` | `$1999C` | y deltas for the same index; `sis_stepx` ends exactly where this begins |
 
 `sis_olist` at `$4001DC` went in at the same time and is work RAM, not
@@ -52,13 +52,13 @@ ROM: 31 records on a `$0E` stride, which is `struct sis_extent_head`.
 Its pointer table `sis_idmap` is ROM at `$1F0E2`.
 
 A base that turns out to be INSIDE an existing cell is not a new entry.
-`$401890`, the nine mini records, was `sis_cells + $DF4`; the overlap
+`$401890`, the nine t789 records, was `sis_cells + $DF4`; the overlap
 check refused it as a cell of its own, which is how that was settled.
 
 THAT HELD UNTIL THE CELL WAS SPLIT. `sis_cells` was one 4492-byte entry
 covering SIX record arrays at once, so every one of them was an offset
 off it. Naming them meant replacing that entry with the six rather than
-nesting inside it, and `$401890` is `sis_minirec` now. The rule is
+nesting inside it, and `$401890` is `sis_t789rec` now. The rule is
 unchanged and so is the remedy: shrink or split the span, never nest.
 
 ## Rest of the set
