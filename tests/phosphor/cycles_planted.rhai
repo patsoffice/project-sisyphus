@@ -2036,6 +2036,27 @@ let rows = [
         "name": "28DB8", "at": 0x28DB8, "shim": "rom3_28db8",
         "from": 600, "args": [0],
     },
+    #{
+        /* $28FA0, which is argument marshalling and two BIOS calls.
+         * Both runs enter the SAME BIOS, out of the same ROM, so what
+         * this ratio measures is the three narrowings and the two
+         * argument pushes and nothing else: the blitter's own work is
+         * common to both sides and cancels. A row that says so is
+         * worth more than one that lets the number be read as covering
+         * the glyph blit.
+         *
+         * THE 902 CYCLES IT REPORTS ARE THE BIOS SEAM, ALREADY KNOWN
+         * AND ALREADY FILED. $28F62's row in routines.rhai measures 916
+         * for the same step: Atari reaches a blitter with
+         * `pea; pea; jsr $142; addq` and we go through bios_stage_blit
+         * and bios_perform, three nested calls where the ROM has one.
+         * Its 1.77x and this 1.32x are the same overhead against
+         * different amounts of shared BIOS work in the denominator, so
+         * this row adds a second witness to project-sisyphus-dbr9
+         * rather than a finding of its own. */
+        "name": "28FA0", "at": 0x28FA0, "shim": "rom3_28fa0",
+        "from": 600, "args": [5, 7, 0x3400],
+    },
 ];
 
 let ONLY = "";

@@ -95,6 +95,7 @@ static void reset(void)
     memset(sis_slots, 0, sizeof sis_slots);
     memset(image, 0, sizeof image);
     memset(&sis_score_blit, 0, sizeof sis_score_blit);
+    memset(&sis_glyph_blit, 0, sizeof sis_glyph_blit);
     sis_host_image = image;
     sis_textdesc.text = FIELD_AT;
     sis_score_request[0] = 0;
@@ -478,6 +479,53 @@ int main(void)
         assert(e3c_col[0] == 0);
         assert(e3c_row[0] == 2);
         assert(e3c_mode[0] == 0x2400);
+    }
+
+    /* ---- J2: $28FA0, the same placing through the glyph blitter ---- */
+    {
+        /* THIS GROUP IS WHY $28FA0 HAS A HOST VECTOR AT ALL, and it is
+         * the one assertion the board differential cannot make.
+         * diff_28f62.rhai plants both tails and compares the DESCRIPTOR,
+         * which the two stage identically; it points the string at a
+         * NUL so the blit walks nothing, so the choice of blitter leaves
+         * no mark in video RAM for it to see. A port of this routine
+         * that asked for the WORD blitter would pass that script on
+         * every vector. The staged entry is where the difference is
+         * visible, which is what the record in score.c is for.
+         *
+         * L1: the same two calls, the same descriptor, the same
+         * column-then-row order as $28F62's group above. */
+        reset();
+        sis_glyph_place(0x20, 2, 0x3400);
+        assert(n_desc == 1 && n_blit == 1);
+        assert(desc_at[0] == SIS_TEXTDESC_ADDR);
+        assert(blit_desc[0] == SIS_TEXTDESC_ADDR);
+        assert(e3c_col[0] == 0x20);
+        assert(e3c_row[0] == 2);
+        assert(e3c_mode[0] == 0x3400);
+
+        /* L2: AND THE BLITTER IS $3520, NOT $2572. The whole difference
+         * between this routine and $28F62 is one jump-table slot, $200
+         * against $142, so this line is the port. */
+        assert(blit_entry[0] == BIOS_BLIT_GLYPH);
+
+        /* L3: the request landed on the GLYPH record and left the word
+         * one alone, which is the part of "two records, not one" that a
+         * test can actually see. The stub above records the entry, the
+         * descriptor and the mode into its own arrays and bumps only
+         * `n` on the record it is handed, so `n` is the whole of what
+         * the record itself witnesses here: an assertion on its
+         * .entry field would be checking the stub and failed when it
+         * was first written that way. */
+        assert(sis_glyph_blit.n == 1);
+        assert(sis_score_blit.n == 0);
+
+        /* L4: all three arguments narrow, as they do for the twin. */
+        reset();
+        sis_glyph_place(0x0100, 0x7FF02, 0x12340000 | 0x3400);
+        assert(e3c_col[0] == 0);
+        assert(e3c_row[0] == 2);
+        assert(e3c_mode[0] == 0x3400);
     }
 
     /* ---- K: $28E3C, the printer's own composition ------------------- */

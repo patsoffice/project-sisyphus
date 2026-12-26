@@ -37,9 +37,20 @@ void sis_num_trim(uint32_t buf, int32_t limit);
  * site of the printer. */
 void sis_num_place(int32_t col, int32_t row, int32_t mode);
 
+/* $28FA0. The same three longs read as words, and the same descriptor:
+ * this is $28F62's twin with the GLYPH blitter in place of the word
+ * one. Two call sites, the JSR in $28EB2 and a `movea.l #,a5` at
+ * $011B30 that reaches it through the entry patch. */
+void sis_glyph_place(int32_t col, int32_t row, int32_t mode);
+
 /* THE BLIT REQUEST $28F62 MADE, for a host vector to read. See
  * src/score.c for why the file keeps one. */
 struct bios_blit;
 extern struct bios_blit sis_score_blit;
+
+/* AND THE ONE $28FA0 MADE, kept apart from it rather than shared. The
+ * two routines stage DIFFERENT blitter entries, so one record would
+ * answer for whichever ran last and its `n` would count both. */
+extern struct bios_blit sis_glyph_blit;
 
 #endif /* SISYPHUS_SCORE_H */

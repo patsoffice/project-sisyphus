@@ -18,6 +18,10 @@
  * record for the whole file, as $28F62 is the only asker here. */
 struct bios_blit sis_score_blit;
 
+/* The same for $28FA0's glyph blit. Two askers in this file now, and
+ * the note in score.h says why they do not share a record. */
+struct bios_blit sis_glyph_blit;
+
 /* $28608, tagged for tools/audit.py (FUN_00028608).
  *
  * CREDIT A SLOT AND ASK FOR THE NUMBER TO BE REDRAWN. Six
@@ -205,6 +209,32 @@ void sis_num_place(int32_t col, int32_t row, int32_t mode)
     bios_desc(SIS_TEXTDESC_ADDR, (uint8_t)(int16_t)col,
               (uint8_t)(int16_t)row);
     bios_stage_blit(&sis_score_blit, BIOS_BLIT_WORDS, SIS_TEXTDESC_ADDR,
+                    (uint16_t)(int16_t)mode);
+}
+
+/* $28FA0, tagged for tools/audit.py (FUN_00028fa0).
+ *
+ * THE GLYPH TWIN OF $28F62, and the two are the same nineteen
+ * instructions but for one jump-table slot: $28FBE and $28FD0 call
+ * $13C and $200, where $28F62 calls $13C and $142. $13C is $255A, the
+ * position staging; $200 is $3520, the glyph blitter, against $142's
+ * $2572 word blitter. Both hand the BIOS $40041C, so the descriptor
+ * this positions is the one the printer above filled the pointer of.
+ *
+ * THE TWIN WAS CONFIRMED FROM THE ROM, not assumed from the name: the
+ * two disassemblies were read against each other instruction by
+ * instruction and the jsr operand is the only byte that differs. That
+ * is why the C below is the same shape as sis_num_place's, rather than
+ * the shape being carried across on the strength of the pairing.
+ *
+ * ALL THREE ARGUMENTS ARRIVE AS LONGS AND ARE READ AS WORDS, and the
+ * position pair narrows again to the bytes $2566 stores, so a column
+ * of $0100 reaches the descriptor as 0. */
+void sis_glyph_place(int32_t col, int32_t row, int32_t mode)
+{
+    bios_desc(SIS_TEXTDESC_ADDR, (uint8_t)(int16_t)col,
+              (uint8_t)(int16_t)row);
+    bios_stage_blit(&sis_glyph_blit, BIOS_BLIT_GLYPH, SIS_TEXTDESC_ADDR,
                     (uint16_t)(int16_t)mode);
 }
 
