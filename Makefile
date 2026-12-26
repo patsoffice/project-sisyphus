@@ -265,6 +265,7 @@ ROMDATA_SRC = $(ATARI_ASSETS)/romdata_respawn.h \
               $(ATARI_ASSETS)/romdata_maze.h \
               $(ATARI_ASSETS)/romdata_step.h \
               $(ATARI_ASSETS)/romdata_projcue.h \
+              $(ATARI_ASSETS)/romdata_drag.h \
               $(ATARI_ASSETS)/romdata_birds.h \
               $(ATARI_ASSETS)/romdata_scenepal.h \
               $(ATARI_ASSETS)/romdata_award.h \
@@ -514,7 +515,9 @@ $(BUILD)/test_marble: tests/test_marble.c src/marble.c | $(BUILD)
 $(BUILD)/test_anim: tests/test_anim.c src/anim.c | $(BUILD)
 	$(call hostlink)
 
-$(BUILD)/test_actor: tests/test_actor.c src/actor.c | $(BUILD)
+# AND romdata.c, for $25E7C's $1EEF8 curve.
+$(BUILD)/test_actor: tests/test_actor.c src/actor.c src/romdata.c \
+                     $(ROMDATA_SRC) | $(BUILD)
 	$(call hostlink)
 
 $(BUILD)/test_spawnpoint: tests/test_spawnpoint.c src/spawnpoint.c | $(BUILD)

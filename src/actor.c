@@ -11,6 +11,7 @@
 #include "membus.h"
 #include "memmap.h"
 #include "mobrec.h"
+#include "romdata.h"
 #include "players.h"
 #include "recmap.h"
 #include "romcall.h"
@@ -245,6 +246,145 @@ static sis_ptr sis_actor_next(const struct sis_actor_rec *rec)
         SIS_AS_CONST(struct sis_waypoint, rec->path_at);
 
     return rec->path + (uint32_t)((int32_t)at->next * 4);
+}
+
+/* $25E7C, tagged for tools/audit.py (FUN_00025e7c).
+ *
+ * DRAG ON A VELOCITY PAIR, BY SPEED. It folds +$00 and +$04 into one
+ * octagonal magnitude, reads a per-speed amount off the curve at
+ * $1EEF8, and rescales both axes by the fraction left after that amount
+ * is taken off. The mode decides how much: once, four times, five times
+ * down one axis and once down the other, or a quarter added.
+ *
+ * IT LIVES HERE BECAUSE $15148 IS THE CALLER THIS PORT HAS. The other
+ * is $121B8, which is Atari's and reaches it with a record its own
+ * caller chose; both agree on the two longs this reads, which is all it
+ * touches. romcall.h had already settled on the actor record for the
+ * shim and nothing here argues with that, but the routine is a velocity
+ * helper rather than an actor's, and a better home may turn up when
+ * $121B8's chain is ported.
+ *
+ * EVERY WIDTH IN IT IS DELIBERATE, and this is the routine where that
+ * sentence earns its place:
+ *
+ *   - the two absolute values are LONG negations, so $80000000 stays
+ *     itself, and the magnitude is a long throughout.
+ *   - the smaller axis is shifted right three and then TRUNCATED TO A
+ *     WORD before the multiply by three, because $25EA6 is a `move.w`
+ *     into the register `mulu.w` then reads. A long multiply here would
+ *     disagree on any velocity over $80000.
+ *   - the interpolation's difference is a WORD subtract and `muls.w`
+ *     reads it signed, and the product is shifted right three
+ *     ARITHMETICALLY. THE WORD PART OF THAT IS NOT OBSERVABLE: every
+ *     entry of Atari's curve is between $200 and $5000, so no pair of
+ *     adjacent entries can make a difference that wraps sixteen bits,
+ *     and writing it as a long subtract passes both gates. It is
+ *     written as the ROM writes it because a curve that did wrap would
+ *     need it, not because a check catches it.
+ *   - the divide is `divu.w`, and the 68010 leaves the destination
+ *     ALONE on overflow rather than answering. So a quotient over
+ *     $FFFF means the factor is the low word of the DIVIDEND, which is
+ *     the one piece of this a C `/` gets wrong on its own.
+ *   - the final scale reads the velocity's low word after an arithmetic
+ *     shift of eight, multiplies it signed by the word factor, and
+ *     shifts the long product right six.
+ *
+ * THE MAGNITUDE IS FLOORED AT $100 before the modes, which is also what
+ * keeps the divisor from being zero: `(mag >> 8)` is at least 1. It can
+ * still be zero as a WORD if the magnitude reaches $1000000, where the
+ * 68010 would take a divide-by-zero trap; the velocities this game
+ * produces are 16.16 and stay far below that, and no guard is written
+ * here because a guard would answer where the board traps. */
+static uint32_t drag_absl(uint32_t v)
+{
+    /* $25E8C: `neg.l`, so $80000000 negates to itself. */
+    return ((int32_t)v < 0) ? (uint32_t)(0u - v) : v;
+}
+
+/* $25F88 AND $25F9C, both `divu.w`, which cpuops.h already spells. The
+ * shift by six is the ROM's own and goes in the dividend.
+ *
+ * IT COST 1.57x TO WRITE THIS WITH A C DIVIDE. GCC cannot narrow a
+ * 32-over-32 `/` to the instruction, so it called __udivsi3 twice a
+ * call; divu_w brought the routine to 0.95x. cpuops.h has the argument
+ * at length, and this is the second caller to need it. */
+static uint16_t drag_div(uint32_t num, uint32_t mag)
+{
+    return divu_w(num << 6, (uint16_t)(mag >> 8));
+}
+
+void sis_actor_drag(struct sis_actor_rec *rec, int32_t mode)
+{
+    uint32_t ax = drag_absl(rec->vel_x.all);
+    uint32_t ay = drag_absl(rec->vel_y.all);
+    uint32_t mag;
+    int32_t amount;
+    uint32_t forx;
+    uint32_t fory;
+    uint16_t fx;
+    uint16_t fy;
+    uint16_t band;
+    uint16_t frac;
+    int16_t here;
+    int16_t there;
+
+    /* $25E9E: `bls`, so equal axes take the second arm. Both answer the
+     * same there, the two expressions differing only in which axis is
+     * shifted, so no vector can hold them apart. */
+    if (ax > ay) {
+        mag = ax + (uint32_t)((uint16_t)(ay >> 3) * 3u);
+    } else {
+        mag = ay + (uint32_t)((uint16_t)(ax >> 3) * 3u);
+    }
+
+    band = (uint16_t)((mag >> 15) & 0x0Fu);
+    frac = (uint16_t)((mag >> 12) & 7u);
+    here = (int16_t)sis_drag[band];
+    there = (int16_t)sis_drag[band + 1u];
+    amount = (int32_t)here
+             + (((int32_t)(int16_t)(there - here) * (int32_t)(int16_t)frac)
+                >> 3);
+
+    /* $25F08: and the floor goes on BEFORE the modes read it. */
+    if (mag < 0x100u) {
+        mag = 0x100u;
+    }
+
+    if (mode == 2) {
+        uint32_t four = (uint32_t)amount << 2;
+
+        forx = (four >= mag) ? 0u : mag - four;
+        fory = forx;
+    } else if (mode == 3) {
+        uint32_t one = (uint32_t)amount;
+        uint32_t five = one + (one << 2);
+
+        /* $25F42 FILLS THE Y FACTOR FIRST and $25F56 the x, which is the
+         * one mode where the two differ: y loses the amount once and x
+         * loses it five times. */
+        fory = (one >= mag) ? 0u : mag - one;
+        forx = (five >= mag) ? 0u : mag - five;
+    } else if (mode == 4) {
+        /* $25F68: an ARITHMETIC shift, and no floor at zero: this mode
+         * adds rather than subtracts. */
+        forx = (uint32_t)((int32_t)mag + (amount >> 2));
+        fory = forx;
+    } else {
+        uint32_t one = (uint32_t)amount;
+
+        forx = (one >= mag) ? 0u : mag - one;
+        fory = forx;
+    }
+
+    fx = drag_div(forx, mag);
+    fy = (mode == 3) ? drag_div(fory, mag) : fx;
+
+    rec->vel_x.all = (uint32_t)(
+        ((int32_t)(int16_t)((int32_t)rec->vel_x.all >> 8) * (int32_t)(int16_t)fx)
+        >> 6);
+    rec->vel_y.all = (uint32_t)(
+        ((int32_t)(int16_t)((int32_t)rec->vel_y.all >> 8) * (int32_t)(int16_t)fy)
+        >> 6);
 }
 
 /* $14DEC, tagged for tools/audit.py (FUN_00014dec).
@@ -492,7 +632,7 @@ void sis_actor_state(struct sis_actor_rec *rec)
         break;
 
     case 2:
-        sis_rom_25e7c(rec, 2);
+        sis_actor_drag(rec, 2);
         if (rec->vel_x.all == 0 && rec->vel_y.all == 0) {
             rec->mode = 4;
         } else {

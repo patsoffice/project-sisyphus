@@ -7,6 +7,10 @@
 #ifndef SISYPHUS_ACTOR_H
 #define SISYPHUS_ACTOR_H
 
+/* For $25E7C's mode, which is a long. The header carried no includes
+ * while every prototype in it took a record pointer alone. */
+#include <stdint.h>
+
 struct sis_actor_rec;
 
 /* $14966. One record, no answer: one frame of one actor. It paces the
@@ -23,6 +27,17 @@ void sis_actor_tick(struct sis_actor_rec *rec);
  * uninitialized D6. See actor.c for why no call can tell the two apart
  * and why the board differential cannot carry a vector for it. */
 void sis_actor_nearstop(struct sis_actor_rec *rec);
+
+/* $25E7C. DRAG ON A VELOCITY PAIR, BY SPEED: fold +$00 and +$04 into
+ * one octagonal magnitude, read a per-speed amount off the $1EEF8 curve
+ * with the low bits interpolated, and rescale both axes by what is left
+ * after the mode's share of that amount is taken off.
+ *
+ * THE MODE IS A LONG whose low byte decides, as the ROM reads it: 2
+ * takes the amount four times off both axes, 3 takes it five times off
+ * x and once off y, 4 ADDS a quarter of it, and anything else takes it
+ * once. The 68010's divu.w, overflow and all, is in actor.c. */
+void sis_actor_drag(struct sis_actor_rec *rec, int32_t mode);
 
 /* $1493C. No arguments, no answer: the tick over all four records, in
  * index order. The ROM's one call site is the per-frame dispatch. */

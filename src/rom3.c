@@ -600,6 +600,19 @@ rom3_1953e(struct sis_mini_rec *rec)
     sis_mini_face(rec);
 }
 
+/* $25E7C: an actor record and a mode long, at $14(SP) and $18(SP) in
+ * the ROM, which pushes four registers; the mode's LOW BYTE is what
+ * $25E84 reads. TWO CALL SITES, $15282 inside our own $15148 and
+ * $127F6 inside $121B8, which is Atari's: that second one is why this
+ * patch earns its place rather than being for completeness. */
+void rom3_25e7c(struct sis_actor_rec *rec, int32_t mode);
+
+__attribute__((section(".rom3_shim"))) void
+rom3_25e7c(struct sis_actor_rec *rec, int32_t mode)
+{
+    sis_actor_drag(rec, mode);
+}
+
 /* $14DEC: one actor record at $18(SP) in the ROM, which pushes five
  * registers. ONE CALL SITE, $1544E inside our own $15148, so this patch
  * is for completeness and for the planted gates.

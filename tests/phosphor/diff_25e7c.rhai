@@ -19,7 +19,14 @@
 // curve, mode 2 blends the quadrupled curve value, mode
 // 4 adds the quarter curve, and the large-velocity case
 // overflows the divu quotient, which the 68010 leaves in
-// the destination: the low word of the dividend. The
+// the destination: the low word of the dividend. Mode 3
+// is the only one that treats the two axes DIFFERENTLY,
+// taking the curve value off x five times and off y once,
+// so g4 asks the board for a pair that disagrees and g5
+// for one where x bottoms out at zero while y does not.
+// g6 carries negative velocities past the long negate and
+// the signed muls, and g7 is fast enough to reach the word
+// truncation in the magnitude. The
 // script first pins the live $1EEF8 words against the
 // table the C suite pokes; the expectations below only
 // hold for that table. Word 17 is a live 1 (never read:
@@ -35,6 +42,8 @@ const SLOT = 0x400800;
 fn call_25e7c(m, slot, mode) {
     h::plant(m, 0x400190, 0x25E7C, "25e7c", 30, [slot, mode]);
 }
+
+let m = open_lenient("marblemadness", "build/romset-mod");
 
 h::arm_trap(m);
 
@@ -96,3 +105,81 @@ if h::rd32(m, SLOT + 4) != 0 {
     throw "g3: want +4 0";
 }
 print("g3 ok");
+
+// Mode 3 is the asymmetric one: x loses the curve value
+// five times, y once, so the two answers differ. Nothing
+// above reaches this arm.
+h::poke32(m, SLOT, 0x00010000);
+h::poke32(m, SLOT + 4, 0x00010000);
+call_25e7c(m, SLOT, 3);
+if h::rd32(m, SLOT) != 0x0000D8E8 {
+    throw "g4: want +0 D8E8, got " + h::rd32(m, SLOT);
+}
+if h::rd32(m, SLOT + 4) != 0x0000F82C {
+    throw "g4: want +4 F82C, got " + h::rd32(m, SLOT + 4);
+}
+print("g4 ok");
+
+// Mode 3 at a speed where FIVE curve values exceed the
+// magnitude and one does not: x clamps to a zero factor
+// and stops dead while y keeps moving. One arm of the
+// pair taking its clamp and the other not is what no
+// other vector does, and it took a magnitude of $760 to
+// reach: the pair above is eight times too fast for it.
+h::poke32(m, SLOT, 0x00000100);
+h::poke32(m, SLOT + 4, 0x00000700);
+call_25e7c(m, SLOT, 3);
+if h::rd32(m, SLOT) != 0 {
+    throw "g5: want +0 0, got " + h::rd32(m, SLOT);
+}
+if h::rd32(m, SLOT + 4) != 0x0000055F {
+    throw "g5: want +4 55F, got " + h::rd32(m, SLOT + 4);
+}
+print("g5 ok");
+
+// Negative velocities, which reach the long negate at
+// $25E8C on the way in and the signed muls at $25FA8 on
+// the way out. Mode 2, and the pair is g1's velocity with
+// the sign flipped: the answer is g1's negated, so a
+// magnitude taken without the negate would report g1's
+// own positive result here.
+h::poke32(m, SLOT, 0 - 0x00010000);
+h::poke32(m, SLOT + 4, 0);
+call_25e7c(m, SLOT, 2);
+if h::rd32(m, SLOT) != 0xFFFF1C00 {
+    throw "g6: want +0 FFFF1C00, got " + h::rd32(m, SLOT);
+}
+if h::rd32(m, SLOT + 4) != 0 {
+    throw "g6: want +4 0, got " + h::rd32(m, SLOT + 4);
+}
+print("g6 ok");
+
+// AND THE WIDTH VECTOR. $25EA6 truncates the smaller axis
+// to a WORD after shifting it right three, before the
+// multiply by three, so at $80000 the shift gives $10000
+// and the word of that is ZERO: the smaller axis
+// contributes nothing at all and the magnitude is the
+// larger axis alone.
+//
+// THE VELOCITY HAD TO BE EXACTLY THIS. A long multiply
+// here makes the magnitude $B0000 instead of $80000,
+// which lands in curve band 6 rather than band 0 and
+// answers $7DD00 against $7FE00. This vector was $400000
+// first, where the same break passed: the magnitude goes
+// to $580000, the band stays 0 because the mask takes four
+// bits, and the factor is a RATIO of magnitudes that comes
+// out the same $3FFE either way. A width break is only
+// visible where it moves the band.
+h::poke32(m, SLOT, 0x00080000);
+h::poke32(m, SLOT + 4, 0x00080000);
+call_25e7c(m, SLOT, 0);
+if h::rd32(m, SLOT) != 0x0007FE00 {
+    throw "g7: want +0 7FE00, got " + h::rd32(m, SLOT);
+}
+if h::rd32(m, SLOT + 4) != 0x0007FE00 {
+    throw "g7: want +4 7FE00, got " + h::rd32(m, SLOT + 4);
+}
+print("g7 ok");
+
+print("diff_25e7c ok: the curve words and 8 vectors (four modes, the");
+print("divu overflow, mode 3's clamp, a negative pair and the width)");

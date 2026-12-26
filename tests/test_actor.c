@@ -48,9 +48,6 @@ extern uint8_t *sis_host_image;
 static int n_15460;
 static uint32_t seen_15460[8];
 static int n_15670;
-static int n_25e7c;
-static int32_t op_25e7c;
-static uint32_t seen_25e7c;
 
 /* cppcheck-suppress constParameterPointer */
 void sis_rom_15460(struct sis_actor_rec *rec)
@@ -66,14 +63,6 @@ void sis_rom_15670(struct sis_actor_rec *rec)
 {
     (void)rec;
     n_15670++;
-}
-
-/* cppcheck-suppress constParameterPointer */
-void sis_rom_25e7c(struct sis_actor_rec *rec, int32_t op)
-{
-    seen_25e7c = SIS_OFF(rec);
-    op_25e7c = op;
-    n_25e7c++;
 }
 
 /* AND THE THREE PORTS MODE 5 HANDS THE MARBLE TO. sndcue.c and setup.c
@@ -215,7 +204,6 @@ static void stage(uint8_t mode)
     wr32(PATH_AT + 8u, 0xFFFFFF00u);
     n_15460 = 0;
     n_15670 = 0;
-    n_25e7c = 0;
     n_cue = 0;
     n_15884 = 0;
     n_rspawn = 0;
@@ -304,15 +292,18 @@ int main(void)
         stage(2);
         a = actor();
         a->tick = 3;
+        /* THE VELOCITY IS THE WITNESS that the mode 2 arm ran, now that
+         * the drag it calls is ours rather than a counting stub. A zero
+         * pair would not be one: $25E7C scales zero to zero, so the
+         * record has to arrive moving. The answers are the board's, from
+         * the same plant diff_25e7c.rhai uses. */
+        a->vel_x.all = 0x10000;
+        a->vel_y.all = 0x20000;
         sis_actor_tick(a);
         assert(a->tick == 4);
         assert(a->anim == SEQ_AT);
-        /* THE MACHINE'S MODE 2 ARM IS THE WITNESS, and it names the
-         * record twice over: $25E7C takes it with the sub-op 2, and the
-         * tail every arm ends with takes it again. */
-        assert(n_25e7c == 1);
-        assert(seen_25e7c == SIS_OFF(a));
-        assert(op_25e7c == 2);
+        assert(a->vel_x.all == 0xD0D4u);
+        assert(a->vel_y.all == 0x1A1A8u);
         assert(n_15460 == 1);
         assert(seen_15460[0] == SIS_OFF(a));
     }
@@ -516,7 +507,10 @@ int main(void)
         a = actor();
         a->vel_x.all = 0x1234;
         sis_actor_tick(a);
-        assert(n_25e7c == 1);
+        /* AND THE DRAG LEAVES NO MARK HERE. It runs first and scales
+         * $1234 to $933, and then the failed match clears the pair, so
+         * the only reading left is the clear itself. J1b is where the
+         * mode 2 arm's call is witnessed. */
         assert(a->mode == 1);
         assert(a->vel_x.all == 0);
         assert(a->phase == 7);
@@ -857,6 +851,8 @@ int main(void)
             for (k = 0; k != sizeof out / sizeof out[0]; k++) {
                 stage(out[k]);
                 s = actor();
+                s->vel_x.all = 0x10000;
+                s->vel_y.all = 0x20000;
                 sis_actor_state(s);
                 assert(s->mode == out[k]);
                 assert(n_15460 == 0);
@@ -865,7 +861,11 @@ int main(void)
                  * staged chain puts a near stop at PATH_AT + 4, so a
                  * search that ran would have moved the cursor there. */
                 assert(s->path_at == PATH_AT);
-                assert(n_25e7c == 0);
+                /* AND NEITHER DID THE DRAG, read the same way: $15288's
+                 * arm would have scaled this pair down to $D0D4 and
+                 * $1A1A8, which is what J1b asserts it does. */
+                assert(s->vel_x.all == 0x10000u);
+                assert(s->vel_y.all == 0x20000u);
             }
         }
 
@@ -992,8 +992,8 @@ int main(void)
         s->ground.all = 0x20000;
         ground_first = 0x30000;
         sis_actor_state(s);
-        assert(n_25e7c == 1);
-        assert(op_25e7c == 2);
+        assert(s->vel_x.all == 0xD0D4u);
+        assert(s->vel_y.all == 0x1A1A8u);
         assert(s->mode == 1);
         assert(s->pos_x.all == 0x40000);
         assert(s->pos_y.all == 0x80000);
@@ -1011,7 +1011,13 @@ int main(void)
         assert(s->mode == 4);
 
         /* AND AN UNCHANGED ARC KEEPS THE STEP. The position stays
-         * moved, the mode stays 2, and the record goes on walking. */
+         * moved, the mode stays 2, and the record goes on walking.
+         *
+         * THE STEP IS OF THE DRAGGED VELOCITY, not the staged one, and
+         * this case read $50000 while the drag was a counting stub.
+         * $25E7C runs first and scales $10000 to $E400, which is g1 of
+         * diff_25e7c.rhai, so the position lands $1C00 short of where a
+         * port that stepped before dragging would put it. */
         stage(2);
         s = actor();
         s->pos_x.all = 0x40000;
@@ -1020,7 +1026,8 @@ int main(void)
         ground_first = 0x30000;
         sis_actor_state(s);
         assert(s->mode == 2);
-        assert(s->pos_x.all == 0x50000);
+        assert(s->vel_x.all == 0xE400u);
+        assert(s->pos_x.all == 0x4E400u);
 
         /* N8: A MODE 2 WITH NO VELOCITY NEVER STEPS. $15288 tests both
          * longs after $25E7C has had its say, so the call happens either
@@ -1029,7 +1036,9 @@ int main(void)
         s = actor();
         s->pos_x.all = 0x40000;
         sis_actor_state(s);
-        assert(n_25e7c == 1);
+        /* THE CALL IS NOT OBSERVABLE HERE, deliberately: the whole point
+         * of the case is a zero velocity pair, and $25E7C scales zero to
+         * zero. N6 above is the same arm with a pair to scale. */
         assert(s->mode == 4);
         assert(s->pos_x.all == 0x40000);
         assert(n_publish == 0);
@@ -1420,6 +1429,162 @@ int main(void)
             sis_actor_nearstop(s);
             assert(s->path_at == 0x5A5A5A5Au);
         }
+    }
+
+    /* ---- P: $25E7C's drag, against the board, row by row ----------- */
+    {
+        /* EVERY EXPECTED VALUE HERE WAS MEASURED ON ATARI'S BOARD, by
+         * planting a call at $25E7C the way diff_25e7c.rhai does and
+         * reading the pair back. None of them is recomputed from this
+         * port's arithmetic, which is the only reason the table is
+         * evidence rather than a restatement.
+         *
+         * WHAT IT COVERS THAT THE DIFFERENTIAL DOES NOT: the five mode
+         * arms AT ONE INPUT, so they are compared to each other and not
+         * only to themselves; every value of the three-bit interpolation
+         * fraction at one band; the curve's flat tail, its last entry,
+         * and the four-bit mask WRAPPING past it; and the axis
+         * comparison, by handing it one pair and then the same pair
+         * swapped.
+         *
+         * THE FLOOR AT $100 IS NOT IN HERE BECAUSE IT CANNOT BE. The
+         * magnitude is at least the larger axis, so a magnitude under
+         * $100 means both velocities are under $100, and $25FA6 shifts
+         * each of them right eight before the multiply: the answer is
+         * zero whatever the factor. The floor's whole job is keeping
+         * $25F88's divisor off zero, and the only way to see it is to
+         * remove it, which turns the two smallest rows below into a
+         * divide by zero that UBSan stops the run on. */
+        static const struct {
+            uint32_t vx;
+            uint32_t vy;
+            int32_t mode;
+            uint32_t want_x;
+            uint32_t want_y;
+            const char *what;
+        } drag[] = {
+    { 0x00010000u, 0x00008000u, 0, 0x0000F884u, 0x00007C42u,
+      "the four arms at one input, mode 0" },
+    { 0x00010000u, 0x00008000u, 2, 0x0000E218u, 0x0000710Cu,
+      "mode 2" },
+    { 0x00010000u, 0x00008000u, 3, 0x0000DAA0u, 0x00007C42u,
+      "mode 3, the asymmetric one" },
+    { 0x00010000u, 0x00008000u, 4, 0x000101DCu, 0x000080EEu,
+      "mode 4, which adds" },
+    { 0x00010000u, 0x00008000u, 7, 0x0000F884u, 0x00007C42u,
+      "mode 7, which is the default arm" },
+    { 0x00040000u, 0x00000000u, 0, 0x0003B000u, 0x00000000u,
+      "band 8, the flat tail's first entry" },
+    { 0x0007C000u, 0x00000000u, 0, 0x00076FF5u, 0x00000000u,
+      "band 15, which reads the 17th word" },
+    { 0x00080000u, 0x00000000u, 0, 0x0007FE00u, 0x00000000u,
+      "band wraps to 0: the mask is four bits" },
+    { 0x00088000u, 0x00000000u, 0, 0x00087BE2u, 0x00000000u,
+      "and on to band 1, still wrapped" },
+    { 0x00010000u, 0x00000000u, 0, 0x0000F900u, 0x00000000u,
+      "fraction 0 at band 2" },
+    { 0x00011000u, 0x00000000u, 0, 0x0001085Du, 0x00000000u,
+      "fraction 1" },
+    { 0x00012000u, 0x00000000u, 0, 0x000117BDu, 0x00000000u,
+      "fraction 2" },
+    { 0x00013000u, 0x00000000u, 0, 0x0001271Cu, 0x00000000u,
+      "fraction 3" },
+    { 0x00014000u, 0x00000000u, 0, 0x0001367Du, 0x00000000u,
+      "fraction 4" },
+    { 0x00015000u, 0x00000000u, 0, 0x000145DEu, 0x00000000u,
+      "fraction 5" },
+    { 0x00016000u, 0x00000000u, 0, 0x0001553Cu, 0x00000000u,
+      "fraction 6" },
+    { 0x00017000u, 0x00000000u, 0, 0x0001649Cu, 0x00000000u,
+      "fraction 7, the last before band 3" },
+    { 0xFFFF0000u, 0xFFFE0000u, 2, 0xFFFF2F2Cu, 0xFFFE5E58u,
+      "both axes negative" },
+    { 0xFFFF8000u, 0x00008000u, 3, 0xFFFF92A4u, 0x00007C44u,
+      "mode 3 with the signs mixed" },
+    { 0x00020000u, 0x00010000u, 0, 0x0001E868u, 0x0000F434u,
+      "x the larger axis" },
+    { 0x00010000u, 0x00020000u, 0, 0x0000F434u, 0x0001E868u,
+      "y the larger, the same pair swapped" },
+    { 0x000000FFu, 0x00000000u, 0, 0x00000000u, 0x00000000u,
+      "just under the $100 floor" },
+    { 0x00000100u, 0x00000000u, 0, 0x00000000u, 0x00000000u,
+      "and exactly on it" },
+            /* AND THE WORD TRUNCATION IN THE MAGNITUDE, which needs a
+             * velocity whose smaller axis reaches $80000: $25EA6 keeps
+             * only the word of the axis shifted right three, so $10000
+             * becomes zero and the smaller axis stops counting
+             * altogether. A long multiply moves the magnitude into curve
+             * band 6 and answers $7DD00. It has to be this velocity: at
+             * $400000 the same break passes, the band staying 0 either
+             * way and the factor being a ratio. */
+            { 0x00080000u, 0x00080000u, 0, 0x0007FE00u, 0x0007FE00u,
+              "the word truncation zeroes the smaller axis" },
+            { 0x00090000u, 0x00088000u, 0, 0x0008F748u, 0x000877C4u,
+              "and an unequal pair just above it" },
+            /* And the divu overflow, which is diff_25e7c.rhai's g3: the
+             * quotient will not fit in sixteen bits, so the 68010 leaves
+             * the dividend where the answer would have gone and the low
+             * word of it becomes the factor. A C divide that answered
+             * here reports something else entirely. */
+            { 0x01010000u, 0x00000000u, 0, 0x00010000u, 0x00000000u,
+              "the quotient overflows and the dividend stays" },
+        };
+        unsigned r;
+
+        for (r = 0; r != sizeof drag / sizeof drag[0]; r++) {
+            struct sis_actor_rec *d;
+
+            stage(1);
+            d = actor();
+            d->vel_x.all = drag[r].vx;
+            d->vel_y.all = drag[r].vy;
+            sis_actor_drag(d, drag[r].mode);
+            if (d->vel_x.all != drag[r].want_x
+                || d->vel_y.all != drag[r].want_y) {
+                printf("drag row %u (%s): got %08lX %08lX, want %08lX %08lX\n",
+                       r, drag[r].what, (unsigned long)d->vel_x.all,
+                       (unsigned long)d->vel_y.all,
+                       (unsigned long)drag[r].want_x,
+                       (unsigned long)drag[r].want_y);
+            }
+            assert(d->vel_x.all == drag[r].want_x);
+            assert(d->vel_y.all == drag[r].want_y);
+        }
+
+        /* P2: AND THE DEFAULT ARM IS THE SAME ARITHMETIC AS MODE 0, read
+         * off two rows of the table rather than asserted twice. Rows 0
+         * and 4 are the same input under modes 0 and 7, so a port that
+         * gave the default arm its own expression would have to make
+         * them differ. */
+        assert(drag[0].want_x == drag[4].want_x);
+        assert(drag[0].want_y == drag[4].want_y);
+        assert(drag[0].mode != drag[4].mode);
+
+        /* P3: AND THE AXES ARE COMPARED, not added: the swapped pair's
+         * answers are the first pair's, swapped. A magnitude that read
+         * the x axis as the larger unconditionally would answer the same
+         * way twice. */
+        assert(drag[19].want_x == drag[20].want_y);
+        assert(drag[19].want_y == drag[20].want_x);
+        assert(drag[19].vx == drag[20].vy);
+        assert(drag[19].vy == drag[20].vx);
+
+        /* P4: AND THE CURVE'S TAIL IS FLAT WHERE THE WRAP LEAVES IT, so
+         * the band mask being four bits is visible in the table and not
+         * only in the comment: the $80000 row answers from band 0, which
+         * takes LESS off than band 8 does, so its result is a larger
+         * fraction of its input than the $40000 row's is of that one. */
+        assert(drag[5].want_x == 0x0003B000u);
+        assert(drag[7].want_x == 0x0007FE00u);
+
+        /* P5: AND THE FLOOR'S OWN ROW. The pair just under $100 needs
+         * $25F08 to have run, because without it $25F86 shifts a
+         * magnitude of $FF right eight and divides by the zero that
+         * leaves. The row at exactly $100 is its control: it answers the
+         * same way and does not need the floor at all. */
+        assert(drag[21].vx == 0x000000FFu);
+        assert(drag[22].vx == 0x00000100u);
+        assert(drag[21].want_x == 0 && drag[22].want_x == 0);
     }
 
     printf("test_actor: ok\n");

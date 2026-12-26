@@ -297,6 +297,16 @@ SIS_CT_ASSERT(sizeof(sis_stepy) == SIS_STEP_COUNT * 2);
 extern const uint8_t sis_projcue[SIS_PROJCUE_COUNT];
 SIS_CT_ASSERT(sizeof(sis_projcue) == SIS_PROJCUE_COUNT);
 
+/* $25E7C's speed curve, 17 words at $1EEF8: how much to take off a
+ * velocity, by speed. SEVENTEEN AND NOT SIXTEEN, because the four-bit
+ * index names 0 to 15 and $25EEE reads the entry after it.
+ *
+ * NAME THE EDIT THAT MAKES IT FAIL: declare 16, and the fastest speeds
+ * the game reaches read one word past the array. */
+#define SIS_DRAG_COUNT 17
+extern const uint16_t sis_drag[SIS_DRAG_COUNT];
+SIS_CT_ASSERT(sizeof(sis_drag) == SIS_DRAG_COUNT * 2);
+
 /* $20BB4, THE ATTRACT MARBLES' COLORS. Eight palette banks, two sets
  * per bank and three words per set: $26CFA picks between the sets with
  * a coin flip and writes the winner after two fixed words.

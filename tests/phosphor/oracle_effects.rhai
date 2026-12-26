@@ -1982,6 +1982,24 @@ let rows = [
         // carry the routine: diff_14dec.rhai's nine vectors and
         // test_actor.c's group O, which sweeps all 256 cells, are what
         // cover the rest.
+        // $25E7C, the drag, on the player's own velocity pair with the
+        // mode 3 the cycle row uses: it is the only arm that computes
+        // two factors, so a probe under it reads both divides.
+        //
+        // TWO LONGS OF OUTPUT and nothing else. Every probe writes,
+        // because the arm is unconditional once entered and the player
+        // is moving through this window.
+        "name": "25E7C",
+        "at": 0x25E7C,
+        "port": "sis_actor_drag",
+        "nargs": 2,
+        "args": [0x400018, 3],
+        "movie": "all_levels",
+        "from": 9040,
+        "probes": 40,
+        "density": "MEASURED",
+    },
+    #{
         "name": "14DEC",
         "at": 0x14DEC,
         "port": "sis_actor_nearstop",

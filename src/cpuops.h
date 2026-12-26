@@ -56,10 +56,14 @@ static inline uint16_t divu_w(uint32_t num, uint16_t den)
      * diff_14966's j14 - and here it would show up as a host test
      * passing where the board does something else.
      *
-     * NOT A LIVE BUG TODAY, which is why this is a guard rather than
-     * a fix: the one caller divides thresh << 6 by u2 >> 8 under a
-     * `thresh < u2` test, which bounds the quotient at 16384. The
-     * next caller will not necessarily carry that guard. */
+     * AND IT IS LIVE NOW. That note read "not a live bug today, which
+     * is why this is a guard rather than a fix" while the one caller
+     * divided thresh << 6 by u2 >> 8 under a `thresh < u2` test that
+     * bounded the quotient at 16384. $25E7C's drag is the second
+     * caller and carries no such test: its mode 4 arm ADDS to the
+     * magnitude rather than taking something off, and a velocity of
+     * $1010000 overflows the quotient outright. diff_25e7c.rhai's g3
+     * is that call, and it answers from the dividend. */
     uint32_t q = num / den;
 
     if (q > 0xFFFFu)

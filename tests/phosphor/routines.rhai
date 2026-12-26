@@ -473,9 +473,10 @@ fn routines(AT, LEN) {
         "answer": false
     },
     #{
-        // $25E7C, the velocity fold. TWO ARGUMENTS, a record and a
-        // mode, against a port that took four - the fourth being a
-        // whole struct sis_121b8 carrying the one $1EEF8 it reads.
+        // $25E7C, the drag. TWO ARGUMENTS, a record and a mode, which
+        // is the ROM's own arity; the port in old-ports/ took four, the
+        // fourth being a whole struct carrying the one $1EEF8 it reads,
+        // and sis_actor_drag reads the curve through romdata.h instead.
         //
         // THE WITNESS IS THE VELOCITY PAIR IT REWRITES, +$00 and
         // +$04, which is the routine's entire effect. `inputs` is
@@ -485,7 +486,7 @@ fn routines(AT, LEN) {
         // than it is. The two arguments ARE the inputs.
         "name": "25E7C",
         "control": 0x25E7C,
-        "port": "sis_velfold",
+        "port": "sis_actor_drag",
         "nargs": 2,
         "inputs": [],
         "outputs": [],
