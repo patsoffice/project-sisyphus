@@ -1856,6 +1856,37 @@ let rows = [
                 [0x401202, 0x00], [0x401203, 0x5A],
                 [0x401204, 0x00], [0x401205, 0x5A]],
     },
+    #{
+        /* $1AC18, planted. THE PORTS ARE THE INPUT AND THEY CANNOT BE ARMED, which is
+         * what makes this a cost row and nothing more. $F20000 answers
+         * no debug write, so both runs read whatever the board gives
+         * and the correction path is not reachable from here. The
+         * ARMED bytes are the stored samples and deltas, which decide
+         * which way the comparison goes against a port of 0: slot 0 is
+         * set up so both axes see a large negative delta against a
+         * positive stored one, which is the correcting path, and slot
+         * 1 so both are in range, which is the short one. One call
+         * then walks both.
+         *
+         * WHAT THE ARM IS WORTH, MEASURED: 847 cycles against 797
+         * unarmed on the ROM side, 511 against 469 on ours. So it does
+         * reach the correcting path, and it is 50 cycles rather than a
+         * different routine. Kept because without it the row measures
+         * whatever the warmup frame left in two records, which is a
+         * property of the recording.
+         *
+         * A ROUTINE WITH NO ARGUMENTS AND NO ANSWER, so the row says
+         * nothing about correctness: diff_1ac18 and test_trackball do
+         * that, and between them they reach what this cannot. */
+        "name": "1AC18", "at": 0x1AC18, "shim": "rom3_1ac18",
+        "from": 600,
+        "arm": [[0x400018 + 0xC6, 0x01], [0x400018 + 0xC7, 0x01],
+                [0x400018 + 0xC8, 0x70], [0x400018 + 0xC9, 0x70],
+                [0x400018 + 226 + 0xC6, 0x01],
+                [0x400018 + 226 + 0xC7, 0x01],
+                [0x400018 + 226 + 0xC8, 0x10],
+                [0x400018 + 226 + 0xC9, 0x10]],
+    },
 ];
 
 let ONLY = "";

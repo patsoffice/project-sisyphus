@@ -61,6 +61,7 @@
 #include "input.h"
 #include "countdown.h"
 #include "tsearch.h"
+#include "trackball.h"
 
 /* The linker script's ENTRY, which this image has no use for: nothing
  * starts here, every shim is called from outside. It is first so that
@@ -839,6 +840,15 @@ int32_t rom3_1abd4(int32_t key);
 __attribute__((section(".rom3_shim"))) int32_t rom3_1abd4(int32_t key)
 {
     return sis_tsearch(key);
+}
+
+/* $1AC18: no arguments, no answer. Both its call sites are outside our
+ * image, so the entry patch carries it. */
+void rom3_1ac18(void);
+
+__attribute__((section(".rom3_shim"))) void rom3_1ac18(void)
+{
+    sis_trackball_sample();
 }
 
 /* $14BCE: no arguments, the answer in D0. Its one call site is $14C6C

@@ -31,8 +31,25 @@
 // one call with a known previous sample reveals it, and every later
 // vector picks a previous sample that puts the delta where it wants
 // it.
+//
+// BUT THAT COSTS THIS FILE THE PORT MAPPING ENTIRELY, which is worth
+// stating because nothing in the vectors below hints at it. All four
+// ports read 0 on the board, so the four are INDISTINGUISHABLE here:
+// reading +$3 for X and +$1 for Y passes every vector, and so does
+// stepping the port by 2 instead of 4. Both were mutated in and both
+// passed.
+//
+// tests/test_trackball.c is where they are told apart. The host side
+// answers each port from an array, so four different values pin which
+// byte reaches which field, and that is the group that cannot exist
+// here rather than one that was left out.
 
 import "mach" as h;
+
+// OUR IMAGE AND NOT THE STOCK ONE: $1AC18 is substituted. Dormant, this
+// file ran against Atari's own code and reported its vectors agreeing
+// with themselves.
+let m = open_lenient("marblemadness", "build/romset-mod");
 
 const REC = 0x400018;
 const STRIDE = 226;

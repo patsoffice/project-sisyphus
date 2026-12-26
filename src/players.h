@@ -269,7 +269,24 @@ struct sis_player_rec {
     uint32_t score SIS_BE;   /* +$BC */
     uint8_t res_C0[4];       /* +$C0..$C3 */
     uint16_t score_acc SIS_BE; /* +$C4 */
-    uint8_t res_C6[4];       /* +$C6..$C9 */
+    /* +$C6..$C9 ARE THE TRACKBALL, two pairs rather than four bytes:
+     * $1AC18 reads a raw sample from the port, subtracts the previous
+     * one to get a delta, stores the new sample and stores the delta.
+     *
+     * THE AXES ARE INTERLEAVED THE SAME WAY IN BOTH PAIRS, Y before X,
+     * which is what says these are two two-element arrays and not four
+     * unrelated bytes: the delta pair is at +$C6 and the sample pair at
+     * +$C8, and the X member is the second of each. They are named out
+     * rather than declared as arrays because the ROM is UNROLLED per
+     * axis - $1AC34 and $1AC86 are separate code with separate literals
+     * - so an index would be an invention of ours.
+     *
+     * SIGNED, because every test $1AC4A onward makes is a signed one
+     * and the saturation values are $7F and $80. */
+    int8_t ball_dy;          /* +$C6 */
+    int8_t ball_dx;          /* +$C7 */
+    uint8_t ball_py;         /* +$C8  the previous raw sample */
+    uint8_t ball_px;         /* +$C9 */
     /* $1C448 increments this and $1C454 wraps it at 8, one per rose
      * entry; $25B40 clears it. */
     uint8_t rose_phase;      /* +$CA */
@@ -386,6 +403,10 @@ SIS_CT_ASSERT(offsetof(struct sis_player_rec, trail) +
                   offsetof(union sis_screenpos, w.row) ==
               0x20);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, rose) == 0x74);
+SIS_CT_ASSERT(offsetof(struct sis_player_rec, ball_dy) == 0xC6);
+SIS_CT_ASSERT(offsetof(struct sis_player_rec, ball_dx) == 0xC7);
+SIS_CT_ASSERT(offsetof(struct sis_player_rec, ball_py) == 0xC8);
+SIS_CT_ASSERT(offsetof(struct sis_player_rec, ball_px) == 0xC9);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, rose_phase) == 0xCA);
 /* Both subscripts, so a group that lost an entry fails here rather
  * than silently shifting $1C402's stride. */
