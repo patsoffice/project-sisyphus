@@ -48,6 +48,7 @@
 #include "script.h"
 #include "palette.h"
 #include "rlink.h"
+#include "sequence.h"
 #include "speed.h"
 #include "pace.h"
 #include "rng.h"
@@ -625,6 +626,16 @@ __attribute__((section(".rom3_shim"))) int32_t
 rom3_14c0c(const struct sis_actor_spawn *entry)
 {
     return sis_actor_held(entry);
+}
+
+/* $15460: one actor record at $14(SP). Four registers are saved before
+ * $15464 reads it, so the argument is the first slot above the return
+ * address. */
+void rom3_15460(struct sis_actor_rec *rec);
+
+__attribute__((section(".rom3_shim"))) void rom3_15460(struct sis_actor_rec *rec)
+{
+    sis_actor_sequence(rec);
 }
 
 /* $1D06A: one long pushed, of which $1D06E reads the LOW WORD at

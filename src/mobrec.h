@@ -454,7 +454,28 @@ struct sis_actor_rec {
     uint8_t index;           /* +$19 */
     uint8_t mode;            /* +$1A  $14A0A dispatches on it */
     uint8_t region;          /* +$1B  matched against the target's */
-    uint8_t res_1C[8];       /* +$1C..$23 */
+    /* +$1C AND +$20, THE VELOCITY THE RECORD WAS CARRYING WHEN IT WAS
+     * CAUGHT, kept because its own is about to be destroyed. $14FCC
+     * reads a long from the record that made contact and $14FCE and
+     * $14FD0 write it to BOTH the actor's vel_x and here, the pair at
+     * $14FD8 and $14FDC doing the same for y. The two stores are
+     * adjacent and the backup takes the same long as the live field, so
+     * this is a copy and not a difference.
+     *
+     * IT IS WRITTEN AT THE ONE PLACE THAT SETS MODE 2 ($14FBE, six
+     * bytes earlier) AND READ AT THE ONE PLACE THAT HANDLES MODE 4
+     * ($155C2), which mode 2 is the only way into. By the time it is
+     * read the live velocity has been damped to zero by $25E7C, which
+     * touches +$00 and +$04 only: this pair is then the only surviving
+     * record of which way the record was knocked, and $15460 collapses
+     * it to one of four sequences by the sign of whichever component
+     * has the larger magnitude.
+     *
+     * SO ANY WINDOW WITHOUT A CATCH IN IT IS VACUOUS HERE. The fields
+     * are neither written nor read the rest of the time, and the writer
+     * is gated on the level besides. */
+    union sis_fixed catch_vel_x; /* +$1C */
+    union sis_fixed catch_vel_y; /* +$20 */
     /* +$24 AND +$25 PACE THE SEQUENCE, the pair $25FC2 spells +$5F and
      * +$60 on a player: $14976 adds one to the first and $1497E steps
      * when the second is no longer greater. */
@@ -515,6 +536,8 @@ SIS_CT_ASSERT(sizeof(struct sis_actor_rec) == 0x60);
 SIS_CT_ASSERT(offsetof(struct sis_actor_rec, status) == 0x18);
 SIS_CT_ASSERT(offsetof(struct sis_actor_rec, pos_x) == 0x0C);
 SIS_CT_ASSERT(offsetof(struct sis_actor_rec, anim) == 0x58);
+SIS_CT_ASSERT(offsetof(struct sis_actor_rec, catch_vel_x) == 0x1C);
+SIS_CT_ASSERT(offsetof(struct sis_actor_rec, catch_vel_y) == 0x20);
 SIS_CT_ASSERT(offsetof(struct sis_actor_rec, tick) == 0x24);
 SIS_CT_ASSERT(offsetof(struct sis_actor_rec, phase) == 0x27);
 SIS_CT_ASSERT(offsetof(struct sis_actor_rec, path_at) == 0x4A);

@@ -1,5 +1,5 @@
 // diff_15460.rhai - ROM-vs-C differential for the $15460
-// sequence stepper, ported as sis_seqstep. Stages a slot and its
+// sequence stepper, ported as sis_actor_sequence. Stages a slot and its
 // waypoint target, calls the entry, then asserts the sequence
 // pointers, the velocity pair and the step flags. Throws on
 // mismatch.
@@ -40,13 +40,22 @@
 // is not a no-op - it still republishes and restamps, which the
 // port gets right by falling through its else-if chain.
 //
-// On the model. It is written from the port, so M6's sweep is
-// what makes it a test: 200 vectors from a deterministic LCG
-// over the mode, both position longs, the waypoint bytes, the
-// velocity and the two sequence pointers, with a check that the
-// sweep actually reached at least six distinct +$5C values.
+// On the model. It was written from the PREVIOUS port, the one
+// now in old-ports/, so M6's sweep is what makes it a test: 200
+// vectors from a deterministic LCG over the mode, both position
+// longs, the waypoint bytes, the velocity and the two sequence
+// pointers, with a check that the sweep actually reached at
+// least six distinct +$5C values. The port it now runs against
+// was written from the ROM and not from this file.
 
 import "mach" as h;
+
+// THE MODDED SET, so a substituted routine is compared
+// against Atari's rather than against itself
+// (project-sisyphus-8mvb). This file predates the port and was
+// written against `--machine`, the STOCK romset, where the entry
+// patch is absent: as committed it compared Atari with Atari.
+let m = open_lenient("marblemadness", "build/romset-mod");
 
 const SLOT = 0x400900;
 const TGT = 0x400A00;

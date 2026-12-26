@@ -53,7 +53,7 @@
 // "return 5" is faithful, not a guess.
 //
 // Scope. Records whose mode is 0 or 3 take a $15460 call
-// (sis_seqstep, its own bead) before the velocity copy, so those
+// (sis_actor_sequence, its own bead) before the velocity copy, so those
 // vectors assert only the cells the catch itself writes and
 // leave the rest to diff_15460. Every other mode is asserted in
 // full.

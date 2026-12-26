@@ -5,6 +5,7 @@
  */
 
 #include "actor.h"
+#include "sequence.h"
 
 #include "cpuops.h"
 #include "heightfield.h"
@@ -219,17 +220,6 @@ void sis_actor_tick_all(void)
     }
 }
 
-/* WHERE A STOPPED ACTOR'S SEQUENCE RESTARTS, the literal long at $151C6
- * and again at $151DE. Both the compare and the store, which is why it is
- * one name: a port that spelled only the store would still agree with
- * every fixture, because the compare's job is to make the arm idempotent
- * rather than to decide anything.
- *
- * AND $14CC4 AND $14CCA, which plant it in both fields when a record is
- * spawned. Three sites rather than two, so the name covers the whole
- * life of the field: a spawn writes it, the stop arm compares against it
- * and writes it back. */
-#define SIS_ACTOR_ANIM_REST 0x20C18u
 
 /* HOW FAR THE CHASE WILL LOOK, in the units its own metric reports.
  * $1535A and $15362 reject an axis over $100 cells BEFORE the metric is
@@ -625,7 +615,7 @@ void sis_actor_target(struct sis_actor_rec *rec)
 
     if (dist > 0x180 && dist < 0x280) {
         rec->mode = 1u;
-        sis_rom_15460(rec);
+        sis_actor_sequence(rec);
     }
 }
 
@@ -940,7 +930,7 @@ void sis_actor_state(struct sis_actor_rec *rec)
                 }
                 rec->path_at = sis_actor_next(rec);
             }
-            sis_rom_15460(rec);
+            sis_actor_sequence(rec);
         }
 
         /* $15266: and the walk's tail runs only for a mode 0, which
@@ -964,7 +954,7 @@ void sis_actor_state(struct sis_actor_rec *rec)
 
             if (ax > SIS_ACTOR_REACH_AXIS || ay > SIS_ACTOR_REACH_AXIS) {
                 rec->mode = 6;
-                sis_rom_15460(rec);
+                sis_actor_sequence(rec);
                 break;
             }
 
@@ -1002,7 +992,7 @@ void sis_actor_state(struct sis_actor_rec *rec)
                 rec->mode = 6;
             }
 
-            sis_rom_15460(rec);
+            sis_actor_sequence(rec);
         }
         break;
 
@@ -1032,12 +1022,12 @@ void sis_actor_state(struct sis_actor_rec *rec)
                 rec->ground.all = arc;
             }
         }
-        sis_rom_15460(rec);
+        sis_actor_sequence(rec);
         break;
 
     case 4:
         rec->mode = 1;
-        sis_rom_15460(rec);
+        sis_actor_sequence(rec);
         break;
 
     case 5:
@@ -1057,7 +1047,7 @@ void sis_actor_state(struct sis_actor_rec *rec)
 
         rec->mode = 3;
         sis_actor_nearstop(rec);
-        sis_rom_15460(rec);
+        sis_actor_sequence(rec);
         break;
 
     default:

@@ -1213,6 +1213,16 @@ let rows = [
         "from": 9040, "args": [0x400018],
     },
     #{
+        /* $15460, the sequence picker, on actor record 0. WHICH ARM IT
+         * MEASURES IS THE SNAPSHOT'S CHOICE, since the mode comes from the
+         * record: no arm is long, and what the ratio reads is the dispatch
+         * and the common tail, which every call pays. NO ARM NEEDED, the
+         * routine touching nothing outside the record and the waypoint its
+         * +$4A names. */
+        "name": "15460", "at": 0x15460, "shim": "rom3_15460",
+        "from": 9040, "args": [0x401302],
+    },
+    #{
         /* $1D06A, the triplet filler, with the argument that fills four
          * triplets: the remap answers 0, whose opcode run is four zeros, so
          * this is the longest walk the routine has. NO ARM AND NO WARMUP

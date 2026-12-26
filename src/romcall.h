@@ -131,13 +131,6 @@ struct sis_mini_rec;
  * actor record pushed bare, except where the comment says otherwise. */
 struct sis_actor_rec;
 
-/* $15460, THE TAIL EVERY ARM RUNS. All seven end with it and three of
- * them run nothing else, so it is the first thing to take after this. */
-static inline void sis_rom_15460(struct sis_actor_rec *rec)
-{
-    SIS_ROM_FN(0x15460u, void (*)(struct sis_actor_rec *))(rec);
-}
-
 struct sis_player_rec;
 
 /* $15FE6, WHICH ORDERS TWO PLAYERS. It answers 1 when `b` is ahead of
@@ -181,7 +174,6 @@ void sis_rom_23c(int32_t sound);
 void sis_rom_26f3e(void);
 struct sis_marble_rec;
 struct sis_actor_rec;
-void sis_rom_15460(struct sis_actor_rec *rec);
 struct sis_mini_rec;
 struct sis_player_rec;
 struct sis_actor_spawn;

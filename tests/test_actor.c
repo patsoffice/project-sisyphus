@@ -18,6 +18,7 @@
 #include "players.h"
 #include "recmap.h"
 #include "romcall.h"
+#include "sequence.h"
 /* For struct sis_actor_spawn, which group T stages one of. */
 #include "romdata.h"
 #include "setup.h"
@@ -57,8 +58,15 @@ extern uint8_t *sis_host_image;
 static int n_15460;
 static uint32_t seen_15460[8];
 
+/* $15460 IS sis_actor_sequence NOW, and this stays a stub for a reason
+ * worth naming: the real one RESETS the cursor and the tick on its way
+ * out, which is exactly what the groups below read to see what the
+ * walker did. Linking it would leave them nothing to observe, so the
+ * port lives in src/sequence.c, which this binary does not link, and is
+ * checked against the ROM by diff_15460.rhai over 258 vectors. What
+ * these groups read is WHICH records the machine hands it. */
 /* cppcheck-suppress constParameterPointer */
-void sis_rom_15460(struct sis_actor_rec *rec)
+void sis_actor_sequence(struct sis_actor_rec *rec)
 {
     if (n_15460 < 8) {
         seen_15460[n_15460] = SIS_OFF(rec);
