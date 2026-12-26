@@ -834,6 +834,21 @@ __attribute__((section(".rom3_shim"))) int32_t rom3_28c38(struct sis_timer *t)
     return sis_timer_tick(t);
 }
 
+/* $28EB2: six long arguments, of which only the first is read whole.
+ * Seven call sites, all direct JSRs, five of them in $10504. */
+void rom3_28eb2(int32_t value, int32_t flags, int32_t col, int32_t row,
+                int32_t width, int32_t mode);
+
+__attribute__((section(".rom3_shim"))) void rom3_28eb2(int32_t value,
+                                                       int32_t flags,
+                                                       int32_t col,
+                                                       int32_t row,
+                                                       int32_t width,
+                                                       int32_t mode)
+{
+    sis_glyph_print(value, flags, col, row, width, mode);
+}
+
 /* $28FA0: three long arguments, all read as words. Its JSR site is in
  * $28EB2, which is still Atari's, and a `movea.l #,a5` at $011B30
  * reaches it through this entry rather than a rewritten operand. */

@@ -117,6 +117,13 @@ JUSTIFIED = {
         "shifted, so the entry reads six arguments where a scan that "
         "stops at the first push sees five",
     ),
+    "sis_glyph_print": (
+        1,
+        "$28F0A reads the row through a frame $28F08's push had just "
+        "shifted, exactly as $28E94 does in sis_num_print above: the two "
+        "entries are byte-identical but for the placer they call, so "
+        "they are miscounted identically and for the same reason",
+    ),
 }
 
 # THE DEBT, as it stood when this audit was written.

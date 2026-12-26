@@ -29,6 +29,12 @@ void sis_score_upload(void);
 void sis_num_print(int32_t value, int32_t flags, int32_t col, int32_t row,
                    int32_t width, int32_t mode);
 
+/* $28EB2. The same six longs as the printer above, and the same three
+ * steps: this is $28E3C with sis_glyph_place as its tail. Seven call
+ * sites, all direct, five of them in $10504. */
+void sis_glyph_print(int32_t value, int32_t flags, int32_t col, int32_t row,
+                     int32_t width, int32_t mode);
+
 /* $28F28. The buffer address and a limit, both longs. One call site,
  * $28E84 in the printer above. */
 void sis_num_trim(uint32_t buf, int32_t limit);

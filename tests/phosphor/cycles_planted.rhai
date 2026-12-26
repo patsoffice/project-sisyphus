@@ -2057,6 +2057,21 @@ let rows = [
         "name": "28FA0", "at": 0x28FA0, "shim": "rom3_28fa0",
         "from": 600, "args": [5, 7, 0x3400],
     },
+    #{
+        /* $28EB2, which is the formatter plus the placer above. Its
+         * twin $28E3C carries a cost-only row in routines.rhai at
+         * 1.85x, and for the same reason: two BIOS services reached
+         * through bios_stage_blit and bios_perform where the ROM uses
+         * one `jsr` through the low table. Expect this to land near the
+         * twin's figure; a number far from it would mean something in
+         * this port and not in the seam.
+         *
+         * FLAGS 2 SO THE TRIM RUNS, because a row that took the gate's
+         * short arm would measure the formatter and the placer and skip
+         * the third call entirely. */
+        "name": "28EB2", "at": 0x28EB2, "shim": "rom3_28eb2",
+        "from": 600, "args": [1234, 2, 5, 7, 7, 0x3400],
+    },
 ];
 
 let ONLY = "";

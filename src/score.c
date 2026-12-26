@@ -212,6 +212,42 @@ void sis_num_place(int32_t col, int32_t row, int32_t mode)
                     (uint16_t)(int16_t)mode);
 }
 
+/* $28EB2, tagged for tools/audit.py (FUN_00028eb2).
+ *
+ * THE GLYPH TWIN OF $28E3C, AND BYTE-IDENTICAL TO IT BUT FOR ONE
+ * OPERAND. Both are the same 37 instructions; $28EA2 calls $28F62 and
+ * $28F18 calls $28FA0, and every other byte of the two routines
+ * matches. That was established by reading the two disassemblies
+ * against each other rather than inferred from the shared shape, which
+ * matters because the shape is exactly what would otherwise be carried
+ * across on trust.
+ *
+ * SO EVERY NOTE ON sis_num_print BELOW APPLIES HERE UNCHANGED: the
+ * trim gated on the flag argument's LOW WORD against BIOS_FMT_LEFT, the
+ * descriptor pointer read once where the ROM reads it twice, and the
+ * six arguments whose offsets only make sense if the pushes between
+ * them are tracked. They are not repeated; see that comment.
+ *
+ * WHAT IS DIFFERENT IS THE BLITTER, and nothing in this routine says
+ * so: the choice lives entirely in which placer it calls. A port that
+ * ended at sis_num_place would format the same digits into the same
+ * field at the same position and ask the wrong blitter to paint them,
+ * which diff_28e3c.rhai cannot see for the reason its own header gives.
+ * The host group for $28FA0 is what holds that distinction. */
+void sis_glyph_print(int32_t value, int32_t flags, int32_t col, int32_t row,
+                     int32_t width, int32_t mode)
+{
+    uint32_t buf = sis_textdesc.text;
+
+    bios_fmt_dec(buf, value, (uint8_t)(int16_t)flags, (uint8_t)(int16_t)width);
+
+    if ((int16_t)flags == BIOS_FMT_LEFT) {
+        sis_num_trim(buf, (int32_t)(int16_t)width);
+    }
+
+    sis_glyph_place(col, row, mode);
+}
+
 /* $28FA0, tagged for tools/audit.py (FUN_00028fa0).
  *
  * THE GLYPH TWIN OF $28F62, and the two are the same nineteen

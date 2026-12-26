@@ -613,6 +613,73 @@ int main(void)
         assert(e3c_value[0] == 0x00123456);
     }
 
+    /* ---- M: $28EB2, the same composition onto the glyph blitter ----- */
+    {
+        /* WHY THIS GROUP EXISTS AND WHY IT IS NOT GROUP K AGAIN. $28EB2
+         * is byte-identical to $28E3C but for the placer it ends at, so
+         * the one thing worth asserting separately is the thing that
+         * differs: which blitter the composition reaches. The board
+         * differential plants both entries and compares the field and
+         * the descriptor, which the two tails leave identical, so a
+         * port of this routine that called sis_num_place would pass
+         * every vector in diff_28e3c.rhai.
+         *
+         * M1: the same three steps, and the request on the GLYPH record
+         * with the word one untouched. */
+        reset();
+        sis_textdesc.text = FIELD_AT + 0x10u;
+        sis_glyph_print(1234, 0, 3, 2, 7, 0x3400);
+        assert(n_print == 1 && n_desc == 1 && n_blit == 1);
+        assert(e3c_buf[0] == FIELD_AT + 0x10u);
+        assert(e3c_value[0] == 1234);
+        assert(e3c_width[0] == 7);
+        assert(e3c_col[0] == 3);
+        assert(e3c_row[0] == 2);
+        assert(e3c_mode[0] == 0x3400);
+        assert(blit_entry[0] == BIOS_BLIT_GLYPH);
+        assert(sis_glyph_blit.n == 1);
+        assert(sis_score_blit.n == 0);
+
+        /* M2: THE GATE AND ITS WORD TEST, ASKED OF THIS PORT. The twin's
+         * K3 and K4 establish what the ROM does; they say nothing about
+         * whether THIS function's `if` reads the same half of the same
+         * argument, which is a separate line of C that a separate
+         * mistake can break. $00020000 is the row that tells a word
+         * test from a long one. */
+        {
+            static const struct {
+                int32_t flags;
+                int trims;
+            } gate[] = {
+                { 0, 0 }, { 1, 0 }, { 2, 1 }, { 3, 0 },
+                { 0x00010002, 1 }, { 0x00020000, 0 },
+            };
+            unsigned k;
+
+            for (k = 0; k != sizeof gate / sizeof gate[0]; k++) {
+                reset();
+                memcpy(&image[FIELD_AT], "12 45", 6);
+                sis_glyph_print(1234, gate[k].flags, 3, 2, 7, 0x3400);
+                assert(image[FIELD_AT + 2] == (gate[k].trims ? 0 : ' '));
+                assert(n_print == 1 && n_desc == 1 && n_blit == 1);
+                assert(blit_entry[0] == BIOS_BLIT_GLYPH);
+            }
+        }
+
+        /* M3: the trim's limit is the width as a sign-extended WORD, so
+         * $FFFF does not trim where 7 does. A port passing the byte the
+         * formatter takes reads 255 and trims. */
+        reset();
+        memcpy(&image[FIELD_AT], "12 45", 6);
+        sis_glyph_print(1234, 2, 3, 2, 0xFFFF, 0x3400);
+        assert(image[FIELD_AT + 2] == ' ');
+
+        /* M4: and the value is the one argument read whole. */
+        reset();
+        sis_glyph_print(0x00123456, 0, 3, 2, 7, 0x3400);
+        assert(e3c_value[0] == 0x00123456);
+    }
+
     printf("test_score: ok\n");
     return 0;
 }
