@@ -1214,6 +1214,16 @@ let rows = [
          * all and the walk over an empty list is a single compare: a
          * reading taken wherever the snapshot happened to be would be
          * measuring a terminator. */
+        /* $190EE, the mini teardown, on whatever the snapshot holds.
+         *
+         * NO ARM. The walk runs nine times unconditionally, so nothing
+         * a poke could do makes it take a different path; what the
+         * state decides is how far into the display list each of the
+         * nine removals walks, and both machines read the same list. */
+        "name": "190EE", "at": 0x190EE, "shim": "rom3_190ee",
+        "from": 9040, "args": [],
+    },
+    #{
         /* $15FE6, the pair comparison, on the two player slots.
          *
          * NO ARM, AND THE SNAPSHOT DECIDES WHICH PATH RUNS. The routine

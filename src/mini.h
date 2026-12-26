@@ -92,4 +92,8 @@ void sis_mini_step(struct sis_mini_rec *rec);
  * chase at $1973C. */
 void sis_mini_turn(struct sis_mini_rec *rec);
 
+/* $190EE. CLEAR EVERY MINI: all nine records dead and all nine motion
+ * objects off the display list. The teardown the level change runs. */
+void sis_mini_clear(void);
+
 #endif /* SISYPHUS_MINI_H */

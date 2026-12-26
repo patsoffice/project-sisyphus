@@ -625,6 +625,15 @@ rom3_14c0c(const struct sis_actor_spawn *entry)
     return sis_actor_held(entry);
 }
 
+/* $190EE: no arguments. Its one call site is $145FC inside $144E4, which
+ * is Atari's, so the entry patch is what carries this. */
+void rom3_190ee(void);
+
+__attribute__((section(".rom3_shim"))) void rom3_190ee(void)
+{
+    sis_mini_clear();
+}
+
 /* $26B66: one set number, read as a WORD at $6(SP) in the ROM, which
  * pushes nothing. Six call sites, five of them Atari's, so this patch is
  * doing real work rather than only covering an entry. */

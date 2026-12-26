@@ -27,6 +27,41 @@
 #define SIS_SQUASH_ANIM9 0x21EFEu
 #define SIS_SQUASH_ANIM7 0x21F7Au
 
+/* $190EE, tagged for tools/audit.py (FUN_000190ee).
+ *
+ * CLEAR EVERY MINI: mark all nine records dead and take each one's
+ * motion object off the display list.
+ *
+ * THE STATUS GOES FIRST AND IT DOES NOT MATTER. $190F8 clears +$18
+ * before the call and $18F46 reads the display list rather than the
+ * record, so the two are independent; the order here is the ROM's
+ * because there is no reason for it to be anything else.
+ *
+ * THE KIND IS THE TYPE ARGUMENT. $18F46 takes (type, index) and this
+ * passes (+$25, +$19), both sign-extended from signed bytes. A mini's
+ * kind is 7, 8 or 9 and its index is its place in this array, so the
+ * pair names one motion object.
+ *
+ * READING THAT ORDER TOOK STAGING THE OBJECT OUTRIGHT. $18F46 matches on
+ * both bytes, so exchanging them only shows when the two DIFFER, and
+ * diff_190ee.rhai's first two vectors peeked the live object's pair
+ * instead of writing one: in that window it held the same value twice
+ * and the swap passed both. Its n2 now stages kind 7 against index 3.
+ *
+ * NINE, AND THE LOOP COUNTS TO NINE RATHER THAN TESTING ANYTHING. The
+ * walk clears dead records too, which is free and is what makes this a
+ * teardown rather than a sweep. */
+void sis_mini_clear(void)
+{
+    uint8_t i;
+
+    for (i = 0; i != SIS_MINIREC_COUNT; i++) {
+        sis_minirec[i].status = 0u;
+        sis_mob_remove((int32_t)(int8_t)sis_minirec[i].kind,
+                       (int32_t)(int8_t)sis_minirec[i].index);
+    }
+}
+
 /* $1924E, tagged for tools/audit.py (FUN_0001924e).
  *
  * THE SQUASH, AND IT RUNS ON ONE LEVEL. $19256 tests the level word

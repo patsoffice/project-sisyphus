@@ -210,6 +210,9 @@ static int16_t draw_queue[6];
 static int32_t draw_bound[6];
 static int n_draw;
 
+static int32_t removed[16][2];
+static int n_remove;
+
 int16_t sis_rand(int32_t bound)
 {
     int16_t answer = 0;
@@ -264,6 +267,19 @@ void bios_stage_blit(struct bios_blit *stage, uint32_t entry, uint32_t desc,
     (void)desc;
     (void)arg;
     n_28e3c++;
+}
+
+/* $18F46, STUBBED RATHER THAN LINKED, as display_mob.c's own comment
+ * says: linking that file means stubbing the whole display chain, and
+ * what $190EE needs checked is the pair it hands over, which these
+ * counters hold. diff_190ee.rhai is what reads the removal itself. */
+void sis_mob_remove(int32_t type, int32_t index)
+{
+    if (n_remove < (int)(sizeof removed / sizeof removed[0])) {
+        removed[n_remove][0] = type;
+        removed[n_remove][1] = index;
+    }
+    n_remove++;
 }
 
 void sis_sound_request(int32_t id)
@@ -1653,6 +1669,51 @@ int main(void)
         assert(seen_entry != 0);
         assert(seen_turned != 0);
         assert(seen_stopped != 0);
+    }
+
+    /* V: $190EE, THE TEARDOWN. Nine records, each with a kind and an
+     * index that differ from each other and from every other record's,
+     * so the nine calls can be told apart and a swapped pair cannot
+     * match by accident. */
+    {
+        uint8_t i;
+
+        memset(sis_minirec, 0, sizeof sis_minirec);
+        for (i = 0; i != SIS_MINIREC_COUNT; i++) {
+            sis_minirec[i].status = (uint8_t)(1u + i);
+            sis_minirec[i].kind = (uint8_t)(0x30u + i);
+            sis_minirec[i].index = (uint8_t)(0x50u + i);
+        }
+        /* V1: record 4 starts DEAD and is still torn down, which is what
+         * separates a teardown from a sweep. */
+        sis_minirec[4].status = 0u;
+        n_remove = 0;
+        sis_mini_clear();
+
+        /* V2: nine removals, in order, each with its own record's pair
+         * the right way round. */
+        assert(n_remove == (int)SIS_MINIREC_COUNT);
+        for (i = 0; i != SIS_MINIREC_COUNT; i++) {
+            assert(removed[i][0] == (int32_t)(0x30 + i));
+            assert(removed[i][1] == (int32_t)(0x50 + i));
+        }
+
+        /* V3: and all nine are dead afterwards. */
+        for (i = 0; i != SIS_MINIREC_COUNT; i++)
+            assert(sis_minirec[i].status == 0u);
+
+        /* V4: THE KIND IS SIGN-EXTENDED FROM A SIGNED BYTE. $190F6 is
+         * `move.b` into a word then `ext.w`, so a kind of $80 reaches
+         * $18F46 as -128 and not as 128. Nothing in the game sets one,
+         * the kinds being 7, 8 and 9, but the extension is in the ROM
+         * and this is the only place it can be read. */
+        memset(sis_minirec, 0, sizeof sis_minirec);
+        sis_minirec[0].kind = 0x80u;
+        sis_minirec[0].index = 0xFFu;
+        n_remove = 0;
+        sis_mini_clear();
+        assert(removed[0][0] == -128);
+        assert(removed[0][1] == -1);
     }
 
     /* NOTHING PRINTED. The squash asks for score through $28608, which

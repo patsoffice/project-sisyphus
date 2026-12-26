@@ -580,7 +580,11 @@ struct sis_mini_rec {
     union sis_fixed pos_y;   /* +$10 */
     union sis_fixed ground;  /* +$14 */
     uint8_t status;          /* +$18  live, as in every record here */
-    uint8_t res_19;          /* +$19 */
+    /* +$19. The index within this array, as in the rest of the family.
+     * It was reserved until $190EE landed: that teardown hands it to
+     * $18F46 with the kind beside it, which is the pair that names one
+     * motion object. */
+    uint8_t index;           /* +$19 */
     uint8_t mode;            /* +$1A */
     uint8_t res_1B;          /* +$1B */
     sis_ptr anim SIS_BE;     /* +$1C  struct sis_frame ** */
@@ -612,6 +616,7 @@ SIS_CT_ASSERT(offsetof(struct sis_mini_rec, anim) == 0x1C);
  * branch on +$25 against a kind, and $18FFA writes that kind by index.
  * The asserts are here because the two sit on either side of `anim` and
  * a field added between them would move one without moving the other. */
+SIS_CT_ASSERT(offsetof(struct sis_mini_rec, index) == 0x19);
 SIS_CT_ASSERT(offsetof(struct sis_mini_rec, status) == 0x18);
 SIS_CT_ASSERT(offsetof(struct sis_mini_rec, kind) == 0x25);
 /* +$26 IS THE HEADING, from $19976, which sign-extends it, doubles it

@@ -1,5 +1,6 @@
 // diff_190ee.rhai - ROM-vs-C differential for the $190EE
-// record clearer. Stages the nine stride-$28 records at
+// mini teardown, ported as sis_mini_clear. Stages the nine
+// stride-$28 records at
 // $401890 and the queue at $4003BC, calls the entry, then
 // asserts the cleared statuses and the unqueued entry.
 // Throws on mismatch.
@@ -15,6 +16,11 @@
 // record 0 to match it. $190EE takes no arguments.
 
 import "mach" as h;
+
+// THE MODDED SET, so a substituted routine is compared
+// against Atari's rather than against itself
+// (project-sisyphus-8mvb).
+let m = open_lenient("marblemadness", "build/romset-mod");
 
 // Stage the nine records live, with record 0 taking the
 // given bank and id.
@@ -71,3 +77,59 @@ for k in 0..9 {
     }
 }
 print("n0 ok");
+
+// N2: AND RECORD 8 UNQUEUES TOO, WITH A PAIR THAT IS NOT
+// SYMMETRIC. Two things get read here that N0 and N1 cannot.
+//
+// FIRST, THE WALK COVERS ALL NINE. N0 and N1 both put the
+// matching pair in record 0, so a port that cleared nine
+// statuses and removed ONE motion object passes both:
+// measured, by removing only record 0 and watching the row
+// stay green.
+//
+// SECOND, THE PAIR IS (KIND, INDEX) AND NOT (INDEX, KIND).
+// $18F46 matches on both bytes, so a swapped pair only shows
+// when the two DIFFER, and peeking the live object's bytes
+// gives whatever the machine happened to hold - which in this
+// window is the same value twice. Measured the same way: with
+// the port's two arguments exchanged, N0 and N1 both passed.
+// The object is staged outright here rather than peeked, kind
+// 7 against index 3, which only matches one way round.
+//
+// $4001DC is sis_olist and $4003BC the display list that
+// indexes it; object 0 is the one this case uses.
+stage_recs(m, 0x7F, 0x7E);
+h::poke8(m, 0x4001DC, 7);
+h::poke8(m, 0x4001DC + 1, 3);
+h::poke8(m, 0x401890 + 8 * 0x28 + 0x25, 7);
+h::poke8(m, 0x401890 + 8 * 0x28 + 0x19, 3);
+m.write_bytes(0, 0x4003BC, [0x00, 0xFF]);
+call_190ee(m);
+if m.read(0, 0x4001DC) != 0 {
+    throw "n2: want object 0 freed from record 8, got kind "
+        + m.read(0, 0x4001DC);
+}
+for k in 0..9 {
+    if m.read(0, 0x401890 + k * 0x28 + 0x18) != 0 {
+        throw "n2: want status cleared";
+    }
+}
+print("n2 ok");
+
+// N3: AND A DEAD RECORD IS CLEARED TOO, so this is a teardown
+// and not a sweep. Record 8 starts dead and still has its
+// motion object taken off the list.
+stage_recs(m, 0x7F, 0x7E);
+h::poke8(m, 0x4001DC, 7);
+h::poke8(m, 0x4001DC + 1, 3);
+h::poke8(m, 0x401890 + 8 * 0x28 + 0x25, 7);
+h::poke8(m, 0x401890 + 8 * 0x28 + 0x19, 3);
+h::poke8(m, 0x401890 + 8 * 0x28 + 0x18, 0);
+m.write_bytes(0, 0x4003BC, [0x00, 0xFF]);
+call_190ee(m);
+if m.read(0, 0x4001DC) != 0 {
+    throw "n3: a dead record kept its motion object";
+}
+print("n3 ok");
+
+print("190ee ok: 4 vectors");
