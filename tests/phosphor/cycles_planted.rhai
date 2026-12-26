@@ -1209,6 +1209,15 @@ let rows = [
          * is player slot 0, whose velocity pair is non-zero in a
          * running game; a zero pair would clamp the magnitude to $100
          * and cost the same on both sides for the wrong reason. */
+        /* $15670, the target search. ACTOR 0, and the cost is almost
+         * all in the two nested loops: the player walk runs once per
+         * live slot and the claim loop four times inside each. A window
+         * where no player passes the five filters would read the walk
+         * and nothing else. */
+        "name": "15670", "at": 0x15670, "shim": "rom3_15670",
+        "from": 9040, "args": [0x401302],
+    },
+    #{
         "name": "25E7C", "at": 0x25E7C, "shim": "rom3_25e7c",
         "from": 9040, "args": [0x400018, 3],
     },

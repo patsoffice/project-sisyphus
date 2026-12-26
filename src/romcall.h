@@ -161,12 +161,24 @@ static inline void sis_rom_15460(struct sis_actor_rec *rec)
     SIS_ROM_FN(0x15460u, void (*)(struct sis_actor_rec *))(rec);
 }
 
-/* $15670, WHICH ONLY A MODE 0 REACHES. $15266 tests the mode again
- * AFTER the walk's arms have run, so a record that arrived as a 3 and
- * was rewritten to 0 reaches this and one that stayed a 3 does not. */
-static inline void sis_rom_15670(struct sis_actor_rec *rec)
+struct sis_player_rec;
+
+/* $15FE6, WHICH ORDERS TWO PLAYERS. It answers 1 when `b` is ahead of
+ * `a`: lower region if the two differ, and otherwise a smaller sum of
+ * the two cell coordinates. $15670's tie-break is the only caller, and
+ * the same comparison is written out again at $15794 where nothing can
+ * read it.
+ *
+ * IT ANSWERS A FULL LONG, which is worth saying because the caller tests
+ * one: $16050 sign-extends the byte twice over before $16054 moves it
+ * to D0, so the `tst.l` at $15782 is reading the answer and not a
+ * leftover half. */
+static inline int32_t sis_rom_15fe6(struct sis_player_rec *a,
+                                    struct sis_player_rec *b)
 {
-    SIS_ROM_FN(0x15670u, void (*)(struct sis_actor_rec *))(rec);
+    return SIS_ROM_FN(0x15FE6u,
+                      int32_t (*)(struct sis_player_rec *,
+                                  struct sis_player_rec *))(a, b);
 }
 
 struct sis_player_rec;
@@ -201,9 +213,9 @@ void sis_rom_26f3e(void);
 struct sis_marble_rec;
 struct sis_actor_rec;
 void sis_rom_15460(struct sis_actor_rec *rec);
-void sis_rom_15670(struct sis_actor_rec *rec);
 struct sis_mini_rec;
 struct sis_player_rec;
+int32_t sis_rom_15fe6(struct sis_player_rec *a, struct sis_player_rec *b);
 
 #endif /* __m68k__ */
 

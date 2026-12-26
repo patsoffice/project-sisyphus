@@ -39,6 +39,17 @@ void sis_actor_nearstop(struct sis_actor_rec *rec);
  * once. The 68010's divu.w, overflow and all, is in actor.c. */
 void sis_actor_drag(struct sis_actor_rec *rec, int32_t mode);
 
+/* $15670. WHICH PLAYER THIS ACTOR CHASES: walk the live player slots
+ * keeping the last that passes five tests, drop one another actor has
+ * already claimed, record the survivor's index in +$56, and take mode 1
+ * if the two are between $180 and $280 apart on the routine's own
+ * octagonal metric.
+ *
+ * ONLY A MODE 0 REACHES IT. $15266 tests the mode again after the
+ * walk's arms have run, so a record that arrived as a 3 and was
+ * rewritten to 0 gets here and one that stayed a 3 does not. */
+void sis_actor_target(struct sis_actor_rec *rec);
+
 /* $1493C. No arguments, no answer: the tick over all four records, in
  * index order. The ROM's one call site is the per-frame dispatch. */
 void sis_actor_tick_all(void);

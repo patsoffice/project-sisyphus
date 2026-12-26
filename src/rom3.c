@@ -600,6 +600,16 @@ rom3_1953e(struct sis_mini_rec *rec)
     sis_mini_face(rec);
 }
 
+/* $15670: one actor record at $28(SP) in the ROM, which pushes nine
+ * registers. Its one call site is inside our own $15148, so this patch
+ * is for the entry rather than for a caller we cannot reach. */
+void rom3_15670(struct sis_actor_rec *rec);
+
+__attribute__((section(".rom3_shim"))) void rom3_15670(struct sis_actor_rec *rec)
+{
+    sis_actor_target(rec);
+}
+
 /* $25E7C: an actor record and a mode long, at $14(SP) and $18(SP) in
  * the ROM, which pushes four registers; the mode's LOW BYTE is what
  * $25E84 reads. TWO CALL SITES, $15282 inside our own $15148 and

@@ -248,6 +248,139 @@ static sis_ptr sis_actor_next(const struct sis_actor_rec *rec)
     return rec->path + (uint32_t)((int32_t)at->next * 4);
 }
 
+/* $15670, tagged for tools/audit.py (FUN_00015670).
+ *
+ * WHICH PLAYER THIS ACTOR CHASES. It walks the live player slots keeping
+ * the LAST that passes five tests, drops a candidate another actor has
+ * already claimed, writes the survivor's index into +$56, and takes mode
+ * 1 if the two are in a band of distance.
+ *
+ * THE COUNT AND THE COUNTER ARE ONE CELL, which is the fact the whole
+ * routine turns on. $15688 reads the BYTE at $400397 into the candidate
+ * counter and $1575C compares the loop against the WORD at $400396:
+ * $400397 is that word's own low byte, so the two start equal by
+ * construction rather than by agreement. The "found nothing" test at
+ * $15766 is counter == count, and the counter moves only where a
+ * candidate is recorded, so A1 can be null exactly when the routine is
+ * about to return. That is what keeps $15790 from reading through zero,
+ * and it is a property of the two cells being one, not of a check.
+ *
+ * THE DEAD BLOCK AT $15794 IS NOT PORTED. It clears D0, recomputes
+ * $15FE6's whole comparison into it across sixteen instructions, and
+ * $15804 then overwrites D0 with the first position long. Nothing can
+ * observe it. Writing it out would be writing out a computation whose
+ * result the next instruction discards, which no vector could tell from
+ * its absence; saying so here is the only honest treatment.
+ *
+ * AND "THE LAST CANDIDATE WINS" CANNOT BE READ, which came out of
+ * breaking it deliberately and watching both gates pass. The loop
+ * overwrites `won` on every unclaimed candidate, so with two of them it
+ * ends holding the second; keeping the FIRST instead changes nothing,
+ * because two unclaimed candidates is exactly the condition that sends
+ * the routine to $15FE6, and the tie-break then overwrites `won`
+ * whichever one the walk left there. With one candidate the two readings
+ * agree trivially, and the board has two player slots, so there is no
+ * third case. The assignment is written as the ROM writes it and no
+ * check covers it.
+ *
+ * THE METRIC IS NOT $14DEC'S, though both are octagonal. This one shifts
+ * each delta right TWELVE and scores max + 3 * (min >> 3) in words,
+ * where $14DEC shifts right nineteen and scores 16 * max + 6 * min. The
+ * constants are not shared and neither is the helper. */
+static uint32_t target_absl(uint32_t v)
+{
+    return ((int32_t)v < 0) ? (uint32_t)(0u - v) : v;
+}
+
+/* $15814 and $1582C: the delta between two positions, as the low word of
+ * its absolute value shifted right twelve ARITHMETICALLY. The shift is
+ * of a value already made positive, so the arithmetic part only shows
+ * on $80000000. */
+static uint16_t target_cell(uint32_t a, uint32_t b)
+{
+    return (uint16_t)((int32_t)target_absl(a - b) >> 12);
+}
+
+void sis_actor_target(struct sis_actor_rec *rec)
+{
+    const struct sis_player_rec *won = 0;
+    int8_t left = (int8_t)sis_nslots;
+    int8_t s = 0;
+    uint16_t dx;
+    uint16_t dy;
+    int32_t dist;
+
+    while ((int16_t)s != (int16_t)sis_nslots) {
+        const struct sis_player_rec *p = &sis_slots[s];
+        uint32_t ax = target_absl(p->vel_x.all);
+        uint32_t ay = target_absl(p->vel_y.all);
+        int taken = 0;
+        unsigned k;
+
+        /* $156B6 through $156FC, in the ROM's order, because each test
+         * reads a field the one before it has not proven anything about.
+         * The velocity sum is a SIGNED long compare, so a pair whose
+         * absolute values overflow into the sign fails it. */
+        if (p->status != 1u
+            || rec->region != p->region
+            || (int32_t)(ay + ax) <= 0xC000
+            || p->support_state == 2u
+            || (p->mode != 0u && p->mode != 1u && p->mode != 5u)) {
+            s = (int8_t)(s + 1);
+            continue;
+        }
+
+        /* $1570A: AND NOT ONE ANOTHER'S. The actor skips ITSELF by
+         * address, not by index, and a claim counts only from a live
+         * actor in mode 1 whose own target is this player's index. */
+        for (k = 0; k != SIS_ACTORREC_COUNT; k++) {
+            const struct sis_actor_rec *o = &sis_actorrec[k];
+
+            if (o != rec && o->status == 1u && o->mode == 1u
+                && o->target == (int16_t)(int8_t)p->index) {
+                taken = 1;
+            }
+        }
+
+        if (!taken) {
+            left = (int8_t)(left - 1);
+            won = p;
+        }
+        s = (int8_t)(s + 1);
+    }
+
+    if ((int16_t)left == (int16_t)sis_nslots) {
+        return;
+    }
+
+    /* $1576C: TWO PLAYERS AND NEITHER CLAIMED is the one case where the
+     * walk's "last candidate wins" is overruled, and $15FE6 orders the
+     * pair instead. An answer of 1 means slot 0 is ahead, and the actor
+     * then takes slot 1. */
+    if (sis_nslots == 2u && left == 0) {
+        won = (sis_rom_15fe6(&sis_slots[1], &sis_slots[0]) == 0)
+                  ? &sis_slots[0]
+                  : &sis_slots[1];
+    }
+
+    dx = target_cell(won->pos_x.all, rec->pos_x.all);
+    dy = target_cell(won->pos_y.all, rec->pos_y.all);
+    if (dx > dy) {
+        dist = (int32_t)(uint32_t)dx + (int16_t)(dy >> 3) * 3;
+    } else {
+        dist = (int32_t)(uint32_t)dy + (int16_t)(dx >> 3) * 3;
+    }
+
+    /* $1585A WRITES THE TARGET BEFORE THE BAND IS TESTED, so an actor
+     * too close or too far still records who it would have chased. */
+    rec->target = (int16_t)(int8_t)won->index;
+
+    if (dist > 0x180 && dist < 0x280) {
+        rec->mode = 1u;
+        sis_rom_15460(rec);
+    }
+}
+
 /* $25E7C, tagged for tools/audit.py (FUN_00025e7c).
  *
  * DRAG ON A VELOCITY PAIR, BY SPEED. It folds +$00 and +$04 into one
@@ -571,7 +704,7 @@ void sis_actor_state(struct sis_actor_rec *rec)
         /* $15266: and the walk's tail runs only for a mode 0, which
          * either arm above may have just produced. */
         if (rec->mode == 0) {
-            sis_rom_15670(rec);
+            sis_actor_target(rec);
         }
         break;
 

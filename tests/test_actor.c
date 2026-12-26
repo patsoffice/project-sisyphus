@@ -32,6 +32,13 @@
 #define IMAGE_LEN 0x24000
 #define SEQ_AT 0x21000   /* a sequence table of our own */
 #define TGT_AT 0x22000   /* the record the actor chases */
+/* WHAT +$56 READS BEFORE $15670 WRITES IT, which is the zero the image
+ * memset leaves. NOT A POISON, and the first attempt at one is why:
+ * $5A5A there makes the chase scale it by four and index sis_extab_t1
+ * a quarter of a megabyte past the host image, which ASan stopped on.
+ * Zero against the 7 the staged player carries is still a witness. */
+#define TGT_POISON 0
+
 #define PATH_AT 0x23000  /* a path of our own, for the state machine */
 static uint8_t image[IMAGE_LEN];
 extern uint8_t *sis_host_image;
@@ -47,7 +54,6 @@ extern uint8_t *sis_host_image;
  * and this call. */
 static int n_15460;
 static uint32_t seen_15460[8];
-static int n_15670;
 
 /* cppcheck-suppress constParameterPointer */
 void sis_rom_15460(struct sis_actor_rec *rec)
@@ -58,11 +64,17 @@ void sis_rom_15460(struct sis_actor_rec *rec)
     n_15460++;
 }
 
-/* cppcheck-suppress constParameterPointer */
-void sis_rom_15670(struct sis_actor_rec *rec)
+/* $15FE6, which only $15670's two-player tie-break reaches. The host
+ * groups stage one player, so this counts calls and answers zero; the
+ * board differential is where the real comparison is checked. */
+static int n_15fe6;
+
+int32_t sis_rom_15fe6(struct sis_player_rec *a, struct sis_player_rec *b)
 {
-    (void)rec;
-    n_15670++;
+    (void)a;
+    (void)b;
+    n_15fe6++;
+    return 0;
 }
 
 /* AND THE THREE PORTS MODE 5 HANDS THE MARBLE TO. sndcue.c and setup.c
@@ -202,8 +214,25 @@ static void stage(uint8_t mode)
      * it to miss. */
     wr32(PATH_AT + 4u, 0x02020000u);
     wr32(PATH_AT + 8u, 0xFFFFFF00u);
+    /* AND ONE PLAYER FOR THE TARGET SEARCH, OUT OF BAND ON PURPOSE. With
+     * the real $15670 linked the zeroed image left it nothing to do:
+     * sis_nslots was 0, so the walk never ran and the only observable
+     * the routine has, +$56, was never written. One candidate makes the
+     * call visible; placing it $400 away rather than inside $180 to $280
+     * keeps the routine from also writing mode 1 and calling $15460,
+     * which the groups below count. Index 7 against the poisoned +$56 is
+     * the witness. */
+    sis_nslots = 1;
+    sis_slots[0].status = 1;
+    sis_slots[0].index = 7;
+    sis_slots[0].mode = 0;
+    sis_slots[0].region = 0;
+    sis_slots[0].support_state = 0;
+    sis_slots[0].vel_x.all = 0x8000;
+    sis_slots[0].vel_y.all = 0x8000;
+    sis_slots[0].pos_x.all = 0x400000;
+    sis_slots[0].pos_y.all = 0;
     n_15460 = 0;
-    n_15670 = 0;
     n_cue = 0;
     n_15884 = 0;
     n_rspawn = 0;
@@ -856,7 +885,7 @@ int main(void)
                 sis_actor_state(s);
                 assert(s->mode == out[k]);
                 assert(n_15460 == 0);
-                assert(n_15670 == 0);
+                assert(s->target == TGT_POISON);
                 /* AND THE SEARCH DID NOT RUN, read off the cursor: the
                  * staged chain puts a near stop at PATH_AT + 4, so a
                  * search that ran would have moved the cursor there. */
@@ -876,7 +905,7 @@ int main(void)
         assert(s->mode == 1);
         assert(n_15460 == 1);
         assert(seen_15460[0] == SIS_OFF(s));
-        assert(n_15670 == 0);
+        assert(s->target == TGT_POISON);
 
         /* N3: THE WALK WITH NEITHER STOP MATCHED forwards and stops.
          * The staged path sits at cell $7F and the actor at cell 0. A
@@ -886,7 +915,7 @@ int main(void)
         sis_actor_state(s);
         assert(s->mode == 3);
         assert(n_15460 == 1);
-        assert(n_15670 == 0);
+        assert(s->target == TGT_POISON);
 
         /* AND A MODE 0 WITH NEITHER STOP MATCHED reaches $15670,
          * because the tail tests the mode rather than the arm. */
@@ -894,7 +923,7 @@ int main(void)
         s = actor();
         sis_actor_state(s);
         assert(n_15460 == 1);
-        assert(n_15670 == 1);
+        assert(s->target == 7);
 
         /* N4: REACHING THE CURRENT STOP STEPS THE CURSOR, by the stop's
          * own `next` times four from the path's BASE. Two stops here,
@@ -914,7 +943,7 @@ int main(void)
         assert(s->path_at == PATH_AT);
         assert(s->mode == 0);           /* a 3 that matched becomes a 0 */
         assert(n_15460 == 1);
-        assert(n_15670 == 1);           /* and the 0 reaches the tail */
+        assert(s->target == 7);         /* and the 0 reaches the tail */
         /* AND THE ANIMATION IS UNTOUCHED: only the first stop rewinds. */
         assert(s->anim == SEQ_AT);
         assert(s->anim_home == SEQ_AT);
@@ -960,7 +989,7 @@ int main(void)
         assert(s->rate == 2);
         assert(s->path_at == PATH_AT + 4u);
         assert(n_15460 == 0);
-        assert(n_15670 == 1);
+        assert(s->target == 7);
 
         /* AND ONLY ONCE. A record already showing the rest sequence
          * falls to the second arm, which is what $151C6's compare is
@@ -1585,6 +1614,235 @@ int main(void)
         assert(drag[21].vx == 0x000000FFu);
         assert(drag[22].vx == 0x00000100u);
         assert(drag[21].want_x == 0 && drag[22].want_x == 0);
+    }
+
+    /* ---- Q: $15670's target search, filter by filter ---------------- */
+    {
+        /* stage() already leaves one valid candidate out of band, which
+         * is what the groups above read. These cases break one thing at
+         * a time and watch +$56 stay at zero.
+         *
+         * THE WITNESS IS THE SAME ONE EVERY CASE USES: the index 7 that
+         * only the staged player carries. A case that passes because the
+         * routine returned early and a case that passes because it never
+         * ran look identical from +$56, so every case here pairs its
+         * break with the unbroken call the group opens with. */
+        struct sis_actor_rec *q;
+        unsigned f;
+
+        /* Q1: THE CONTROL. Unbroken, the search finds the player and
+         * records it, and does NOT touch the mode or the tail: $400 is
+         * outside the $180 to $280 band. */
+        stage(0);
+        q = actor();
+        q->mode = 0;
+        n_15460 = 0;
+        sis_actor_target(q);
+        assert(q->target == 7);
+        assert(q->mode == 0);
+        assert(n_15460 == 0);
+
+        /* Q2: EACH OF THE FIVE FILTERS, one at a time. The velocity sum
+         * is tested as a SIGNED long against $C000, so $C000 itself
+         * fails and $C001 passes: the ROM's `ble` is inclusive. */
+        for (f = 0; f != 6u; f++) {
+            stage(0);
+            q = actor();
+            q->mode = 0;
+            switch (f) {
+            case 0:
+                sis_slots[0].status = 0;            /* +$18 must be 1 */
+                break;
+            case 1:
+                sis_slots[0].region = 1;            /* must match +$1B */
+                break;
+            case 2:
+                sis_slots[0].vel_x.all = 0x6000;    /* sum exactly $C000 */
+                sis_slots[0].vel_y.all = 0x6000;
+                break;
+            case 3:
+                sis_slots[0].support_state = 2;     /* +$36 of 2 is out */
+                break;
+            case 4:
+                sis_slots[0].mode = 3;              /* not 0, 1 or 5 */
+                break;
+            default:
+                sis_nslots = 0;                     /* nothing to walk */
+                break;
+            }
+            sis_actor_target(q);
+            assert(q->target == TGT_POISON);
+            assert(q->mode == 0);
+        }
+
+        /* Q3: AND THE SUM'S OTHER SIDE. One unit over $C000 passes, so
+         * the pair above is a boundary and not a disabled candidate. */
+        stage(0);
+        q = actor();
+        q->mode = 0;
+        sis_slots[0].vel_x.all = 0x6000;
+        sis_slots[0].vel_y.all = 0x6001;
+        sis_actor_target(q);
+        assert(q->target == 7);
+
+        /* Q4: THE OTHER THREE MODES THAT PASS. 1 and 5 join 0, and 2
+         * and 4 do not, which is the shape of $156E4's three compares
+         * rather than a range. */
+        {
+            static const struct {
+                uint8_t mode;
+                int pass;
+            } modes[] = { { 0, 1 }, { 1, 1 }, { 2, 0 }, { 3, 0 },
+                          { 4, 0 }, { 5, 1 }, { 6, 0 } };
+            unsigned i;
+
+            for (i = 0; i != sizeof modes / sizeof modes[0]; i++) {
+                stage(0);
+                q = actor();
+                q->mode = 0;
+                sis_slots[0].mode = modes[i].mode;
+                sis_actor_target(q);
+                assert(q->target == (modes[i].pass ? 7 : TGT_POISON));
+            }
+        }
+
+        /* Q5: A CLAIM BY ANY OTHER ACTOR DROPS THE CANDIDATE, and it
+         * takes all three conditions: live, in mode 1, and holding this
+         * player's own index. Each of the other three slots claims in
+         * turn, so the loop is read over its whole range and not only at
+         * its first entry. */
+        {
+            unsigned slot;
+
+            for (slot = 1u; slot != SIS_ACTORREC_COUNT; slot++) {
+                stage(0);
+                q = actor();
+                q->mode = 0;
+                sis_actorrec[slot].status = 1;
+                sis_actorrec[slot].mode = 1;
+                sis_actorrec[slot].target = 7;
+                sis_actor_target(q);
+                assert(q->target == TGT_POISON);
+
+                /* AND EACH CONDITION ON ITS OWN IS NOT ENOUGH. */
+                stage(0);
+                q = actor();
+                q->mode = 0;
+                sis_actorrec[slot].status = 0;
+                sis_actorrec[slot].mode = 1;
+                sis_actorrec[slot].target = 7;
+                sis_actor_target(q);
+                assert(q->target == 7);
+
+                stage(0);
+                q = actor();
+                q->mode = 0;
+                sis_actorrec[slot].status = 1;
+                sis_actorrec[slot].mode = 2;
+                sis_actorrec[slot].target = 7;
+                sis_actor_target(q);
+                assert(q->target == 7);
+
+                stage(0);
+                q = actor();
+                q->mode = 0;
+                sis_actorrec[slot].status = 1;
+                sis_actorrec[slot].mode = 1;
+                sis_actorrec[slot].target = 6;
+                sis_actor_target(q);
+                assert(q->target == 7);
+            }
+        }
+
+        /* Q6: AND THE ACTOR DOES NOT CLAIM AGAINST ITSELF. $1570A skips
+         * the subject by ADDRESS, so a subject that is itself live, in
+         * mode 1 and already holding index 7 still finds the player.
+         * Comparing by index instead would drop it. */
+        stage(0);
+        q = actor();
+        q->mode = 1;
+        q->target = 7;
+        sis_actor_target(q);
+        assert(q->target == 7);
+
+        /* Q7: THE BAND, read at three distances from the one metric.
+         * $400 is outside, $200 inside, and $100 below, and only the one
+         * inside writes the mode and runs the tail. */
+        {
+            static const struct {
+                uint32_t at;
+                int inside;
+            } band[] = { { 0x100000u, 0 }, { 0x200000u, 1 },
+                         { 0x280000u, 0 }, { 0x400000u, 0 },
+                         { 0x181000u, 1 }, { 0x27F000u, 1 } };
+            unsigned i;
+
+            for (i = 0; i != sizeof band / sizeof band[0]; i++) {
+                stage(0);
+                q = actor();
+                q->mode = 0;
+                n_15460 = 0;
+                sis_slots[0].pos_x.all = band[i].at;
+                sis_actor_target(q);
+                /* The index lands either way: $1585A writes it before
+                 * the band is tested at all. */
+                assert(q->target == 7);
+                assert(q->mode == (band[i].inside ? 1u : 0u));
+                assert(n_15460 == (band[i].inside ? 1 : 0));
+            }
+        }
+
+        /* Q8: A CLAIM ON ONE OF TWO LEAVES THE OTHER, and leaves the
+         * tie-break out of it. Actor 1 holds index 0, so slot 0 is
+         * claimed, one candidate survives and $15FE6 is not consulted.
+         *
+         * IT DOES NOT TEST "THE LAST CANDIDATE WINS", and nothing can:
+         * two unclaimed candidates is the very condition that sends the
+         * routine to the tie-break, which overwrites whichever one the
+         * walk chose. actor.c records that where the code is. */
+        n_15fe6 = 0;
+        stage(0);
+        q = actor();
+        q->mode = 0;
+        sis_nslots = 2;
+        sis_slots[1] = sis_slots[0];
+        sis_slots[1].index = 9;
+        sis_slots[0].index = 0;
+        sis_actorrec[1].status = 1;
+        sis_actorrec[1].mode = 1;
+        sis_actorrec[1].target = 0;
+        sis_actor_target(q);
+        assert(q->target == 9);
+        assert(n_15fe6 == 0);
+
+        /* Q9: AND WITH NEITHER CLAIMED THE TIE-BREAK DOES RUN. The stub
+         * answers zero, which $1578E reads as slot 0. */
+        n_15fe6 = 0;
+        stage(0);
+        q = actor();
+        q->mode = 0;
+        sis_nslots = 2;
+        sis_slots[1] = sis_slots[0];
+        sis_slots[1].index = 9;
+        sis_slots[0].index = 3;
+        sis_actor_target(q);
+        assert(n_15fe6 == 1);
+        assert(q->target == 3);
+
+        /* Q10: AND NOT WITH TWO PLAYERS AND ONLY ONE CANDIDATE. The
+         * counter has to reach zero, which takes two unclaimed slots; one
+         * leaves it at 1 and the walk's own winner stands. */
+        n_15fe6 = 0;
+        stage(0);
+        q = actor();
+        q->mode = 0;
+        sis_nslots = 2;
+        sis_slots[1] = sis_slots[0];
+        sis_slots[1].index = 9;
+        sis_slots[1].status = 0;
+        sis_actor_target(q);
+        assert(n_15fe6 == 0);
+        assert(q->target == 7);
     }
 
     printf("test_actor: ok\n");

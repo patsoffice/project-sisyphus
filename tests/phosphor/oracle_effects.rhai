@@ -1982,6 +1982,37 @@ let rows = [
         // carry the routine: diff_14dec.rhai's nine vectors and
         // test_actor.c's group O, which sweeps all 256 cells, are what
         // cover the rest.
+        // $15670, the target search, planted on actor 0. Its whole
+        // effect is +$56, +$1A and whatever $15460 does from there, and
+        // it reads both the player slots and the other three actors, so
+        // a probe under it is reading the nested walk against real
+        // state rather than a staged pair.
+        //
+        // FIVE PROBES, AND THAT IS WHAT THE ROUTINE IS WORTH HERE. It
+        // writes nothing unless a player passes all five filters and no
+        // other actor has claimed it, so most calls are silent: 9040
+        // supplied no writing call at all, nor did 5000, nor the full
+        // playthrough at 20000, which reached one and four respectively
+        // at its other windows. Forty were asked for and five came back.
+        //
+        // WHAT THOSE FIVE SEE WAS MEASURED. They fail the row on the
+        // delta shifting by eleven rather than twelve; they do NOT see
+        // the band taking its own ends, nor the claim loop disabled
+        // outright. So the row is a real reading of the metric against
+        // real positions and nothing more: diff_15670.rhai's twelve
+        // vectors and test_actor.c's group Q cover the filters, the
+        // claim and the band.
+        "name": "15670",
+        "at": 0x15670,
+        "port": "sis_actor_target",
+        "nargs": 1,
+        "args": [0x401302],
+        "movie": "all_levels",
+        "from": 2000,
+        "probes": 40,
+        "density": "5 writing calls in the window; most calls are silent",
+    },
+    #{
         // $25E7C, the drag, on the player's own velocity pair with the
         // mode 3 the cycle row uses: it is the only arm that computes
         // two factors, so a probe under it reads both divides.
