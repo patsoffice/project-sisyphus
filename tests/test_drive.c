@@ -120,7 +120,7 @@ int main(void)
          * walks: a port that aimed at +$36 would hand the interpreter a
          * cursor the record never asked for, and this pair of reads is
          * what separates the two. */
-        assert(rd_be32(r->res_3A) == 0x0001DE9Eu);
+        assert(r->script_park == 0x0001DE9Eu);
         assert(r->script_pc == 0);
         assert(r->mode == 3);
         assert(r->status == 1);
@@ -203,7 +203,7 @@ int main(void)
     {
         struct sis_drive_rec *r = stage(REC_AT, 6, 3);
 
-        r->res_1C[2] = 1;
+        r->draw_as = 1;
         sis_drive_op(r, 1, 0);
 
         /* M1: STOPPED AND UNCOUNTED, BUT STILL IN THE LIST. $12FAA's
@@ -218,7 +218,7 @@ int main(void)
         /* M2: AND ANY OTHER VALUE OF THAT BYTE DOES NOT. The test is
          * `cmpi.b #1`, not a nonzero test, so 2 removes. */
         r = stage(REC_AT, 6, 3);
-        r->res_1C[2] = 2;
+        r->draw_as = 2;
         sis_drive_op(r, 1, 0);
         assert(!listed(6, 3));
     }
@@ -234,7 +234,7 @@ int main(void)
             sis_drive_op(r, ops[k], 0x0001DE9E);
             assert(r->status == 1);
             assert(r->mode == 3);
-            assert(rd_be32(r->res_3A) == 0);
+            assert(r->script_park == 0);
             assert(sis_reccount[0] == 5);
             assert(listed(6, 3));
         }
@@ -249,7 +249,7 @@ int main(void)
 
             r->status = 0;
             sis_drive_op(r, 0x100, 0x0001DE9E);
-            assert(rd_be32(r->res_3A) == 0x0001DE9Eu);
+            assert(r->script_park == 0x0001DE9Eu);
             assert(r->status == 1);
         }
     }

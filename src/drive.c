@@ -62,7 +62,7 @@ void sis_drive_op(struct sis_drive_rec *rec, int32_t op, int32_t arg)
     uint8_t sub = (uint8_t)op;
 
     if (sub == 0) {
-        wr_be32(rec->res_3A, (uint32_t)arg);
+        rec->script_park = (uint32_t)arg;
         rec->mode = 3;
         rec->status = 1;
         return;
@@ -78,7 +78,7 @@ void sis_drive_op(struct sis_drive_rec *rec, int32_t op, int32_t arg)
     rec->mode = 0;
     if (rec->flavor == 6)
         sis_reccount[0]--;
-    if (rec->res_1C[2] == 1)
+    if (rec->draw_as == 1)
         return;
     sis_mob_remove(rec->flavor, rec->res_19);
 }

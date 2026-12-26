@@ -291,7 +291,15 @@ SIS_MOB_HEAD_AGREES(sis_marble_rec);
  * $1B12A's switch picks the z offset and height per kind and reads the
  * same frame cursor at +$3E for all of them. */
 struct sis_drive_rec {
-    uint8_t res_00[0x0C];    /* +$00..$0B */
+    /* THE VELOCITY PAIR, AND $12896 IS WHAT NAMES IT. Its opcode $0E
+     * takes two words from the script into +$00 and +$04, each shifted
+     * left by 8 so a script's unit is a 256th of a pixel, and its opcode
+     * $10 adds the two to the position triple below. Two reads and two
+     * writes at the same two offsets, in one routine, which is more than
+     * the twelve-byte run this replaced said about any of them. */
+    union sis_fixed vel_x;   /* +$00 */
+    union sis_fixed vel_y;   /* +$04 */
+    uint8_t res_08[4];       /* +$08..$0B */
     union sis_fixed pos_x;   /* +$0C */
     union sis_fixed pos_y;   /* +$10 */
     union sis_fixed ground;  /* +$14 */
@@ -304,12 +312,59 @@ struct sis_drive_rec {
      * woke it. $13A60 then reads it AGAIN as the sound table's index,
      * signed: see sis_sndcue in romdata.h for what that index reaches. */
     uint8_t region;      /* +$1B */
-    uint8_t res_1C[3];       /* +$1C..$1E */
+    /* MODE 0'S COUNTDOWN, in frames, and $12896's opcode 3 is what sets
+     * it: $12ABE writes a word from the script and $13068's mode 0 arm
+     * decrements it, running the script again when it reaches zero. A
+     * WORD, from both of those being `move.w`, which is why the run this
+     * replaced could not hold three separate flag bytes. */
+    int16_t delay SIS_BE;    /* +$1C */
+    /* HOW THE RECORD IS DRAWN, and four routines read it rather than
+     * one. A zero is an ordinary motion object: $12896's opcode 0 hands
+     * it to $18E6C and $12F44's kill hands it to $18F46. A ONE is drawn
+     * through the single-record pair at $400970 and $400974 instead:
+     * $12896 skips the registration and calls $13334 directly, $12F44
+     * skips the removal, and $13068's tail skips its own publish. $13334
+     * takes a TWO as both, writing that pair and then going on to the
+     * projection. */
+    uint8_t draw_as;         /* +$1E */
     /* THE FLAVOR, the byte that picks a script. $13A40 and $13A50 test
      * it against $0B and $0D and write script_pc below from it, which is
      * where sis_script_scr0b and sis_script_scr0d get their names. */
     uint8_t flavor;          /* +$1F */
-    uint8_t res_20[0x16];    /* +$20..$35 */
+    /* THE TWO PACING PAIRS, one per mode, and $13068 reads them the same
+     * way: a tick that counts up and a rate the script set. Mode 1 holds
+     * +$20 against +$21 at $130FA and mode 2 holds +$22 against +$23 at
+     * $13156, and each zeroes its own tick and runs the script on. A
+     * RATE OF ZERO NEVER MATURES, the tick not being bumped at all, so
+     * the record sits in that mode until something else moves it. */
+    uint8_t move_tick;       /* +$20  mode 1's, $12A4C clears it */
+    uint8_t move_rate;       /* +$21  $12A40 writes it from the script */
+    uint8_t anim_tick;       /* +$22  mode 2's, $12AA6 clears it */
+    uint8_t anim_rate;       /* +$23  $12A9A writes it */
+    /* THE SCRIPT'S TWO LOOP COUNTERS, each with a top below: opcode 4
+     * loads +$24 and parks the cursor at +$2A, opcode 5 counts it down
+     * and jumps back while it is not zero, and opcodes 6 and 7 do the
+     * same with +$25 and +$2E. A ZERO COUNT LOOPS FOREVER, $12B86
+     * testing before it decrements, which is how a script spins.
+     *
+     * +$25 IS REUSED BY FLAVOR 6 as its own progress count: $13068's
+     * mode 2 arm bumps it for that flavor and raises sis_ram_75e at $1E,
+     * and $13334 hands it to $1D06A. A flavor-6 script using opcode 6
+     * would be writing over that, which is a thing Atari's scripts do
+     * not do rather than a thing the record prevents. */
+    uint8_t loop_n;          /* +$24 */
+    uint8_t loop2_n;         /* +$25 */
+    /* +$26 AND +$28, WRITTEN ONLY BY THE draw_as 1 ARM of opcode 0:
+     * $1296C and $12978 take two words from the script into them, and
+     * what reads them is not established here. */
+    int16_t unk_26 SIS_BE;   /* +$26 */
+    int16_t unk_28 SIS_BE;   /* +$28 */
+    sis_ptr loop_at SIS_BE;  /* +$2A  opcode 4's top */
+    sis_ptr loop2_at SIS_BE; /* +$2E  opcode 6's top */
+    /* WHERE A CALL RETURNS TO, and opcode $11 parks a RETRY here rather
+     * than a return: $12C84 stores the cursor less two, so the opcode
+     * that suspended the script is the one that runs again. */
+    sis_ptr script_ret SIS_BE; /* +$32 */
     /* THE SCRIPT CURSOR, a ROM pointer and not the frame cursor at +$3E:
      * $13A48 and $13A58 store a script address here with `move.l`, while
      * anim below holds a frame POINTER TABLE. Two pointers, eight bytes
@@ -321,9 +376,32 @@ struct sis_drive_rec {
      * words. $13966's own two stores are a different planter and fire in
      * none of those 9,000 frames. */
     sis_ptr script_pc SIS_BE; /* +$36  const uint16_t * */
-    uint8_t res_3A[4];       /* +$3A..$3D */
+    /* WHERE A PARKED SCRIPT RESUMES. $12F44's sub-op 0 stores its third
+     * argument here and puts the record in mode 3; $13068's mode 3 arm
+     * loads it straight back into script_pc and runs it. */
+    sis_ptr script_park SIS_BE; /* +$3A */
     sis_ptr anim SIS_BE;     /* +$3E  struct sis_frame ** */
-    uint8_t res_42[0x14];    /* +$42..$55 */
+    /* WHAT WAS DRAWN LAST. $13334 ends by copying anim here, so the two
+     * differ exactly while a frame has been chosen and not yet
+     * published; opcode 0 seeds it with the rest table at $20C14. */
+    sis_ptr anim_shown SIS_BE; /* +$42 */
+    /* THE TWO SEQUENCES A SCRIPT SWITCHES BETWEEN, loaded by opcodes $0C
+     * and $0D and selected by the two that start a mode: opcode 2 points
+     * anim at +$46 and opcode 1 at +$4A. Each loader also points anim at
+     * what it loaded, so a switch takes effect on the frame it is read.
+     */
+    sis_ptr anim_a SIS_BE;   /* +$46  opcode $0C's */
+    sis_ptr anim_b SIS_BE;   /* +$4A  opcode $0D's */
+    /* WHERE THE RECORD IS ON SCREEN, the same packed pair a player's
+     * trail carries: $13334 builds it at $13406 as the column in the
+     * high word and the row in the low. Opcode 0 seeds a flavor-3
+     * record's with -$200, which is off screen in both halves. */
+    union sis_screenpos screen; /* +$4E */
+    /* +$52 AND +$54, BOTH WRITTEN ONLY FOR FLAVOR 6 and both by opcode
+     * 0: $129C6 clears the first and $129CA puts $500 in the second.
+     * What reads them is not established here. */
+    int16_t unk_52 SIS_BE;   /* +$52 */
+    int16_t unk_54 SIS_BE;   /* +$54 */
 } SIS_BE_STRUCT;
 
 SIS_CT_ASSERT(sizeof(struct sis_drive_rec) == 0x56);
@@ -339,6 +417,29 @@ SIS_CT_ASSERT(offsetof(struct sis_drive_rec, mode) == 0x1A);
 SIS_CT_ASSERT(offsetof(struct sis_drive_rec, region) == 0x1B);
 SIS_CT_ASSERT(offsetof(struct sis_drive_rec, flavor) == 0x1F);
 SIS_CT_ASSERT(offsetof(struct sis_drive_rec, script_pc) == 0x36);
+/* AND EACH FIELD $12896 SPLIT OUT OF res_20 AND res_42, for the same
+ * reason: twenty bytes of those two runs became fourteen fields, and a
+ * width wrong anywhere in the middle moves everything after it while the
+ * size assert above still passes. The pacing pair, the loop pair, both
+ * loop tops and all four pointers are each named at an address the ROM
+ * writes absolutely, so each of these is a second reference agreeing
+ * with the field above it rather than a restatement of it. */
+SIS_CT_ASSERT(offsetof(struct sis_drive_rec, delay) == 0x1C);
+SIS_CT_ASSERT(offsetof(struct sis_drive_rec, draw_as) == 0x1E);
+SIS_CT_ASSERT(offsetof(struct sis_drive_rec, move_tick) == 0x20);
+SIS_CT_ASSERT(offsetof(struct sis_drive_rec, anim_rate) == 0x23);
+SIS_CT_ASSERT(offsetof(struct sis_drive_rec, loop_n) == 0x24);
+SIS_CT_ASSERT(offsetof(struct sis_drive_rec, loop2_n) == 0x25);
+SIS_CT_ASSERT(offsetof(struct sis_drive_rec, unk_26) == 0x26);
+SIS_CT_ASSERT(offsetof(struct sis_drive_rec, loop_at) == 0x2A);
+SIS_CT_ASSERT(offsetof(struct sis_drive_rec, loop2_at) == 0x2E);
+SIS_CT_ASSERT(offsetof(struct sis_drive_rec, script_ret) == 0x32);
+SIS_CT_ASSERT(offsetof(struct sis_drive_rec, script_park) == 0x3A);
+SIS_CT_ASSERT(offsetof(struct sis_drive_rec, anim_shown) == 0x42);
+SIS_CT_ASSERT(offsetof(struct sis_drive_rec, anim_a) == 0x46);
+SIS_CT_ASSERT(offsetof(struct sis_drive_rec, anim_b) == 0x4A);
+SIS_CT_ASSERT(offsetof(struct sis_drive_rec, screen) == 0x4E);
+SIS_CT_ASSERT(offsetof(struct sis_drive_rec, unk_54) == 0x54);
 SIS_MOB_HEAD_AGREES(sis_drive_rec);
 
 /* Type $04: the four marble munchers, $401302 on a $60 stride. */
