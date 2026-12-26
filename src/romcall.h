@@ -112,21 +112,16 @@ static inline void sis_rom_23c(int32_t sound)
     SIS_ROM_FN(0x23Cu, void (*)(int32_t))(sound);
 }
 
-/* $12896, THE SCRIPT INTERPRETER, and not merely "the call at the foot of
- * $13966's walk", which was all that was known when this was written. It
- * spans $12896-$12D45, 1162 bytes, and a write-watch on record 0's
- * script_pc at $400AD2 catches it walking that cursor two bytes at a
- * time from $128A4 and branching to it from $12900, $12914, $1293C,
- * $12ABA, $12B9E, $12C22 and $12C98: an opcode dispatcher over the
- * scripts in scriptdata.h. $13966 plants a cursor and then calls this to
- * run it, which is why the two always appear together.
+/* $13334, THE DRIVE RECORD'S PROJECTION, which $12896's opcode 0 calls
+ * for a draw_as of 1 and $13068 calls from four of its five arms. It
+ * writes the packed screen position at +$4E and copies the sequence
+ * cursor into +$42, so a record that reaches it has been published.
  *
- * ONE ARGUMENT, the drive record itself: $13A7C pushes A3, the cursor the
- * walk is holding, and $13A84 pops eight bytes for this and the sound
- * push together. Nothing is returned. */
-static inline void sis_rom_12896(struct sis_drive_rec *rec)
+ * ONE ARGUMENT AND NO ANSWER: $1298E pushes A2 alone and $12996 pops the
+ * four bytes back. */
+static inline void sis_rom_13334(struct sis_drive_rec *rec)
 {
-    SIS_ROM_FN(0x12896u, void (*)(struct sis_drive_rec *))(rec);
+    SIS_ROM_FN(0x13334u, void (*)(struct sis_drive_rec *))(rec);
 }
 
 
@@ -245,7 +240,7 @@ struct sis_player_rec;
  * call from the ROM's own snapshot so both runs enter the genuine
  * callees with identical state. */
 void sis_rom_23c(int32_t sound);
-void sis_rom_12896(struct sis_drive_rec *rec);
+void sis_rom_13334(struct sis_drive_rec *rec);
 void sis_rom_26f3e(void);
 struct sis_marble_rec;
 struct sis_actor_rec;

@@ -1163,6 +1163,22 @@ def emit_sndcue(img, out, check):
                 f"would be indexed at ${ours:05X}"
             )
 
+    # AND THE SECOND BASE, $12896's. Opcode $12 computes
+    # $1EF5A + (region - $1E) * 4, which is the same table six entries
+    # further along, so the port's bias is SNDCUE_BIAS + 6 and not
+    # SNDCUE_BIAS. Checked the same way and for the same reason: a stride
+    # of six longs between two bases is exactly the error neither the
+    # transcription nor the A/B rows can see, both reading whatever this
+    # arithmetic names.
+    for region in (-0x80, -1, 0, 0x1E, 0x23, 0x7F):
+        rom = 0x1EF5A + (region - 0x1E) * 4
+        ours = SNDCUE_BASE + (region + SNDCUE_BIAS + 6) * 4
+        if rom != ours:
+            fail(
+                f"region {region}: $12896 reads ${rom:05X} but the table "
+                f"would be indexed at ${ours:05X}"
+            )
+
     # THE OVERLAP, CHECKED AND NOT CLAIMED. sis_respawntab's six longs are
     # generated from RESPAWNTAB a few hundred lines above, so this
     # compares two INDEPENDENT constants: if either base moves, the rows

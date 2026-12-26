@@ -28,7 +28,8 @@
 #include "players.h"
 #include "recmap.h"
 #include "romdata.h"
-#include "romcall.h" /* for the three stubs' prototypes */
+#include "romcall.h" /* for the stubs' prototypes */
+#include "script.h"
 #include "sndcue.h"
 #include "scriptdata.h"
 
@@ -68,7 +69,11 @@ void sis_enemy_arm(void)
     n_186ac++;
 }
 
-void sis_rom_12896(struct sis_drive_rec *rec)
+/* AND $12896 IS SUBSTITUTED TOO NOW, so this stands in for our own
+ * interpreter. What it does with the cursor $13966 planted is script.c's
+ * business and test_script's; what this file checks is that the walk
+ * reaches it, with which record. */
+void sis_script_run(struct sis_drive_rec *rec)
 {
     n_12896++;
     saw_12896 = rec;

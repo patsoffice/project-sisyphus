@@ -15,6 +15,7 @@
 #include "membus.h"
 #include "recmap.h"
 #include "romcall.h"
+#include "script.h"
 #include "sndcue.h"
 #include "romdata.h"
 #include "scriptdata.h"
@@ -106,6 +107,6 @@ void sis_region_entered(const struct sis_player_rec *rec)
          * spans and why the table is total. */
         sis_sound_request((int32_t)sis_sndcue[(int32_t)(int8_t)attr
                                               + SIS_SNDCUE_BIAS]);
-        sis_rom_12896(d);
+        sis_script_run(d);
     }
 }

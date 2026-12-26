@@ -1857,6 +1857,44 @@ let rows = [
         // that gives up after 300: from 9040 this row reported "no
         // probe ran" rather than a divergence, and the figure in it was
         // a guess carried over from $1953E's row.
+        // The script interpreter, on the playthrough. $13966's row above
+        // reaches this routine as a CALLEE and says so; this is the
+        // routine itself.
+        //
+        // IT STARTS EARLY AND COMES IN BURSTS. A breakpoint on the entry
+        // reads the first call at frame 173 and a second 2,428 cycles
+        // later in the same frame, which is $13068 walking the drive
+        // records and handing several of them on at once.
+        //
+        // EIGHTEEN IS WHAT THE SCAN REACHES, not a number chosen: after
+        // those the next call is more than the scan's 300 frames away
+        // and the walk ends. A window at 6000, in the middle of the
+        // playthrough, reads THREE, so the early frames are where this
+        // routine runs and asking for forty would only have reported
+        // eighteen under a figure that was never measured.
+        //
+        // WHICH OPCODES A WINDOW REACHES IS THE SCRIPTS' BUSINESS, and
+        // the scripts are ROM data: a window cannot be asked for a loop
+        // with a zero count or a region branch with a slot one region
+        // ahead. Group A through L in tests/test_script.c are what cover
+        // all nineteen arms; this row is what says the ones the game
+        // actually runs leave the board as Atari's does.
+        //
+        // AND THE ARM IT REACHES IS THE WAIT, on all eighteen. Adding one
+        // to opcode 3's operand reads 18 findings of one byte each;
+        // pointing opcode 1 at the wrong sequence reads NONE, so no probe
+        // in this window starts a move. The host groups are where that
+        // arm is pinned, which is what the paragraph above is about.
+        "name": "12896",
+        "at": 0x12896,
+        "port": "sis_script_run",
+        "nargs": 1,
+        "movie": "full_playthrough",
+        "from": 170,
+        "probes": 18,
+        "density": "bursts from frame 173, then the scan runs out",
+    },
+    #{
         // The actor state machine, planted where $14966 itself is
         // planted. The records are live from frame 179 of the movie and
         // attract never drives the actor table at all, which is the

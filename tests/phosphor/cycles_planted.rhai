@@ -503,6 +503,24 @@ let rows = [
                 [0x401358, 0x00], [0x401359, 0x00]],
     },
     #{
+        // $12896, the script interpreter, on drive record 0 at $400A9C.
+        //
+        // NO ARM AT ALL, and that is the measurement rather than a gap:
+        // what this routine does is decided by the script its cursor
+        // points at, and a cursor an arm chose would be measuring a walk
+        // over a script the board does not hold. The warmup is what
+        // arranges the work: by 200 this file's own recording has placed
+        // the level 1 records and their cursors are where $13180 left
+        // them.
+        //
+        // IT READS 1853 AGAINST 1473, so 0.79x. That is a run of several
+        // opcodes rather than one: the cursor at this frame is mid-script
+        // and the dispatch goes round until something sets a mode, so the
+        // figure is the loop's cost and not one arm's.
+        "name": "12896", "at": 0x12896, "shim": "rom3_12896",
+        "from": 200, "args": [0x400A9C],
+    },
+    #{
         // $15148, the state machine under it, on the same record.
         //
         // THE ARM PINS THE WALK RATHER THAN SETTING IT. Record 0 already

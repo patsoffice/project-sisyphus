@@ -45,6 +45,7 @@
 #include "orient.h"
 #include "screenpos.h"
 #include "drive.h"
+#include "script.h"
 #include "pace.h"
 #include "rng.h"
 #include "score.h"
@@ -213,6 +214,7 @@ void rom3_15884(void);
 void rom3_158ac(int32_t cue);
 void rom3_288f8(void);
 void rom3_12f44(struct sis_drive_rec *rec, int32_t op, int32_t arg);
+void rom3_12896(struct sis_drive_rec *rec);
 void rom3_1924e(struct sis_player_rec *rec);
 int32_t rom3_1881c(struct sis_player_rec *rec);
 uint32_t rom3_1599a(void);
@@ -476,6 +478,16 @@ __attribute__((section(".rom3_shim"))) void
 rom3_12f44(struct sis_drive_rec *rec, int32_t op, int32_t arg)
 {
     sis_drive_op(rec, op, arg);
+}
+
+/* $12896: a drive record at $4(SP). EIGHT CALL SITES AND FOUR OF THEM
+ * COMPUTED, $13068 reaching it through the jump table its modes dispatch
+ * from, so the entry patch is what carries those four rather than an
+ * operand rewrite. */
+__attribute__((section(".rom3_shim"))) void
+rom3_12896(struct sis_drive_rec *rec)
+{
+    sis_script_run(rec);
 }
 
 /* $17934: one slot record at $4(SP). One call site, in $251DE. */

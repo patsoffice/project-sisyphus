@@ -132,6 +132,11 @@ extern const int16_t sis_sightdy[SIS_SIGHTPAIR_LEN];
 #define SIS_SNDCUE_LEN 0x100
 #define SIS_SNDCUE_BIAS 0x80
 #define SIS_SNDCUE_ATARI_FIRST 0x9E
+/* $12896's OWN BASE, SIX ENTRIES ALONG. Its opcode $12 reads
+ * $1EF5A + (region - $1E) * 4 where $13966 reads $1EF42 + the same, so
+ * the two sit in one table with the cues interleaved odd and even. The
+ * emitter checks both biases against the ROM's arithmetic. */
+#define SIS_SNDCUE_BIAS2 0x86
 
 extern const uint32_t sis_sndcue[SIS_SNDCUE_LEN];
 
