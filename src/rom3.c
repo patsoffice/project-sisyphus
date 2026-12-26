@@ -625,6 +625,15 @@ rom3_14c0c(const struct sis_actor_spawn *entry)
     return sis_actor_held(entry);
 }
 
+/* $199D6: one record pointer at $14(SP), past the sixteen bytes
+ * `movem.l` saved and the return address. */
+void rom3_199d6(struct sis_mini_rec *rec);
+
+__attribute__((section(".rom3_shim"))) void rom3_199d6(struct sis_mini_rec *rec)
+{
+    sis_mini_project(rec);
+}
+
 /* $190EE: no arguments. Its one call site is $145FC inside $144E4, which
  * is Atari's, so the entry patch is what carries this. */
 void rom3_190ee(void);

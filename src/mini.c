@@ -27,6 +27,47 @@
 #define SIS_SQUASH_ANIM9 0x21EFEu
 #define SIS_SQUASH_ANIM7 0x21F7Au
 
+/* $199D6, tagged for tools/audit.py (FUN_000199d6).
+ *
+ * PROJECT A MINI ONTO THE SCREEN: publish its two world axes and store
+ * the resulting column and row in the record.
+ *
+ * THE SAME FOUR LINES AS $19EA2 AND THE HEAD OF $1B9CC. Atari wrote the
+ * projection out three times and the ROM has three copies of it, one per
+ * record family; this is the mini's. The column is a DIFFERENCE of the
+ * two axes and the row is a height less HALF THEIR SUM, which is what
+ * says which half of the packed long is which.
+ *
+ * THE HALF IS A LONG `asr`. $19A12 and $19A16 sign-extend both axes
+ * before adding, because two words sum to seventeen bits, and $19A1A
+ * shifts the long. C's `/ 2` rounds toward zero where `asr` rounds down,
+ * so the two disagree on every odd negative sum.
+ *
+ * PUBLISHING IS NOT INCIDENTAL. $199EE and $199F4 write sis_pub_x and
+ * sis_pub_y before reading either back, and those two cells are the
+ * argument every heightfield query takes: $1912C calls this at the end
+ * of each record it steps, so the pair is left holding the last mini
+ * walked. A port that computed the projection from locals would get the
+ * same answer here and leave the next query reading stale axes. */
+void sis_mini_project(struct sis_mini_rec *rec)
+{
+    int16_t col;
+    int16_t row;
+
+    sis_pub_x = rec->pos_x.w.whole;
+    sis_pub_y = rec->pos_y.w.whole;
+
+    col = (int16_t)(sis_pub_y - sis_pub_x + 0x88);
+    row = (int16_t)(sis_h97e + rec->ground.w.whole + 0x54);
+    row = (int16_t)(row - (int16_t)(((int32_t)sis_pub_x
+                                     + (int32_t)sis_pub_y) >> 1));
+
+    /* ONE LONG, AS $19A36 WRITES IT: the column assembled into the high
+     * half and the row into the low. */
+    rec->screen.all = ((uint32_t)(uint16_t)col << 16)
+                      | (uint32_t)(uint16_t)row;
+}
+
 /* $190EE, tagged for tools/audit.py (FUN_000190ee).
  *
  * CLEAR EVERY MINI: mark all nine records dead and take each one's

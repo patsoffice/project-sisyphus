@@ -1214,6 +1214,14 @@ let rows = [
          * all and the walk over an empty list is a single compare: a
          * reading taken wherever the snapshot happened to be would be
          * measuring a terminator. */
+        /* $199D6, the mini projection, on record 3 of sis_minirec.
+         *
+         * NO ARM. The routine has no branch at all: the same eleven
+         * reads and one write whatever the record holds. */
+        "name": "199D6", "at": 0x199D6, "shim": "rom3_199d6",
+        "from": 9040, "args": [0x401890 + 3 * 0x28],
+    },
+    #{
         /* $190EE, the mini teardown, on whatever the snapshot holds.
          *
          * NO ARM. The walk runs nine times unconditionally, so nothing

@@ -588,7 +588,12 @@ struct sis_mini_rec {
     uint8_t mode;            /* +$1A */
     uint8_t res_1B;          /* +$1B */
     sis_ptr anim SIS_BE;     /* +$1C  struct sis_frame ** */
-    uint8_t res_20[5];       /* +$20..$24 */
+    /* +$20, THE PROJECTED SCREEN POSITION, as in the bird record beside
+     * it and the actor record at +$28. $199D6 assembles the column into
+     * the high word and the row into the low and writes the pair with
+     * one `move.l`. It was res_20 while nothing here read it. */
+    union sis_screenpos screen; /* +$20 */
+    uint8_t res_24;          /* +$24 */
     uint8_t kind;            /* +$25  7, 8 or 9 */
     uint8_t facing;          /* +$26  0 to 15 around the compass, $10 stopped */
     uint8_t res_27;          /* +$27 */
@@ -618,6 +623,7 @@ SIS_CT_ASSERT(offsetof(struct sis_mini_rec, anim) == 0x1C);
  * a field added between them would move one without moving the other. */
 SIS_CT_ASSERT(offsetof(struct sis_mini_rec, index) == 0x19);
 SIS_CT_ASSERT(offsetof(struct sis_mini_rec, status) == 0x18);
+SIS_CT_ASSERT(offsetof(struct sis_mini_rec, screen) == 0x20);
 SIS_CT_ASSERT(offsetof(struct sis_mini_rec, kind) == 0x25);
 /* +$26 IS THE HEADING, from $19976, which sign-extends it, doubles it
  * and indexes two 16-word tables with it. $1969A and $198BC both test
@@ -650,9 +656,14 @@ struct sis_bird_rec {
     uint8_t unk_1b;          /* +$1B  $19B3A clears it on a spawn */
     sis_ptr anim SIS_BE;     /* +$1C  $19B44 writes $224CA here */
     /* +$20, THE PROJECTED SCREEN POSITION, as in the actor record at
-     * +$28: $199D6 writes the column and the row as two words and
+     * +$28: $19EA2 writes the column and the row as two words and
      * $26600 reads the pair back with one `lea $20(a1),a0`. It was
-     * res_20 while nothing here read it. */
+     * res_20 while nothing here read it.
+     *
+     * IT CREDITED $199D6 UNTIL $199D6 WAS PORTED. That routine computes
+     * the same projection, but its only two call sites, $190B6 and
+     * $19232, both walk sis_minirec, which is the array ENDING where
+     * this one begins. The bird's own writer is $19EA2. */
     union sis_screenpos screen; /* +$20 */
     uint8_t unk_24;          /* +$24  $19B36 clears it on a spawn */
     uint8_t unk_25;          /* +$25  $19B3E writes 8 on a spawn */

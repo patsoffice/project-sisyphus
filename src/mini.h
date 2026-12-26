@@ -92,6 +92,10 @@ void sis_mini_step(struct sis_mini_rec *rec);
  * chase at $1973C. */
 void sis_mini_turn(struct sis_mini_rec *rec);
 
+/* $199D6. Project a mini onto the screen, publishing its two world axes
+ * on the way: the pair sis_pub_x and sis_pub_y is left holding them. */
+void sis_mini_project(struct sis_mini_rec *rec);
+
 /* $190EE. CLEAR EVERY MINI: all nine records dead and all nine motion
  * objects off the display list. The teardown the level change runs. */
 void sis_mini_clear(void);
