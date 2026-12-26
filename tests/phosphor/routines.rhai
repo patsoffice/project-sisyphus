@@ -262,7 +262,7 @@ fn routines(AT, LEN) {
         // writes where the ROM does not.
         "name": "26B88",
         "control": 0x26B88,
-        "port": "sis_26b88",
+        "port": "sis_palette_drain",
         "nargs": 0,
         /* the cursor, then the four stack bytes it pops */
         "inputs": [[AT.sis_dispq, 4], [AT.sis_dispq + 4, 4]],

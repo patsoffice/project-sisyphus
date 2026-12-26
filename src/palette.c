@@ -135,3 +135,87 @@ void sis_palette_cycle(void)
 
     sis_palette_push((int16_t)(sis_palcyc_phase + 12));
 }
+
+/* $26B88, tagged for tools/audit.py (FUN_00026b88).
+ *
+ * DRAIN THE QUEUE AND APPLY ONE RECORD PER SET NUMBER. Each pop names a
+ * record in sis_rectab; the record's first byte is a word count, its
+ * second indexes sis_dsttab, and the words follow. Each word is stored
+ * through its own destination long, so one record scatters its words to
+ * wherever that stretch of sis_dsttab points, which is color RAM.
+ *
+ * THE FIRST GUARD IS SUBSUMED BY THE SECOND, AND NO VECTOR CAN SEE IT.
+ * $26B92 is `tst.l` on the cursor and returns on zero, which is the
+ * other half of the lock sis_palette_push takes above. But $26B9E is
+ * `cmpa.l (a2),a1` with the floor in a1 followed by `bcc`, UNSIGNED, so
+ * a zero cursor is already below the floor and already returns. The two
+ * agree on every input, a zero cursor included, because disagreeing
+ * would need a floor below zero. Deleting the `tst.l` from this port
+ * passes the differential's own "a zero pointer writes nothing" vector,
+ * which was measured rather than assumed. It is kept because the ROM
+ * keeps it and because it is the faster half of a lock that is real;
+ * what is NOT claimed is that anything here checks it.
+ *
+ * The floor compare is re-read at the top of every pop rather than
+ * once, which is what makes the drain a loop.
+ *
+ * THE CURSOR IS DECREMENTED IN MEMORY, not in a register: $26BA2 is
+ * `subq.l #1,(a2)` and $26BA4 reads it straight back. So the cell is
+ * correct after every pop rather than only at the end, which is what
+ * the lock above is built on.
+ *
+ * THREE SIGN-EXTENSIONS, AND THEY ARE NOT ALIKE. The set number is a
+ * byte sign-extended to a WORD and shifted left two AS A WORD ($26BA8
+ * `ext.w`, $26BAA `asl.w`), so a negative id indexes backward from the
+ * table. The list index is sign-extended all the way to a LONG before
+ * its shift ($26BC0 `ext.w`, $26BC2 `ext.l`, $26BC4 `asl.l`). And the
+ * count is sign-extended to a word and compared with `bge`, which is
+ * SIGNED: a count byte with bit 7 set is negative and copies NOTHING.
+ * The records the game uses are all small positive counts, so none of
+ * the three is reachable from the live tables; they are written the
+ * ROM's way because an id is a byte and nothing clamps it. */
+void sis_palette_drain(void)
+{
+    if (at_u32(SIS_DISPQ_ADDR) == 0u) {
+        return;
+    }
+
+    for (;;) {
+        sis_ptr cur = at_u32(SIS_DISPQ_ADDR);
+        sis_ptr rec;
+        sis_ptr dsts;
+        int16_t count;
+        int16_t i;
+
+        /* UNSIGNED, as `bcc`: the drain stops when the floor is at or
+         * above the cursor. */
+        if (SIS_DISPQ_FLOOR >= cur) {
+            return;
+        }
+
+        cur--;
+        at_put32(SIS_DISPQ_ADDR, cur);
+
+        /* The set number, as a word index: sign-extended, then shifted
+         * two AS A WORD. */
+        {
+            const int16_t set = (int16_t)(int8_t)at_b(cur);
+            const int16_t off = (int16_t)((uint16_t)set << 2);
+
+            rec = at_u32(SIS_RECTAB_ADDR + (uint32_t)(int32_t)off);
+        }
+
+        count = (int16_t)(int8_t)at_b(rec);
+
+        /* The list index, sign-extended to a long BEFORE its shift. */
+        dsts = (sis_ptr)(SIS_DSTTAB_ADDR
+                         + (uint32_t)((int32_t)(int8_t)at_b(rec + 1u) * 4));
+
+        /* SIGNED, as `bge`: a negative count copies nothing. */
+        for (i = 0; i < count; i++) {
+            const sis_ptr dst = at_u32(dsts + (uint32_t)i * 4u);
+
+            at_put16(dst, at_u16(rec + 2u + (uint32_t)i * 2u));
+        }
+    }
+}

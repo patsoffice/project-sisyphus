@@ -170,6 +170,63 @@ int main(void)
         assert(sis_palcyc_phase == 0);
     }
 
+    /* ---- F: $26B88, THE COUNT SIGN, WHICH NO LIVE RECORD REACHES ----
+     *
+     * tests/phosphor/diff_26b88.rhai drains the real records out of the
+     * real ROM tables over 36 vectors, and it is the better check of
+     * the walk. What it cannot reach is a count byte with bit 7 set:
+     * $26BB8 sign-extends that byte and $26BE4 compares it with `bge`,
+     * so a negative count copies NOTHING, and every record Atari
+     * shipped has a small positive one. Reading the byte unsigned
+     * instead was mutated into the port and the board row passed.
+     *
+     * STAGING TABLES AT THEIR REAL ADDRESSES, which is what the group
+     * above already does for the cursor: the addresses come from the
+     * map, not from this file, and the destination is a scratch word
+     * inside the image rather than color RAM, which the image does not
+     * reach. */
+    {
+        const uint32_t dst = 0x00400800u;
+
+        memset(&image[SIS_DISPQ_ADDR], 0, 24);
+
+        /* One record: a count of -1, list 0, and a word that must not
+         * be copied. */
+        at_putb(0x00021000u, 0xFFu);     /* count: -1 */
+        at_putb(0x00021001u, 0x00);      /* list 0 */
+        at_put32(SIS_RECTAB_ADDR, 0x00021000u);
+        at_put16(0x00021002u, 0xBEEFu);  /* the word it would copy */
+        at_put32(SIS_DSTTAB_ADDR, dst);
+        at_put16(dst, 0x0000u);
+
+        /* TWO ENTRIES, AND NOT ONE, so the second assertion can fail.
+         * With a single entry the pop is already done and written back
+         * before the count is read, so a port that ABANDONED the drain
+         * on a negative count would leave the identical cursor and the
+         * check would be vacuous: that was the first version of this
+         * block, and the mutation walked through it. Two entries
+         * separate the two behaviors, because abandoning leaves the
+         * lower one unpopped. */
+        at_putb(SIS_DISPQ_ADDR + 4u, 0x00);          /* set 0 */
+        at_putb(SIS_DISPQ_ADDR + 5u, 0x00);          /* set 0 again */
+        at_put32(SIS_DISPQ_ADDR, SIS_DISPQ_ADDR + 6u);
+        sis_palette_drain();
+
+        /* NOTHING COPIED, and the queue drained ALL THE WAY: the
+         * negative count skips the inner loop, it does not abandon the
+         * pop or the records under it. */
+        assert(at_u16(dst) == 0x0000u);
+        assert(at_u32(SIS_DISPQ_ADDR) == SIS_DISPQ_ADDR + 4u);
+
+        /* And the same record with a count of 1 DOES copy, which is
+         * what says the staging above was reached at all. */
+        at_putb(0x00021000u, 0x01);
+        at_putb(SIS_DISPQ_ADDR + 4u, 0x00);
+        at_put32(SIS_DISPQ_ADDR, SIS_DISPQ_ADDR + 5u);
+        sis_palette_drain();
+        assert(at_u16(dst) == 0xBEEFu);
+    }
+
     printf("test_palette: ok\n");
     return 0;
 }

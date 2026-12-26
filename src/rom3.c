@@ -794,6 +794,15 @@ __attribute__((section(".rom3_shim"))) void rom3_26d4e(void)
     sis_palette_cycle();
 }
 
+/* $26B88: no arguments. With this the whole queue is ours - the push,
+ * the cycle that feeds it and the drain that empties it. */
+void rom3_26b88(void);
+
+__attribute__((section(".rom3_shim"))) void rom3_26b88(void)
+{
+    sis_palette_drain();
+}
+
 /* $14BCE: no arguments, the answer in D0. Its one call site is $14C6C
  * inside $14C46, which is ours, so the entry patch is all that carries
  * this and the site itself no longer runs.

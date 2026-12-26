@@ -1754,6 +1754,28 @@ let rows = [
                 [0x400408, 0x00], [0x400409, 0x40],
                 [0x40040A, 0x04], [0x40040B, 0x0C]],
     },
+    #{
+        /* The drain, ARMED WITH ONE QUEUED SET. Left to the live
+         * cursor this row reads 151 cycles, which is a short drain of
+         * whatever frame 600 happened to leave queued; armed it reads
+         * 1043. Seven times the work, and the difference is the point:
+         * the number has to be of a KNOWN record or it is of nothing
+         * in particular.
+         *
+         * Set 4 is the arm because it is the larger of the two records
+         * the differential reads: 11 words through 11 destination
+         * longs, against record 0's 4. The cursor goes one byte above
+         * the floor, which is a queue of exactly one.
+         *
+         * THE INNER LOOP IS THE COST, and both legs walk the same
+         * record out of the same ROM table, so this is a straight
+         * comparison of two ports of one walk. */
+        "name": "26B88", "at": 0x26B88, "shim": "rom3_26b88",
+        "from": 600,
+        "arm": [[0x40040C, 0x04],
+                [0x400408, 0x00], [0x400409, 0x40],
+                [0x40040A, 0x04], [0x40040B, 0x0D]],
+    },
 ];
 
 let ONLY = "";

@@ -23,4 +23,10 @@ void sis_palette_push(int16_t set);
  * prescaler switches the whole thing off. */
 void sis_palette_cycle(void);
 
+/* $26B88. DRAIN THE QUEUE, applying one record per queued set number:
+ * each record names a word count, a stretch of the destination table,
+ * and the words to scatter through it. A zero cursor returns at once,
+ * which is the lock the push takes. */
+void sis_palette_drain(void);
+
 #endif /* SISYPHUS_PALETTE_H */

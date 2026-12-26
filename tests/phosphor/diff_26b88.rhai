@@ -8,13 +8,21 @@
 // $26B88 drains a byte stack and applies one record per byte.
 //
 // The stack grows UP from $40040C and $400408 holds a pointer one
-// past the top. The two guards at the loop head are easy to read
-// backwards, so both are vectors here:
+// past the top. There are two guards at the loop head:
 //
 //   $26B92  tst.l (a2)        a ZERO pointer returns at once
 //   $26B9E  cmpa.l (a2),a1    with a1 = $40040C, and "bcc", which
 //                             is UNSIGNED: the loop ends when the
 //                             floor is at or above the pointer
+//
+// ONLY THE SECOND IS A VECTOR, and this header said both were until
+// the port was mutated to find out. A zero cursor is already below
+// the floor, so the unsigned compare returns on it too: deleting the
+// `tst.l` from sis_palette_drain passes the "a zero pointer writes
+// nothing" vector below. The two can only disagree for a floor below
+// zero. The vector is kept because it pins the BEHAVIOR on a zero
+// cursor, which the lock in the push depends on; what it cannot do is
+// tell you which guard delivered it.
 //
 // A popped byte indexes the record-pointer table at $20AE4 by four.
 // The record's first byte is a word count, its second indexes the
@@ -38,6 +46,9 @@
 // positive counts; the port reads it the ROM's way regardless.
 
 import "mach" as h;
+
+// OUR IMAGE AND NOT THE STOCK ONE, now that $26B88 is substituted.
+let m = open_lenient("marblemadness", "build/romset-mod");
 
 const SP = 0x400408;
 const FLOOR = 0x40040C;
