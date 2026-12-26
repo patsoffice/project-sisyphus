@@ -279,7 +279,11 @@ struct sis_marble_rec {
     uint8_t index;           /* +$19  $15B54 hands it to $18E6C */
     uint8_t mode;            /* +$1A  $15B12 writes $20 */
     uint8_t region;          /* +$1B  from the spawn entry's +$6 */
-    uint8_t res_1C[2];       /* +$1C..$1D */
+    /* +$1C. WHETHER $26F3E DRAWS THIS RECORD AT ALL: $27246 tests it
+     * and skips the entire arm when it is clear, which is the same byte
+     * at the same offset a slot carries for the same purpose. */
+    uint8_t shadow;          /* +$1C */
+    uint8_t res_1D;          /* +$1D */
     /* +$1E. THE SAME SCREEN TRAIL A PLAYER CARRIES, and the same
      * routine fills it: $15B4E hands this record to $1B9CC, which is
      * where a player's trail comes from too.
@@ -319,8 +323,21 @@ struct sis_marble_rec {
      * $1BCF8 bars a collision when it holds 10, reading it on whichever
      * of the four records was passed in. */
     uint8_t cls;      /* +$58 */
-    uint8_t res_59[0x0E];    /* +$59..$66 */
-    uint8_t res_67;          /* +$67 */
+    uint8_t res_59;          /* +$59 */
+    /* +$5A AND +$62, THE TWO SCRIPT POINTERS, AT THE SLOT'S OFFSETS.
+     * $27298 and $272E8 reach both as `movea.l ($xx,A5),A0` then
+     * `move.l (A0),-(SP)`, so each holds a pointer TO a frame address
+     * exactly as a slot's pair does. The whole tail from +$56 to +$67 is
+     * the slot's tail, which is what $1BC88 walking both record kinds
+     * through one pointer already said about the bytes between. */
+    uint32_t script_5A SIS_BE; /* +$5A */
+    uint8_t res_5E[4];       /* +$5E..$61 */
+    uint32_t anim_aux SIS_BE; /* +$62 */
+    uint8_t res_66;          /* +$66 */
+    /* +$67. THE GATE ON anim_aux, and the last of the four fields this
+     * record shares with a slot: $272E0 draws the auxiliary script only
+     * when this is set. $15A12 clears it on a spawn. */
+    uint8_t effect_on;       /* +$67 */
     uint8_t res_68[4];       /* +$68..$6B */
     int16_t unk_6c SIS_BE;   /* +$6C  $15AFA writes -1 */
     /* +$6E and +$72. THE SAME POINTER STORED TWICE, into the waypoint
@@ -343,7 +360,10 @@ SIS_CT_ASSERT(offsetof(struct sis_marble_rec, ground) == 0x14);
 SIS_CT_ASSERT(offsetof(struct sis_marble_rec, region) == 0x1B);
 SIS_CT_ASSERT(offsetof(struct sis_marble_rec, trail) == 0x1E);
 SIS_CT_ASSERT(offsetof(struct sis_marble_rec, sight) == 0x38);
-SIS_CT_ASSERT(offsetof(struct sis_marble_rec, res_67) == 0x67);
+SIS_CT_ASSERT(offsetof(struct sis_marble_rec, effect_on) == 0x67);
+SIS_CT_ASSERT(offsetof(struct sis_marble_rec, shadow) == 0x1C);
+SIS_CT_ASSERT(offsetof(struct sis_marble_rec, script_5A) == 0x5A);
+SIS_CT_ASSERT(offsetof(struct sis_marble_rec, anim_aux) == 0x62);
 SIS_CT_ASSERT(offsetof(struct sis_marble_rec, path) == 0x6E);
 SIS_CT_ASSERT(offsetof(struct sis_marble_rec, path_start) == 0x72);
 SIS_CT_ASSERT(offsetof(struct sis_marble_rec, bound_lo) == 0x76);

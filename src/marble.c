@@ -252,7 +252,7 @@ void sis_marble_spawn(int32_t from, int32_t to)
         rec->mode = 0x20;
         rec->trail[1].all = 0;
         rec->trail[0].all = 0;
-        rec->res_67 = 0;
+        rec->effect_on = 0;
         rec->drag = 0;
         rec->cls = 0;
 

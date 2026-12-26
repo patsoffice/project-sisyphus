@@ -277,7 +277,7 @@ int main(void)
         assert(r->status == 1);
         assert(r->mode == 0x20);
         assert(r->support_state == 0);
-        assert(r->res_67 == 0);
+        assert(r->effect_on == 0);
         assert(r->drag == 0);
         assert(r->cls == 0);
 
