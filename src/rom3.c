@@ -628,6 +628,21 @@ rom3_14c0c(const struct sis_actor_spawn *entry)
     return sis_actor_held(entry);
 }
 
+/* $1844A: no arguments at all, and $18972 one type $29 record pushed
+ * bare. The ticker reads the level word and the armed latch itself. */
+void rom3_1844a(void);
+void rom3_18972(struct sis_enemy_rec *rec);
+
+__attribute__((section(".rom3_shim"))) void rom3_1844a(void)
+{
+    sis_enemy_tick();
+}
+
+__attribute__((section(".rom3_shim"))) void rom3_18972(struct sis_enemy_rec *rec)
+{
+    sis_enemy_project(rec);
+}
+
 /* $15460: one actor record at $14(SP). Four registers are saved before
  * $15464 reads it, so the argument is the first slot above the return
  * address. */

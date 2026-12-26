@@ -271,6 +271,7 @@ ROMDATA_SRC = $(ATARI_ASSETS)/romdata_respawn.h \
               $(ATARI_ASSETS)/romdata_scenepal.h \
               $(ATARI_ASSETS)/romdata_award.h \
               $(ATARI_ASSETS)/romdata_rlink.h \
+              $(ATARI_ASSETS)/romdata_enemy.h \
               $(BUILD)/romdata_sine.h \
               $(BUILD)/romdata_sqrttab.h \
               $(BUILD)/romdata_oritab.h \
@@ -461,7 +462,8 @@ $(BUILD)/test_birds: tests/test_birds.c src/birds.c src/romdata.c \
 $(BUILD)/test_acid: tests/test_acid.c src/acid.c | $(BUILD)
 	$(call hostlink)
 
-$(BUILD)/test_enemy: tests/test_enemy.c src/enemy.c | $(BUILD)
+$(BUILD)/test_enemy: tests/test_enemy.c src/enemy.c src/romdata.c \
+                     | $(BUILD)
 	$(call hostlink)
 
 # $158AC stays a stub here: it is the frontier call this routine exists

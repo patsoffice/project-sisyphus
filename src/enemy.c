@@ -14,6 +14,7 @@
 #include "recmap.h"
 #include "rng.h"
 #include "romcall.h"
+#include "romdata.h"
 #include "sndcue.h"
 
 /* $186AC, tagged for tools/audit.py (FUN_000186ac).
@@ -52,7 +53,7 @@
  * cells, which the next record's fill does not depend on.
  *
  * DISARMING TELLS THE DISPLAY LIST ONLY ABOUT DETACHED RECORDS. $187DA
- * tests the code word against -1, which is what a detached tile holds,
+ * tests the delay word against -1, which is what a detached record holds,
  * and only those get $18F46. The clear that follows runs for all 36
  * either way, and it does NOT clear the index at +$0. */
 void sis_enemy_arm(void)
@@ -86,11 +87,11 @@ void sis_enemy_arm(void)
 
             e->index = (uint8_t)i;
             if (i < 0x18) {
-                e->code = (int16_t)rd_be16(
+                e->delay = (int16_t)rd_be16(
                     SIS_AT(SIS_LVL3_WORD2_ADDR
                            + (uint32_t)((int16_t)i * 2)));
             } else {
-                e->code = (int16_t)rd_be16(
+                e->delay = (int16_t)rd_be16(
                     SIS_AT(sis_ram_764
                            + (uint32_t)(((int32_t)i - 0x18) * 2)));
             }
@@ -110,13 +111,13 @@ void sis_enemy_arm(void)
         for (i = 0; i != 0x24; i++) {
             struct sis_enemy_rec *e = &sis_enemyrec[i];
 
-            if (e->code == -1) {
+            if (e->delay == -1) {
                 sis_mob_remove(0x29, (int32_t)(int16_t)(int8_t)e->index);
             }
             e->height = 0;
             e->tile_y = 0;
             e->tile_x = 0;
-            e->code = 0;
+            e->delay = 0;
         }
 
         sis_ram_760 = 0;
@@ -126,7 +127,7 @@ void sis_enemy_arm(void)
 /* $1881C, tagged for tools/audit.py (FUN_0001881c).
  *
  * WHAT THE MARBLE FINDS UNDER IT. The same 36 records $186AC above
- * arms, read from the other end: a detached tile is one whose code is
+ * arms, read from the other end: a detached record is one whose delay is
  * -1, and this asks whether the marble is standing on one. Both gates
  * are the arm's: the level word at 3 and the latch byte $186AC owns, so
  * an unarmed level answers 0 without looking at a record.
@@ -158,7 +159,7 @@ void sis_enemy_arm(void)
  * D0, which is:
  *
  *   - FOR THE FIRST DRAW, $FFFF in the high word, every time. $1886E
- *     is `moveq #-1,D0` at the head of each iteration, for the code
+ *     is `moveq #-1,D0` at the head of each iteration, for the delay
  *     comparison, and $188AC overwrites only the low word with the
  *     record's height. A long with $FFFF up top is never zero, so the
  *     first kick is ALWAYS +$6000 and the first draw's answer is
@@ -210,7 +211,7 @@ int32_t sis_enemy_land(struct sis_player_rec *rec)
     for (i = 0; i != 0x24u; i++) {
         const struct sis_enemy_rec *e = &sis_enemyrec[i];
 
-        if (e->code != -1)
+        if (e->delay != -1)
             continue;
         if (tx != (uint8_t)e->tile_x)
             continue;
@@ -252,4 +253,168 @@ int32_t sis_enemy_land(struct sis_player_rec *rec)
     }
 
     return found;
+}
+
+/* $18972, tagged for tools/audit.py (FUN_00018972).
+ *
+ * PROJECT A TYPE $29 RECORD TO THE SCREEN. The same isometric transform
+ * $199D6 and $19E42 run for their own families, with ONE DIFFERENCE
+ * THAT MATTERS: this family's position is two SIGNED BYTES of whole
+ * tiles rather than a pair of fixed-point longs, so $18976 and $18982
+ * scale each by eight on the way in.
+ *
+ * IT PUBLISHES BEFORE IT PROJECTS, and that is not incidental: the two
+ * cells it writes are what every heightfield query reads, so a caller
+ * that wants a height for this record gets one by calling this first.
+ *
+ * THE HALVING IS A SHIFT AND NOT A DIVIDE, and no vector can say so:
+ * the two differ only on a negative odd sum, and both scaled tiles are
+ * multiples of eight, so the sum is always even. $189A6 is an `asr.l`
+ * and that is the only reason this is one. MEASURED.
+ *
+ * THE COLUMN IS COMPUTED FROM THE PUBLISHED Y AND THE UNSCALED X.
+ * $18996 adds the published y to the x byte times -8, which is the same
+ * value the published x holds negated; writing it from the published
+ * pair says the same thing and keeps the two reads together. */
+void sis_enemy_project(struct sis_enemy_rec *rec)
+{
+    int16_t col;
+    int16_t row;
+
+    sis_pub_x = (int16_t)(rec->tile_x * 8);
+    sis_pub_y = (int16_t)(rec->tile_y * 8);
+
+    col = (int16_t)((int16_t)(sis_pub_y - sis_pub_x) + 0x88);
+    row = (int16_t)((int16_t)(rec->height + sis_h97e + 0x54)
+                    - (int16_t)(((int32_t)sis_pub_x + (int32_t)sis_pub_y) >> 1));
+
+    rec->screen.all = ((uint32_t)(uint16_t)col << 16) | (uint32_t)(uint16_t)row;
+}
+
+/* THE ROW A DETACHING RECORD HAS TO BE INSIDE for the near sound table:
+ * $18596 rejects a row below -$17 and $185A0 one above $E0, and outside
+ * either the far table is used instead. */
+#define SIS_ENEMY_SND_ROW_LO (-0x17)
+#define SIS_ENEMY_SND_ROW_HI 0xE0
+
+/* HOW THE THIRTY-SIX RECORDS SPLIT INTO THREE SOUND GROUPS: twelve each,
+ * by index, which $184F0 and $184FA compare the loop counter against. */
+#define SIS_ENEMY_GROUP 12
+
+/* WHERE THE DETACH ANIMATION STARTS, planted when a countdown expires. */
+#define SIS_ENEMY_SEQ_HEAD 0x21342u
+
+/* $1844A, tagged for tools/audit.py (FUN_0001844a).
+ *
+ * RUN ALL THIRTY-SIX TYPE $29 RECORDS ONE FRAME. Two gates and then a
+ * walk: level word 3 and the armed latch, both at $18450 and $1845A, and
+ * nothing at all happens otherwise.
+ *
+ * EACH RECORD IS IN ONE OF TWO STATES, told apart by the SIGN of its
+ * delay. A non-negative delay is a countdown; a negative one means the
+ * record is detaching, and only -1 exactly does anything, every other
+ * negative value being left alone.
+ *
+ * THE COUNTDOWN EXPIRING IS WHAT DETACHES A RECORD: the animation cursor
+ * is planted at its head, the delay becomes -1, and the record is handed
+ * to the display list. The -1 is written as TWO BYTES in the ROM
+ * ($18480 and $18486), which is a word of $FFFF either way.
+ *
+ * THE DETACHING STATE ADVANCES THE CURSOR BY ONE LONG A FRAME and stops
+ * when that long is -1: then the record leaves the display list and its
+ * delay reloads from whichever table its id names. An id under 24 reads
+ * the ROM table; at or over, the table the pointer at $400764 names,
+ * indexed by the id LESS 24. Getting that bias wrong reads the right
+ * table at the wrong place and still looks plausible, which is why the
+ * differential takes both.
+ *
+ * THE PROJECTION RUNS FOR EVERY RECORD WHOSE DELAY IS -1 AFTER ALL THAT,
+ * including the one that was just detached: $184C2's test is after both
+ * arms, not inside either, so a record that expired this frame is
+ * projected this frame. IT IS THEREFORE PROJECTED TWICE, the expiry arm
+ * having called the projection already with the same record, and no
+ * check can tell the second call from the first. The duplicate is kept
+ * because it is what the 68010 does.
+ *
+ * BOTH TESTS ARE FOR -1 EXACTLY and neither is for "negative". A record
+ * parked at -2 has its cursor left alone and is not projected, which is
+ * the only thing separating the two readings.
+ *
+ * THE SOUNDS COME LAST AND THERE ARE AT MOST THREE. Each group of twelve
+ * remembers the LOWEST-ADDRESSED record that detached in it, and only a
+ * group that had one makes a sound. The coin flip is asked for
+ * separately per group, so three groups firing draw three times from
+ * $13A98 and not once. */
+void sis_enemy_tick(void)
+{
+    struct sis_enemy_rec *lowest[SIS_ENEMY_SND_GROUPS];
+    uint8_t i;
+    uint8_t g;
+
+
+    if (sis_level != 3u || sis_ram_760 == 0u) {
+        return;
+    }
+
+    for (g = 0u; g != SIS_ENEMY_SND_GROUPS; g++) {
+        lowest[g] = NULL;
+    }
+
+    for (i = 0u; i != SIS_ENEMYREC_COUNT; i++) {
+        struct sis_enemy_rec *e = &sis_enemyrec[i];
+
+        if (e->delay < 0) {
+            if (e->delay == -1) {
+                e->seq += 4u;
+                if (at_u32(e->seq) == 0xFFFFFFFFu) {
+                    sis_mob_remove(0x29, (int32_t)(int16_t)e->index);
+                    if (e->index < SIS_ENEMY_DELAY_IDS) {
+                        e->delay = (int16_t)sis_enemy_delay[1][e->index];
+                    } else {
+                        e->delay = (int16_t)at_u16(
+                            at_u32(SIS_RAM_764_ADDR)
+                            + (uint32_t)(((int16_t)e->index
+                                          - SIS_ENEMY_DELAY_IDS) * 2));
+                    }
+                }
+            }
+        } else {
+            e->delay = (int16_t)(e->delay - 1);
+            if (e->delay < 1) {
+                e->seq = SIS_ENEMY_SEQ_HEAD;
+                e->delay = -1;
+                sis_mob_add(0x29, (int32_t)(int16_t)e->index);
+                /* TWO COMPARES AND NOT A DIVIDE. $184F0 and $184FA
+                 * test the counter against 12 and 24; `i / 12` says the
+                 * same thing and costs a 68010 divide to say it. */
+                uint8_t band = i < SIS_ENEMY_GROUP
+                                   ? 0u
+                                   : (i < 2u * SIS_ENEMY_GROUP ? 1u : 2u);
+
+                /* THE ADDRESS COMPARE IS THE ROM'S and it is redundant
+                 * in the ROM too: the walk runs upward, so the first
+                 * record a group finds is already its lowest. $184E2
+                 * compares anyway, against a sentinel of $402000 above
+                 * every record; a null stands for that sentinel here,
+                 * the records ending at $401890. */
+                if (lowest[band] == NULL || e < lowest[band]) {
+                    lowest[band] = e;
+                }
+                sis_enemy_project(e);
+            }
+        }
+        if (e->delay == -1) {
+            sis_enemy_project(e);
+        }
+    }
+
+    for (g = 0u; g != SIS_ENEMY_SND_GROUPS; g++) {
+        if (lowest[g] != NULL) {
+            int16_t row = lowest[g]->screen.w.row;
+            uint8_t flip = (uint8_t)(int8_t)sis_rand(2);
+            int far = row < SIS_ENEMY_SND_ROW_LO || row > SIS_ENEMY_SND_ROW_HI;
+
+            sis_sound_request((int32_t)sis_enemy_snd[far ? 1 : 0][g][flip]);
+        }
+    }
 }

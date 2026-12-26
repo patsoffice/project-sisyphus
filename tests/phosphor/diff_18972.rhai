@@ -1,5 +1,5 @@
 // diff_18972.rhai - ROM-vs-C differential for $18972, the
-// isometric pack, ported as sis_18972. Throws on mismatch.
+// isometric pack, ported as sis_enemy_project. Throws on mismatch.
 //
 // Usage:
 //   phosphor-script run tests/phosphor/diff_18972.rhai \
@@ -25,6 +25,13 @@
 // No boot is needed or wanted: every cell read is poked first.
 
 import "mach" as h;
+
+// THE MODDED SET, so a substituted routine is compared against
+// Atari's rather than against itself (project-sisyphus-8mvb).
+// This file predates the port and ran against the STOCK romset,
+// where the entry patch is absent: as committed it compared
+// Atari with Atari, and its five vectors passed for that reason.
+let m = open_lenient("marblemadness", "build/romset-mod");
 
 const REC = 0x401E00;
 const G690 = 0x400690;

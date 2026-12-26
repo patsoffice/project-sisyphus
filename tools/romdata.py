@@ -2333,6 +2333,179 @@ RLINK_WORD_EXPECT = {
 }
 
 
+# THE TYPE $29 RECORDS' TWO DELAY TABLES, adjacent and the same shape:
+# 24 words each, one word per record id, and ids at or over 24 read a
+# table in RAM through the pointer at $400764 instead.
+#
+# $242C6 IS WHERE A COUNTDOWN STARTS and $242F6 is what it reloads to.
+# $1874E writes the first when the records are armed and $18566 writes
+# the second when a record finishes detaching. THE VALUES ARE WHAT SAY
+# THE FIELD IS A COUNTDOWN: the first table is 24 staggered multiples of
+# 20, from 0 to 220, so the records do not all fire together, and the
+# second is 24 copies of 100. Neither reading survives as a tile code.
+ENEMY_START_ADDR = 0x242C6
+ENEMY_RELOAD_ADDR = 0x242F6
+ENEMY_DELAY_COUNT = 24
+# $1873C's `cmpi.b #$18`: an id at or over this leaves the ROM tables.
+ENEMY_DELAY_IDS = 0x18
+ENEMY_START_STEP = 20
+ENEMY_RELOAD_ALL = 100
+
+# THE SOUNDS A DETACHING RECORD MAKES, two tables of six longs. $1844A
+# tracks the lowest record of each of three groups and asks $13A98 for
+# one bit, then reads `(bit + 2 * group) * 4` from one table or the
+# other: $1EFB6 when the record's projected row is on screen and $1EFD6
+# when it is outside -$17 to $E0. So the shape is three groups of two
+# and not six of one, and the two tables are the same shape twice.
+ENEMY_SND_NEAR_ADDR = 0x1EFB6
+ENEMY_SND_FAR_ADDR = 0x1EFD6
+ENEMY_SND_GROUPS = 3
+ENEMY_SND_FLIP = 2
+ENEMY_SND_NAME = "sis_enemy_snd"
+ENEMY_DELAY_NAME = "sis_enemy_delay"
+# Spot values, so a base off by one entry is caught by value too.
+ENEMY_START_EXPECT = {0: 0, 1: 0x28, 12: 0x14, 23: 0xDC}
+ENEMY_SND_EXPECT = {(0, 0, 0): 0x1F, (0, 2, 1): 0x24, (1, 0, 0): 0x27, (1, 2, 1): 0x2C}
+
+
+def check_enemy_delays(start, reload_):
+    """The two delay tables against the shape their values give them.
+
+    NAME THE EDIT THAT MAKES IT FAIL: read the pair as one table of 48
+    and the stagger runs into the hundreds at entry 24, which the step
+    check catches; move either base by a word and a spot value goes.
+    """
+    if ENEMY_START_ADDR + ENEMY_DELAY_COUNT * 2 != ENEMY_RELOAD_ADDR:
+        fail(
+            f"the start table at ${ENEMY_START_ADDR:05X} does not run up to "
+            f"the reload table at ${ENEMY_RELOAD_ADDR:05X} on "
+            f"{ENEMY_DELAY_COUNT} words"
+        )
+    for i, v in enumerate(start):
+        if v % ENEMY_START_STEP != 0:
+            fail(
+                f"start delay {i} is ${v:04X}, not a multiple of "
+                f"{ENEMY_START_STEP}: this is not the stagger table"
+            )
+    for i, v in enumerate(reload_):
+        if v != ENEMY_RELOAD_ALL:
+            fail(
+                f"reload delay {i} is ${v:04X}, expected "
+                f"{ENEMY_RELOAD_ALL} for every entry"
+            )
+    for i, want in ENEMY_START_EXPECT.items():
+        if start[i] != want:
+            fail(f"start delay {i} is ${start[i]:04X}, expected ${want:04X}")
+
+
+def check_enemy_sounds(snd):
+    """The two sound tables, which must name different sounds.
+
+    NAME THE EDIT THAT MAKES IT FAIL: read the pair as one table of
+    twelve and the far table's first long lands where the near table's
+    seventh would, which disjointness catches, no sound being in both.
+    """
+    near = {v for row in snd[0] for v in row}
+    far = {v for row in snd[1] for v in row}
+    if near & far:
+        fail(
+            "the near and far sound tables share "
+            + ", ".join(f"${v:X}" for v in sorted(near & far))
+            + ": they should name different sounds"
+        )
+    for (tab, g, f), want in ENEMY_SND_EXPECT.items():
+        got = snd[tab][g][f]
+        if got != want:
+            fail(
+                f"sound table {tab} group {g} flip {f} is ${got:X}, expected ${want:X}"
+            )
+
+
+def emit_enemy_tables(img, out, check):
+    """The type $29 records' start and reload delays, and their sounds.
+
+    WHAT THE ROUTINES DO WITH THEM: $1874E seeds a record's countdown
+    from the start table when the set is armed, $18566 reloads it from
+    the other when a detach finishes, and $1844A picks a sound for the
+    lowest record of each group from one of the two sound tables.
+
+    NAME THE EDIT THAT MAKES IT FAIL: read the two delay tables as one
+    of 48, and the start table's stagger runs into the reload table's
+    hundreds, which the step check below catches at entry 24; move
+    either base by one word and the spot values go. For the sounds, read
+    the two tables as one of twelve and the far table's first long lands
+    where the near table's seventh would, which the disjointness check
+    catches, since no sound appears in both.
+    """
+    start = [be16(img, ENEMY_START_ADDR + i * 2) for i in range(ENEMY_DELAY_COUNT)]
+    reload_ = [be16(img, ENEMY_RELOAD_ADDR + i * 2) for i in range(ENEMY_DELAY_COUNT)]
+
+    snd = []
+    for base in (ENEMY_SND_NEAR_ADDR, ENEMY_SND_FAR_ADDR):
+        table = []
+        for g in range(ENEMY_SND_GROUPS):
+            table.append(
+                tuple(
+                    be32(img, base + (f + ENEMY_SND_FLIP * g) * 4)
+                    for f in range(ENEMY_SND_FLIP)
+                )
+            )
+        snd.append(tuple(table))
+
+    check_enemy_delays(start, reload_)
+    check_enemy_sounds(snd)
+
+    total = ENEMY_DELAY_COUNT * 4 + 2 * ENEMY_SND_GROUPS * ENEMY_SND_FLIP * 4
+    if check:
+        print(
+            f"romdata: {ENEMY_DELAY_NAME} ${ENEMY_START_ADDR:05X} and "
+            f"${ENEMY_RELOAD_ADDR:05X}, {ENEMY_DELAY_COUNT} words each, and "
+            f"{ENEMY_SND_NAME} ${ENEMY_SND_NEAR_ADDR:05X} and "
+            f"${ENEMY_SND_FAR_ADDR:05X}, {total} bytes, transcribed; the "
+            f"stagger steps by {ENEMY_START_STEP} and the reload is all "
+            f"{ENEMY_RELOAD_ALL}"
+        )
+        return total
+
+    lines = [
+        "/* Generated by tools/romdata.py. Do not edit.",
+        " *",
+        " * The type $29 records' delays, start then reload, and the",
+        " * sounds a detaching record makes: three groups of two, near",
+        " * then far.",
+        " */",
+        '#include "../src/romdata.h"',
+        "",
+        f"const uint16_t {ENEMY_DELAY_NAME}[2][{ENEMY_DELAY_COUNT}] = {{",
+    ]
+    for row in (start, reload_):
+        body = ", ".join(f"0x{v:04X}u" for v in row)
+        lines.append("    {")
+        lines.append("        " + body)
+        lines.append("    },")
+    lines.append("};")
+    lines.append("")
+    lines.append(
+        f"const uint32_t {ENEMY_SND_NAME}[2][{ENEMY_SND_GROUPS}][{ENEMY_SND_FLIP}] = {{"
+    )
+    for table in snd:
+        body = ", ".join(
+            "{ " + ", ".join(f"0x{v:02X}u" for v in row) + " }" for row in table
+        )
+        lines.append("    { " + body + " },")
+    lines.append("};")
+    lines.append("")
+
+    name = os.path.join(out, "romdata_enemy.h")
+    with open(name, "w", encoding="utf-8") as fh:
+        fh.write("\n".join(lines))
+    print(
+        f"romdata: wrote {name}, {ENEMY_DELAY_COUNT} delay(s) twice and "
+        f"{ENEMY_SND_GROUPS} sound group(s) twice, {total} bytes"
+    )
+    return total
+
+
 def check_rlink_extents():
     """The shapes against each other, which is what a wrong stride breaks.
 
@@ -2745,6 +2918,7 @@ def main():
     emit_scenepal(img, args.out, args.check)
     emit_award_tables(img, args.out, args.check)
     emit_rlink_tables(img, args.out, args.check)
+    emit_enemy_tables(img, args.out, args.check)
 
 
 if __name__ == "__main__":

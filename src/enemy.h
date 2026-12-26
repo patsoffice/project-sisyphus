@@ -14,7 +14,18 @@
  * records when a marble reaches region 4 or 5 and clears them when none
  * is there, and does nothing on the frames in between. enemy.c has the
  * detail. */
+struct sis_enemy_rec;
+
 void sis_enemy_arm(void);
+
+/* $18972. Publish a record's tile position as the heightfield's query
+ * cells and write its projected screen position. */
+void sis_enemy_project(struct sis_enemy_rec *rec);
+
+/* $1844A. Run all thirty-six records one frame: count each down, detach
+ * the ones that expire, advance the ones already detaching, and cue at
+ * most three sounds. */
+void sis_enemy_tick(void);
 
 /* $1881C. ONE ARGUMENT, the player record, and an answer of 0 or 1: did
  * the marble land on a detached tile? Both the level and the latch

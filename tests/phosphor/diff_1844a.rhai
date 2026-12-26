@@ -1,5 +1,5 @@
 // diff_1844a.rhai - ROM-vs-C differential for $1844A, the wave
-// driver, ported as sis_1844a. Throws on mismatch.
+// driver, ported as sis_enemy_tick. Throws on mismatch.
 //
 // Usage:
 //   phosphor-script run tests/phosphor/diff_1844a.rhai \
@@ -36,6 +36,13 @@
 // No boot is needed or wanted: every cell read is poked first.
 
 import "mach" as h;
+
+// THE MODDED SET, so a substituted routine is compared
+// against Atari's rather than against itself
+// (project-sisyphus-8mvb). This file predates the port and was
+// written against `--machine`, the STOCK romset, where the entry
+// patch is absent: as committed it compared Atari with Atari.
+let m = open_lenient("marblemadness", "build/romset-mod");
 
 const GATE = 0x400394;
 const ARM = 0x400760;
@@ -74,6 +81,16 @@ fn stage(m, recs, seq, tab, ptr) {
     h::poke32(m, ptr, tab);
     h::poke16(m, 0x400394, 3);
     h::poke8(m, 0x400760, 1);
+}
+
+// Park every record BUT the first in a countdown that will not
+// expire, so the first is the only one the frame projects. The
+// published pair is one pair of cells for the whole walk, so
+// without this the vector reads whichever record went last.
+fn only_first(m, recs) {
+    for k in 1..36 {
+        h::poke16(m, recs + k * 0x10 + 2, 5);
+    }
 }
 
 fn call_1844a(m, label) {
@@ -157,5 +174,119 @@ call_1844a(m, "j7");
 want(h::rd16(m, RECS + 35 * 0x10 + 2), 4, "j7 the last record is walked");
 vectors += 1;
 print("j7 ok");
+
+// J8: THE TERMINATOR IS A LONG AND NOT A WORD. Every sequence
+// value above is either $FFFFFFFF or small, and reading the
+// cursor as a word agrees with reading it as a long on both:
+// $FFFFFFFF's high word is $FFFF and $00001000's is zero. A
+// long of $FFFF0000 separates them. It is NOT the terminator, so
+// the walk must carry on and leave the delay at -1.
+stage(m, RECS, SEQ, TAB, PTR764);
+h::poke32(m, SEQ + 4, 0xFFFF0000);
+h::poke8(m, RECS, 3);
+call_1844a(m, "j8");
+want(h::rd16(m, RECS + 2), 0xFFFF, "j8 a high word of -1 is not a terminator");
+want(h::rd32(m, RECS + 8), SEQ + 4, "j8 and the cursor stays on it");
+vectors += 1;
+print("j8 ok");
+
+// J9: THE PROJECTION, which nothing above reads. A record whose
+// countdown expires is projected in the same frame, so staging
+// a delay of 1 and reading +$C afterwards is what checks
+// $18972 at all. EVERY ONE OF ITS FIVE BREAKS PASSED THE EIGHT
+// VECTORS ABOVE: the tile scale, the column's bias, the two
+// axes exchanged, the height dropped from the row, and the
+// published pair not written. MEASURED.
+//
+// Tile (3, 5), height $100, the frame's ground base $200. The
+// scaled pair is (24, 40), so the column is 40 - 24 + $88 and
+// the row is $100 + $200 + $54 less (24 + 40) / 2.
+stage(m, RECS, SEQ, TAB, PTR764);
+h::poke16(m, RECS + 2, 1);
+h::poke8(m, RECS + 4, 3);
+h::poke8(m, RECS + 5, 5);
+h::poke16(m, RECS + 6, 0x0100);
+h::poke16(m, 0x40097E, 0x0200);
+only_first(m, RECS);
+call_1844a(m, "j9");
+want(h::rd32(m, RECS + 0xC), 0x00980334, "j9 the projected position");
+want(h::rd16(m, 0x400690), 24, "j9 the published x");
+want(h::rd16(m, 0x400692), 40, "j9 the published y");
+vectors += 1;
+print("j9 ok");
+
+// J10: AND THE TILE BYTES ARE SIGNED. A tile x of -2 scales to
+// -16, which the column adds rather than subtracts; a port
+// reading the byte unsigned would scale $FE to 2032 and land
+// nowhere near. Height and ground base both zero here, so the
+// row is $54 less half of 8.
+stage(m, RECS, SEQ, TAB, PTR764);
+h::poke16(m, RECS + 2, 1);
+h::poke8(m, RECS + 4, 0xFE);
+h::poke8(m, RECS + 5, 3);
+h::poke16(m, RECS + 6, 0);
+h::poke16(m, 0x40097E, 0);
+only_first(m, RECS);
+call_1844a(m, "j10");
+want(h::rd32(m, RECS + 0xC), 0x00B00050, "j10 a negative tile byte");
+want(h::rd16(m, 0x400690), 0xFFF0, "j10 the published x is negative");
+vectors += 1;
+print("j10 ok");
+
+// J11: THE PROJECTION AFTER BOTH ARMS, which is a SECOND call
+// for a record that just expired and the ONLY call for one that
+// was already detaching. J9 and J10 cannot tell them apart,
+// because the expiry arm projects too: deleting the one after
+// the arms passed both. MEASURED.
+//
+// Here record 0 arrives already at -1 with a cursor that does
+// not reach a terminator, so it takes neither arm's projection
+// and only the one after them.
+stage(m, RECS, SEQ, TAB, PTR764);
+only_first(m, RECS);
+h::poke8(m, RECS + 4, 3);
+h::poke8(m, RECS + 5, 5);
+h::poke16(m, RECS + 6, 0x0100);
+h::poke16(m, 0x40097E, 0x0200);
+call_1844a(m, "j11");
+want(h::rd16(m, RECS + 2), 0xFFFF, "j11 the record is still detaching");
+want(h::rd32(m, RECS + 0xC), 0x00980334, "j11 and was projected anyway");
+vectors += 1;
+print("j11 ok");
+
+// J12: ONLY -1 EXACTLY, in BOTH places that test the delay for
+// it. Every record staged above is either counting down or at
+// -1, so widening either test to "any negative" passed all
+// eleven. MEASURED. A record at -2 must have its cursor left
+// alone AND must not be projected.
+stage(m, RECS, SEQ, TAB, PTR764);
+only_first(m, RECS);
+h::poke16(m, RECS + 2, 0xFFFE);
+h::poke32(m, RECS + 0xC, 0x5A5A5A5A);
+h::poke8(m, RECS + 4, 3);
+h::poke8(m, RECS + 5, 5);
+call_1844a(m, "j12");
+want(h::rd16(m, RECS + 2), 0xFFFE, "j12 a delay of -2 is left alone");
+want(h::rd32(m, RECS + 8), SEQ, "j12 and its cursor does not advance");
+want(h::rd32(m, RECS + 0xC), 0x5A5A5A5A, "j12 and it is not projected");
+vectors += 1;
+print("j12 ok");
+
+// TWO BREAKS NOTHING HERE CAN CATCH, and nothing else can
+// either:
+//
+//   - WRITING THE ROW'S HALVING AS A DIVIDE rather than an
+//     arithmetic shift. The two differ only on a negative odd
+//     sum, and both scaled tiles are multiples of eight, so the
+//     sum is always even.
+//
+//   - DROPPING THE PROJECTION FROM THE EXPIRY ARM. That arm
+//     sets the delay to -1, so the test after both arms
+//     projects the record anyway: the ROM calls $18972 twice
+//     for a record that expires this frame, with the same
+//     record both times, and the second call cannot be told
+//     from the first.
+//
+// Both are kept because they are what the 68010 does.
 
 print("diff_1844a: " + vectors + " vectors ok");

@@ -988,8 +988,27 @@ let rows = [
     #{
         // The level 4 wave driver, gated on the level word holding 3
         // AND the arm byte at $400760. Level 4 runs 6160 to 9020.
+        //
+        // THE ARM IS WHAT MAKES THIS A MEASUREMENT. Without it the row
+        // read 205 cycles, which is two gates and an `rts`: the latch is
+        // only set while a marble is in region 4 or 5, and frame 6200 is
+        // not such a frame. Poking it lets the walk run, and taking the
+        // poke away must put the row back to 205 or the arm is doing
+        // nothing.
         "name": "1844A", "at": 0x1844A, "shim": "rom3_1844a",
-        "from": 6200,
+        "from": 6200, "arm": [[0x400760, 0x01]],
+    },
+    #{
+        // The type $29 projection, the same isometric transform three
+        // families run and the only one whose position is two signed
+        // tile BYTES rather than a pair of fixed-point longs. Record 0
+        // on the same snapshot as the driver above, which calls it.
+        //
+        // IT IS A DOZEN INSTRUCTIONS, so read the ratio against that and
+        // not against a routine's worth of work: what it can show is a
+        // scale or a halving that turned into a software divide.
+        "name": "18972", "at": 0x18972, "shim": "rom3_18972",
+        "from": 6200, "args": [0x401650],
     },
     #{
         // The enemy facing pick. Here not because a level gate hides it

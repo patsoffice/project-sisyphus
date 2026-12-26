@@ -756,22 +756,41 @@ struct sis_enemy_rec {
      * list, which is the family's `index` doing the family's job. */
     uint8_t index;           /* +$00 */
     uint8_t res_01;          /* +$01 */
-    /* +$02. THE TILE CODE, and this field's note used to call it a
-     * detach countdown. $1874E and $18766 fill it from a table of tile
-     * words, and $187DA compares it against -1 to find the records that
-     * have detached, so -1 is a marker in the code's own space rather
-     * than a count reaching zero. The old reading is recorded here
-     * because nothing contradicted it until a routine that writes the
-     * field was read. */
-    int16_t code SIS_BE;     /* +$02 */
+    /* +$02. A COUNTDOWN IN FRAMES, and -1 while the record is detached.
+     *
+     * THIS FIELD'S NOTE CALLED IT A TILE CODE, and the note said the
+     * reading stood only because nothing had contradicted it. Reading
+     * the two routines that write it does: $1874E seeds it from 24
+     * STAGGERED MULTIPLES OF TWENTY at $242C6, $18566 reloads it from
+     * 24 copies of ONE HUNDRED at $242F6, and $1844A decrements it
+     * every frame and acts when it reaches zero or less. A tile code
+     * that is counted down from a hundred is not a tile code.
+     *
+     * -1 IS STILL A MARKER and both readings agreed about that. $187DA
+     * compares against it to find the detached records, and $1844A
+     * writes it the moment a countdown expires. */
+    int16_t delay SIS_BE;    /* +$02 */
     int8_t tile_x;           /* +$04 */
     int8_t tile_y;           /* +$05 */
     int16_t height;          /* +$06 */
-    uint8_t res_08[8];       /* +$08..$0F, the detached position */
+    /* +$08, WHERE THE DETACH ANIMATION IS UP TO. $18492 advances it by
+     * one long a frame while the delay is -1 and stops on a -1 in the
+     * list itself, and $18478 points it at $21342 when a countdown
+     * expires. So it is a cursor into a list of longs and not a pair of
+     * words. */
+    sis_ptr seq SIS_BE;      /* +$08 */
+    /* +$0C, THE PROJECTED SCREEN POSITION, written by $18972 in the
+     * packing union sis_screenpos is: a column word and a row word in
+     * one long. $1844A reads the ROW back at +$0E to decide which of
+     * two sound tables a detaching record draws from, which is the only
+     * reader of either half. */
+    union sis_screenpos screen; /* +$0C */
 } SIS_BE_STRUCT;
 
 SIS_CT_ASSERT(sizeof(struct sis_enemy_rec) == 0x10);
-SIS_CT_ASSERT(offsetof(struct sis_enemy_rec, code) == 0x02);
+SIS_CT_ASSERT(offsetof(struct sis_enemy_rec, delay) == 0x02);
+SIS_CT_ASSERT(offsetof(struct sis_enemy_rec, seq) == 0x08);
+SIS_CT_ASSERT(offsetof(struct sis_enemy_rec, screen) == 0x0C);
 SIS_CT_ASSERT(offsetof(struct sis_enemy_rec, tile_x) == 0x04);
 SIS_CT_ASSERT(offsetof(struct sis_enemy_rec, height) == 0x06);
 

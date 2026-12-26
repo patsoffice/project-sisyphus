@@ -1464,9 +1464,18 @@ let rows = [
         // holding 3 AND the arm byte at $400760, so attract never
         // enters it and no row in routines.rhai can reach it.
         //
+        // THIS ROW NEEDS NO ARM AND THE PLANTED CYCLE ROW DOES, which
+        // is worth writing down because the difference is not obvious.
+        // That row plants from ONE frame, and at 6200 the latch is
+        // clear: it read 205 cycles, two gates and an `rts`, until a
+        // poke was added. This row replays the recording, which puts a
+        // marble in region 4 or 5 and lets the game set the latch
+        // itself. MEASURED: an arm added here changed neither the probe
+        // count nor the 402 calls that write nothing, so it was taken
+        // out again rather than left in looking useful.
         "name": "1844A",
         "at": 0x1844A,
-        "port": "sis_1844a",
+        "port": "sis_enemy_tick",
         "nargs": 0,
         "movie": "all_levels",
         "from": 6200,

@@ -73,6 +73,22 @@ void sis_mob_remove(int32_t type, int32_t index)
     n_remove++;
 }
 
+#define MAX_ADD 64
+static int n_add;
+static int32_t add_type[MAX_ADD];
+static int32_t add_index[MAX_ADD];
+
+/* The other half of the pair, and stubbed for the same reason: $1844A
+ * hands a detaching record to the display list and what these groups
+ * read is WHICH record and WHEN. */
+void sis_mob_add(int32_t type, int32_t index)
+{
+    assert(n_add < MAX_ADD);
+    add_type[n_add] = type;
+    add_index[n_add] = index;
+    n_add++;
+}
+
 /* $1BB28, stubbed: what it does with the pair is heightfield.c's
  * business and test_heightfield's. What matters here is WHEN it is
  * called and what the record held at the time.
@@ -167,7 +183,7 @@ static struct sis_enemy_rec *detached(int i, int8_t tx, int8_t ty,
 {
     struct sis_enemy_rec *e = &sis_enemyrec[i];
 
-    e->code = -1;
+    e->delay = -1;
     e->tile_x = tx;
     e->tile_y = ty;
     e->height = h;
@@ -201,7 +217,7 @@ static void intact(void)
 
     for (i = 0; i < 0x24; i++) {
         assert(sis_enemyrec[i].index == 0x5A);
-        assert(sis_enemyrec[i].code == (int16_t)0x5A5A);
+        assert(sis_enemyrec[i].delay == (int16_t)0x5A5A);
         assert(sis_enemyrec[i].tile_x == 0x5A);
         assert(sis_enemyrec[i].tile_y == 0x5A);
         assert(sis_enemyrec[i].height == (int16_t)0x5A5A);
@@ -240,9 +256,9 @@ int main(void)
          * past the split, or used the wrong arm, lands in the wrong
          * thousands. */
         for (i = 0; i < 0x18; i++)
-            assert(sis_enemyrec[i].code == (int16_t)(0x1000 + i));
+            assert(sis_enemyrec[i].delay == (int16_t)(0x1000 + i));
         for (i = 0x18; i < 0x24; i++)
-            assert(sis_enemyrec[i].code
+            assert(sis_enemyrec[i].delay
                    == (int16_t)(0x7000 + 2 * 12 + (i - 0x18)));
 
         /* A4: the two bytes and the height. */
@@ -315,13 +331,13 @@ int main(void)
         sis_ram_760 = 1;
         for (i = 0; i < 0x24; i++) {
             sis_enemyrec[i].index = (uint8_t)(0x90 + i);
-            sis_enemyrec[i].code = (int16_t)(0x1000 + i);
+            sis_enemyrec[i].delay = (int16_t)(0x1000 + i);
             sis_enemyrec[i].tile_x = 7;
             sis_enemyrec[i].tile_y = 8;
             sis_enemyrec[i].height = 9;
         }
-        sis_enemyrec[3].code = -1;
-        sis_enemyrec[0x20].code = -1;
+        sis_enemyrec[3].delay = -1;
+        sis_enemyrec[0x20].delay = -1;
 
         sis_enemy_arm();
 
@@ -336,7 +352,7 @@ int main(void)
 
         /* D2: all 36 cleared in the four fields the ROM clears. */
         for (i = 0; i < 0x24; i++) {
-            assert(sis_enemyrec[i].code == 0);
+            assert(sis_enemyrec[i].delay == 0);
             assert(sis_enemyrec[i].tile_x == 0);
             assert(sis_enemyrec[i].tile_y == 0);
             assert(sis_enemyrec[i].height == 0);
@@ -422,7 +438,7 @@ int main(void)
             marble(0, 4);
             rand_answer = (int16_t)arm;
             sis_enemy_arm();
-            assert(sis_enemyrec[0x18].code
+            assert(sis_enemyrec[0x18].delay
                    == (int16_t)(0x7000 + arm * 12));
             assert(sis_ram_764 == (uint32_t)(ARM1_AT + (uint32_t)arm * 0x18u));
         }
@@ -472,7 +488,7 @@ int main(void)
          * tile byte, and a code of 0 is what a cleared record holds. */
         reset();
         sis_ram_760 = 1;
-        detached(0, 5, 7, 0x20)->code = 0;
+        detached(0, 5, 7, 0x20)->delay = 0;
         p = over(5, 7, 0x20);
         assert(sis_enemy_land(p) == 0);
 

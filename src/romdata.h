@@ -330,6 +330,34 @@ SIS_CT_ASSERT(sizeof(sis_scenepal)
               == SIS_SCENEPAL_BANKS * SIS_SCENEPAL_VARIANTS
                  * SIS_SCENEPAL_WORDS * 2);
 
+/* THE TYPE $29 RECORDS' DELAYS AND SOUNDS.
+ *
+ * TWO DELAY TABLES OF THE SAME SHAPE: [0] is where a record's countdown
+ * starts when the set is armed and [1] is what it reloads to when a
+ * detach finishes. Twenty-four of each, one per record id; an id at or
+ * over 24 reads a table in RAM through $400764 instead, which is why
+ * these stop there.
+ *
+ * THE SOUNDS ARE THREE GROUPS OF TWO, TWICE. $1844A names the lowest
+ * record of each of three groups and asks $13A98 for one bit to choose
+ * within the group; the first table is used when the record's projected
+ * row is on screen and the second when it is not. */
+#define SIS_ENEMY_DELAY_COUNT 24
+#define SIS_ENEMY_DELAY_IDS 0x18
+#define SIS_ENEMY_SND_GROUPS 3
+#define SIS_ENEMY_SND_FLIP 2
+
+extern const uint16_t sis_enemy_delay[2][SIS_ENEMY_DELAY_COUNT];
+extern const uint32_t sis_enemy_snd[2][SIS_ENEMY_SND_GROUPS]
+                                   [SIS_ENEMY_SND_FLIP];
+
+/* NAME THE EDIT: read either pair as one table of twice the length.
+ * tools/romdata.py checks the same shapes against the cartridge from the
+ * other side, by the stagger's step and by the sounds being disjoint. */
+SIS_CT_ASSERT(sizeof(sis_enemy_delay) == 2 * SIS_ENEMY_DELAY_COUNT * 2);
+SIS_CT_ASSERT(sizeof(sis_enemy_snd)
+              == 2 * SIS_ENEMY_SND_GROUPS * SIS_ENEMY_SND_FLIP * 4);
+
 /* $1D06A'S FOUR TABLES. One number in, up to four triplets of words out.
  *
  * THE SHAPES ARE THE ROM'S, not a reading of them: the nine word rows
