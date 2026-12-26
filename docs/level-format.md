@@ -47,8 +47,12 @@ every table below: a seventh entry means the table is not per-level.
 | staging byte | one byte, to the staging dispatch | `$24994` |
 | staging word A | one word, to a second dispatch | `$239A0` |
 | staging word B | one word, to the staging dispatch | `$239AC` |
+| region-crossing directory | a pointer to an `$FF`-terminated list | `$1EB16` |
+| fall velocity x | one signed byte, a whole tile per tick | `$1EB2E` |
+| fall velocity y | the same, in the other axis | `$1EB34` |
 
-The last three are named for what they DO rather than what they are,
+The last three of the first seven are named for what they DO rather than
+what they are,
 because what they are is not settled: the dispatches they feed have not
 been read. That is still better than the three rows that used to read
 "a byte table" and "a word table" twice, which said only that someone
@@ -473,6 +477,85 @@ sits four entries away from `(2F,25)`. Reflection across the course
 diagonal is a fair description of the SET and not of the order, so do
 not index a list expecting `i^1` to be a partner.
 
+### Where the six region-crossing lists are
+
+`$1EB16` holds six longs, the same directory shape as the spawn points,
+and what they point at is how the game knows a marble has left one part
+of a course for another. `$1365C` walks the list for the current level
+on every tile change and writes the record's region byte from it.
+
+| level | list | lines | bytes |
+|---|---|---|---|
+| 1 | `$239B8` | 10 | `$42` |
+| 2 | `$239FA` | 16 | `$66` |
+| 3 | `$23A60` | 15 | `$60` |
+| 4 | `$23AC0` | 22 | `$8A` |
+| 5 | `$23B4A` | 12 | `$4E` |
+| 6 | `$23B98` | 17 | `$6C` |
+
+**Every list abuts the next**, by the same check the spawn points get:
+each start plus its own extent lands exactly on the following start, and
+the last ends at `$23C04`. The counts exclude the terminator, which is a
+record of its own, so the six lists occupy 98 records and 588 bytes for
+92 live lines. (`romdata.py --check` reports 600 for this table: these
+588 plus the twelve bytes of the two velocity tables below, which it
+transcribes in the same pass.)
+
+The directory and those two tables end at `$1EB3A`, which is where
+`sis_pf_rowbase` begins, 119 entries of it. `src/heightfield.c` names
+that address from the other side: the painter and the height walker both
+reach the terrain store through that row table.
+
+A record is six bytes:
+
+```c
+struct sis_crossing {
+    int8_t x, y, limit;     /* the line */
+    uint8_t below, above;   /* the region each side of it */
+    uint8_t pad;            /* always zero */
+};
+```
+
+**A NEGATIVE COORDINATE SELECTS THE AXIS, and its magnitude is where the
+line starts.** `$1365C` tests `x` for sign first: negative means the line
+runs along x, and the walk steps `at` from `-x` to `limit` with `y` held;
+otherwise it runs along y, from `y` to `limit` with `x` held. Either way
+a negative value is negated before use, so the sign is a flag and the
+magnitude is a coordinate. `limit` bounds the span inclusively.
+
+**`below` and `above` are the regions, and `$FF` in both is the
+terminator.** The walk fires when the PREVIOUS tile was on the line and
+the current one is not, and then picks `below` or `above` by comparing
+the current tile against the held coordinate. A region of `$FF` means
+the marble has left the course.
+
+These are generated rather than read at runtime: `tools/romdata.py`
+emits `atari-assets/romdata_crossing.h` and checks the extents, that
+every sixth byte is zero, and that each list ends where the next
+begins, so the table above is checkable without Ghidra.
+
+### What leaving the course costs, per level
+
+The two six-byte tables at `$1EB2E` and `$1EB34` **abut**, the same
+shape as the staging words, and `$1365C` indexes each by the level word
+when a crossing hands a marble the region `$FF`:
+
+| table | into | level 1-6 |
+|---|---|---|
+| `$1EB2E` | `vel_x` | 2, 0, 0, 0, 0, 1 |
+| `$1EB34` | `vel_y` | 0, 2, 2, 2, 2, 0 |
+
+The byte goes into the velocity's HIGH word, so it is a whole tile per
+tick: a marble that falls off level 1 drifts two tiles a tick in x,
+levels 2 through 5 send it two in y, and level 6 sends it one in x.
+Read as twelve bytes they would look level-selected rather than
+level-sized, which is the trap the staging words already document.
+
+**Level 1 has an exception that is not in either table.** A marble
+leaving from the region it HELD being 3 or 4 gets zero in both axes
+instead, falling straight down; the region tested is the saved one, not
+the one the walk just wrote.
+
 ## The header
 
 Offsets below are from the header base. The "from" column cites the
@@ -843,14 +926,26 @@ key table at `+$00`, so a tile's identity is NOT a position in that
 table. It is a position in the per-level `+$26` table, which is what
 "the search table" has meant all along.
 
-54 bytes for 44 cells is about TEN BITS an entry, which would bound the
-index space at 1024. The classifier's band codes carry corner flags at
-`$1000` through `$8000`, well above ten bits, and that is no longer a
-contradiction once the search sits in between: the wide code is the
-search KEY and the narrow index is the stored value. What a band code
-means is still open, and so is whether distinct codes can search to the
-same index. Anyone sizing a tile budget needs the `+$26` table read
-first.
+**A PLAYFIELD ENTRY IS TEN BITS, AND THAT IS NOW MEASURED RATHER THAN
+INFERRED.** 54 bytes for 44 cells gives the number by arithmetic, which
+is not the same as reading it off an instruction. The height walker
+(`$1CABA`, in `src/heightfield.c`) reads an entry back, and it does so
+through a precomputed extract of a byte offset and a shift per column.
+Taking the field's bit position relative to the row base,
+`(offset - 2) * 8 + 21 - shift`, comes out as 0, 10, 20, 30 and on:
+exactly ten bits a column. The `$7FE` mask keeps those ten doubled,
+which is why the class table it indexes has 1024 entries, one per tile
+code. Verified live as well as in the listing: at frame 600 the walker's
+base register holds `$A00D70`, which is row 53's base `$D4E` plus the
+column's offset `$24` less 2.
+
+The classifier's band codes carry corner flags at `$1000` through
+`$8000`, well above ten bits, and that is no contradiction once the
+search sits in between: the wide code is the search KEY and the narrow
+index is the stored value. What a band code means is still open, and so
+is whether distinct codes can search to the same index. Anyone sizing a
+tile budget needs the `+$26` table read first, but the budget's ceiling
+is now a measurement: 1024 codes.
 
 ### The stream is signed height bytes, and it LOOPS
 
@@ -900,6 +995,55 @@ the rest.
 
 Which also closes the loop with `+$00`: the key table classifies a
 tile BY its four corner heights, and this is what puts them there.
+
+### At runtime the game holds four of them, in a ring
+
+The level blob's cells are the whole course. What the physics reads is
+`sis_heightgrid` at `$401C28`, sixteen words that the height walker
+(`$1CABA`) refills around whichever tile a record stands on: **four
+groups of four corners, which is four CELLS of the lattice above**.
+
+The walker writes them in the order **0, 2, 1, 3**, not in address
+order. Its step table carries `d_out` values of 8, -16 and 8 bytes, so
+the cursor goes forward one group, back two, forward one; `romdata.py`
+carries those three numbers as `GRIDSTEP_EXPECT`.
+
+**THE FOUR CELLS ARE A 2 BY 2 BLOCK, and the reader proves it
+independently of the writer.** `$1C676` handles four edges, and each one
+reads four corners: a pair from one group and a pair from another.
+
+| edge | groups | that group's pair | the other's |
+|---|---|---|---|
+| 0 | 0 and 3 | `+$2C`, `+$2E` | `+$42`, `+$40` |
+| 1 | 0 and 1 | `+$2C`, `+$2A` | `+$36`, `+$30` |
+| 2 | 2 and 1 | `+$38`, `+$3A` | `+$36`, `+$34` |
+| 3 | 2 and 3 | `+$38`, `+$3E` | `+$42`, `+$44` |
+
+**EACH EDGE IS ONE BOUNDARY SEEN FROM BOTH SIDES, which is why the
+comparisons are WITHIN a pair and not across.** Take edge 0: by the
+corner table above, group 0's `+$2C` and `+$2E` are its `(col0, row0)`
+and `(col0, rowN)`, while group 3's `+$40` and `+$42` are its
+`(colN, rowN)` and `(colN, row0)`. Those are the same two lattice points,
+reached from the cell on either side. So the gate, `e2c != e2e ||
+e42 != e40`, asks whether that boundary is sloped as either cell
+records it, and the arm test, `e2c < e2e || e42 < e40`, asks which way.
+The tie test is the one comparison that does cross, `e40 == e2e`,
+putting one corner from each side against the other; what it means has
+not been read, only what it does.
+
+The pairings are 0-1, 1-2, 2-3 and 3-0: a **ring**, every group adjacent
+to exactly two others. Four cells in a cycle is a 2 by 2 block and
+nothing else, so the four edges are that block's four internal
+boundaries. This is worth deriving rather than assuming, because the
+length is also spelled `2 * 2 * 4 * sizeof(uint16_t)` in a compile-time
+assert, and per `AGENTS.md` such an assert restates a `#define` and
+proves nothing. The ring comes from the instructions.
+
+`$1C676` then runs eight peak tests, two per group: whether that cell's
+corner `+0` is strictly above its other three, and whether corner `+4`
+is. Each lights a bit in the support mask at `$40066A`, low nibble for
+the first four and high nibble for the second, and publishes that corner
+as a candidate height. `$160F6` picks among the eight afterward.
 
 ### The grid is 22 wide, and the band proves it
 
@@ -1095,9 +1239,6 @@ than terminates. Neither has a header or a length.
   itself, and reading it is the prerequisite for adding a tile. `+$24`
   counts it; `sis_1abd4` searches it; the entries are words, sorted
   unsigned, since the search compares that way
-- how WIDE a playfield entry is. 54 bytes for 44 cells reads as ten
-  bits, which is arithmetic off two byte counts rather than a
-  measurement, and a tile budget needs it measured
 - what a band code MEANS, and whether two distinct codes can search to
   the same index. The wide `$1000`-`$8000` corner flags are a search
   key rather than a stored value, so they no longer contradict a ten
