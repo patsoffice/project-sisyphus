@@ -373,7 +373,7 @@ TESTS = test_acid test_actor test_anim test_spawnpoint test_attract test_enemy t
 	test_marble test_setup test_heightfield test_orient test_proximity \
         test_region test_sight test_sndcue test_rng test_score test_drive \
         test_mini test_script test_palette test_rlink test_bump \
-        test_display_mob test_input test_countdown
+        test_display_mob test_input test_countdown test_tsearch
 
 check: $(MEMMAP_C) $(addprefix run-,$(TESTS))
 ifeq ($(strip $(TESTS)),)
@@ -542,6 +542,12 @@ $(BUILD)/test_input: tests/test_input.c src/input.c | $(BUILD)
 # THE COUNTDOWN takes its record as an argument and reads no cell of its
 # own, so this links the port alone: no recmap and no membus.
 $(BUILD)/test_countdown: tests/test_countdown.c src/countdown.c | $(BUILD)
+	$(call hostlink)
+
+# THE TABLE SEARCH reads its two bounds from sis_tsearch_bounds, which
+# the map declares and build/memmap.c defines, so the test points them
+# at a table of its own.
+$(BUILD)/test_tsearch: tests/test_tsearch.c src/tsearch.c | $(BUILD)
 	$(call hostlink)
 
 # THE SCRIPT INTERPRETER needs the cue table and nothing else. Its two
@@ -740,7 +746,7 @@ ROM3_SRCS = src/rom3.c src/setup.c src/acid.c src/actor.c src/anim.c src/attract
 	src/bios.c src/scriptdata.c src/proximity.c src/region.c src/spawnpoint.c \
 	src/sndcue.c src/rng.c src/pace.c src/score.c src/drive.c \
 	src/mini.c src/script.c src/palette.c src/rlink.c src/sequence.c src/speed.c \
-	src/bump.c src/input.c src/countdown.c
+	src/bump.c src/input.c src/countdown.c src/tsearch.c
 # src/biosabi.S comes with it: bios.c's staged services call
 # bios_perform on m68k, and a blit nobody performs draws nothing.
 # --gc-sections keeps only what the shims reach, as above.

@@ -60,6 +60,7 @@
 #include "spawnpoint.h"
 #include "input.h"
 #include "countdown.h"
+#include "tsearch.h"
 
 /* The linker script's ENTRY, which this image has no use for: nothing
  * starts here, every shim is called from outside. It is first so that
@@ -829,6 +830,15 @@ int32_t rom3_28c38(struct sis_timer *t);
 __attribute__((section(".rom3_shim"))) int32_t rom3_28c38(struct sis_timer *t)
 {
     return sis_timer_tick(t);
+}
+
+/* $1ABD4: one long argument, the index in D0. Its one call site is
+ * $1ABBE inside $1AA38, which is still Atari's. */
+int32_t rom3_1abd4(int32_t key);
+
+__attribute__((section(".rom3_shim"))) int32_t rom3_1abd4(int32_t key)
+{
+    return sis_tsearch(key);
 }
 
 /* $14BCE: no arguments, the answer in D0. Its one call site is $14C6C

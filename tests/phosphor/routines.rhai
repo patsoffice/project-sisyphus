@@ -73,14 +73,20 @@ fn routines(AT, LEN) {
     #{
         "name": "1ABD4",
         "control": 0x1ABD4,
-        // WATCHED AT OUR OWN SYMBOL, not at its shim. This routine's
-        // only call site is at $1ABBE, inside $1AA38 - and $1AA38 is
-        // substituted too, so the ROM's copy of it never runs and the
-        // patched site never executes. rom3_1abd4 is now entered zero
-        // times while sis_1abd4 runs 22 times per $1AA38 call, from
-        // inside our own code. The control still watches Atari's entry,
-        // so the two sequences correspond call for call.
-        "watch": "sis_1abd4",
+        // A PORT AGAIN, NOT A WATCH, AND THE REASON FLIPPED BACK. This
+        // row used to watch sis_1abd4 because the only call site at
+        // $1ABBE sits inside $1AA38, which was substituted then: the
+        // patched site never executed and the shim was entered zero
+        // times, so the row had to watch our own symbol to see
+        // anything. $1AA38 is Atari's again now, so the entry patch is
+        // what carries this routine and rom3_1abd4 is entered on every
+        // one of the 157 calls attract makes.
+        //
+        // WHICH IS WHY THE ROW WOKE UP NAMING A FUNCTION THAT NO
+        // LONGER EXISTS. A watch field is not a weaker port field, it
+        // is a statement about which side of the patch runs, and that
+        // changed without the row being touched.
+        "port": "sis_tsearch",
         "nargs": 1,
         "inputs": [[AT.sis_tsearch_bounds, 4],
                    [AT.sis_tsearch_bounds + 4, 4]],
