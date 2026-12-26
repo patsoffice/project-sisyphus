@@ -1495,7 +1495,7 @@ fn routines(AT, LEN) {
         // later reading of 1.31x means somebody rolled it back up.
         "name": "1C676",
         "control": 0x1C676,
-        "port": "sis_supflags",
+        "port": "sis_support_scan",
         "nargs": 0,
         // IT MUTATES ITS OWN OUTPUT, which is $28C38's lesson reached
         // from a different direction: the final pass is a read-modify-
@@ -1506,10 +1506,15 @@ fn routines(AT, LEN) {
         // wrong result from the right result to a differently-phased
         // input - which is what it reported, the control's call n
         // matching the substituted run's call n-1.
-        "inputs": [[AT.sis_driverec + 0x118C, 4], [AT.sis_driverec + 0x1190, 4],
-                   [AT.sis_driverec + 0x1194, 4], [AT.sis_driverec + 0x1198, 4],
-                   [AT.sis_driverec + 0x119C, 4], [AT.sis_driverec + 0x11A0, 4],
-                   [AT.sis_driverec + 0x11A4, 4], [AT.sis_driverec + 0x11A8, 4],
+        // THE GRID BY ITS OWN NAME. These eight longs used to be
+        // AT.sis_driverec + $118C through + $11A8, which is $401C28
+        // reached by adding $118C to a record array that has nothing to
+        // do with it. The cell has had a map row all along; the base
+        // was arithmetic that happened to land right.
+        "inputs": [[AT.sis_heightgrid, 4], [AT.sis_heightgrid + 4, 4],
+                   [AT.sis_heightgrid + 8, 4], [AT.sis_heightgrid + 12, 4],
+                   [AT.sis_heightgrid + 16, 4], [AT.sis_heightgrid + 20, 4],
+                   [AT.sis_heightgrid + 24, 4], [AT.sis_heightgrid + 28, 4],
                    [AT.sis_norm, 2],
                    [AT.sis_sub_x, 2],
                    [AT.sis_sub_y, 2],
@@ -1538,10 +1543,19 @@ fn routines(AT, LEN) {
         // real game agrees. Inverting the `- p94` fails it at once.
         //
         // THE BRANCHES ARE COVERED ELSEWHERE, and better than any
-        // window here could: diff_1c676.rhai stages the extent table
+        // window here could: diff_1c676.rhai stages the height grid
         // and drives 240 vectors from an LCG over the full signed word
         // range, asserting the mask, the five flag bytes and all eight
-        // heights against the board.
+        // heights against the board. It catches both of the breaks this
+        // row let through, and 26 of 28 besides, the other two being
+        // refused by the compiler.
+        //
+        // AND THE FIVE CLEARS AT THE TOP were covered by NEITHER until
+        // a teeth test said so. The differential zeroed the whole block
+        // before each vector, so a port that never cleared the mask or
+        // the four codes agreed on all 271; its V7 stages sentinels in
+        // the five and a flat grid that fires no branch, which leaves
+        // the clears as the only thing that can produce a zero.
         //
         // WARMUP 530 WAS TRIED, where the table takes the shape [$3FE8,
         // 0, 0, $3FE8, ...] and the branches do fire. It cannot be

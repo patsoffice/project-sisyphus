@@ -629,6 +629,15 @@ rom3_14c0c(const struct sis_actor_spawn *entry)
     return sis_actor_held(entry);
 }
 
+/* $1C676: no arguments and nothing returned, every address being a
+ * literal in the routine itself. */
+void rom3_1c676(void);
+
+__attribute__((section(".rom3_shim"))) void rom3_1c676(void)
+{
+    sis_support_scan();
+}
+
 /* $25DF6: one record at $8(SP), nothing returned. */
 void rom3_25df6(struct sis_player_rec *rec);
 

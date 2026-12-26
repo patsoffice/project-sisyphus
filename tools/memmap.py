@@ -3447,6 +3447,31 @@ CELL_VARS = {
     # +$10 and +$14 into them with three `move.l`s and $1BDE2 copies all
     # three back. A byte array for one of a matched trio made $1BC88's
     # restore spell out a fold the other two did not need.
+    # $1C676'S OWN THIRTEEN CELLS, typed because that routine writes
+    # every one of them and reads nothing else of its own. The four
+    # direction codes and the support mask are BYTES, written with
+    # `move.b` and `or.b`, and the eight heights are SIGNED WORDS: the
+    # edge interpolation adds a `(dx * sub + 4) >> 3` that is negative
+    # whenever the pair slopes the other way, and the normalization at
+    # $1CA66 subtracts sis_norm from each with `sub.w`.
+    #
+    # STILL EIGHT VARIABLES AND NOT AN ARRAY. sis_height0's own row has
+    # the evidence and it does not change here: typing each one does not
+    # make them indexable, and the map keeps eight rows for the reason
+    # that row gives.
+    "sis_supmask": ("u8",),
+    "sis_dir0": ("u8",),
+    "sis_dir1": ("u8",),
+    "sis_dir2": ("u8",),
+    "sis_dir3": ("u8",),
+    "sis_height0": ("i16",),
+    "sis_height1": ("i16",),
+    "sis_height2": ("i16",),
+    "sis_height3": ("i16",),
+    "sis_height4": ("i16",),
+    "sis_height5": ("i16",),
+    "sis_height6": ("i16",),
+    "sis_height7": ("i16",),
     "sis_save_gnd": ("u32",),
     "sis_prev_tile_x": ("i16",),
     "sis_prev_tile_y": ("i16",),

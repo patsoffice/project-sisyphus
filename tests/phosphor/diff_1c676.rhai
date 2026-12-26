@@ -1,6 +1,6 @@
 // diff_1c676.rhai - ROM-vs-C differential for the $1C676
-// presupport scan, ported as sis_supflags. Stages the extent
-// table and the display block, calls the entry, then asserts the
+// support scan, ported as sis_support_scan. Stages the height
+// grid and the display block, calls the entry, then asserts the
 // five flag bytes, the eight height words and the support mask.
 // Throws on mismatch.
 //
@@ -8,18 +8,20 @@
 //   phosphor-script run tests/phosphor/diff_1c676.rhai \
 //     --machine marblemadness <roms>
 //
-// THE ENTRY TAKES NO ARGUMENTS. The port declares
-// sis_supflags(mem, disp, ext), but $1C67A through $1C69E load
-// every address as a literal: the display block is $40066A and
-// the extent table is $401C28, in four eight-byte groups at
-// $401C28, $401C30, $401C38 and $401C40. The port's two offsets
-// stand in for those constants, so the fixture stages the real
-// addresses and plants a call with an empty argument list.
+// THE ENTRY TAKES NO ARGUMENTS, and sis_support_scan takes none
+// either. $1C67A through $1C69E load every address as a literal:
+// the display block is $40066A and the height grid is $401C28,
+// in four eight-byte groups at $401C28, $401C30, $401C38 and
+// $401C40. The transcription this file was written against
+// declared sis_supflags(mem, disp, ext) and carried those
+// constants as offsets off a base; the port names the map's own
+// cells instead and the fixture stages the real addresses,
+// which is what it was already doing.
 //
-// The port's field names are the low bytes of the real
-// addresses, which is how the mapping was confirmed: e28 is
-// $401C28 and e46 is $401C46, sub9e is $40069E, suba0 is
-// $4006A0, and p94 is $400694.
+// The names below are the low bytes of the real addresses,
+// which is how the mapping was confirmed: e28 is $401C28 and
+// e46 is $401C46, sub9e is $40069E, suba0 is $4006A0, and p94
+// is $400694.
 //
 // What the entry does. Sixteen extent words in, and for each of
 // the four edge pairs it picks a flag of 1 to 4 and a height,
@@ -39,6 +41,14 @@
 // everywhere, not merely on the cases a human would pick.
 
 import "mach" as h;
+
+// THE MODDED SET, so the port is compared against Atari's
+// routine rather than against itself (project-sisyphus-8mvb).
+// This file predates the port and ran against the machine
+// --machine bound, which is the STOCK set: with no entry patch
+// there, both halves of every vector below were Atari's and the
+// 240 of them passed for that reason.
+let m = open_lenient("marblemadness", "build/romset-mod");
 
 const DISP = 0x40066A;
 const EXT = 0x401C28;
@@ -274,6 +284,44 @@ if masks.len() < 8 {
     throw "the sweep reached only " + masks.len() +
         " distinct masks, so it is too narrow";
 }
+
+// V7: THE FIVE CLEARS AT THE TOP, which nothing above can see.
+// check() zeroes the whole block before every vector, so a port
+// that never cleared the mask and the four codes agreed on all
+// 271 of them: MEASURED, two breaks that dropped the clears
+// passed. The clears only matter when a PREVIOUS frame left a
+// value, which is exactly what this stages.
+//
+// A FLAT GRID IS WHAT MAKES THEM VISIBLE. With all sixteen words
+// equal, every edge gate is false and no peak test is strictly
+// above its neighbors, so the routine writes none of the five
+// and whatever the clears left is the answer. A port that keeps
+// the sentinels fails here and nowhere else.
+for i in 0..0x40 {
+    h::poke8(m, 0x40066A + i, 0);
+}
+for i in 0..16 {
+    h::poke16(m, 0x401C28 + i * 2, 0x0123);
+}
+h::poke8(m, 0x40066A, 0xA5);
+h::poke8(m, 0x40066C, 0xB6);
+h::poke8(m, 0x40066E, 0xC7);
+h::poke8(m, 0x400670, 0xD8);
+h::poke8(m, 0x400672, 0xE9);
+h::poke16(m, 0x40066A + 0x34, 0);
+h::poke16(m, 0x40066A + 0x36, 0);
+h::poke16(m, 0x40066A + 0x2A, 0);
+h::plant(m, 0x401280, 0x1C676, "1c676-clears", 6, []);
+let names = ["mask", "+$02", "+$04", "+$06", "+$08"];
+let at = [0x40066A, 0x40066C, 0x40066E, 0x400670, 0x400672];
+for i in 0..5 {
+    let got = m.read(0, at[i]);
+    if got != 0 {
+        throw "1c676-clears: " + names[i] + " want 0 got " + got +
+              " (the entry's own clear did not happen)";
+    }
+}
+vectors += 1;
 
 print("1c676 ok: " + vectors + " vectors, " + masks.len() +
       " distinct masks on the sweep, no arguments");

@@ -37,6 +37,12 @@ void sis_quantize(void);
  * record out of cells and writes sis_heightgrid. */
 void sis_refill_grid(void);
 
+/* $1C676. The support scan: rank the eight candidate heights around the
+ * tile a record stands on, from the sixteen grid words. No arguments
+ * and no answer; it writes the four direction codes, the support mask
+ * and all eight heights, and $160F6 then picks the support from them. */
+void sis_support_scan(void);
+
 /* $25DF6. The slope push: the two gradients applied to a record's
  * velocity pair, quadrupling a steep one in place first. $121B8 calls
  * it last, for a player slot and while the master word is not 1. */

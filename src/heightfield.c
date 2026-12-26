@@ -1090,3 +1090,158 @@ void sis_slope_push(struct sis_player_rec *rec)
         rec->vel_y.all = (uint32_t)((int32_t)rec->vel_y.all - push);
     }
 }
+
+/* THE EDGE INTERPOLATION, $1C6EE and its three siblings: a difference
+ * times a sub-tile fraction, rounded by adding 4, then shifted down
+ * three. The multiply is `muls.w`, so two words make a LONG and the
+ * product does not wrap; the shift is `asr.l #3` on that long and the
+ * answer is taken back as a word.
+ *
+ * THE ROUNDING IS BEFORE THE SHIFT AND NOT AFTER, which for a negative
+ * product is not the same number: an arithmetic right shift floors, so
+ * +4 then >>3 rounds a negative product toward zero one step more often
+ * than >>3 alone. diff_1c676 drives the full signed word range through
+ * this, so the difference is reached rather than assumed. */
+static int16_t interp_eighth(int16_t d, uint16_t sub)
+{
+    int32_t p = (int32_t)d * (int32_t)(int16_t)sub;
+
+    return (int16_t)((p + 4) >> 3);
+}
+
+/* ONE EDGE PAIR'S CODE AND HEIGHT, the shape $1C6BA through $1C72E
+ * repeats four times. The caller has already chosen every operand,
+ * because THE FOUR BLOCKS ARE NOT THE SAME SHAPE: each tests its own
+ * pair of grid cells, ties on its own cell, and interpolates over its
+ * own two differences. Folding them into one parameterized helper gets
+ * the tie wrong, which is what diff_1c676's 240 vectors would say.
+ *
+ * THE CODE IS 1 OR 3, AND A TIE ADDS ONE. $1C6D4 compares the tie cells
+ * and bumps the code, so the four values 1, 2, 3 and 4 all occur; the
+ * interpolation that follows runs only for 1 and 3, so a tie takes the
+ * chosen height unmodified. */
+static void edge_pair(uint8_t *code, int16_t *height, int lower,
+                      int16_t low_h, int16_t high_h, int tie,
+                      int16_t d1, int16_t d3, uint16_t sub)
+{
+    uint8_t c = lower ? 1u : 3u;
+    /* The cast is for clang-tidy and not for the value: a ternary
+     * promotes both arms to int, and both are already words. */
+    int16_t h = (int16_t)(lower ? low_h : high_h);
+
+    if (tie) {
+        c = (uint8_t)(c + 1u);
+    }
+    if (c == 1u) {
+        h = (int16_t)(h + interp_eighth(d1, sub));
+    } else if (c == 3u) {
+        h = (int16_t)(h + interp_eighth(d3, sub));
+    }
+    *code = c;
+    *height = h;
+}
+
+/* $1C676, tagged for tools/audit.py (FUN_0001c676).
+ *
+ * THE SUPPORT SCAN: rank the eight candidate heights around the tile a
+ * record stands on. $121B8 calls it right after the position
+ * integration, and $160F6 then picks which of the eight is the support.
+ *
+ * NO ARGUMENTS. $1C67A through $1C69E load every address as a literal,
+ * so the entry takes nothing and leaves its answer in the cells.
+ *
+ * FOUR EDGES THEN EIGHT PEAKS. Each edge pair writes a direction code
+ * and a height; each peak test is a grid cell STRICTLY above its three
+ * neighbors, which lights a bit in the mask and publishes that cell as
+ * the height. The eight peaks are four pairs, a low and a high test per
+ * height cell, and the high test runs SECOND and overwrites: a cell that
+ * somehow satisfied both would keep the second answer.
+ *
+ * THE NORMALIZATION COVERS ALL EIGHT, INCLUDING CELLS THIS CALL NEVER
+ * WROTE. $1CA66 through $1CAAE subtract sis_norm from each of the eight
+ * in turn whatever happened above, so a height left from the previous
+ * frame is normalized again. diff_1c676 sentinels all eight for exactly
+ * this reason. */
+void sis_support_scan(void)
+{
+    const int16_t *g = sis_heightgrid;
+
+    sis_supmask = 0u;
+    sis_dir3 = 0u;
+    sis_dir2 = 0u;
+    sis_dir1 = 0u;
+    sis_dir0 = 0u;
+
+    /* The grid's sixteen words, named for the low byte of the address
+     * each sits at, which is how the four eight-byte groups at $401C28,
+     * $401C30, $401C38 and $401C40 were matched to the instructions. */
+    {
+        int16_t e28 = g[0], e2a = g[1], e2c = g[2], e2e = g[3];
+        int16_t e30 = g[4], e32 = g[5], e34 = g[6], e36 = g[7];
+        int16_t e38 = g[8], e3a = g[9], e3c = g[10], e3e = g[11];
+        int16_t e40 = g[12], e42 = g[13], e44 = g[14], e46 = g[15];
+
+        if (e2c != e2e || e42 != e40) {
+            edge_pair(&sis_dir0, &sis_height0, e2c < e2e || e42 < e40,
+                      e40, e42, e40 == e2e, (int16_t)(e2e - e40),
+                      (int16_t)(e2c - e42), sis_sub_y);
+        }
+        if (e2c != e2a || e36 != e30) {
+            edge_pair(&sis_dir1, &sis_height1, e2c < e2a || e36 < e30,
+                      e2a, e2c, e30 == e2a, (int16_t)(e30 - e2a),
+                      (int16_t)(e36 - e2c), sis_sub_x);
+        }
+        if (e38 != e3a || e36 != e34) {
+            edge_pair(&sis_dir2, &sis_height2, e38 < e3a || e36 < e34,
+                      e34, e36, e34 == e3a, (int16_t)(e34 - e3a),
+                      (int16_t)(e36 - e38), sis_sub_y);
+        }
+        if (e38 != e3e || e42 != e44) {
+            edge_pair(&sis_dir3, &sis_height3, e38 < e3e || e42 < e44,
+                      e3e, e38, e44 == e3e, (int16_t)(e3e - e44),
+                      (int16_t)(e38 - e42), sis_sub_x);
+        }
+
+        if (e2c < e28 && e2e < e28 && e2a < e28) {
+            sis_supmask |= 1u;
+            sis_height4 = e28;
+        }
+        if (e36 < e32 && e30 < e32 && e34 < e32) {
+            sis_supmask |= 2u;
+            sis_height5 = e32;
+        }
+        if (e38 < e3c && e3a < e3c && e3e < e3c) {
+            sis_supmask |= 4u;
+            sis_height6 = e3c;
+        }
+        if (e42 < e46 && e44 < e46 && e40 < e46) {
+            sis_supmask |= 8u;
+            sis_height7 = e46;
+        }
+        if (e28 < e2c && e2e < e2c && e2a < e2c) {
+            sis_supmask |= 0x10u;
+            sis_height4 = e2c;
+        }
+        if (e30 < e36 && e32 < e36 && e34 < e36) {
+            sis_supmask |= 0x20u;
+            sis_height5 = e36;
+        }
+        if (e3c < e38 && e3a < e38 && e3e < e38) {
+            sis_supmask |= 0x40u;
+            sis_height6 = e38;
+        }
+        if (e44 < e42 && e46 < e42 && e40 < e42) {
+            sis_supmask |= 0x80u;
+            sis_height7 = e42;
+        }
+    }
+
+    sis_height0 = (int16_t)(sis_height0 - sis_norm);
+    sis_height1 = (int16_t)(sis_height1 - sis_norm);
+    sis_height2 = (int16_t)(sis_height2 - sis_norm);
+    sis_height3 = (int16_t)(sis_height3 - sis_norm);
+    sis_height4 = (int16_t)(sis_height4 - sis_norm);
+    sis_height5 = (int16_t)(sis_height5 - sis_norm);
+    sis_height6 = (int16_t)(sis_height6 - sis_norm);
+    sis_height7 = (int16_t)(sis_height7 - sis_norm);
+}

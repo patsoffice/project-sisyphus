@@ -1497,6 +1497,29 @@ let rows = [
         "density": "every tile change on a played course",
     },
     #{
+        // $1C676, the support scan. It writes thirteen cells on every
+        // call, the normalization pass alone touching all eight
+        // heights, so there is no quiet arm.
+        //
+        // WHAT THIS REACHES THAT THE A/B ROW CANNOT. That row's own
+        // note says warmup 530 is where the grid takes the shape
+        // [$3FE8, 0, 0, $3FE8, ...] and the branches fire, and that it
+        // cannot be used there because by then the two runs are ONE
+        // CALL APART: the routine chases state in fixed cells rather
+        // than being handed it, so `before` has nothing to re-pair.
+        // PLANTING HAS NO PHASE. This row runs the branches on real
+        // terrain for that reason, which is the gap between a window
+        // that must agree on timing and one that stages its own input.
+        "name": "1C676",
+        "at": 0x1C676,
+        "port": "sis_support_scan",
+        "nargs": 0,
+        "movie": "full_playthrough",
+        "from": 1200,
+        "probes": 30,
+        "density": "every frame a record is stepped",
+    },
+    #{
         // $25DF6, the slope push. Every call writes: the two gradient
         // cells when either is steep, and the velocity pair always, so
         // there is no quiet arm and no window where it reports nothing.
