@@ -372,7 +372,7 @@ endef
 TESTS = test_acid test_actor test_anim test_spawnpoint test_attract test_enemy test_birds \
 	test_marble test_setup test_heightfield test_orient test_proximity \
         test_region test_sight test_sndcue test_rng test_score test_drive \
-        test_mini test_script test_palette test_rlink
+        test_mini test_script test_palette test_rlink test_bump
 
 check: $(MEMMAP_C) $(addprefix run-,$(TESTS))
 ifeq ($(strip $(TESTS)),)
@@ -447,6 +447,13 @@ $(BUILD)/test_proximity: tests/test_proximity.c src/proximity.c | $(BUILD)
 # so a case asserting that one reads the other's bytes is comparing two
 # independent transcriptions rather than one constant with itself.
 # src/scriptdata.c for the two script pointers the walk plants.
+# src/romdata.c for sis_bump_push: the push table the port indexes and
+# group B walks entry by entry come from the generated header rather than
+# being retyped here, so a retranscription moves both at once.
+$(BUILD)/test_bump: tests/test_bump.c src/bump.c \
+	src/romdata.c | $(BUILD) $(ROMDATA_SRC)
+	$(call hostlink)
+
 $(BUILD)/test_region: tests/test_region.c src/region.c \
 	src/romdata.c src/scriptdata.c | $(BUILD) $(ROMDATA_SRC)
 	$(call hostlink)
@@ -710,7 +717,8 @@ ROM3_SRCS = src/rom3.c src/setup.c src/acid.c src/actor.c src/anim.c src/attract
 	src/screenpos.c src/orient.c src/heightfield.c src/romdata.c \
 	src/bios.c src/scriptdata.c src/proximity.c src/region.c src/spawnpoint.c \
 	src/sndcue.c src/rng.c src/pace.c src/score.c src/drive.c \
-	src/mini.c src/script.c src/palette.c src/rlink.c src/sequence.c src/speed.c
+	src/mini.c src/script.c src/palette.c src/rlink.c src/sequence.c src/speed.c \
+	src/bump.c
 # src/biosabi.S comes with it: bios.c's staged services call
 # bios_perform on m68k, and a blit nobody performs draws nothing.
 # --gc-sections keeps only what the shims reach, as above.

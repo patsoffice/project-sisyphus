@@ -504,12 +504,20 @@ fn routines(AT, LEN) {
         "answer": false
     },
     #{
-        // $1BC88, the proximity swap. ONE ARGUMENT, a record: the
+        // $1BC88, marble against marble. ONE ARGUMENT, a record: the
         // decompile is `FUN_0001bc88(int *param_1)` returning a word,
-        // where the port took five. The other four were its own reads
-        // - the published triple at $400690..$400694, the two player
-        // bases as immediates, the sound pair, and the $24AC6/$24AD6
-        // tables.
+        // and the port in src/bump.c takes that one. The transcription
+        // this row was written against took five, the other four
+        // standing for reads the routine makes on its own: the
+        // published triple at $400690..$400694, the two player bases
+        // as immediates, the sound pair, and the $24AC6 directory and
+        // $24AD6 push table. Those are globals and a transcribed table
+        // now, which is what let the arity come back to one.
+        //
+        // THE ROW WAS DORMANT UNTIL THE SUBSTITUTION and its port name
+        // was old-ports' `sis_pairswap`, which no longer exists. A
+        // dormant row reports nothing rather than failing, so the name
+        // went stale in place; ONLY=1BC88 is what turned it up.
         //
         // THE ANSWER IS THE FOUND FLAG and it is worth comparing on
         // its own: every one of the eight early `continue`s returns 0
@@ -522,7 +530,7 @@ fn routines(AT, LEN) {
         // the level word because it picks 4 candidates or 2.
         "name": "1BC88",
         "control": 0x1BC88,
-        "port": "sis_pairswap",
+        "port": "sis_marble_bump",
         "nargs": 1,
         "inputs": [[AT.sis_level, 2], [AT.sis_pub_x, 2],
                    [AT.sis_pub_y, 2],

@@ -40,6 +40,7 @@
 #include "attract.h"
 #include "enemy.h"
 #include "birds.h"
+#include "bump.h"
 #include "marble.h"
 #include "display_mob.h"
 #include "orient.h"
@@ -626,6 +627,16 @@ __attribute__((section(".rom3_shim"))) int32_t
 rom3_14c0c(const struct sis_actor_spawn *entry)
 {
     return sis_actor_held(entry);
+}
+
+/* $1BC88: one record at $8(SP), and a WORD answer in D0. The record may
+ * be a slot or a marble record, so the shim takes the slot type and
+ * bump.c casts where a marble-only field is wanted. */
+int32_t rom3_1bc88(struct sis_player_rec *rec);
+
+__attribute__((section(".rom3_shim"))) int32_t rom3_1bc88(struct sis_player_rec *rec)
+{
+    return sis_marble_bump(rec);
 }
 
 /* $1365C: one player record at $8(SP). The routine reads the level

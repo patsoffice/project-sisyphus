@@ -1499,6 +1499,26 @@ let rows = [
         "from": 9040, "args": [0x400018, 0],
     },
     #{
+        /* Marble against marble, and the cost is the WALK rather than
+         * the hit. Player slot 0 against a board where nothing is near
+         * it, which is four records tested and rejected on the first
+         * position gate: the arm a frame takes almost every frame.
+         *
+         * THE LEVEL WORD DECIDES THE COUNT, and the snapshot's level
+         * decides which. Whatever it holds, both legs walk the same
+         * number, which is what a cost comparison needs; the arm with
+         * four is the one the odd levels take.
+         *
+         * NO ARM IS NEEDED and one was measured not to help: the gates
+         * this routine reads are record fields rather than a level
+         * gate, so a planted call enters the body whatever the
+         * snapshot holds. $1844A's row needs one and this does not,
+         * which is the difference between a gate on the level word and
+         * a gate on the argument. */
+        "name": "1BC88", "at": 0x1BC88, "shim": "rom3_1bc88",
+        "from": 9040, "args": [0x400018],
+    },
+    #{
         /* The proximity scan, and its cost is the WALK: up to 25
          * players, 2 marbles and 4 type-4 records, each a status byte
          * and a position pair. Player slot 0 is the identity argument,

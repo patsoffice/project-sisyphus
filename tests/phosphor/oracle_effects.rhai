@@ -1497,6 +1497,45 @@ let rows = [
         "density": "every tile change on a played course",
     },
     #{
+        // $1BC88, marble against marble. A played game is the only
+        // thing that puts two records close enough to hit, so the
+        // movie is full_playthrough: attract never has a player to
+        // collide with, and the two marble records only take part on
+        // the odd levels.
+        //
+        // WHAT IT COMPARES THAT THE DIFFERENTIAL CANNOT. diff_1bc88
+        // stages the four records and reads them back, so it sees the
+        // pair; this sees the CUE and the squash, which reach the
+        // sound driver, $15BD0 and $25BAE, and it sees them against
+        // positions the game actually produced rather than ones picked
+        // to straddle a limit.
+        //
+        // THE WINDOW IS WHERE THE FIRST COLLISION IS, and it was found
+        // rather than guessed: a breakpoint at $1BDCC, the `moveq #1,D7`
+        // that records a hit, first fires at frame 6223 of this
+        // recording. At 1200 the row reported 2000 calls that wrote
+        // nothing, which is the honest reading of a window where no two
+        // records are ever within six tiles.
+        //
+        // TWO PROBES IS THE WHOLE SUPPLY AND THE ROW SAYS SO. The same
+        // breakpoint fires at 6223 and 6281 and then not again through
+        // 8280, so asking for thirty collects two: this recording holds
+        // two collisions and a bigger number would not find a third.
+        // They are real probes rather than a vacuous pass, both writing
+        // and both compared, but two is thin, and tests/test_bump.c
+        // exists because of it: the cue, the push table's far entries
+        // and the stun's guard are host cases for want of a board
+        // window that reaches them more than twice.
+        "name": "1BC88",
+        "at": 0x1BC88,
+        "port": "sis_marble_bump",
+        "nargs": 1,
+        "movie": "full_playthrough",
+        "from": 6200,
+        "probes": 30,
+        "density": "every frame a moving record is republished",
+    },
+    #{
         // $1844A, the level 4 wave driver. Gated on the level word
         // holding 3 AND the arm byte at $400760, so attract never
         // enters it and no row in routines.rhai can reach it.

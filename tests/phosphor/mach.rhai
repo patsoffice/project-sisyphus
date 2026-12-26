@@ -46,6 +46,10 @@ fn poke32(m, addr, v) {
 }
 
 // Big-endian loads.
+fn rd8(m, addr) {
+    m.read(0, addr)
+}
+
 fn rd16(m, addr) {
     (m.read(0, addr) << 8) | m.read(0, addr + 1)
 }

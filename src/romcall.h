@@ -112,6 +112,25 @@ static inline void sis_rom_23c(int32_t sound)
     SIS_ROM_FN(0x23Cu, void (*)(int32_t))(sound);
 }
 
+/* $160D4, the stun entry, reached from $1BC88 when a collision stuns a
+ * non-player. Two stores and a call: the mode, $15D10, and $70000 into
+ * +$68.
+ *
+ * IT STAYS A ROM CALL FOR A REASON RECORDED IN project-sisyphus-wa3p.
+ * $15D10, which it calls, writes D6 to the record's path cursor whether
+ * or not the loop ever set D6, so an empty or distant path stores the
+ * CALLER's register. C cannot reproduce that, and guessing a value
+ * would be inventing behavior Atari did not write. Until the board says
+ * whether either case is reachable, this entry and $15D10 stay on the
+ * frontier.
+ *
+ * ONE RECORD PUSHED BARE, which may be a slot or a marble record: every
+ * field it touches is at an offset both types agree on. */
+static inline void sis_rom_160d4(int32_t rec)
+{
+    SIS_ROM_FN(0x160D4u, void (*)(int32_t))(rec);
+}
+
 /* $26F3E and $28DEA, both `jsr` with nothing pushed and nothing read
  * off the frame: $26F3E is 4,818 bytes and $28CA6 calls it twice in a
  * row with only a heartbeat bump between, $28DEA once at the end. */
@@ -171,6 +190,7 @@ struct sis_player_rec;
  * call from the ROM's own snapshot so both runs enter the genuine
  * callees with identical state. */
 void sis_rom_23c(int32_t sound);
+void sis_rom_160d4(int32_t rec);
 void sis_rom_26f3e(void);
 struct sis_marble_rec;
 struct sis_actor_rec;
