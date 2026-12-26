@@ -1,8 +1,16 @@
 // diff_14bce.rhai - ROM-vs-C differential for the $14BCE
-// foe free-slot scan. Pokes the +0x18 status bytes of the
-// four foe slots addressed through the $1F006 pointer
-// table, calls the entry, then asserts D0 holds the last
-// clear slot or -1. Throws on mismatch.
+// free actor record scan, ported as sis_actor_free. Pokes
+// the +0x18 status bytes of the four actor records
+// ADDRESSED THROUGH THE $1F006 POINTER TABLE, calls the
+// entry, then asserts D0 holds the last clear record or
+// -1. Throws on mismatch.
+//
+// GOING THROUGH THE TABLE IS THE POINT. The port walks
+// sis_actorrec and never reads $1F006, so these vectors
+// are what compares the two: a table naming anything but
+// $401302 at stride $60, or a record base or stride that
+// moved under the map, pokes one set of bytes and reads
+// the other.
 //
 // Usage:
 //   phosphor-script run tests/phosphor/diff_14bce.rhai \
@@ -13,13 +21,18 @@
 // bytes, so every case is deterministic whatever the
 // reset state holds. The stack sits at $401280: the entry
 // saves D2 on it. $14BCE takes no arguments and returns
-// the slot address in D0, or -1 when none is clear. The
+// the record address in D0, or -1 when none is clear. The
 // -1 assert masks to the low long so it holds however the
 // engine signs D0.
 
 import "mach" as h;
 
-// Poke the +0x18 bytes of all four slots, clearing only
+// THE MODDED SET, so a substituted routine is compared
+// against Atari's rather than against itself
+// (project-sisyphus-8mvb).
+let m = open_lenient("marblemadness", "build/romset-mod");
+
+// Poke the +0x18 bytes of all four records, clearing only
 // the keep-th.
 fn stage(m, keep) {
     for k in 0..4 {
@@ -70,3 +83,30 @@ if call_14bce(m) != h::rd32(m, 0x1F006 + 12) {
     throw "j3: want entry 3";
 }
 print("j3 ok");
+
+// J4: records 1 and 2 free, the later of the two wins. J0
+// and J3 both end on record 3, which first-wins and
+// last-wins disagree about only at the end of the walk;
+// this one puts both candidates in the middle.
+stage(m, 1);
+h::poke8(m, h::rd32(m, 0x1F006 + 8) + 0x18, 0);
+if call_14bce(m) != h::rd32(m, 0x1F006 + 8) {
+    throw "j4: want entry 2";
+}
+print("j4 ok");
+
+// J5: ANY NON-ZERO STATUS IS LIVE, not just the 1 every
+// case above pokes. $14BE6 is a `tst.b`, so four records
+// mid-removal at 2 leave nothing free. Measured: without
+// this vector a port testing the status against 1 rather
+// than against 0 passes the whole row, because 0 and 1 are
+// the only values the other cases ever stage.
+for k in 0..4 {
+    h::poke8(m, h::rd32(m, 0x1F006 + k * 4) + 0x18, 2);
+}
+if (call_14bce(m) & 0xFFFFFFFF) != 0xFFFFFFFF {
+    throw "j5: want -1 with four records at status 2";
+}
+print("j5 ok");
+
+print("14bce ok: 6 vectors");

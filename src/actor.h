@@ -50,6 +50,11 @@ void sis_actor_drag(struct sis_actor_rec *rec, int32_t mode);
  * rewritten to 0 gets here and one that stayed a 3 does not. */
 void sis_actor_target(struct sis_actor_rec *rec);
 
+/* $14BCE. A FREE ACTOR RECORD, or NULL when all four are live. It
+ * answers the LAST free one, and the ROM's -1 is put back by the shim
+ * rather than carried through C, which actor.c explains. */
+struct sis_actor_rec *sis_actor_free(void);
+
 /* $14C46. THE ACTORS THE COURSE SCROLLS IN AND OUT: place one for every
  * spawn-list entry the move from band `from` to band `to` crossed into,
  * then remove every record whose own band the move crossed out of.

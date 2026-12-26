@@ -64,32 +64,28 @@ void sis_rom_15460(struct sis_actor_rec *rec)
     n_15460++;
 }
 
-/* $14C46's FOUR REMAINING CALLEES, two of them still the ROM's. The
- * allocator and the already-out test are leaves this commit did not
- * take, and the two motion-object calls are display_mob.c's, which is
- * not linked here.
+/* $14C46's THREE REMAINING CALLEES. The already-out test is the one
+ * leaf still the ROM's, and the two motion-object calls are
+ * display_mob.c's, which is not linked here.
  *
- * THE ALLOCATOR IS A FIXTURE AND NOT A COUNTER, because what it answers
- * decides where the record lands: a test that could not choose the slot
- * could not read the walk's own break on a full table. `alloc_at` is
- * what it hands back and `alloc_fail` turns it into the -1 the walk
- * stops on. */
-static int n_14bce;
+ * THE ALLOCATOR USED TO BE A FIXTURE HERE and is now sis_actor_free, so
+ * the record a spawn lands in is whichever the real rule answers rather
+ * than one this file chose. That rule is "the LAST free record", which
+ * is why two entries firing in one call land in records 3 and 2.
+ *
+ * ITS COUNTER WENT WITH IT, and $14C0C's is what carries the ordering:
+ * the allocator being asked BEFORE the entry is tested shows up as
+ * $14C0C not being called at all on a full table, where testing first
+ * would call it once per entry. The order is invisible in the records
+ * themselves, because both orders place nothing when the table is
+ * full. */
 static int n_14c0c;
-static sis_ptr alloc_at;
-static int alloc_fail;
 static int already_out;
 static int n_mob_add;
 static int n_mob_remove;
 static int32_t mob_add_type;
 static int32_t mob_add_index;
 static int32_t mob_remove_index;
-
-sis_ptr sis_rom_14bce(void)
-{
-    n_14bce++;
-    return alloc_fail ? 0xFFFFFFFFu : alloc_at;
-}
 
 int32_t sis_rom_14c0c(const struct sis_actor_spawn *entry)
 {
@@ -225,6 +221,13 @@ static void stage(uint8_t mode)
     int k;
 
     memset(image, 0, sizeof image);
+    /* AND THE FOUR RECORDS, WHICH THE IMAGE MEMSET DOES NOT REACH.
+     * sis_actorrec is a real C array in memmap.c, not a window into
+     * image, so every group that touched it left its records live for
+     * the next one. That went unnoticed while $14BCE was a stub handing
+     * back a slot of this file's choosing; with sis_actor_free linked,
+     * R1 read a full table and placed nothing. */
+    memset(sis_actorrec, 0, sizeof sis_actorrec);
     sis_host_image = image;
     a = actor();
     a->status = 1;
@@ -281,10 +284,7 @@ static void stage(uint8_t mode)
     sis_slots[0].pos_x.all = 0x400000;
     sis_slots[0].pos_y.all = 0;
     n_15460 = 0;
-    n_14bce = 0;
     n_14c0c = 0;
-    alloc_at = SIS_OFF(a);
-    alloc_fail = 0;
     already_out = 0;
     n_mob_add = 0;
     n_mob_remove = 0;
@@ -1912,19 +1912,23 @@ int main(void)
          * written against the board before this port existed, asserts
          * the third of them to the byte.
          *
-         * THE STUBBED ALLOCATOR IS WHAT MAKES THESE READABLE: it hands
-         * back a slot this test chose, so the record a spawn lands in is
-         * known rather than whichever the ROM's table had free. */
+         * THE RECORD A SPAWN LANDS IN IS sis_actor_free's ANSWER, which
+         * stage() leaves as record 3: it memsets the four, so all four
+         * are free and the last of them wins. A second entry firing in
+         * the same call therefore lands in record 2, and these cases
+         * read both. */
         struct sis_actor_rec *r;
+        const struct sis_actor_rec *r2;
 
         /* R1: A BAND REACHING THE LOW EDGE FROM OUTSIDE SPAWNS. Band 5
          * is entry 0's low edge and entry 1's; coming from 0, both are
-         * outside, so two entries fire and the second overwrites the
-         * first in the one slot this allocator offers. */
+         * outside, so TWO entries fire and take two records, 3 then 2.
+         * The stub this case used to run against had one slot and saw
+         * the second entry overwrite the first. */
         stage(0);
         sis_level = 1;
-        r = actor();
-        r->status = 0;
+        r2 = &sis_actorrec[2];
+        r = &sis_actorrec[3];
         /* POISONED FIRST, or the sight assertion below proves nothing:
          * stage() memsets the image, so five zero words agree with a
          * spawn that cleared none of them. */
@@ -1938,11 +1942,21 @@ int main(void)
         sis_actor_spawn(0, 5);
         assert(n_mob_add == 2);
         assert(mob_add_type == 4);
-        assert(r->path == 0x22642u);
-        assert(r->path_at == 0x22642u);
+        /* ENTRY 0 TOOK RECORD 3 and entry 1 took record 2, in that
+         * order, which is the allocator's rule read through the walk:
+         * $2260A is the first list entry's chain and $22642 the
+         * second's. A first-free allocator would reverse these. */
+        assert(r->path == 0x2260Au);
+        assert(r->path_at == 0x2260Au);
+        assert(r->band_hi == 0x1E);
+        assert(r2->path == 0x22642u);
+        assert(r2->path_at == 0x22642u);
+        assert(r2->region == 3u);
+        assert(r2->band_lo == 5);
+        assert(r2->band_hi == 0x1F);
+        assert(r2->status == 1u);
         assert(r->region == 3u);
         assert(r->band_lo == 5);
-        assert(r->band_hi == 0x1F);
         assert(r->status == 1u);
         assert(r->mode == 0u);
         assert(r->vel_x.all == 0 && r->vel_y.all == 0);
@@ -1976,8 +1990,7 @@ int main(void)
          * data. tools/romdata.py checks the data. */
         stage(0);
         sis_level = 1;
-        r = actor();
-        r->status = 0;
+        r = &sis_actorrec[3];
         wr32(0x2267Au, 0x3D330000u);
         sis_actor_spawn(0, 6);
         assert(n_mob_add == 1);
@@ -1993,8 +2006,7 @@ int main(void)
          * and coming from $30 is outside both of them. */
         stage(0);
         sis_level = 1;
-        r = actor();
-        r->status = 0;
+        r = &sis_actorrec[3];
         wr32(0x2267Au, 0x3D330000u);
         sis_actor_spawn(0x30, 0x22);
         assert(n_mob_add == 1);
@@ -2006,8 +2018,7 @@ int main(void)
          * half a tile BELOW the origin rather than $7F tiles above it. */
         stage(0);
         sis_level = 1;
-        r = actor();
-        r->status = 0;
+        r = &sis_actorrec[3];
         wr32(0x2267Au, 0xFFFE0000u);
         sis_actor_spawn(0x30, 0x22);
         assert(r->pos_x.all == (uint32_t)(-0x80000 + 0x40000));
@@ -2018,8 +2029,7 @@ int main(void)
          * already seen: nothing spawns. */
         stage(0);
         sis_level = 1;
-        r = actor();
-        r->status = 0;
+        r = &sis_actorrec[3];
         sis_actor_spawn(0x10, 0x22);
         assert(n_mob_add == 0);
         assert(r->status == 0u);
@@ -2027,49 +2037,52 @@ int main(void)
         /* R5: AND A BAND MATCHING NEITHER EDGE DOES NOT. */
         stage(0);
         sis_level = 1;
-        r = actor();
-        r->status = 0;
+        r = &sis_actorrec[3];
         sis_actor_spawn(0, 7);
         assert(n_mob_add == 0);
+        assert(r->status == 0u);
 
         /* R6: AN ENTRY ALREADY OUT IS SKIPPED, which is $14C0C's whole
-         * job, and the allocator is still asked first: three entries,
-         * three allocator calls, no spawn. */
+         * job: three entries, three calls to it, no spawn. */
         stage(0);
         sis_level = 1;
-        r = actor();
-        r->status = 0;
+        r = &sis_actorrec[3];
         already_out = 1;
         sis_actor_spawn(0, 6);
         assert(n_mob_add == 0);
         assert(n_14c0c == 3);
-        assert(n_14bce == 3);
+        assert(r->status == 0u);
 
-        /* R7: A FULL TABLE STOPS THE WALK DEAD. The allocator answering
-         * -1 BREAKS rather than continuing, so the entry test never runs
-         * at all: $14C0C is not called once, where skipping to the next
-         * entry would call it three times. */
+        /* R7: A FULL TABLE STOPS THE WALK DEAD, and this is the one
+         * case that reads the ORDER of the two calls. All four records
+         * live makes sis_actor_free answer -1, which BREAKS rather than
+         * continuing, so the entry test never runs at all: $14C0C is not
+         * called once, where testing the entry first would call it three
+         * times and place nothing either way. */
         stage(0);
         sis_level = 1;
-        r = actor();
-        r->status = 0;
-        alloc_fail = 1;
+        {
+            unsigned f;
+
+            for (f = 0; f != SIS_ACTORREC_COUNT; f++) {
+                sis_actorrec[f].status = 1;
+            }
+        }
         sis_actor_spawn(0, 6);
         assert(n_mob_add == 0);
-        assert(n_14bce == 1);
         assert(n_14c0c == 0);
 
-        /* R8: A LEVEL WITH NO ENTRIES PLACES NOTHING, and asks the
-         * allocator nothing either: level 0's list opens with the
-         * terminator, which the loop test reads before the body. That is
-         * diff_14c46.rhai's r0 on this side of the fence. */
+        /* R8: A LEVEL WITH NO ENTRIES PLACES NOTHING, and tests no
+         * entry either: level 0's list opens with the terminator, which
+         * the loop test reads before the body. That is diff_14c46.rhai's
+         * r0 on this side of the fence. */
         stage(0);
         sis_level = 0;
-        r = actor();
-        r->status = 0;
+        r = &sis_actorrec[3];
         sis_actor_spawn(0, 5);
         assert(n_mob_add == 0);
-        assert(n_14bce == 0);
+        assert(n_14c0c == 0);
+        assert(r->status == 0u);
 
         /* R9: AND EVERY LEVEL'S LIST TERMINATES. Six because the game
          * has six, which romdata.h spells and this file does not
@@ -2190,6 +2203,54 @@ int main(void)
         }
 
         sis_level = 0;
+    }
+
+    /* ---- S: $14BCE, the free record, on its own ------------------- */
+    {
+        unsigned f;
+
+        /* S1: ALL FOUR FREE ANSWERS THE LAST, which is the whole of what
+         * separates this from the obvious loop. $14BE4 assigns and falls
+         * through where a break would leave record 0. */
+        stage(0);
+        assert(sis_actor_free() == &sis_actorrec[SIS_ACTORREC_COUNT - 1u]);
+
+        /* S2: AND WITH ONLY THE FIRST FREE IT IS STILL FOUND, so the
+         * walk does not stop at the first live record it meets. */
+        stage(0);
+        for (f = 1; f != SIS_ACTORREC_COUNT; f++) {
+            sis_actorrec[f].status = 1;
+        }
+        assert(sis_actor_free() == &sis_actorrec[0]);
+
+        /* S3: NONE FREE ANSWERS NOTHING. */
+        stage(0);
+        for (f = 0; f != SIS_ACTORREC_COUNT; f++) {
+            sis_actorrec[f].status = 1;
+        }
+        assert(sis_actor_free() == NULL);
+
+        /* S4: TWO FREE IN THE MIDDLE, and the later of them wins. S1 and
+         * S2 both end on an end of the array, which a first-wins reading
+         * and a last-wins reading disagree about only there; this one
+         * puts both candidates inside. */
+        stage(0);
+        for (f = 0; f != SIS_ACTORREC_COUNT; f++) {
+            sis_actorrec[f].status = 1;
+        }
+        sis_actorrec[1].status = 0;
+        sis_actorrec[2].status = 0;
+        assert(sis_actor_free() == &sis_actorrec[2]);
+
+        /* S5: ANY NON-ZERO STATUS IS LIVE, not just 1. $14BE6 is a
+         * `tst.b`, so a record mid-removal at 2 is not free either. */
+        stage(0);
+        for (f = 0; f != SIS_ACTORREC_COUNT; f++) {
+            sis_actorrec[f].status = (uint8_t)(0xFFu - f);
+        }
+        assert(sis_actor_free() == NULL);
+        sis_actorrec[1].status = 0;
+        assert(sis_actor_free() == &sis_actorrec[1]);
     }
 
     printf("test_actor: ok\n");

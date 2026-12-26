@@ -1214,6 +1214,17 @@ let rows = [
          * all and the walk over an empty list is a single compare: a
          * reading taken wherever the snapshot happened to be would be
          * measuring a terminator. */
+        /* $14BCE, the free record, on whatever the snapshot's four
+         * records hold. NO ARM, AND NOTHING AN ARM COULD DO: the walk
+         * runs four iterations whatever the statuses are, because
+         * $14BE4 assigns and falls through rather than breaking, so
+         * there is no state that makes it do more or less work. The
+         * only thing the statuses change is which address comes back,
+         * and both machines read the same snapshot. */
+        "name": "14BCE", "at": 0x14BCE, "shim": "rom3_14bce",
+        "from": 9040, "args": [],
+    },
+    #{
         "name": "14C46", "at": 0x14C46, "shim": "rom3_14c46",
         "from": 9040, "args": [5, 6],
         // THE LEVEL IS A WORD and the arm pokes bytes, so both halves

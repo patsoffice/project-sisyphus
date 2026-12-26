@@ -600,6 +600,23 @@ rom3_1953e(struct sis_mini_rec *rec)
     sis_mini_face(rec);
 }
 
+/* $14BCE: no arguments, the answer in D0. Its one call site is $14C6C
+ * inside $14C46, which is ours, so the entry patch is all that carries
+ * this and the site itself no longer runs.
+ *
+ * THE -1 IS PUT BACK HERE. sis_actor_free answers a record or NULL,
+ * because an offset round trip through SIS_AS is the identity only on
+ * the board; the ROM's callers read an address in D0 and compare it
+ * against -1, and on the board SIS_OFF is that address. */
+sis_ptr rom3_14bce(void);
+
+__attribute__((section(".rom3_shim"))) sis_ptr rom3_14bce(void)
+{
+    const struct sis_actor_rec *rec = sis_actor_free();
+
+    return rec != NULL ? SIS_OFF(rec) : 0xFFFFFFFFu;
+}
+
 /* $14C46: two band longs, which the ROM reads at $18(SP) and $1C(SP)
  * after pushing five registers and this shim reads where C puts them.
  * Only the LOW BYTE of each is read, by `move.b (0x1B,SP)` and

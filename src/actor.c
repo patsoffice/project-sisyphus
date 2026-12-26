@@ -253,6 +253,46 @@ static sis_ptr sis_actor_next(const struct sis_actor_rec *rec)
     return rec->path + (uint32_t)((int32_t)at->next * 4);
 }
 
+/* $14BCE, tagged for tools/audit.py (FUN_00014bce).
+ *
+ * THE FREE RECORD THE PLACER PLANTS INTO: walk the four actor records and
+ * answer one whose status byte is clear, or NULL.
+ *
+ * IT ANSWERS THE LAST FREE ONE, NOT THE FIRST. $14BE4 overwrites the
+ * answer on every clear record it meets rather than breaking out, so a
+ * call with all four free returns record 3 and a call with records 1 and
+ * 3 free returns record 3. diff_14bce.rhai pins all four cases.
+ *
+ * THE ROM WALKS A POINTER TABLE and this walks the array. $1F006 holds
+ * four longs, $401302 $401362 $4013C2 $401422, which is exactly
+ * sis_actorrec at its stride of $60. THAT EQUALITY IS WHAT THE
+ * DIFFERENTIAL CHECKS: every vector stages the status bytes THROUGH the
+ * ROM's table and reads the answer from our C, so a table that named
+ * anything else, or a record base or stride that moved, fails the row
+ * rather than passing quietly. Nothing here needs the table itself.
+ *
+ * THE -1 LIVES IN THE SHIM AND NOT HERE, and that is not a matter of
+ * taste. The ROM answers an address in D0 and -1 for none, so the first
+ * port of this returned sis_ptr and $14C46 turned it back into a record
+ * with SIS_AS. THAT ROUND TRIP IS THE IDENTITY ON THE BOARD AND NOT ON A
+ * HOST: sis_actorrec is a real C array in memmap.c rather than a window
+ * into the image, so SIS_OFF subtracts two unrelated pointers and SIS_AS
+ * of the result addresses something else entirely. Group R placed
+ * nothing and read four untouched records. rom3.c puts the ROM's shape
+ * back on the way out, which is the one place that owns it. */
+struct sis_actor_rec *sis_actor_free(void)
+{
+    struct sis_actor_rec *found = NULL;
+    uint8_t i;
+
+    for (i = 0; i != SIS_ACTORREC_COUNT; i++) {
+        if (sis_actorrec[i].status == 0u) {
+            found = &sis_actorrec[i];
+        }
+    }
+    return found;
+}
+
 /* $14C46, tagged for tools/audit.py (FUN_00014c46).
  *
  * THE ACTORS THE COURSE SCROLLS IN AND OUT. Given the band the scroll
@@ -288,12 +328,11 @@ void sis_actor_spawn(int32_t from, int32_t to)
     unsigned k;
 
     for (; e->band_lo != -1; e++) {
-        struct sis_actor_rec *rec;
+        struct sis_actor_rec *rec = sis_actor_free();
         const struct sis_waypoint *first;
-        sis_ptr got = sis_rom_14bce();
         uint8_t i;
 
-        if (got == 0xFFFFFFFFu) {
+        if (rec == NULL) {
             break;
         }
         if (sis_rom_14c0c(e) != 0
@@ -302,7 +341,6 @@ void sis_actor_spawn(int32_t from, int32_t to)
             continue;
         }
 
-        rec = SIS_AS(struct sis_actor_rec, got);
         first = SIS_AS_CONST(struct sis_waypoint, e->path);
 
         rec->path_at = e->path;
