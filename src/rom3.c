@@ -629,6 +629,14 @@ rom3_14c0c(const struct sis_actor_spawn *entry)
     return sis_actor_held(entry);
 }
 
+/* $25DF6: one record at $8(SP), nothing returned. */
+void rom3_25df6(struct sis_player_rec *rec);
+
+__attribute__((section(".rom3_shim"))) void rom3_25df6(struct sis_player_rec *rec)
+{
+    sis_slope_push(rec);
+}
+
 /* $1BC88: one record at $8(SP), and a WORD answer in D0. The record may
  * be a slot or a marble record, so the shim takes the slot type and
  * bump.c casts where a marble-only field is wanted. */

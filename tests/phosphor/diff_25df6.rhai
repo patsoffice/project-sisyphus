@@ -8,8 +8,8 @@
 //   phosphor-script run tests/phosphor/diff_25df6.rhai \
 //     --machine marblemadness <roms>
 //
-// The machine `m` is pre-bound by --machine. No boot is
-// needed or wanted: reset RAM is the clean slate and each
+// No boot is needed or wanted: reset RAM is the clean slate
+// and each
 // case re-pokes every cell the leaf reads, including
 // cells that are zero in a fresh boot. $25DF6 takes the
 // slot long at (SP+4); the entry push shifts it to
@@ -23,6 +23,14 @@
 // them against the ROM.
 
 import "mach" as h;
+
+// THE MODDED SET, so the port is compared against Atari's
+// routine rather than against itself (project-sisyphus-8mvb).
+// This file predates the port and ran against the machine
+// --machine bound, which is the STOCK set: with no entry patch
+// there, both halves of every vector below were Atari's and
+// they passed for that reason.
+let m = open_lenient("marblemadness", "build/romset-mod");
 
 const TRAP = 0x400160;
 const STK = 0x400190;

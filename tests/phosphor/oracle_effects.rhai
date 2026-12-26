@@ -1497,6 +1497,25 @@ let rows = [
         "density": "every tile change on a played course",
     },
     #{
+        // $25DF6, the slope push. Every call writes: the two gradient
+        // cells when either is steep, and the velocity pair always, so
+        // there is no quiet arm and no window where it reports nothing.
+        //
+        // A PLAYED GAME, because the gradients have to be a real
+        // slope's. A planted call would run anywhere, but the values
+        // $1CC62 leaves in the pair on a course are what the ROM's own
+        // arithmetic was written for, and a staged pair is what
+        // diff_25df6 already compares.
+        "name": "25DF6",
+        "at": 0x25DF6,
+        "port": "sis_slope_push",
+        "nargs": 1,
+        "movie": "full_playthrough",
+        "from": 1200,
+        "probes": 30,
+        "density": "every frame a player slot is stepped",
+    },
+    #{
         // $1BC88, marble against marble. A played game is the only
         // thing that puts two records close enough to hit, so the
         // movie is full_playthrough: attract never has a player to

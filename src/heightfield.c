@@ -1008,3 +1008,85 @@ uint32_t sis_ground(int32_t rebuild)
      * sixteen because a sub-tile offset is three bits. */
     return asl_l((uint32_t)(int32_t)c3[1], 16) + asl_l((uint32_t)slopes, 13);
 }
+
+/* ONE GRADIENT, QUADRUPLED IF IT IS STEEP ENOUGH. $25E1A tests the
+ * magnitude against 12 with `bhi`, so 12 itself amplifies and 11 does
+ * not: the comparison is `cmp.w #12` against the absolute value and the
+ * branch skips when 12 is HIGHER.
+ *
+ * THE MAGNITUDE IS TAKEN THE ROM'S WAY, zero-extending the word into a
+ * long and negating that, then comparing D1's WORD. For $8000 the long
+ * becomes $FFFF8000 and the word read is $8000 again, which no abs of a
+ * signed word would give; it compares unsigned above 12 either way, so
+ * the two agree here, and the port takes the magnitude as a word for
+ * the same reason the ROM does.
+ *
+ * THE SHIFT IS ON THE BIT PATTERN. `asl.w #2` keeps sixteen bits and
+ * drops what runs off the top; shifting the signed value would be
+ * undefined in C for a gradient past $2000.
+ *
+ * A SHALLOW GRADIENT IS NOT WRITTEN AT ALL, which is why this takes
+ * the cell and not its value. $25E22's `move.w D0w,(A1)` sits INSIDE
+ * the `bhi` skip, so the ROM leaves the cell untouched rather than
+ * storing back what it read. A version that returned the value and let
+ * the caller assign agreed on every value and still wrote two cells the
+ * ROM does not: make check-effects reported `rom=- our=0` on all four
+ * bytes of the pair, on 30 probes out of 30. diff_25df6 passed it,
+ * because a cell written with what it already held reads the same
+ * afterwards; only a gate that watches WHETHER a write happened could
+ * tell, which is what that oracle is for. */
+static void slope_amplify(int16_t *cell)
+{
+    int16_t g = *cell;
+
+    /* TWO COMPARES AND NOT A NEGATE. The ROM takes the magnitude and
+     * compares it, which in C put the value in an ADDRESS register for
+     * the second gradient and cost moves around it; `g <= -12 ||
+     * g >= 12` is the same set of words, $8000 included, and GCC keeps
+     * both gradients in data registers for it. */
+    if (g <= -(int16_t)SIS_SLOPE_STEEP || g >= (int16_t)SIS_SLOPE_STEEP) {
+        *cell = (int16_t)((uint16_t)((uint16_t)g << 2));
+    }
+}
+
+/* $25DF6, tagged for tools/audit.py (FUN_00025df6).
+ *
+ * THE SLOPE PUSH: the two gradients $1CC62 just wrote, applied to a
+ * record's velocity pair. $121B8 calls this last of all, for a player
+ * slot only and only while the master word is not 1, so it is the step
+ * that makes a marble roll downhill.
+ *
+ * A STEEP GRADIENT IS QUADRUPLED, AND THE AMPLIFICATION STICKS. $25E20
+ * and $25E3C write the shifted word BACK to the cell, so the next
+ * reader of the pair sees four times what $1CC62 put there. Both
+ * gradients are amplified before either is applied, which is why this
+ * is not two passes of one helper over one cell at a time.
+ *
+ * THE SHIFT IS A WORD SHIFT ON A LONG-SHIFTED VALUE. The amplification
+ * is `asl.w #2` at $25E20, so a gradient steep enough overflows sixteen
+ * bits and wraps; the application is `ext.l` then `asl.l #11` at
+ * $25E50, which does not. The two widths are not interchangeable and
+ * the port spells each one.
+ *
+ * LEVEL WORD 4 ADDS WHERE EVERY OTHER LEVEL SUBTRACTS. $25E42 compares
+ * the level word against 4 and branches to the adding arm; the sign is
+ * the only difference between the two arms, and both apply x then y. */
+void sis_slope_push(struct sis_player_rec *rec)
+{
+    int32_t push;
+
+    slope_amplify(&sis_gdelta_0);
+    slope_amplify(&sis_gdelta_1);
+
+    if (sis_level == SIS_SLOPE_ADD_LEVEL) {
+        push = (int32_t)sis_gdelta_0 << SIS_SLOPE_SHIFT;
+        rec->vel_x.all = (uint32_t)((int32_t)rec->vel_x.all + push);
+        push = (int32_t)sis_gdelta_1 << SIS_SLOPE_SHIFT;
+        rec->vel_y.all = (uint32_t)((int32_t)rec->vel_y.all + push);
+    } else {
+        push = (int32_t)sis_gdelta_0 << SIS_SLOPE_SHIFT;
+        rec->vel_x.all = (uint32_t)((int32_t)rec->vel_x.all - push);
+        push = (int32_t)sis_gdelta_1 << SIS_SLOPE_SHIFT;
+        rec->vel_y.all = (uint32_t)((int32_t)rec->vel_y.all - push);
+    }
+}

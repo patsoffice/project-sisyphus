@@ -37,6 +37,20 @@ void sis_quantize(void);
  * record out of cells and writes sis_heightgrid. */
 void sis_refill_grid(void);
 
+/* $25DF6. The slope push: the two gradients applied to a record's
+ * velocity pair, quadrupling a steep one in place first. $121B8 calls
+ * it last, for a player slot and while the master word is not 1. */
+void sis_slope_push(struct sis_player_rec *rec);
+
+/* 12 AND NOT 11: $25E1A's `bhi` skips when 12 is higher than the
+ * magnitude, so a gradient of 12 is amplified and one of 11 is not. */
+#define SIS_SLOPE_STEEP 12u
+
+/* The application's shift, `asl.l #11` at $25E50, and the one level
+ * word that adds instead of subtracting. */
+#define SIS_SLOPE_SHIFT 11
+#define SIS_SLOPE_ADD_LEVEL 4u
+
 /* $177F8. Three long arguments of which it reads the low word of each:
  * the row, the column and the probe direction. The answer is a word,
  * which is why $26938 stores it with `move.w`.

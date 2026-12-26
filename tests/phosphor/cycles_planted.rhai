@@ -1388,12 +1388,19 @@ let rows = [
         "from": 9040, "args": [0x400018, 3],
     },
     #{
-        /* The trackball impulse. ATTRACT CANNOT REACH IT - its one
-         * call site is behind `primary`, and attract has nobody at
-         * the controls - but PLANTING DOES NOT NEED REACH. The
-         * routine reads the gdelta pair and rewrites the velocity on
-         * every call, so this is a real reading of a routine no row
-         * can cover. */
+        /* The SLOPE PUSH, and the row used to call it the trackball
+         * impulse. The pair it reads is the GROUND GRADIENT $1CC62
+         * writes from four corner heights of the grid, which
+         * tools/memmap.py has said all along; nothing here reads an
+         * input at all. The row was dormant, so the wrong name cost
+         * nothing until the routine was substituted.
+         *
+         * ATTRACT CANNOT REACH IT, and the reason is the master word
+         * rather than the controls: $121B8 gates the one call site on
+         * the slot being a player AND on $400390 not being 1, and 1 is
+         * attract. PLANTING DOES NOT NEED REACH. The routine reads the
+         * pair and rewrites the velocity on every call, so this is a
+         * real reading of a routine no row can cover. */
         "name": "25DF6", "at": 0x25DF6, "shim": "rom3_25df6",
         "from": 9040, "args": [0x400018],
     },
