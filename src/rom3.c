@@ -59,6 +59,7 @@
 #include "sndcue.h"
 #include "spawnpoint.h"
 #include "input.h"
+#include "countdown.h"
 
 /* The linker script's ENTRY, which this image has no use for: nothing
  * starts here, every shim is called from outside. It is first so that
@@ -818,6 +819,16 @@ void rom3_26c78(void);
 __attribute__((section(".rom3_shim"))) void rom3_26c78(void)
 {
     sis_pulse_fast_step();
+}
+
+/* $28C38: one pointer argument and an answer in D0. Both its call
+ * sites are inside $28A96, which is still Atari's, so the entry patch
+ * is what carries this for now. */
+int32_t rom3_28c38(struct sis_timer *t);
+
+__attribute__((section(".rom3_shim"))) int32_t rom3_28c38(struct sis_timer *t)
+{
+    return sis_timer_tick(t);
 }
 
 /* $14BCE: no arguments, the answer in D0. Its one call site is $14C6C

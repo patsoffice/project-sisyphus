@@ -1810,6 +1810,52 @@ let rows = [
                 [0x400089, 0x04], [0x400031, 0x00],
                 [0x40016B, 0x04], [0x400113, 0x01]],
     },
+    #{
+        /* $28C38, planted on a timer staged in scratch rather than on
+         * either of the two the game keeps. The record is the whole
+         * input, so where it lives says nothing about the cost, and a
+         * staged one is the only way to choose WHICH of the three
+         * paths is measured.
+         *
+         * THE EXPENSIVE PATH IS THE ONE IN SIXTY, and that is what
+         * this arms: both prescalers at 0, so the call carries both
+         * stages and moves the seconds word. The other fifty-nine
+         * calls decrement one byte and return, which is a real cost
+         * but not the one a port can get wrong expensively.
+         *
+         * THE ARM IS WORTH FOUR CYCLES HERE AND THAT WAS MEASURED,
+         * NOT ASSUMED. Removing it reads 213 against 213 rather than
+         * 209 against 213, because the snapshot holds ZEROS at
+         * $401200: unarmed the call already takes the full-carry path,
+         * and all the arm changes is putting the seconds word above
+         * zero so the measured tick is an ordinary second rather than
+         * the expiring one, which is one `ori` more.
+         *
+         * IT IS KEPT FOR A DIFFERENT REASON THAN COST. The row would
+         * otherwise be measuring whatever the movie happened to leave
+         * at a scratch address, which is a property of the warmup
+         * frame and not of the routine: moving `from` would silently
+         * change which of the three paths this reports. Every byte is
+         * armed, the two reserved ones included, so the input is
+         * stated rather than inherited.
+         *
+         * WHICH ALSO MEANS THIS ROW CANNOT BE THE TEETH FOR THE STOP
+         * SENTINEL OR THE PRESCALER BOUNDARIES. A cost row reports a
+         * number; diff_28c38 is what fails on those, and it does.
+         *
+         * AND IT IS THE ONLY ROW THAT COSTS THE REAL TICK. The
+         * ab_cycles row on this routine reads 63 cycles on all twelve
+         * calls with ZERO SPREAD, because the recording's live record
+         * is one in sixty and the other is disabled: what it times is
+         * the stop sentinel, five instructions and a return. A ratio
+         * from that says nothing about the arithmetic, which is why
+         * this row exists for a routine that already has one. */
+        "name": "28C38", "at": 0x28C38, "shim": "rom3_28c38",
+        "from": 600, "args": [0x401200],
+        "arm": [[0x401200, 0x00], [0x401201, 0x64],
+                [0x401202, 0x00], [0x401203, 0x5A],
+                [0x401204, 0x00], [0x401205, 0x5A]],
+    },
 ];
 
 let ONLY = "";

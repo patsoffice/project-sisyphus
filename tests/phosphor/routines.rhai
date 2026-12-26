@@ -388,9 +388,27 @@ fn routines(AT, LEN) {
         // showing $4 where the control shows $3, then $3 against $2,
         // all the way down. Pairing on the record's incoming state
         // lines the phases up and compares like with like.
+        //
+        // WHAT SIXTY CALLS CANNOT REACH, measured by breaking the port
+        // four ways and watching which rows failed. The sixths reload
+        // and the stop sentinel are caught here, on calls 26 and 0.
+        // The TENTHS RELOAD IS NOT: sixty calls hold exactly one
+        // tenths carry, and a wrong reload only shows on the carry
+        // AFTER it, which is sixty calls further on. Nor is the
+        // EXPIRING TICK: the live record's word starts at $3C, so -1
+        // is an hour of calls away and `answer: true` never sees a 3.
+        // Changing 3 to 1 passes this row.
+        //
+        // SO THIS ROW IS NOT THE WHOLE GATE AND MUST NOT BE READ AS
+        // ONE. diff_28c38 fails on both of those and on the sign of
+        // the expiry test, and test_countdown's sixty-call runs are
+        // what pin the stages multiplying to sixty. A longer warmup
+        // would not fix it either: the second tenths carry is reached,
+        // but expiry needs the word at 0 and nothing in the recording
+        // runs a clock down.
         "name": "28C38",
         "control": 0x28C38,
-        "port": "sis_28c38",
+        "port": "sis_timer_tick",
         "nargs": 1,
         "inputs": [],
         "before": [[0, 6]],

@@ -1355,6 +1355,21 @@ CELLS = [
         "$40039C.",
     ),
     (
+        "sis_countdown",
+        0x40039E,
+        6,
+        RAM,
+        "The global bonus countdown: a struct sis_timer, which is a "
+        "seconds word and two prescalers. SIX BYTES FROM TWO "
+        "DIRECTIONS - $28A96 hands $40039E to $28C38, which reads a "
+        "word at +$0 and bytes at +$2 and +$4, and the same routine "
+        "writes $FF to $4003A2 when the clock expires, which is this "
+        "record's +$4 and that type's stop value. The length is also "
+        "what the map had left: sis_ram_3a4 begins exactly here plus "
+        "six. Also read by $10D7A, $147D8 and $11D0A and written by "
+        "the three round drivers that own those.",
+    ),
+    (
         "sis_ram_3a4",
         0x4003A4,
         1,
@@ -2852,6 +2867,20 @@ RECORDS = [
     ),
     (
         None,
+        "sis_countdown",
+        "sis_timer",
+        1,
+        None,
+        "The global bonus countdown, one record and not an array. NO "
+        "TYPE TAG and NO POINTER TABLE: $28A96 names this address as a "
+        "literal at $28BF6 and the only other instance is reached as "
+        "an offset inside a player record, so nothing indexes a table "
+        "of these. The SECOND instance is why the type exists at all; "
+        "this row is what binds it, and the player record will carry "
+        "the same type at +$6A when $28A96 lands.",
+    ),
+    (
+        None,
         "sis_inputdbnc",
         "sis_dbnc",
         1,
@@ -3482,6 +3511,8 @@ CELL_VARS = {
     # them separately would drop that, and a byte array made the port
     # index 0, 2 and 4 with the layout spelled out at every use.
     "sis_inputdbnc": ("rec", "struct sis_dbnc"),
+    # The global bonus countdown, as the record $28C38 is handed.
+    "sis_countdown": ("rec", "struct sis_timer"),
     # $14966 saves both position longs here before a provisional move
     # and reads them back when the arc changed, with move.l either way.
     "sis_save_x": ("u32",),
@@ -3817,6 +3848,10 @@ LIVE_RECORD_STRUCTS = frozenset(
         # all three bytes are absolutes in its own instruction stream.
         # Added with that port, per the note above.
         "sis_dbnc",
+        # $28C38 is the routine that reads it, and it reads TWO of
+        # them: the global at sis_countdown and the one inside each
+        # player record at +$6A. Added with that port.
+        "sis_timer",
     }
 )
 
@@ -4843,6 +4878,8 @@ def emit_recmap(path):
         '#include "../src/bios.h"',
         # input.h for struct sis_dbnc, which sis_inputdbnc now is.
         '#include "../src/input.h"',
+        # countdown.h for struct sis_timer, which sis_countdown is.
+        '#include "../src/countdown.h"',
         "",
     ]
     cells = {name: (addr, length) for name, addr, length, _, _ in CELLS}
