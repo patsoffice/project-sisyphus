@@ -1,8 +1,13 @@
-// diff_10504.rhai - ROM-vs-C differential for the round-prep half
-// of $10504, $1050C to $1079C, ported as sis_round_prep. Stages
+// diff_10504.rhai - ROM CHARACTERIZATION for the round-prep half of
+// $10504, $1050C to $10600. Not a differential any more, whatever the
+// name says: $10504 is not substituted, so what this pins is what
+// Atari's code does, against expectations read off the board's own
+// ROM. That is worth keeping and is not a port check. Stages
 // the round with garbage in every cell the prep clears, runs the
-// entry, and asserts the cells, both halves of the quiet-round
-// gate, the count byte, and the number of frames the prep waits.
+// entry, and asserts those cells, the $400408 address store and the
+// $11AC2 gate with its 66-word extent. The quiet-round gate, the
+// count byte and the frame count are NOT asserted here and never
+// were: they are past $10600, which is where this stops.
 // Throws on mismatch.
 //
 // Usage:
@@ -23,9 +28,18 @@
 // of the prep - the quiet-round gate, the 68-step scroll
 // schedule, the count byte and the slot-word loop - is pinned in
 // the host suite instead, where the leaves are staged inert, and
-// all of it is mutation-checked there. Reaching it on the board
-// needs a differential that boots the game first, filed as
-// project-sisyphus-fjs6.
+// all of it is mutation-checked there.
+//
+// THE BOOT APPROACH NOW EXISTS AND THIS FILE STILL DOES NOT USE IT.
+// h::plant_live boots first and leaves interrupts on, which releases
+// the $28DEA spin and lets the real handler pet the watchdog;
+// measured, $10504 then runs its full seven frames and reaches
+// $1079C, the target this file could not get to. What stops the
+// extension is not the machine any more: $10504 IS NOT SUBSTITUTED.
+// sis_round_prep went to old-ports/round.c with the port it belonged
+// to, so every assertion past here would compare Atari against
+// Atari and pass for that reason. The stretch above still pins what
+// the ROM does; widening it waits on the routine being ported again.
 
 import "mach" as h;
 

@@ -134,3 +134,51 @@ fn plant(m, sp, entry, label, bound, args) {
     check_clean(m, label);
     m.regs(0)["D0"]
 }
+
+// Plant one call on a BOOTED machine with interrupts LEFT ON, for a
+// routine that waits on the VBLANK handler and therefore cannot
+// return under plant() above.
+//
+// WHY THE OTHER ONE CANNOT DO THIS, and why this one is not simply
+// better. plant() masks with sr $2700 so handlers cannot change RAM
+// around the fixture, which is the right default: it makes the
+// compared state the routine's own. A routine that ends on $28DEA
+// then never returns, because $28DEA clears the tick and spins until
+// the handler sets it. Unmasking was tried on a machine that was
+// never booted and faults instead, in the Slapstic window, because
+// the handler's tables hold reset garbage.
+//
+// BOOTING FIRST IS WHAT MAKES UNMASKING SAFE, measured both ways on
+// the modified set at frame 600:
+//
+//   sr $2700, booted   $28DEA parks at $034666 for frames 601-606
+//                      and the WATCHDOG RESETS THE BOARD in 607
+//   sr $2000, booted   returns to the trap in 115,258 cycles,
+//                      0 faults, 2 interrupts
+//
+// The watchdog is handled by the same change rather than separately:
+// the real handler pets $880001 every frame it runs, so a live plant
+// needs no budget() and is not bound by its eight frames. $10504,
+// which budget() could never carry, runs its full seven frames this
+// way.
+//
+// THE COST IS THAT THE HANDLER'S WRITES ARE IN THE WINDOW. Two
+// interrupts landed inside the call above, so any cell the handler
+// touches is not evidence about the routine: assert cells the
+// routine owns, and do not use this to compare a whole RAM band.
+// check_clean still holds, because it excludes interrupts and a
+// fault would still throw.
+fn plant_live(m, sp, entry, label, bound, args) {
+    poke32(m, sp, 0x400160);
+    let i = 0;
+    while i < args.len() {
+        poke32(m, sp + 4 + i * 4, args[i]);
+        i += 1;
+    }
+    m.set_reg(0, "sr", 0x2000);
+    m.set_reg(0, "a7", sp);
+    m.set_reg(0, "pc", entry);
+    m.run_until(0, 0x400160, bound);
+    check_clean(m, label);
+    m.regs(0)["D0"]
+}

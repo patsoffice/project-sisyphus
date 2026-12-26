@@ -372,7 +372,8 @@ endef
 TESTS = test_acid test_actor test_anim test_spawnpoint test_attract test_enemy test_birds \
 	test_marble test_setup test_heightfield test_orient test_proximity \
         test_region test_sight test_sndcue test_rng test_score test_drive \
-        test_mini test_script test_palette test_rlink test_bump
+        test_mini test_script test_palette test_rlink test_bump \
+        test_display_mob
 
 check: $(MEMMAP_C) $(addprefix run-,$(TESTS))
 ifeq ($(strip $(TESTS)),)
@@ -523,6 +524,15 @@ $(BUILD)/test_drive: tests/test_drive.c src/drive.c src/display_mob.c \
 	src/romdata.c | $(BUILD) $(ROMDATA_SRC)
 	$(call hostlink)
 
+# THE LIST RESET LINKS $1B12A WITH IT, because the box is the witness
+# that says the slot was freed before it was boxed: stubbing it would
+# leave the order unobservable, which is the one thing about $28CA6 no
+# board gate can see. src/romdata.c comes with the file for the arms of
+# $1B12A this suite does not enter.
+$(BUILD)/test_display_mob: tests/test_display_mob.c src/display_mob.c \
+	src/romdata.c | $(BUILD) $(ROMDATA_SRC)
+	$(call hostlink)
+
 # THE SCRIPT INTERPRETER needs the cue table and nothing else. Its two
 # walks reach sis_slots, which is a variable; the registration and the
 # kill it forwards to are stubbed, each having its own groups in the file
@@ -661,7 +671,8 @@ PHOSPHOR_CHECKS = boot_600f level_vectors sight_1800f diff_prox \
 	diff_28a96 diff_bios_472a diff_28972 diff_28788 \
 	diff_10116 diff_1abd4 diff_1aa38 diff_1ad54 diff_1a444 \
 	diff_16ec6 diff_4790 diff_11428 diff_2a24 diff_11654 \
-	diff_11452 diff_12186 diff_10fce diff_1101e diff_40d8 diff_1464a
+	diff_11452 diff_12186 diff_10fce diff_1101e diff_40d8 diff_1464a \
+	diff_28ca6
 
 check-phosphor: $(addprefix check-phosphor-,$(PHOSPHOR_CHECKS))
 
