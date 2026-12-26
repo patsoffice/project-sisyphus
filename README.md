@@ -71,20 +71,32 @@ than reapplied by analogy. A new case gets its own paragraph.
 
 [marble-love](https://github.com/magno73/marble-love) is an MIT-licensed
 TypeScript reimplementation of Marble Madness built from ROM
-disassembly, Ghidra analysis, and differential testing against MAME. We
-treat it as a behavioral reference: its outputs check our work, while
-its code and comments are never ported, quoted, or pasted here. No
-reference code has been adapted into this tree; if that ever changes,
-the adapted code keeps its MIT attribution. MIT terms are compatible
-with this repo's GPLv2.
+disassembly, Ghidra analysis, and differential testing against MAME.
+
+**It WAS a pinned submodule at `reference/marble-love` and it is gone.**
+Over the life of the port it prompted a handful of ROM checks and
+supplied nothing that Ghidra and Phosphor did not have to confirm
+anyway, so it was not carrying its keep. Notes under `docs/` that credit
+it for a lead stand on the ROM verification done at the time, not on the
+citation.
+
+**No reference code has ever been adapted into this tree**, and the rule
+outlives the checkout: read such a project's docs and vectors as the
+QUESTION, never the answer. Verify in Ghidra and Phosphor, write all C
+from that verification, and never port its code, quote its comments or
+paste from it. If that ever changes, the adapted code keeps its MIT
+attribution; MIT terms are compatible with this repo's GPLv2.
 
 ## Target hardware
 
 - CPU: Motorola 68010 at 7.159 MHz. Display 336x240, 256 colors.
 - Program ROM `$000000-$07FFFF` (512 KB). Work RAM `$400000-$401FFF`
   (8 KB).
-- Never touch the Slapstic window `$080000-$087FFF`; any access arms
-  the bank-switching chip.
+- The Slapstic window is `$080000-$087FFF`, where an access drives the
+  bank-switching FSM. This is a fact about the board and NOT a
+  constraint on the C: the chip is transparent to us, a banked read is
+  an ordinary read, and no port has been blocked by it. See
+  `docs/hw-seam-audits.md`.
 - Kick the watchdog (`$880001`) regularly or the board resets.
 
 See [project-skyhook](../project-skyhook) for the homebrew System 1
@@ -124,8 +136,9 @@ on any nonzero script exit. No network is needed at test time.
 Two make variables control the run, both overridable:
 
 - `PHOSPHOR_SCRIPT`: the script runner, default `phosphor-script`
-  on `PATH`. Build it once from the sibling checkout with
-  `cargo install --path tools/script`.
+  on `PATH`. Build it once from inside the sibling phosphor checkout
+  with `cargo install --path tools/script`, a path in THAT repo and not
+  in this one, which has no `tools/script`.
 - `MAME_ROMS`: the directory holding the `marblemadness` set
 
 The runner stays out of this flake on purpose: the sibling repo
@@ -835,87 +848,74 @@ a source file.
 
 ## Status
 
-**Porting is essentially done; substitution is the work now.**
-219 of the cartridge's 221 ROM routines are ported to C
-(99.1%), 207 of them ROM-verified against the board (94.5% of
-ported), with a host-test harness of 5,168 checks under
-`make check` and 220 ROM differentials under
-`make check-phosphor`. Ghidra's inventory also lists 119
-motherboard BIOS routines below `$10000`; fifteen are modelled
-in `src/bios.c` and none are counted here, since that seam is
-not work the cartridge owes.
+**The game runs on Atari's ROM with 93 routines replaced by ours, and
+plays through to the final level.** Every number below is printed by a
+command, named beside it, because a count written into a document is
+wrong by the next commit.
 
-Nothing in that count is partial: `$10504`, the round-setup
-driver and the largest routine ported so far at 768
-instructions, is complete across all five of its phases.
+| what | now | command |
+|---|---|---|
+| cartridge routines | 222, of which 93 substituted | `make frontier` |
+| ROM3 closure | 97 routines | the same |
+| frontier | 6 on the boundary: 2 cartridge, 4 motherboard | the same |
+| substitutable, not done | 120 | `make candidates MAME_ROMS=...` |
+| ROM3 image | 36,808 bytes of text, 14 of bss | `m68k-none-elf-size build/rom3.elf` |
+| host tests | 23 binaries | `make check` |
+| ROM differentials | 202 | `make check-phosphor MAME_ROMS=...` |
+| snapshot-call oracle | 75 routines, 1,718 probes | `make check-effects MAME_ROMS=...` |
+| paired live calls | 12 routines, 613 calls | `make check-sub MAME_ROMS=...` |
+| planted cost rows | 85 routines | `make check-cycles-planted MAME_ROMS=...` |
 
-**The live number is 97 redirects.** A ported routine still
-runs Atari's code until it is *substituted* -- a shim in
-`src/rom3.c` whose name carries the ROM address, which the
-build turns into a JMP at the original entry. 97 are
-substituted today and ROM3 occupies 44,022 bytes of its 128K.
-`make candidates` reports 58 substitutable routines not yet
-done, which is the real backlog; the gap between 219 ported
-and 97 substituted is not a correctness hole, because an
-unsubstituted entry is Atari's own code still running.
+**THIS REPLACED A COUNT OF "219 of 221 ROM routines ported (99.1%)".**
+That was true of a different port, the one now in `old-ports/`, which
+was abandoned rather than finished: it had accumulated context structs
+of addresses, `mem` bases and byte blobs where fields belonged, and
+writing each routine again from the ROM turned out cheaper than
+cleaning that up. The current port started from zero substituted
+routines and the count above is its own. Treat any figure in `docs/`
+that implies near-completion as belonging to the old one.
 
-Two routines remain unported, and the rest of the cartridge
-count is closed.
+There is also no longer a gap between "ported" and "substituted". A
+routine now arrives as one change: the C, its shim in `src/rom3.c`, its
+differential, and its row in the board tables, gated together. The old
+port could port a routine and leave it unsubstituted for months, which
+is what that 219-against-97 gap was.
 
-The cartridge is compiled at `-Os`. At `-O2` the expansion was
-about 2.6x and the image had filled 122K of 128K with 40% of
-the routines ported, which would not have left room for the
-rest. Frame timing on a real 68010 is unmeasured either way.
+**THE DENOMINATOR IS THE CARTRIDGE AND NOTHING ELSE.** Ghidra's list
+holds 341 functions, but 119 of them are the motherboard BIOS below
+`$10000`, which the cartridge does not owe: `src/bios.h` declares the 22
+the port calls and the rest are the board's. (This file said "fifteen"
+until 2026-12-26; `grep -c 'bios_[a-z_]*(' src/bios.h` says otherwise.) `make frontier`
+reported "341 entries, 93 substituted" until 2026-12-26, dividing by 119
+routines nobody will ever substitute, and now prints the split. The one
+count still unreconciled is small and recorded in
+`docs/decomp-inventory.md`: Ghidra's MCP reports 344 functions against
+that file's 348, and nobody has found which pass differs.
 
 | Area | State | Next |
 |---|---|---|
-| Boot and cartridge | Done | Keep green |
-| Porting to C | 219 of 221 | Close the last two |
-| Substitution into ROM3 | 97 redirects | The 58 candidates |
-| Display pipeline | Builder and seeder verified | Board behaviour |
-| Sound | Triggers ported | Real driver delivery |
-| Validation | Done | Keep green |
+| Runs on the board's ROM | Yes, to the final level | Keep green |
+| Substitution | 93 of the inventory | The 120 candidates |
+| Board oracles | Three gates, all armed | Rows for new routines |
+| Display pipeline | `$26F3E` still Atari's | It is 4,818 bytes |
+| Sound | Triggers only | Real driver delivery |
 | Hardware | Open | Nothing has run on a board |
 
-What is left is not bulk. Reusing existing assets removes the
-asset side entirely -- level data, graphics and sound ROMs all
-come from the originals -- and the foundations are finished:
-bootable image, checksum pipeline, host harness, the slot
-update path, the display chain, the respawn chain and the
-`$29CCE` collision family. What remains is integration risk:
-the sound driver's real delivery, and a physical board, where
-Slapstic banking, the 6502 sound board and interrupt timing can
+What is left is not bulk on the asset side: level data, graphics and
+sound ROMs all come from the originals, and the game boots and plays.
+What remains is routine-by-routine substitution plus integration risk,
+where the 6502 sound board and interrupt timing on real hardware can
 each hide a week.
 
-**The shape of the remaining work is contexts, not code.** Most
-of the 58 candidates are ported routines whose C signature
-still takes a `uint8_t *mem`, a slot offset and a wiring struct
-where the machine takes one or two arguments. Those surplus
-arguments are the routine's own instruction literals threaded
-in from outside, and they are what stops a shim: a context that
-embeds a struct by value cannot be statically initialised in
-ROM3, and a struct assignment lowers to `memcpy`, which the
-cartridge has no libc to resolve. Converting a routine to take
-records and reach named cells is therefore the substitution
-work, not preparation for it.
-
-Treat the counts as a midpoint with wide error bars rather than
-a schedule: the port is nearly complete, the substitution is
-mechanical but not small, and the board is unmeasured.
-
-The image constraint that forced the `-Os` move is worth
-knowing about: the data run at `$1D35F-$251DD` splits the
-image and two of the four checksum fixups split it again, so
-the 128K is really four holes - `$100C0-$17FFD`,
-`$18000-$1D35B`, `$251DE-$27FFD` and `$28000-$2FFFD`. `ld`
-fills an output section and then errors rather than spilling
-into the next hole, so `sys1.ld` has to say which objects live
-in which, and a new translation unit lands in the last hole's
-catch-all until it is given one. Free space is fragmented
-rather than contiguous: `$10504` is split across two objects
-from when space was tight, and the level data sits in the
-first hole because that is the only one with a contiguous
-10,640 bytes. With 56K free that pressure is off for now.
+**The cartridge link is excluded and out of space, deliberately.** An
+earlier architecture built a standalone 128K image, and the four
+checksum fixups plus the data run at `$1D35F-$251DD` split it into four
+holes that `ld` fills one at a time rather than spilling between. That
+build is not in the Makefile now, because substituting into Atari's own
+image does not need it. `src/crt0.S`, `sys1.ld` and `tools/checksum.py`
+are the leftovers; `docs/hw-seam-audits.md` records what still binds
+from that era, which is the BIOS checksum that `tools/substitute.py`
+maintains on every patch.
 
 ## License
 

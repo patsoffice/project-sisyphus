@@ -96,6 +96,11 @@ def declared():
 # this project does not re-port; the frontier lists those entries apart
 # from the work for that reason.
 MOTHERBOARD_TOP = 0x8000
+# The cartridge image starts here; everything below is the motherboard.
+# MOTHERBOARD_TOP above partitions the CURRENT inventory identically,
+# since it holds nothing in $8000-$FFFF, but the cartridge base is the
+# boundary that stays right if a BIOS routine ever turns up in that gap.
+CARTRIDGE_BASE = 0x10000
 
 BIOSABI = os.path.join(SRC, "biosabi.h")
 BIOS_THUNK_RE = re.compile(r"#define\s+BIOS_THUNK_[0-9A-Fa-f]+\s+0x([0-9A-Fa-f]+)u")
@@ -179,7 +184,18 @@ def frontier_of(owned, callees):
 
 
 def report_frontier(inventory, owned, callees, indirect):
-    print(f"{len(inventory)} entries in the inventory, {len(owned)} substituted\n")
+    # THE DENOMINATOR IS THE CARTRIDGE, NOT THE INVENTORY. Ghidra's list
+    # carries the motherboard BIOS too, and those are not work: this
+    # printed "341 entries, 93 substituted" for months, dividing by 119
+    # routines nobody will ever substitute. The cartridge is what the
+    # port owes, so that is the ratio. Same correction as the frontier
+    # report below, which used to count BIOS entries as boundary work.
+    cart = {a for a in inventory if a >= CARTRIDGE_BASE}
+    bios = len(inventory) - len(cart)
+    print(
+        f"{len(cart)} cartridge routines, {len(owned)} substituted; "
+        f"{bios} motherboard BIOS routines are not work\n"
+    )
     for a in sorted(owned):
         out = sorted(callees.get(a, ()))
         shown = (
