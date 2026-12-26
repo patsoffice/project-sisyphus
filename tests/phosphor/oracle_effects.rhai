@@ -1839,6 +1839,27 @@ let rows = [
         "density": "40 probes from frame 9040; 2 calls wrote nothing",
     },
     #{
+        // $198BC, the turn. NOT ITS SIBLING'S WINDOW, which is the whole
+        // story of the row: 9040 covers $19692 because that is mode 0's
+        // tail and the records are in mode 0 there, and it reported NO
+        // CALL THAT WRITES for this one. $198BC hangs off $1973C, mode
+        // 1's head, so it runs where the chase runs: from 9621.
+        //
+        // WHAT IT WRITES IS THE HEADING AND THE VELOCITY, and nothing
+        // else survives the call: the position goes back where it came
+        // from on every exit, so a port that left the probe's position
+        // behind shows up here as a write the ROM does not make rather
+        // than as a value that differs.
+        "name": "198BC",
+        "at": 0x198BC,
+        "port": "sis_mini_turn",
+        "nargs": 1,
+        "movie": "all_levels",
+        "from": 9600,
+        "probes": 40,
+        "density": "40 probes from 9600, every one of them writing",
+    },
+    #{
         // Mode 1's head, the chase. Its own writes are one byte, the
         // heading, but the comparison reaches a great deal further than
         // that: $198BC runs below it on both sides and steps the record
@@ -2136,7 +2157,7 @@ let rows = [
         //           guess at a frame.
         "name": "19976",
         "at": 0x19976,
-        "port": "sis_stepvel",
+        "port": "sis_mini_step",
         "nargs": 1,
         "movie": "all_levels",
         "from": 9040,

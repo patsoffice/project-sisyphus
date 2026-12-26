@@ -413,6 +413,105 @@ void sis_mini_steer(struct sis_mini_rec *rec)
     rec->pos_y.all = py;
 }
 
+/* $198BC, tagged for tools/audit.py (FUN_000198bc).
+ *
+ * TURN WITHOUT MOVING. $19692 above and this one are the same search
+ * written twice, and the difference is in the name: $19692 leaves the
+ * creature pointing somewhere it can go and this one only CHOOSES the
+ * heading, restoring the position on every exit. Its one caller is the
+ * chase at $1973C, which has just written a heading at the player and
+ * wants the nearest one to it that is not into a wall.
+ *
+ * THREE THINGS SEPARATE IT FROM $19692, and all three are in the five
+ * instructions at $198FC to $19936:
+ *
+ *   - $19900 is `subq.b #4,(0x26,A2)`, a BYTE subtract in the record
+ *     with no mask, so a facing of 0 becomes $FC. Nothing reads it in
+ *     that state: the first thing the loop does is add the turn and
+ *     mask, and $FC + 4 masked is 0 again, which is the point.
+ *   - $19932 compares the turned facing against the ENTRY one, saved in
+ *     D4 before the subtract, and skips the probe when they match. That
+ *     is what the back-up by four is for: without it a kind 8 would
+ *     spend its first attempt re-testing the heading the caller just
+ *     found blocked.
+ *   - the budget is NINE at $19954, not twelve.
+ *
+ * THAT MIDDLE ONE IS NOT OBSERVABLE IN STATE, and it is only honest to
+ * say so where the claim would otherwise be read off the comment. The
+ * heading it skips has just been found blocked at the same position, so
+ * probing it again returns the same answer and the attempt that follows
+ * overwrites what the probe wrote. Removing the test leaves all 75
+ * board vectors and the whole host file passing. What it costs is two
+ * calls, which a cycle count would show and no gate can fail on. The
+ * other two differences fail the board vectors when removed, and so do
+ * the restore inside the loop, the clear on the exhausted path and the
+ * turn being 1 for a kind 7.
+ *
+ * WHICH LEAVES A KIND 8 WITH TWO PROBES, not three. Its attempts land
+ * on counter values 0, 4 and 8, the first of those is the skipped one,
+ * and the counter stops at 9: so it tries the heading four round and
+ * the one eight round, and never twelve. A kind 7 turns on every
+ * attempt and gets eight probes, three below the entry heading and five
+ * above, with the entry itself skipped in the middle.
+ *
+ * THE VELOCITY IS THE ONE THING IT DOES LEAVE BEHIND, from whichever
+ * probe's step ran last, which is $19976's doing rather than this
+ * routine's. On the exhausted path $19960 clears the pair. */
+void sis_mini_turn(struct sis_mini_rec *rec)
+{
+    uint32_t px;
+    uint32_t py;
+    uint8_t turn;
+
+    /* $198C4: the same stopped marker $19692 tests. */
+    if (rec->facing == 0x10u) {
+        return;
+    }
+
+    px = rec->pos_x.all;
+    py = rec->pos_y.all;
+    turn = rec->kind == 7 ? 1u : 4u;
+
+    sis_mini_step(rec);
+    if (sis_mini_blocked(rec) != 0) {
+        /* $198FC saves the entry heading in D4 before $19900 backs it
+         * up, which is the only reason the two can be compared later. */
+        uint8_t was = rec->facing;
+        uint8_t n = 0;
+
+        rec->facing = (uint8_t)(rec->facing - 4u);
+
+        for (;;) {
+            if (rec->kind == 7 || (n & 3u) == 0u) {
+                rec->pos_x.all = px;
+                rec->pos_y.all = py;
+                rec->facing =
+                    (uint8_t)((uint8_t)(rec->facing + turn) & 0x0Fu);
+
+                /* $19932: the heading the caller came in with has
+                 * already been found blocked, so it is not retried. */
+                if (rec->facing != was) {
+                    sis_mini_step(rec);
+                    if (sis_mini_blocked(rec) == 0) {
+                        break;
+                    }
+                }
+            }
+
+            n = (uint8_t)(n + 1u);
+            if (n == 9u) {
+                rec->facing = 0x10u;
+                rec->vel_y.all = 0;
+                rec->vel_x.all = 0;
+                break;
+            }
+        }
+    }
+
+    rec->pos_x.all = px;
+    rec->pos_y.all = py;
+}
+
 /* A WORD ABSOLUTE VALUE, spelled the way the ROM spells it. $1976E
  * zero-extends the word into a long, negates the LONG, and keeps the low
  * word, which is a 16-bit negation and wraps for $8000 exactly as this
@@ -685,5 +784,5 @@ void sis_mini_chase(struct sis_mini_rec *rec)
         }
     }
 
-    sis_rom_198bc(rec);
+    sis_mini_turn(rec);
 }

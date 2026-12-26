@@ -600,11 +600,22 @@ rom3_1953e(struct sis_mini_rec *rec)
     sis_mini_face(rec);
 }
 
+/* $198BC: one mini record at $1C(SP) in the ROM, which pushes six
+ * registers; a shim entered by the patch sees it at $4(SP) like any
+ * other. ONE CALL SITE, $198AE inside our own $1973C, so this patch is
+ * for completeness and for the planted gates. */
+void rom3_198bc(struct sis_mini_rec *rec);
+
+__attribute__((section(".rom3_shim"))) void
+rom3_198bc(struct sis_mini_rec *rec)
+{
+    sis_mini_turn(rec);
+}
+
 /* $19976: one mini record at $4(SP). FOUR CALL SITES, $196BC and $19702
  * inside our own $19692 and $198E6 and $1993C inside $198BC, which is
- * still Atari's. That last pair is why this patch earns its place
- * rather than being for completeness: until $198BC is ours, two of the
- * four calls arrive here from the ROM. */
+ * ours too now, so all four are C calling C. The patch stays for the
+ * planted gates, which enter through this symbol. */
 void rom3_19976(struct sis_mini_rec *rec);
 
 __attribute__((section(".rom3_shim"))) void

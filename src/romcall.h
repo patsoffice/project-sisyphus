@@ -139,19 +139,6 @@ static inline void sis_rom_26f3e(void)
  * both searches turn around. Each takes one mini record pushed bare. */
 struct sis_mini_rec;
 
-/* $198BC, THE SEARCH AGAIN WITH A NINE-ATTEMPT BUDGET. 186 bytes, the
- * same loop as $19692 around the same two callees, with two
- * differences: it backs the heading off by 4 before the first retry, so
- * the turns sweep around the heading the chase picked rather than away
- * from it, and it skips an attempt whose turned heading equals the one
- * it started from.
- *
- * One call site, $198AE, at the end of the chase. */
-static inline void sis_rom_198bc(struct sis_mini_rec *rec)
-{
-    SIS_ROM_FN(0x198BCu, void (*)(struct sis_mini_rec *))(rec);
-}
-
 /* THE ACTOR STATE MACHINE'S REMAINING ROM CALLEES. $15148 is ours, in
  * actor.c, and these four are what its arms still reach. Each takes one
  * actor record pushed bare, except where the comment says otherwise. */
@@ -221,7 +208,6 @@ void sis_rom_15670(struct sis_actor_rec *rec);
 void sis_rom_14dec(struct sis_actor_rec *rec);
 void sis_rom_25e7c(struct sis_actor_rec *rec, int32_t op);
 struct sis_mini_rec;
-void sis_rom_198bc(struct sis_mini_rec *rec);
 struct sis_player_rec;
 
 #endif /* __m68k__ */

@@ -82,4 +82,14 @@ int32_t sis_mini_wall(int16_t x, int16_t y);
  * Four call sites, two in $19692 and two in $198BC. */
 void sis_mini_step(struct sis_mini_rec *rec);
 
+/* $198BC. TURN WITHOUT MOVING: pick the nearest heading to the one the
+ * record already holds that it can actually step along, and restore the
+ * position on every exit. The velocity is left from the last probe, or
+ * cleared when none of the nine attempts finds one.
+ *
+ * $19692's sibling, and the differences are the back-up by four, the
+ * entry heading being skipped, and a budget of nine. One call site, the
+ * chase at $1973C. */
+void sis_mini_turn(struct sis_mini_rec *rec);
+
 #endif /* SISYPHUS_MINI_H */

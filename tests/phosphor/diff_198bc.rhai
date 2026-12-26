@@ -1,5 +1,5 @@
 // diff_198bc.rhai - ROM-vs-C differential for the $198BC
-// nine-try placement search, ported as sis_retry9. Stages an
+// nine-try placement search, ported as sis_mini_turn. Stages an
 // enemy slot and the collision map, calls the entry, then
 // asserts the facing index, the velocity pair and that the
 // position was restored. Throws on mismatch.
@@ -16,17 +16,23 @@
 // draws in this family are in $1960E.
 //
 // This is $19692's smaller sibling and the two differ in three
-// ways, all of which this script pins against diff_19692.rhai:
+// ways. TWO OF THEM THIS SCRIPT PINS against diff_19692.rhai:
 //
 //   the budget is 9, not 12
 //   $19900 does "subq.b #4,(+$26)" BEFORE the loop, as a BYTE
 //     with no mask, so a facing of 0 becomes $FC; the first
 //     turn then brings it back to 0
-//   $19932 compares the turned facing against the SAVED start
-//     with cmp.b and skips the step when they match - which is
-//     exactly what makes that first wrapped-around turn a
-//     no-op instead of a wasted retest of the direction already
-//     known to be blocked
+//
+// AND THE THIRD IT DOES NOT, which the header claimed for a
+// while and no vector ever backed. $19932 compares the turned
+// facing against the SAVED start and skips the step when they
+// match, sparing a retest of the heading the entry probe has
+// just found blocked. Re-probing it returns the same answer at
+// the same position and the next attempt overwrites what the
+// probe wrote, so the skip CANNOT BE SEEN IN STATE: removing
+// the test leaves all 75 vectors here and all of test_mini.c
+// passing. It is worth two calls, and cycles are the only thing
+// that would show it. src/mini.c says the same above the port.
 //
 // Everything else matches $19692: a facing of $10 returns at
 // once, an open first cell returns with the facing unchanged,
@@ -153,6 +159,13 @@ fn check(m, label, px, py, facing, sub) {
     }
     want
 }
+
+// THE PATCHED CHIPS, NOT THE ONES --machine BOUND. $198BC is ours,
+// and the set --machine loads is Atari's own, so without this line
+// every vector below plants into the ROM and reports a port check it
+// never made. See beads project-sisyphus-8mvb; tools/audit.py keeps
+// it true from here on.
+let m = open_lenient("marblemadness", "build/romset-mod");
 
 h::arm_trap(m);
 

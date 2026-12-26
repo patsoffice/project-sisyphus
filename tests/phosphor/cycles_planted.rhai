@@ -104,7 +104,7 @@ const CEILING = 2000000;
 // Record 0 of the nine mini records, sis_cells + $DF4. $193E8 loads
 // that base as an immediate, and the memmap overlap check is what
 // established it lives inside sis_cells rather than owning a cell.
-const T789_REC = 0x401890;
+const MINI_REC = 0x401890;
 
 let rows = [
     #{
@@ -554,6 +554,28 @@ let rows = [
                 [0x401890 + 0x10, 0x02], [0x401890 + 0x11, 0xD8]],
     },
     #{
+        // $198BC, the turn, on the same armed record as $19976 above.
+        //
+        // THE ARM IS WHAT MAKES IT A MEASUREMENT. The record sits at a
+        // map point inside the grid, so the probe takes $1937C's
+        // computed arm; heading 3 and kind 7 put it on the fine ladder,
+        // where a blocked first step costs eight more probes rather
+        // than two. A record left as the warmup found it would be
+        // measuring whatever the level 1 map happens to say there.
+        //
+        // IT READS 2109 AGAINST 1977 HERE, so 0.93x, and 6377 against
+        // 5523 on the level 5 row below, so 0.86x. The two are not the
+        // same work and the gap says which: on level 1 the armed point
+        // is clear and the entry probe ends it, while on level 5 the
+        // nine attempts run. A ratio read off one of them alone would
+        // be a ratio for whichever arm that level's map chose.
+        "name": "198BC", "at": 0x198BC, "shim": "rom3_198bc",
+        "from": 200, "args": [0x401890],
+        "arm": [[0x401890 + 0x26, 0x03], [0x401890 + 0x25, 0x07],
+                [0x401890 + 0x0C, 0x02], [0x401890 + 0x0D, 0xD0],
+                [0x401890 + 0x10, 0x02], [0x401890 + 0x11, 0xD8]],
+    },
+    #{
         // $12896, the script interpreter, on drive record 0 at $400A9C.
         //
         // NO ARM AT ALL, and that is the measurement rather than a gap:
@@ -928,7 +950,7 @@ let rows = [
         // cycles are the C prologue against Atari's `move.l D2,-(SP)`
         // rather than anything the body does differently.
         "name": "1953E", "at": 0x1953E, "shim": "rom3_1953e",
-        "from": 9040, "args": [global::T789_REC],
+        "from": 9040, "args": [global::MINI_REC],
     },
     #{
         // The list's REMOVE. Movie-only like $1953E.
@@ -955,9 +977,9 @@ let rows = [
         "name": "18F46", "at": 0x18F46, "shim": "rom3_18f46",
         "from": 2110, "args": [1, 0],
     },
-    /* THE t789 MOVEMENT FAMILY, all movie-only on $1953E's window, and
+    /* THE MINI MOVEMENT FAMILY, all movie-only on $1953E's window, and
      * all of them take a RECORD - which is what forced `args` into this
-     * file. T789_REC is record 0 of the nine, at sis_cells + $DF4,
+     * file. MINI_REC is record 0 of the nine, at sis_cells + $DF4,
      * which the movie has live from about frame 9400; the level word
      * reads 4 at the 9040 warmup these rows use.
      *
@@ -971,15 +993,19 @@ let rows = [
     },
     #{
         "name": "193D8", "at": 0x193D8, "shim": "rom3_193d8",
-        "from": 9040, "args": [global::T789_REC, 0x2D0, 0x2D8],
+        "from": 9040, "args": [global::MINI_REC, 0x2D0, 0x2D8],
     },
     #{
         "name": "1937C", "at": 0x1937C, "shim": "rom3_1937c",
-        "from": 9040, "args": [global::T789_REC],
+        "from": 9040, "args": [global::MINI_REC],
     },
     #{
         "name": "19976", "at": 0x19976, "shim": "rom3_19976",
-        "from": 9040, "args": [global::T789_REC],
+        "from": 9040, "args": [global::MINI_REC],
+    },
+    #{
+        "name": "198BC", "at": 0x198BC, "shim": "rom3_198bc",
+        "from": 9040, "args": [global::MINI_REC],
     },
     #{
         /* Mode 0's head, and both figures are almost all $19692, the
@@ -988,7 +1014,7 @@ let rows = [
          * make faster, and the measurement is here to catch a port that
          * makes it SLOWER. */
         "name": "1960E", "at": 0x1960E, "shim": "rom3_1960e",
-        "from": 9040, "args": [global::T789_REC],
+        "from": 9040, "args": [global::MINI_REC],
     },
     #{
         /* The heading search: 8225 against 8033, 0.97x. Nearly all of
@@ -996,11 +1022,11 @@ let rows = [
          * is measuring the loop around them rather than the work; what
          * it can catch is a port that turns more times than the ROM. */
         "name": "19692", "at": 0x19692, "shim": "rom3_19692",
-        "from": 9040, "args": [global::T789_REC],
+        "from": 9040, "args": [global::MINI_REC],
     },
     #{
         "name": "198BC", "at": 0x198BC, "shim": "rom3_198bc",
-        "from": 9040, "args": [global::T789_REC],
+        "from": 9040, "args": [global::MINI_REC],
     },
     #{
         /* The chase: 7203 against 7033, 0.97x. Like $19692 above, most
@@ -1012,14 +1038,14 @@ let rows = [
          * but this gate plants the call rather than catching one, so the
          * snapshot only has to supply a usable record. */
         "name": "1973C", "at": 0x1973C, "shim": "rom3_1973c",
-        "from": 9040, "args": [global::T789_REC],
+        "from": 9040, "args": [global::MINI_REC],
     },
     #{
         /* The dispatch, 9557 against 9603, 1.00x. Record 0 is in mode 0
          * at this frame, so the figure is the mode 0 arm: three hundred
          * cycles of dispatch on top of the head and the tail above. */
         "name": "194BA", "at": 0x194BA, "shim": "rom3_194ba",
-        "from": 9040, "args": [global::T789_REC],
+        "from": 9040, "args": [global::MINI_REC],
     },
     #{
         /* The point publish. Movie-only, from frame 5099, and the

@@ -80,28 +80,6 @@ static int n_folded(void)
  *
  * THE RECORD IS KEPT TOO, because the fold hands each of them the record
  * it was given and a port passing something else would still count. */
-static int n_dispatch_rom;
-static uint32_t dispatch_seq[4];
-static const struct sis_mini_rec *dispatch_rec;
-
-static void saw_dispatch(uint32_t which, const struct sis_mini_rec *rec)
-{
-    if (n_dispatch_rom < (int)(sizeof dispatch_seq / sizeof dispatch_seq[0]))
-        dispatch_seq[n_dispatch_rom] = which;
-    dispatch_rec = rec;
-    n_dispatch_rom++;
-}
-
-/* It cannot take a const: it stands in for a ROM routine that writes
- * through the record, and a signature that disagrees with romcall.h is a
- * different function. */
-
-/* cppcheck-suppress constParameterPointer */
-void sis_rom_198bc(struct sis_mini_rec *rec)
-{
-    saw_dispatch(0x198BCu, rec);
-}
-
 /* WHERE THE ARENA IS. $19460 shifts a position right by 3 and biases
  * each axis by a byte, $59 across and $5A down, so cell (c, r) begins at
  * ((c + $59) * 8, (r + $5A) * 8). The two the groups below use are read
@@ -307,9 +285,6 @@ static struct sis_player_rec *stage(uint8_t kind, int16_t dx, int16_t dy)
     memset(sis_slots, 0, sizeof(sis_slots));
     memset(sis_minirec, 0, sizeof(sis_minirec));
     park_sequences();
-    n_dispatch_rom = 0;
-    dispatch_rec = NULL;
-    memset(dispatch_seq, 0, sizeof dispatch_seq);
     n_cue = 0;
     memset(cue, 0, sizeof cue);
 
@@ -518,7 +493,7 @@ int main(void)
          * the three routines the other arms dispatch to was entered.
          * NAME THE EDIT: move that store below the call and this fails
          * together with R2, R4 and R5. */
-        assert(n_dispatch_rom == 0);
+        assert(sis_minirec[4].facing != 0x10);
     }
 
     /* ---- S: $194BA on its own, the arms the squash cannot reach ----- */
@@ -539,7 +514,15 @@ int main(void)
         t->mode = 0;
         t->vel_y.all = 0x00010000u;
         sis_mini_anim(t);
-        assert(n_dispatch_rom == 0);
+        /* NO ASSERTION HERE THAT THE MODE 1 TAIL STAYED OUT. The row
+         * used to count ROM calls and assert zero, which under mode 0
+         * nothing could have incremented: $198BC is the mode 1 arm's
+         * tail and this arm cannot reach it. The witness that would
+         * work elsewhere, a heading of $10, is written by this arm's
+         * own kind 9 stop, so it says nothing either. What covers the
+         * dispatch reading the wrong arm is the animation below: the
+         * chase would have chosen a heading and planted a different
+         * frame. */
         assert(t->vel_y.all == 0);
         assert(t->anim == 0x21F06u);
         assert(n_folded() == 1);
@@ -552,9 +535,20 @@ int main(void)
         t->mode = 1;
         t->vel_y.all = 0x00010000u;
         sis_mini_anim(t);
-        assert(n_dispatch_rom == 1);
-        assert(dispatch_seq[0] == 0x198BCu);
-        assert(t->anim == 0x219B2u);
+        /* OFF THE GRID EVERY HEADING IS WALL, so the chase's own tail
+         * runs its nine attempts and gives up, which is what $10 here
+         * says. The rows above, where the tail does not run, keep the
+         * heading the staging wrote.
+         *
+         * AND THE FRAME FOLLOWS FROM THAT, which is the arm read end to
+         * end rather than in pieces: giving up clears both velocity
+         * longs, so the picker that runs after it sees a creature at
+         * rest and plants the STANDING frame. It planted the down one
+         * while $198BC was Atari's and the test stubbed it, because the
+         * stub left the velocity the row had written. */
+        assert(t->facing == 0x10);
+        assert(t->vel_x.all == 0 && t->vel_y.all == 0);
+        assert(t->anim == 0x2194Eu);
         assert(n_folded() == 1);
 
         /* S3: MODE 2 PLANTS BY KIND AND CALLS NOTHING. A 7 and an 8 get
@@ -575,7 +569,7 @@ int main(void)
                 t->mode = 2;
                 sis_mini_anim(t);
                 assert(sis_minirec[4].anim == bykind[k].want);
-                assert(n_dispatch_rom == 0);
+                assert(t->facing != 0x10);
             }
         }
 
@@ -605,7 +599,7 @@ int main(void)
                 (void)stage(8, 0, 0);
                 t->mode = quiet[k];
                 sis_mini_anim(t);
-                assert(n_dispatch_rom == 0);
+                assert(t->facing != 0x10);
                 assert(!folded_at(4));
                 assert(t->mode == quiet[k]);
             }
@@ -1040,15 +1034,25 @@ int main(void)
     {
         struct sis_mini_rec *t = &sis_minirec[4];
 
-        /* THE CREATURE SITS AT THE PUBLISHED POINT, 64 by 96, so a slot
-         * placed at 64 - dx by 96 - dy gives the chase exactly the
-         * difference named. Every row below says its dx and dy rather
-         * than the slot's address. */
+        /* A SLOT PLACED dx, dy FROM THE CREATURE, which is the
+         * difference $1973C reads: it takes both positions off the
+         * records and the published point is not in it. Every row below
+         * says its dx and dy rather than the slot's address.
+         *
+         * THE CREATURE IS IN THE ARENA NOW, not at 64 by 96, and the
+         * macro follows it rather than naming a fixed point. $198BC is
+         * ours, so the chase's own tail runs for real: off the grid
+         * every heading would be wall and the tail would stop the
+         * record at $10, which is what these rows are not about. In the
+         * clear cell the turn keeps the heading the chase chose, and
+         * group V is where the turning itself is read. */
         #define WHERE(p, dx, dy)                                        \
             do {                                                        \
                 (p)->status = 1;                                        \
-                (p)->pos_x.w.whole = (int16_t)(0x40 - (dx));            \
-                (p)->pos_y.w.whole = (int16_t)(0x60 - (dy));            \
+                (p)->pos_x.w.whole =                                    \
+                    (int16_t)(t->pos_x.w.whole - (dx));                 \
+                (p)->pos_y.w.whole =                                    \
+                    (int16_t)(t->pos_y.w.whole - (dy));                 \
             } while (0)
 
         /* THE BUDGET IS TWENTY PIXELS, which decides how every row here
@@ -1067,18 +1071,24 @@ int main(void)
          * creature and slot 1 is up and left, so the two answers differ
          * by 8. */
         (void)stage(7, 0, 0);
+        in_arena(t, CLEAR_COL, CLEAR_ROW);
         sis_nslots = 2;
         WHERE(&sis_slots[0], 12, 12);
         WHERE(&sis_slots[1], -6, -6);
         sis_mini_chase(t);
         assert(t->facing == 8);
-        assert(n_dispatch_rom == 1);
-        assert(dispatch_seq[0] == 0x198BCu);
-        assert(dispatch_rec == t);
+        /* AND THE TAIL RAN ON THIS RECORD. $198BC is ours, so there is
+         * no call to count: what says it ran is the step it left, which
+         * only $19976 writes and only through the record it was handed.
+         * The staging zeroes both longs, so a chase that never reached
+         * its tail leaves them zero. */
+        assert(t->vel_x.all == (uint32_t)step_vel(sis_stepx, 8, 7u));
+        assert(t->vel_y.all == (uint32_t)step_vel(sis_stepy, 8, 7u));
 
         /* AND THE OTHER WAY ROUND, so neither row is passing on the
          * order of the walk. */
         (void)stage(7, 0, 0);
+        in_arena(t, CLEAR_COL, CLEAR_ROW);
         sis_nslots = 2;
         WHERE(&sis_slots[0], 6, 6);
         WHERE(&sis_slots[1], -12, -12);
@@ -1089,6 +1099,7 @@ int main(void)
          * tests +$18 before the distance, so the farther live slot
          * wins. */
         (void)stage(7, 0, 0);
+        in_arena(t, CLEAR_COL, CLEAR_ROW);
         sis_nslots = 2;
         WHERE(&sis_slots[0], 12, 12);
         WHERE(&sis_slots[1], -6, -6);
@@ -1100,6 +1111,7 @@ int main(void)
          * count at 1 never reaches slot 1, so the farther slot wins
          * again, this time with slot 1 alive. */
         (void)stage(7, 0, 0);
+        in_arena(t, CLEAR_COL, CLEAR_ROW);
         sis_nslots = 1;
         WHERE(&sis_slots[0], 12, 12);
         WHERE(&sis_slots[1], -6, -6);
@@ -1116,6 +1128,7 @@ int main(void)
          * A PORT THAT CHECKED would be reasonable and wrong: falling
          * back on the live slot instead would answer 10. */
         (void)stage(7, 0, 0);
+        in_arena(t, CLEAR_COL, CLEAR_ROW);
         sis_nslots = 2;
         WHERE(&sis_slots[0], 600, 600);
         WHERE(&sis_slots[1], -600, -600);
@@ -1132,6 +1145,7 @@ int main(void)
          * summing the axes takes slot 1 (15 against 14 scaled, 240
          * against 224). */
         (void)stage(7, 0, 0);
+        in_arena(t, CLEAR_COL, CLEAR_ROW);
         sis_nslots = 2;
         WHERE(&sis_slots[0], 6, 9);
         WHERE(&sis_slots[1], -12, -2);
@@ -1142,6 +1156,7 @@ int main(void)
          * is 13 by 1, metric 214. Octagonal takes slot 1; the larger
          * axis alone takes slot 0 (160 against 208). */
         (void)stage(7, 0, 0);
+        in_arena(t, CLEAR_COL, CLEAR_ROW);
         sis_nslots = 2;
         WHERE(&sis_slots[0], 10, 10);
         WHERE(&sis_slots[1], -13, -1);
@@ -1178,6 +1193,7 @@ int main(void)
 
             for (k = 0; k != sizeof face16 / sizeof face16[0]; k++) {
                 (void)stage(7, 0, 0);
+                in_arena(t, CLEAR_COL, CLEAR_ROW);
                 sis_nslots = 1;
                 WHERE(&sis_slots[0], face16[k].dx, face16[k].dy);
                 sis_mini_chase(t);
@@ -1197,6 +1213,7 @@ int main(void)
 
             for (k = 0; k != sizeof level / sizeof level[0]; k++) {
                 (void)stage(7, 0, 0);
+                in_arena(t, CLEAR_COL, CLEAR_ROW);
                 sis_nslots = 1;
                 WHERE(&sis_slots[0], level[k], 0);
                 sis_mini_chase(t);
@@ -1228,6 +1245,7 @@ int main(void)
 
             for (k = 0; k != sizeof sub / sizeof sub[0]; k++) {
                 (void)stage(7, 0, 0);
+                in_arena(t, CLEAR_COL, CLEAR_ROW);
                 sis_nslots = 1;
                 WHERE(&sis_slots[0], sub[k].dx, sub[k].dy);
                 sis_mini_chase(t);
@@ -1254,6 +1272,7 @@ int main(void)
 
             for (k = 0; k != sizeof face4 / sizeof face4[0]; k++) {
                 (void)stage(face4[k].kind, 0, 0);
+                in_arena(t, CLEAR_COL, CLEAR_ROW);
                 sis_nslots = 1;
                 WHERE(&sis_slots[0], face4[k].dx, face4[k].dy);
                 sis_mini_chase(t);
@@ -1268,12 +1287,14 @@ int main(void)
          * above. A port dividing by 16 rounds both to zero and answers
          * the same heading twice. */
         (void)stage(8, 0, 0);
+        in_arena(t, CLEAR_COL, CLEAR_ROW);
         sis_nslots = 1;
         WHERE(&sis_slots[0], 64, 8);
         sis_mini_chase(t);
         assert(t->facing == 0);
 
         (void)stage(8, 0, 0);
+        in_arena(t, CLEAR_COL, CLEAR_ROW);
         sis_nslots = 1;
         WHERE(&sis_slots[0], 64, -8);
         sis_mini_chase(t);
@@ -1527,6 +1548,111 @@ int main(void)
             assert(t->pos_y.all
                    == (uint32_t)((int32_t)py + step_long(sis_stepy, 4) * 2));
         }
+    }
+
+    /* ---- AB: $198BC, the turn -------------------------------------- */
+    {
+        struct sis_mini_rec *t = &sis_minirec[4];
+        int col;
+        int row;
+        unsigned k;
+        int seen_entry = 0;
+        int seen_turned = 0;
+        int seen_stopped = 0;
+        static const uint8_t kinds[] = { 7u, 8u, 9u };
+
+        /* THE BOARD VECTORS COVER TWO CELLS, this covers every one of
+         * the 256, which is the only reason to run the same routine
+         * twice. diff_198bc.rhai owns the ORDER the headings are tried
+         * in, with a teeth test on each of the three things that set
+         * this routine apart from $19692; what is left for here is the
+         * sweep, and the properties that hold at every cell.
+         *
+         * THE REACHABLE SETS ARE READ OFF THE DISASSEMBLY, not off the
+         * loop below: the counter runs 0 to 8 and the heading starts
+         * four back, so a kind 7 turning by one can only answer in
+         * $-3 to +5 around the entry, and a kind 8 turning by four can
+         * only answer at +4 or +8. Those two ranges are what a budget
+         * of twelve or a missing back-up by four would break, and they
+         * do not restate the search: they bound it. */
+        for (k = 0; k != sizeof kinds / sizeof kinds[0]; k++) {
+            for (col = 0; col != 16; col++) {
+                for (row = 0; row != 16; row++) {
+                    uint8_t f;
+
+                    for (f = 0; f != 16u; f++) {
+                        uint32_t px;
+                        uint32_t py;
+                        uint8_t got;
+                        int clear;
+
+                        (void)stage(kinds[k], 0, 0);
+                        in_arena(t, col, row);
+                        t->facing = f;
+                        px = t->pos_x.all;
+                        py = t->pos_y.all;
+
+                        sis_mini_turn(t);
+                        got = t->facing;
+
+                        /* ON EVERY PATH, which is the one thing $19692
+                         * does not promise and this does. */
+                        assert(t->pos_x.all == px);
+                        assert(t->pos_y.all == py);
+
+                        if (got == 0x10u) {
+                            assert(t->vel_x.all == 0);
+                            assert(t->vel_y.all == 0);
+                            seen_stopped++;
+                            continue;
+                        }
+
+                        assert(got < 16u);
+                        assert(t->vel_x.all
+                               == (uint32_t)step_vel(sis_stepx, got,
+                                                     kinds[k]));
+                        assert(t->vel_y.all
+                               == (uint32_t)step_vel(sis_stepy, got,
+                                                     kinds[k]));
+                        /* NOT INSIDE THE ASSERT: heading_clear steps
+                         * the record and puts it back, and cppcheck is
+                         * right that an assert is the wrong place for
+                         * that. */
+                        t->facing = got;
+                        clear = heading_clear(t, got);
+                        assert(clear);
+
+                        if (got == f) {
+                            seen_entry++;
+                            continue;
+                        }
+
+                        seen_turned++;
+                        if (kinds[k] == 7u) {
+                            int d = (int)got - (int)f;
+
+                            if (d > 8) {
+                                d -= 16;
+                            } else if (d < -8) {
+                                d += 16;
+                            }
+                            assert(d >= -3 && d <= 5);
+                        } else {
+                            assert(got == (uint8_t)((f + 4u) & 0x0Fu)
+                                   || got == (uint8_t)((f + 8u) & 0x0Fu));
+                        }
+                    }
+                }
+            }
+        }
+
+        /* AND ALL THREE OUTCOMES HAPPENED. A sweep that only ever took
+         * the entry probe would agree with a port whose loop never
+         * ran, and one that only ever gave up would agree with a port
+         * that answered $10 at once. */
+        assert(seen_entry != 0);
+        assert(seen_turned != 0);
+        assert(seen_stopped != 0);
     }
 
     /* NOTHING PRINTED. The squash asks for score through $28608, which
