@@ -49,7 +49,7 @@
 #include "pace.h"
 #include "rng.h"
 #include "score.h"
-#include "t789.h"
+#include "mini.h"
 #include "sndcue.h"
 #include "spawnpoint.h"
 
@@ -469,7 +469,7 @@ rom3_1881c(struct sis_player_rec *rec)
 __attribute__((section(".rom3_shim"))) void
 rom3_1924e(struct sis_player_rec *rec)
 {
-    sis_t789_squash(rec);
+    sis_mini_squash(rec);
 }
 
 /* $12F44: a drive record at $4(SP), then the sub-op and its long. SIX
@@ -567,61 +567,61 @@ rom3_25bae(struct sis_player_rec *rec, int32_t subop)
     sis_rspawn(rec, subop);
 }
 
-/* $194BA: one t789 record at $4(SP). Five call sites, four of them in
+/* $194BA: one mini record at $4(SP). Five call sites, four of them in
  * the two tickers and one in $1924E, which is ours: that one is a
  * direct C call now and the entry JMP is for the other four. */
-void rom3_194ba(struct sis_t789_rec *rec);
+void rom3_194ba(struct sis_mini_rec *rec);
 
 __attribute__((section(".rom3_shim"))) void
-rom3_194ba(struct sis_t789_rec *rec)
+rom3_194ba(struct sis_mini_rec *rec)
 {
-    sis_t789_anim(rec);
+    sis_mini_anim(rec);
 }
 
-/* $1960E: one t789 record at $4(SP). ONE CALL SITE, $194E8, which is now
+/* $1960E: one mini record at $4(SP). ONE CALL SITE, $194E8, which is now
  * our own dispatch and reaches the port as a C call; the entry patch is
- * for nothing but completeness. src/t789.c says why the two had to be
+ * for nothing but completeness. src/mini.c says why the two had to be
  * substituted together. */
-void rom3_1960e(struct sis_t789_rec *rec);
+void rom3_1960e(struct sis_mini_rec *rec);
 
 __attribute__((section(".rom3_shim"))) void
-rom3_1960e(struct sis_t789_rec *rec)
+rom3_1960e(struct sis_mini_rec *rec)
 {
-    sis_t789_mode0(rec);
+    sis_mini_mode0(rec);
 }
 
-/* $1953E: one t789 record at $4(SP). Two call sites, $194F0 and $194FC,
+/* $1953E: one mini record at $4(SP). Two call sites, $194F0 and $194FC,
  * both inside our own dispatch, so this patch is for completeness. */
-void rom3_1953e(struct sis_t789_rec *rec);
+void rom3_1953e(struct sis_mini_rec *rec);
 
 __attribute__((section(".rom3_shim"))) void
-rom3_1953e(struct sis_t789_rec *rec)
+rom3_1953e(struct sis_mini_rec *rec)
 {
-    sis_t789_face(rec);
+    sis_mini_face(rec);
 }
 
-/* $19692: one t789 record at $4(SP). ONE CALL SITE, $19682, inside our
+/* $19692: one mini record at $4(SP). ONE CALL SITE, $19682, inside our
  * own $1960E, so this patch too is for completeness; what it is actually
  * for is cycles_planted, which plants the call through this symbol. */
-void rom3_19692(struct sis_t789_rec *rec);
+void rom3_19692(struct sis_mini_rec *rec);
 
 __attribute__((section(".rom3_shim"))) void
-rom3_19692(struct sis_t789_rec *rec)
+rom3_19692(struct sis_mini_rec *rec)
 {
-    sis_t789_steer(rec);
+    sis_mini_steer(rec);
 }
 
-/* $1973C: one t789 record at $4(SP). ONE CALL SITE, $194FC, inside our
+/* $1973C: one mini record at $4(SP). ONE CALL SITE, $194FC, inside our
  * own dispatch; the planted gates are what this symbol is for. */
-void rom3_1973c(struct sis_t789_rec *rec);
+void rom3_1973c(struct sis_mini_rec *rec);
 
 __attribute__((section(".rom3_shim"))) void
-rom3_1973c(struct sis_t789_rec *rec)
+rom3_1973c(struct sis_mini_rec *rec)
 {
-    sis_t789_chase(rec);
+    sis_mini_chase(rec);
 }
 
-/* $1937C: one t789 record at $4(SP), and a WHOLE LONG back. Two call
+/* $1937C: one mini record at $4(SP), and a WHOLE LONG back. Two call
  * sites, $196C4 and $1970A, both inside our own $19692.
  *
  * THE ANSWER'S WIDTH IS THE REASON THIS RETURNS int32_t rather than a
@@ -629,23 +629,23 @@ rom3_1973c(struct sis_t789_rec *rec)
  * `ext.w` and `ext.l` before the rts, so a ROM caller's `tst.l` is
  * reading all 32 bits and a shim that left the top three bytes alone
  * would answer from whatever D0 held. */
-int32_t rom3_1937c(struct sis_t789_rec *rec);
+int32_t rom3_1937c(struct sis_mini_rec *rec);
 
 __attribute__((section(".rom3_shim"))) int32_t
-rom3_1937c(struct sis_t789_rec *rec)
+rom3_1937c(struct sis_mini_rec *rec)
 {
-    return sis_t789_blocked(rec);
+    return sis_mini_blocked(rec);
 }
 
-/* $193D8: a t789 record at $4(SP) and two longs at $8(SP) and $C(SP)
+/* $193D8: a mini record at $4(SP) and two longs at $8(SP) and $C(SP)
  * whose LOW WORDS are the coordinates. One call site, $193A0, inside our
  * own $1937C above. */
-int32_t rom3_193d8(const struct sis_t789_rec *rec, int32_t x, int32_t y);
+int32_t rom3_193d8(const struct sis_mini_rec *rec, int32_t x, int32_t y);
 
 __attribute__((section(".rom3_shim"))) int32_t
-rom3_193d8(const struct sis_t789_rec *rec, int32_t x, int32_t y)
+rom3_193d8(const struct sis_mini_rec *rec, int32_t x, int32_t y)
 {
-    return sis_t789_near(rec, (int16_t)x, (int16_t)y);
+    return sis_mini_near(rec, (int16_t)x, (int16_t)y);
 }
 
 /* $19460: two longs at $4(SP) and $8(SP), low words again. One call
@@ -655,7 +655,7 @@ int32_t rom3_19460(int32_t x, int32_t y);
 __attribute__((section(".rom3_shim"))) int32_t
 rom3_19460(int32_t x, int32_t y)
 {
-    return sis_t789_wall((int16_t)x, (int16_t)y);
+    return sis_mini_wall((int16_t)x, (int16_t)y);
 }
 
 /* $15148: one actor record at $4(SP). Three call sites, $14988, $149F6

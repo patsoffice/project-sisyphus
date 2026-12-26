@@ -566,7 +566,7 @@ SIS_MOB_HEAD_AGREES(sis_acid_rec);
  * anything else puts it at the ground six tall. A 2 is also what a
  * squashed one holds, so the flattened box and the splat are one
  * state. */
-struct sis_t789_rec {
+struct sis_mini_rec {
     union sis_fixed vel_x;   /* +$00 */
     union sis_fixed vel_y;   /* +$04 */
     uint8_t res_08[4];       /* +$08..$0B */
@@ -595,19 +595,19 @@ struct sis_t789_rec {
  * $1953E reads only the WHOLE words, which is a difference a slow
  * creature can see: a velocity of $00001234 moves it and still picks
  * the standing frame. */
-SIS_CT_ASSERT(sizeof(struct sis_t789_rec) == 0x28);
-SIS_CT_ASSERT(offsetof(struct sis_t789_rec, vel_y) == 0x04);
-SIS_CT_ASSERT(offsetof(struct sis_t789_rec, pos_x) == 0x0C);
-SIS_CT_ASSERT(offsetof(struct sis_t789_rec, mode) == 0x1A);
-SIS_CT_ASSERT(offsetof(struct sis_t789_rec, anim) == 0x1C);
+SIS_CT_ASSERT(sizeof(struct sis_mini_rec) == 0x28);
+SIS_CT_ASSERT(offsetof(struct sis_mini_rec, vel_y) == 0x04);
+SIS_CT_ASSERT(offsetof(struct sis_mini_rec, pos_x) == 0x0C);
+SIS_CT_ASSERT(offsetof(struct sis_mini_rec, mode) == 0x1A);
+SIS_CT_ASSERT(offsetof(struct sis_mini_rec, anim) == 0x1C);
 /* +$18 AND +$25 ARE NAMED FROM TWO READERS EACH, which is why they are
  * named at all: $1912C and $1924E both test +$18 for live and both
  * branch on +$25 against a kind, and $18FFA writes that kind by index.
  * The asserts are here because the two sit on either side of `anim` and
  * a field added between them would move one without moving the other. */
-SIS_CT_ASSERT(offsetof(struct sis_t789_rec, status) == 0x18);
-SIS_CT_ASSERT(offsetof(struct sis_t789_rec, kind) == 0x25);
-SIS_MOB_HEAD_AGREES(sis_t789_rec);
+SIS_CT_ASSERT(offsetof(struct sis_mini_rec, status) == 0x18);
+SIS_CT_ASSERT(offsetof(struct sis_mini_rec, kind) == 0x25);
+SIS_MOB_HEAD_AGREES(sis_mini_rec);
 
 /* Type $0F: ten records at $4019F8 on a $38 stride, LEVEL 5'S BIRDS.
  * $19A40 launches them from five perches and birds.c carries the reading.

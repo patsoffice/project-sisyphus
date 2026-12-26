@@ -1,6 +1,6 @@
 // diff_1937c.rhai - ROM-vs-C differential for the $1937C blocked
-// test, ported as sis_t789_blocked. Stages a scratch record and
-// the nine t789 records, calls the entry, then asserts D0. Throws
+// test, ported as sis_mini_blocked. Stages a scratch record and
+// the nine mini records, calls the entry, then asserts D0. Throws
 // on mismatch.
 //
 // THE NINE ARE TYPES 7, 8 AND 9, level 5's creatures, at $401890
@@ -31,10 +31,10 @@
 import "mach" as h;
 
 const SLOT = 0x400900;
-const T789RECS = 0x401890;
+const MINIRECS = 0x401890;
 const TABLE = 0x24496;
 
-// Clear the nine stride-$28 t789 records, then optionally make
+// Clear the nine stride-$28 mini records, then optionally make
 // record `k` a live non-mode-2 record sitting on the point.
 fn stage(m, k, px, py) {
     for i in 0..9 {

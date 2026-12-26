@@ -1,5 +1,5 @@
 // diff_19460.rhai - ROM-vs-C differential for the $19460 wall
-// test, ported as sis_t789_wall. Calls the entry across the grid
+// test, ported as sis_mini_wall. Calls the entry across the grid
 // and its edges and asserts the answer against the live ROM
 // table. Throws on mismatch.
 //

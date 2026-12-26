@@ -1,10 +1,15 @@
-/* Types 7, 8 and 9: level 5's creatures, their movement and their death.
+/* The mini enemies: the small ones the marble smashes flat.
  * Copyright (C) 2026.
  * SPDX-License-Identifier: GPL-2.0-or-later
+ *
+ * NINE RECORDS AT $401890, which the ROM gives types 7, 8 and 9 and
+ * which share one array. They are called mini here rather than enemy
+ * because sis_enemy_rec is already taken, by the type $29 aliens that
+ * detach from the playfield; these are the other thing entirely.
  */
 
-#ifndef SISYPHUS_T789_H
-#define SISYPHUS_T789_H
+#ifndef SISYPHUS_MINI_H
+#define SISYPHUS_MINI_H
 
 #include <stdint.h>
 
@@ -17,31 +22,31 @@
  *
  * The three thresholds, the two tables and what +$6A buys are in
  * docs/record-format.md under "Types 7, 8 and 9". */
-void sis_t789_squash(struct sis_player_rec *rec);
+void sis_mini_squash(struct sis_player_rec *rec);
 
-/* $194BA. One t789 record, pushed bare at all five call sites. Modes 0
+/* $194BA. One mini record, pushed bare at all five call sites. Modes 0
  * and 1 each run a pair of ROM routines, mode 2 plants a sequence by
- * kind, and every other mode returns. t789.c says why a negative mode
+ * kind, and every other mode returns. mini.c says why a negative mode
  * matters. */
-struct sis_t789_rec;
-void sis_t789_anim(struct sis_t789_rec *rec);
+struct sis_mini_rec;
+void sis_mini_anim(struct sis_mini_rec *rec);
 
 /* $1960E. The head of the dispatch's mode 0 arm, and its only caller is
- * that arm. It picks the byte at +$26 and runs $19692. t789.c says why
+ * that arm. It picks the byte at +$26 and runs $19692. mini.c says why
  * it could not stay Atari's once $194BA stopped being so. */
-void sis_t789_mode0(struct sis_t789_rec *rec);
+void sis_mini_mode0(struct sis_mini_rec *rec);
 
 /* $1953E. The tail BOTH live arms run, which turns the velocity pair
  * into an animation. Two call sites, one per arm, both ours. */
-void sis_t789_face(struct sis_t789_rec *rec);
+void sis_mini_face(struct sis_mini_rec *rec);
 
 /* $19692. The heading search mode 0's head runs as its own tail: step,
  * ask whether the step is clear, turn and retry. One call site. */
-void sis_t789_steer(struct sis_t789_rec *rec);
+void sis_mini_steer(struct sis_mini_rec *rec);
 
 /* $1973C. Mode 1's head: the chase, which points the creature at the
  * nearest live marble. One call site, in the dispatch above. */
-void sis_t789_chase(struct sis_t789_rec *rec);
+void sis_mini_chase(struct sis_mini_rec *rec);
 
 /* $1937C. MAY THE RECORD STAND WHERE IT IS? Nonzero if not. It asks the
  * two below in order and stops at the first objection, so a position
@@ -52,7 +57,7 @@ void sis_t789_chase(struct sis_t789_rec *rec);
  * entire. The same instruction after $13A98 does NOT: see src/rom3asm.S.
  *
  * Two call sites, both in the heading search above. */
-int32_t sis_t789_blocked(struct sis_t789_rec *rec);
+int32_t sis_mini_blocked(struct sis_mini_rec *rec);
 
 /* $193D8. IS ANOTHER CREATURE STANDING HERE? Nonzero if one of the other
  * eight records is live, not flattened, and inside a box 12 each way of
@@ -60,13 +65,13 @@ int32_t sis_t789_blocked(struct sis_t789_rec *rec);
  * creature never blocks itself.
  *
  * One call site, in $1937C above. */
-int32_t sis_t789_near(const struct sis_t789_rec *rec, int16_t x, int16_t y);
+int32_t sis_mini_near(const struct sis_mini_rec *rec, int16_t x, int16_t y);
 
 /* $19460. IS THIS POSITION INSIDE A WALL? Nonzero if so, and nonzero for
  * anything off the 16 by 16 grid, which is what keeps a creature inside
  * the arena. The grid is sis_maze, transcribed from $24496.
  *
  * One call site, in $1937C above. */
-int32_t sis_t789_wall(int16_t x, int16_t y);
+int32_t sis_mini_wall(int16_t x, int16_t y);
 
-#endif /* SISYPHUS_T789_H */
+#endif /* SISYPHUS_MINI_H */

@@ -1,14 +1,14 @@
-/* Types 7, 8 and 9: level 5's creatures, their movement and their death.
+/* The mini enemies: the small ones the marble smashes flat.
  * Copyright (C) 2026.
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
- * See t789.h for the argument, and docs/record-format.md for what the
+ * See mini.h for the argument, and docs/record-format.md for what the
  * nine records are and where their kinds come from.
  */
 
 #include <stdint.h>
 
-#include "t789.h"
+#include "mini.h"
 
 #include "memmap.h"
 #include "mobrec.h"
@@ -65,7 +65,7 @@
  * and the fall-through raises cue $5A without touching `anim`, so a
  * type 8 keeps animating whatever it held. A port that gave 8 a frame
  * of its own would look tidier and would be wrong. */
-void sis_t789_squash(struct sis_player_rec *rec)
+void sis_mini_squash(struct sis_player_rec *rec)
 {
     uint8_t i;
 
@@ -74,8 +74,8 @@ void sis_t789_squash(struct sis_player_rec *rec)
     if (rec->region != 1)
         return;
 
-    for (i = 0; i != SIS_T789REC_COUNT; i++) {
-        struct sis_t789_rec *t = &sis_t789rec[i];
+    for (i = 0; i != SIS_MINIREC_COUNT; i++) {
+        struct sis_mini_rec *t = &sis_minirec[i];
         uint16_t thr;
         int16_t d;
         uint16_t adx;
@@ -101,7 +101,7 @@ void sis_t789_squash(struct sis_player_rec *rec)
         t->mode = 2;
         t->vel_y.all = 0;
         t->vel_x.all = 0;
-        sis_t789_anim(t);
+        sis_mini_anim(t);
 
         if (t->kind == 9) {
             t->anim = SIS_SQUASH_ANIM9;
@@ -122,9 +122,9 @@ void sis_t789_squash(struct sis_player_rec *rec)
 /* THE THREE SEQUENCES $194BA PLANTS, one per kind, as literal longs at
  * $19516, $19528 and $19532. They are not the two above: a kind 7 gets
  * $21F8A here and $21F7A from the squash, which overwrites it. */
-#define SIS_T789_ANIM7 0x21F8Au
-#define SIS_T789_ANIM8 0x21A62u
-#define SIS_T789_ANIM9 0x21EFEu
+#define SIS_MINI_ANIM7 0x21F8Au
+#define SIS_MINI_ANIM8 0x21A62u
+#define SIS_MINI_ANIM9 0x21EFEu
 
 /* $194BA, tagged for tools/audit.py (FUN_000194ba).
  *
@@ -155,33 +155,33 @@ void sis_t789_squash(struct sis_player_rec *rec)
  * other's head.
  *
  * MODE 2 IS THE SQUASHED ONE, which is what makes the overwrite in
- * sis_t789_squash above read the way it does: the squash sets the mode
+ * sis_mini_squash above read the way it does: the squash sets the mode
  * to 2, calls here, and this plants the by-kind sequence; then the
  * squash puts its own frame over the top for kinds 9 and 7 and leaves a
  * kind 8 with the $21A62 this chose. */
-void sis_t789_anim(struct sis_t789_rec *rec)
+void sis_mini_anim(struct sis_mini_rec *rec)
 {
     uint8_t mode = rec->mode;
 
     if (mode == 0) {
-        sis_t789_mode0(rec);
-        sis_t789_face(rec);
+        sis_mini_mode0(rec);
+        sis_mini_face(rec);
         return;
     }
     if (mode == 1) {
-        sis_t789_chase(rec);
-        sis_t789_face(rec);
+        sis_mini_chase(rec);
+        sis_mini_face(rec);
         return;
     }
     if (mode != 2)
         return;
 
     if (rec->kind == 7) {
-        rec->anim = SIS_T789_ANIM7;
+        rec->anim = SIS_MINI_ANIM7;
     } else if (rec->kind == 8) {
-        rec->anim = SIS_T789_ANIM8;
+        rec->anim = SIS_MINI_ANIM8;
     } else {
-        rec->anim = SIS_T789_ANIM9;
+        rec->anim = SIS_MINI_ANIM9;
     }
 }
 
@@ -223,7 +223,7 @@ void sis_t789_anim(struct sis_t789_rec *rec)
  * D0, the `tst.l` is then non-zero whatever the draw said, and a kind 9
  * record never stops. src/rom3asm.S carries the other half of the same
  * hazard, for callers of $13A98 that this file does not own. */
-void sis_t789_mode0(struct sis_t789_rec *rec)
+void sis_mini_mode0(struct sis_mini_rec *rec)
 {
     if (rec->kind == 7) {
         uint8_t step = (uint8_t)((uint8_t)sis_rand(5) + rec->res_26[0]);
@@ -244,25 +244,25 @@ void sis_t789_mode0(struct sis_t789_rec *rec)
         }
     }
 
-    sis_t789_steer(rec);
+    sis_mini_steer(rec);
 }
 
 /* THE FACING FRAMES, one set per kind. A kind 7 has a single sequence
  * and the other two have five each: the four directions and a standing
  * frame for a creature whose whole velocity words are both zero. */
-#define SIS_T789_FACE7 0x21F72u
+#define SIS_MINI_FACE7 0x21F72u
 
-#define SIS_T789_FACE8_DOWN 0x219B2u
-#define SIS_T789_FACE8_UP 0x21A32u
-#define SIS_T789_FACE8_RIGHT 0x2197Au
-#define SIS_T789_FACE8_LEFT 0x219EAu
-#define SIS_T789_FACE8_STILL 0x2194Eu
+#define SIS_MINI_FACE8_DOWN 0x219B2u
+#define SIS_MINI_FACE8_UP 0x21A32u
+#define SIS_MINI_FACE8_RIGHT 0x2197Au
+#define SIS_MINI_FACE8_LEFT 0x219EAu
+#define SIS_MINI_FACE8_STILL 0x2194Eu
 
-#define SIS_T789_FACE9_DOWN 0x21E3Eu
-#define SIS_T789_FACE9_UP 0x21EB6u
-#define SIS_T789_FACE9_RIGHT 0x21D4Eu
-#define SIS_T789_FACE9_LEFT 0x21DC6u
-#define SIS_T789_FACE9_STILL 0x21F06u
+#define SIS_MINI_FACE9_DOWN 0x21E3Eu
+#define SIS_MINI_FACE9_UP 0x21EB6u
+#define SIS_MINI_FACE9_RIGHT 0x21D4Eu
+#define SIS_MINI_FACE9_LEFT 0x21DC6u
+#define SIS_MINI_FACE9_STILL 0x21F06u
 
 /* $1953E, tagged for tools/audit.py (FUN_0001953e).
  *
@@ -286,37 +286,37 @@ void sis_t789_mode0(struct sis_t789_rec *rec)
  * $194BA's own note gives at length: there is no default arm, so a byte
  * of $87 exits whether it reads as -121 or as 135. A group claiming to
  * catch the sign here would pass with the cast removed. */
-void sis_t789_face(struct sis_t789_rec *rec)
+void sis_mini_face(struct sis_mini_rec *rec)
 {
     int16_t vx = rec->vel_x.w.whole;
     int16_t vy = rec->vel_y.w.whole;
     uint8_t kind = rec->kind;
 
     if (kind == 7) {
-        rec->anim = SIS_T789_FACE7;
+        rec->anim = SIS_MINI_FACE7;
     } else if (kind == 8) {
         if (vy > 0) {
-            rec->anim = SIS_T789_FACE8_DOWN;
+            rec->anim = SIS_MINI_FACE8_DOWN;
         } else if (vy < 0) {
-            rec->anim = SIS_T789_FACE8_UP;
+            rec->anim = SIS_MINI_FACE8_UP;
         } else if (vx > 0) {
-            rec->anim = SIS_T789_FACE8_RIGHT;
+            rec->anim = SIS_MINI_FACE8_RIGHT;
         } else if (vx < 0) {
-            rec->anim = SIS_T789_FACE8_LEFT;
+            rec->anim = SIS_MINI_FACE8_LEFT;
         } else {
-            rec->anim = SIS_T789_FACE8_STILL;
+            rec->anim = SIS_MINI_FACE8_STILL;
         }
     } else if (kind == 9) {
         if (vy > 0) {
-            rec->anim = SIS_T789_FACE9_DOWN;
+            rec->anim = SIS_MINI_FACE9_DOWN;
         } else if (vy < 0) {
-            rec->anim = SIS_T789_FACE9_UP;
+            rec->anim = SIS_MINI_FACE9_UP;
         } else if (vx > 0) {
-            rec->anim = SIS_T789_FACE9_RIGHT;
+            rec->anim = SIS_MINI_FACE9_RIGHT;
         } else if (vx < 0) {
-            rec->anim = SIS_T789_FACE9_LEFT;
+            rec->anim = SIS_MINI_FACE9_LEFT;
         } else {
-            rec->anim = SIS_T789_FACE9_STILL;
+            rec->anim = SIS_MINI_FACE9_STILL;
         }
     }
 }
@@ -350,7 +350,7 @@ void sis_t789_face(struct sis_t789_rec *rec)
  * than holding it, and the loop calls two ROM routines that take the
  * record, so caching it in a local would be a different routine if
  * either of them ever wrote +$25. */
-void sis_t789_steer(struct sis_t789_rec *rec)
+void sis_mini_steer(struct sis_mini_rec *rec)
 {
     uint32_t px;
     uint32_t py;
@@ -368,7 +368,7 @@ void sis_t789_steer(struct sis_t789_rec *rec)
     turn = rec->kind == 7 ? 1u : 4u;
 
     sis_rom_19976(rec);
-    if (sis_t789_blocked(rec) != 0) {
+    if (sis_mini_blocked(rec) != 0) {
         /* $196D2 clears the counter inside this arm, below the first
          * verdict, and so does this. */
         uint8_t n = 0;
@@ -380,7 +380,7 @@ void sis_t789_steer(struct sis_t789_rec *rec)
                 rec->res_26[0] =
                     (uint8_t)((uint8_t)(rec->res_26[0] + turn) & 0x0Fu);
                 sis_rom_19976(rec);
-                if (sis_t789_blocked(rec) == 0) {
+                if (sis_mini_blocked(rec) == 0) {
                     break;
                 }
             }
@@ -426,7 +426,7 @@ static uint16_t sis_absw(int16_t v)
  * NOTHING RANGE-CHECKS THE POSITION BEFORE THE BIAS, so each axis wraps
  * in eight bits and a position 256 cells away comes back INSIDE the
  * grid. $1946E and $19476 are `subi.b`, which is where the wrap lives;
- * group X5 in tests/test_t789.c is what holds it, against the plausible
+ * group X5 in tests/test_mini.c is what holds it, against the plausible
  * fix of rejecting a far position outright.
  *
  * THE WIDTH OF THAT SUBTRACT IS NOT OBSERVABLE, and a comment here used
@@ -444,7 +444,7 @@ static uint16_t sis_absw(int16_t v)
  * `ext.l` on the table entry, so a row with bit 15 set is $FFFF8000
  * before the mask; every extended bit is above bit 15 and the mask never
  * reaches them, so the answer is the same and this does not model it. */
-int32_t sis_t789_wall(int16_t x, int16_t y)
+int32_t sis_mini_wall(int16_t x, int16_t y)
 {
     int8_t col = (int8_t)(uint8_t)((uint8_t)(int16_t)(x >> 3) - 0x59u);
     int8_t row = (int8_t)(uint8_t)((uint8_t)(int16_t)(y >> 3) - 0x5Au);
@@ -458,7 +458,7 @@ int32_t sis_t789_wall(int16_t x, int16_t y)
 
 /* $193D8, tagged for tools/audit.py (FUN_000193d8).
  *
- * IS ANOTHER CREATURE STANDING HERE? It walks all nine t789 records and
+ * IS ANOTHER CREATURE STANDING HERE? It walks all nine mini records and
  * answers 1 at the first live one, other than the record passed, whose
  * position is inside a box 12 each way of the coordinates asked about.
  *
@@ -479,9 +479,9 @@ int32_t sis_t789_wall(int16_t x, int16_t y)
  * words at +$0C and +$10 and pushes them, which matters because the
  * search above moves the record provisionally before asking: the
  * position tested is the one it would move TO. */
-int32_t sis_t789_near(const struct sis_t789_rec *rec, int16_t x, int16_t y)
+int32_t sis_mini_near(const struct sis_mini_rec *rec, int16_t x, int16_t y)
 {
-    const struct sis_t789_rec *p = sis_t789rec;
+    const struct sis_mini_rec *p = sis_minirec;
     uint8_t i = 0;
 
     do {
@@ -492,7 +492,7 @@ int32_t sis_t789_near(const struct sis_t789_rec *rec, int16_t x, int16_t y)
         }
         p++;
         i = (uint8_t)(i + 1u);
-    } while (i != SIS_T789REC_COUNT);
+    } while (i != SIS_MINIREC_COUNT);
 
     return 0;
 }
@@ -506,16 +506,16 @@ int32_t sis_t789_near(const struct sis_t789_rec *rec, int16_t x, int16_t y)
  * a crowded answer, so the wall is never consulted for a position already
  * occupied. Swapping them answers the same for every input, which is why
  * no host group can see the order and why this comment carries it. */
-int32_t sis_t789_blocked(struct sis_t789_rec *rec)
+int32_t sis_mini_blocked(struct sis_mini_rec *rec)
 {
     int16_t x = rec->pos_x.w.whole;
     int16_t y = rec->pos_y.w.whole;
 
-    if (sis_t789_near(rec, x, y) != 0) {
+    if (sis_mini_near(rec, x, y) != 0) {
         return 1;
     }
 
-    return sis_t789_wall(x, y) != 0 ? 1 : 0;
+    return sis_mini_wall(x, y) != 0 ? 1 : 0;
 }
 
 /* $1973C, tagged for tools/audit.py (FUN_0001973C).
@@ -547,7 +547,7 @@ int32_t sis_t789_blocked(struct sis_t789_rec *rec)
  * ABSOLUTE value with `lsr` and the four-way arm shifts the SIGNED one
  * with `asr`, which is why this reads the sign from the shifted value
  * on one arm and from the raw difference on the other. */
-void sis_t789_chase(struct sis_t789_rec *rec)
+void sis_mini_chase(struct sis_mini_rec *rec)
 {
     struct sis_player_rec *best = &sis_slots[0];
     struct sis_player_rec *p = &sis_slots[0];
