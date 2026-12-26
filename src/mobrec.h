@@ -653,7 +653,13 @@ struct sis_acid_rec {
      * count as a state. Named for its offset until one turns up, rather
      * than for a guess at what the value means. */
     uint8_t unk_25;          /* +$25 */
-    uint8_t res_26[0x14];    /* +$26..$39 */
+    uint8_t res_26[2];       /* +$26..$27 */
+    /* +$28, THE PROJECTED POSITION, at the offset the muncher records
+     * carry it and read only by $26F3E: $27CEC bounds the row at +$2A
+     * against -$30 and $120, which is the widest bound any arm uses,
+     * and draws from the column at +$28. */
+    union sis_screenpos screen; /* +$28..$2B */
+    uint8_t res_2C[0x0E];    /* +$2C..$39 */
     sis_ptr anim SIS_BE;     /* +$3A  struct sis_frame ** */
     uint8_t res_3E[4];       /* +$3E..$41 */
 } SIS_BE_STRUCT;
@@ -664,6 +670,7 @@ SIS_CT_ASSERT(offsetof(struct sis_acid_rec, status) == 0x18);
 SIS_CT_ASSERT(offsetof(struct sis_acid_rec, index) == 0x19);
 SIS_CT_ASSERT(offsetof(struct sis_acid_rec, unk_25) == 0x25);
 SIS_CT_ASSERT(offsetof(struct sis_acid_rec, anim) == 0x3A);
+SIS_CT_ASSERT(offsetof(struct sis_acid_rec, screen) == 0x28);
 SIS_MOB_HEAD_AGREES(sis_acid_rec);
 
 /* Types $07, $08 and $09: nine records at $401890 on a $28 stride,

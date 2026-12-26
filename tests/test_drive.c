@@ -25,6 +25,7 @@
 #include "drive.h"
 #include "romdata.h"
 
+#include "display_list.h"
 #include "display_mob.h"
 #include "membus.h"
 #include "memmap.h"
@@ -43,7 +44,7 @@
 static int n_26f3e;
 static int n_wait;
 
-void sis_rom_26f3e(void)
+void sis_display_build(void)
 {
     n_26f3e++;
 }

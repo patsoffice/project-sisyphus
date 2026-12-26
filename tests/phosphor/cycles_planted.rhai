@@ -1971,6 +1971,27 @@ let rows = [
                 [0xA02194, 0x7F], [0xA02195, 0xFF],
                 [0xA02196, 0x00], [0xA02197, 0x0B]],
     },
+    #{
+        /* $26F3E, THE DISPLAY-LIST BUILDER, and the one routine here
+         * whose cost is mostly other people's: it calls $1B12A once per
+         * queued object, $1A7A8 three times over the whole queue, and
+         * $1A8D2 up to twenty times. All three are ours, so the number
+         * below is the whole chain and not this routine's own shell.
+         *
+         * NO ARGS AND NO ARM. Every address it touches is an immediate,
+         * and unlike $26E14 it needs no sentinel planted: the snapshot
+         * carries a live display list, which is the input. Warmed to
+         * 900 so the attract course has objects in it - at 600 the
+         * queue is short enough that the three sort passes dominate and
+         * the arms barely run.
+         *
+         * NAME THE EDIT THAT MAKES IT FAIL: this gate reports rather
+         * than asserts a ratio, so what fails is a planted call that
+         * misses - drop the shim name and the row cannot pair, which
+         * the summary rejects. */
+        "name": "26F3E", "at": 0x26F3E, "shim": "rom3_26f3e",
+        "from": 900, "args": [],
+    },
 ];
 
 let ONLY = "";

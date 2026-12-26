@@ -35,6 +35,8 @@
 /* heightfield.h for the prototype of the one callee that is now OURS
  * rather than the ROM's: the stub below has to match it, and without
  * the declaration -Wmissing-prototypes is what notices. */
+#include "display_list.h" /* for the stub's prototype: $26F3E is ours
+                          * now, and this file still counts the calls */
 #include "heightfield.h"
 #include "level.h"
 #include "marble.h"    /* for $15BD0's stub: the port is not linked */
@@ -350,14 +352,17 @@ void sis_marble_despawn(struct sis_marble_rec *rec, int32_t players,
  * code. */
 
 
-/* $28CA6's two ROM calls, counted rather than acted: $26F3E is the
- * 4,818-byte display driver and $28DEA the hand-off after it, and what
- * this file checks about them is that they are reached the right number
- * of times in the right order. */
+/* $28CA6's two display calls, counted rather than acted: $26F3E is the
+ * display-list builder, ours now as sis_display_build, and $28DEA the
+ * hand-off after it. What this file checks about them is that they are
+ * reached the right number of times in the right order, so the stub
+ * stays even though the real one would link: running the genuine
+ * builder here would need the whole record table staged, and this file
+ * is about the ORDER of the two calls. */
 static int n_26f3e, n_28dea;
 static int latch_when_26f3e_first;
 
-void sis_rom_26f3e(void)
+void sis_display_build(void)
 {
     if (n_26f3e == 0)
         latch_when_26f3e_first = sis_frame_latch;

@@ -43,6 +43,7 @@
 #include "birds.h"
 #include "bump.h"
 #include "marble.h"
+#include "display_list.h"
 #include "display_mob.h"
 #include "orient.h"
 #include "screenpos.h"
@@ -1080,6 +1081,21 @@ void rom3_26e14(int32_t shift);
 __attribute__((section(".rom3_shim"))) void rom3_26e14(int32_t shift)
 {
     sis_mob_pageflip(shift);
+}
+
+/* $26F3E: NOTHING ON THE STACK AT ALL. Every address it touches is an
+ * immediate, which is why its own prologue is a bare `link.w` with no
+ * argument reads, and why this shim has nothing to forward.
+ *
+ * SIX CALL SITES AND ALL OF THEM DIRECT, so substitute.py rewrites each
+ * operand and the entry JMP is belt and braces. The routine reaches
+ * $1B12A, $1A7A8 and $1A8D2, which are all ours, so no sis_rom_* entry
+ * comes back with it. */
+void rom3_26f3e(void);
+
+__attribute__((section(".rom3_shim"))) void rom3_26f3e(void)
+{
+    sis_display_build();
 }
 
 /* $1A80A: two record pointers, at $4(SP) and $8(SP) because this entry

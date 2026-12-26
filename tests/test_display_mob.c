@@ -34,6 +34,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "display_list.h"
 #include "display_mob.h"
 #include "memmap.h"
 #include "mobrec.h"
@@ -42,16 +43,17 @@
 #include "romcall.h"
 
 /* THE TWO CALLS $28CA6 MAKES THAT THIS FILE STANDS IN FOR, counted
- * rather than run. $26F3E is the display driver at 4,818 bytes and the
- * frame wait is a spin on hardware; what this file can check is that
- * each was entered, how often, and WITH WHAT ALREADY DONE. The board
- * oracle is what checks the routines themselves. */
+ * rather than run. $26F3E is the display-list builder, ours now as
+ * sis_display_build, and the frame wait is a spin on hardware; what
+ * this file can check is that each was entered, how often, and WITH
+ * WHAT ALREADY DONE. The board oracle is what checks the routines
+ * themselves, and diff_26f3e.rhai the builder. */
 static int n_26f3e;
 static uint8_t hb_at_26f3e[2];
 static int n_wait;
 static uint8_t latch_at_wait;
 
-void sis_rom_26f3e(void)
+void sis_display_build(void)
 {
     /* The heartbeat AS THE DRIVER SEES IT. $28CA6 bumps it before each
      * of the two calls, so these two samples separate that from two

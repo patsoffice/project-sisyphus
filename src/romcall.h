@@ -131,14 +131,6 @@ static inline void sis_rom_160d4(int32_t rec)
     SIS_ROM_FN(0x160D4u, void (*)(int32_t))(rec);
 }
 
-/* $26F3E and $28DEA, both `jsr` with nothing pushed and nothing read
- * off the frame: $26F3E is 4,818 bytes and $28CA6 calls it twice in a
- * row with only a heartbeat bump between, $28DEA once at the end. */
-static inline void sis_rom_26f3e(void)
-{
-    SIS_ROM_FN(0x26F3Eu, void (*)(void))();
-}
-
 /* THE T789 MOVEMENT FAMILY'S REMAINING ROM ROUTINES. All three of
  * $194BA's arms are now ours, in mini.c, and what is left here is
  * what those arms call: the second heading search and the two routines
@@ -191,7 +183,6 @@ struct sis_player_rec;
  * callees with identical state. */
 void sis_rom_23c(int32_t sound);
 void sis_rom_160d4(int32_t rec);
-void sis_rom_26f3e(void);
 struct sis_marble_rec;
 struct sis_actor_rec;
 struct sis_mini_rec;

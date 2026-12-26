@@ -5,6 +5,7 @@
 
 #include <stdint.h>
 
+#include "display_list.h"
 #include "display_mob.h"
 
 #include "cpuops.h"  /* SIS_REG, to pin the emitter's five pointers */
@@ -371,9 +372,9 @@ void sis_mob_reset(void)
      * with the counter moving between them is what the ROM does, and
      * collapsing them to one call with two bumps would not be. */
     sis_heartbeat[0]++;
-    sis_rom_26f3e();
+    sis_display_build();
     sis_heartbeat[0]++;
-    sis_rom_26f3e();
+    sis_display_build();
 
     /* $28CEE-$28CF6. Ask for the staged display values to be latched on
      * the next frame, then hand off. */

@@ -1,5 +1,5 @@
 // diff_26f3e.rhai - ROM-vs-C differential for the $26F3E
-// display-list builder, ported as sis_build. Stages the option
+// display-list builder, ported as sis_display_build. Stages the option
 // and nosort cells, the queue and the record table, calls the
 // entry, then asserts the published page word, the four page
 // cursors, the index fill, the count and the queue order.
@@ -12,9 +12,31 @@
 // Call shape: link.w then movem.l of ten registers, and NO
 // arguments - every address is a literal.
 //
-// This is the STRUCTURAL half: everything $26F3E does around the
-// per-entry switch. The eighteen switch arms are not asserted
-// here; they want their own vectors on top of this fixture.
+// This began as the STRUCTURAL half: everything $26F3E does around
+// the per-entry switch, with the arms left for later. Most of them
+// arrived since, and a teeth run over the port named the rest.
+//
+// WHAT IT STILL CANNOT SEE, measured rather than assumed. Breaking
+// the port 51 ways, 48 of the breaks fail a vector here. Of the three
+// that do not, one is not a bug and two have the same cause:
+//
+//   NOT A BUG. Widening dl_pos's mask from $3FE0 to $3FFF changes
+//   nothing: the value is already shifted left five, so bits 0
+//   through 4 are clear and the two masks agree on every input.
+//   There is no vector to write for it.
+//
+//   THE THREE SORT CALLS, which is the other two. $26F9C's gate is
+//   pinned and one resulting order is asserted, but DROPPING the
+//   third pass or changing its argument is invisible, and the reason
+//   is the fixture: every record is staged kind 0, $1B12A gives all
+//   of them the same $7FFF box, and a sort of equal keys has the
+//   same answer whatever passes run. Catching it needs records with
+//   real boxes, which is a bigger fixture than this one. $1A7A8 has
+//   its own row.
+//
+// Naming these here rather than leaving them for the next teeth run
+// to rediscover: a window with a known hole is worth more than one
+// trusted to have none.
 //
 // What it pins, $26F9C to $27056 and the loop head at $2705E:
 //
@@ -24,8 +46,9 @@
 //            STORES the result to $4003B0, which $287B6 then
 //            forwards to the $860000 video register - so that
 //            word is what flips the DISPLAYED page, not just the
-//            buffer the builder renders into. sis_build dropped
-//            this write until commit 0588d7a.
+//            buffer the builder renders into. The port this file
+//            was first written against dropped that write, which
+//            is why the assertion is here rather than implied.
 //   $26FD6   re-reads $4003B0, not the register it just wrote,
 //            and takes bit 3 shifted left 5, so the page offset
 //            is 0 or $200.
@@ -51,6 +74,19 @@
 // while frames advance is not what the call sees.
 
 import "mach" as h;
+
+// THE SUBSTITUTED IMAGE, not the one --machine bound. Without this the
+// script drives the stock set and compares Atari with Atari, which
+// passes whatever the port does; tools/audit.py fails any differential
+// for a substituted routine that lacks it.
+//
+// WHAT THIS FILE WAS BEFORE: a ROM characterization test. It ran green
+// against the stock set for as long as $26F3E was unported, which means
+// every expectation below was checked against Atari's own behavior
+// before it was ever asked of ours. That is the best starting position
+// a differential can have, and it is why the vectors here are asserted
+// rather than recorded.
+let m = open_lenient("marblemadness", "build/romset-mod");
 
 const OPTAE = 0x4003AE;
 const PAGEW = 0x4003B0;
@@ -1227,9 +1263,574 @@ for ty in [4, 6, 0x0E, 7, 8, 9, 0x0F] {
     }
 }
 
+// ---------------------------------------------------------------
+// THE ARMS THE STRUCTURAL FIXTURE CANNOT SEE. Every record above is
+// staged type 0 so the walk runs its length and emits nothing, which
+// is what isolates the shell - and it is also why a teeth run over
+// the port found sixteen breaks this file passed. The blocks below
+// are what it condemned: the shared sprite-part walk, kind 1, kind
+// 6's table tail and kind $2C.
+//
+// WHAT EACH ONE NEEDS is a frame pointer that draws nothing, so the
+// only objects in the list are the ones being asserted. A long of
+// -1 is $1A8D2's own "no frame", and slot 1 of the record array is
+// never read when the queue names only slot 0, so it is where that
+// long is parked.
+
+fn stage_entry(m, ty, idx) {
+    h::budget(m, 1);
+    for i in 0..31 {
+        let at = 0x4001DC + i * 0x0E;
+        for j in 0..0x0E {
+            h::poke8(m, at + j, 0);
+        }
+    }
+    h::poke8(m, 0x4001DC, ty);
+    h::poke8(m, 0x4001DC + 1, idx);
+    for i in 0..0x1F {
+        h::poke8(m, 0x4003BC + i, 0xFF);
+    }
+    h::poke8(m, 0x4003BC, 0);
+    h::poke32(m, 0x4001EA, 0xFFFFFFFF);
+    h::poke8(m, 0x4003E2, 1);
+    h::poke16(m, 0x400406, 0);
+    // EIGHT, SO THE PAGE OFFSET IS ZERO. The routine stages
+    // `$4003AE ^ 8` and takes bit 3 of the result, so a live word of
+    // 8 selects bank 0 and obj() below can read the streams at their
+    // bases. Staging a 0 here puts every object $200 further on and
+    // reads back the $7777 fill, which is how this was first wrong.
+    h::poke16(m, 0x4003AE, 8);
+    for i in 0..0x400 {
+        h::poke16(m, 0xA02000 + i * 2, 0x7777);
+    }
+}
+
+// One emitted object, read back out of the four streams.
+fn obj(m, n) {
+    [h::rd16(m, 0xA02080 + n * 2),
+     h::rd16(m, 0xA02100 + n * 2),
+     h::rd16(m, 0xA02000 + n * 2),
+     h::rd16(m, 0xA02180 - 2 + n * 2)]
+}
+
+fn pos5(v) { ((v * 32) & 0x3FE0) }
+
+// ---- the shared sprite-part walk, through kind 4 ----------------
+//
+// $27E0A: the attribute takes the code's low eleven bits, the column
+// word takes the offset plus $18 scaled by 32 WITH BIT 15 SET, and
+// the row word takes the offset plus $10 scaled by 32 with the
+// code's bit 15 and its bits 11 through 13 laid in. Four arms share
+// it; kind 4 is the one staged here because its own sprite can be
+// silenced with a -1 frame.
+let parts_checked = 0;
+for probe in [
+    // [code, off_x, off_y]
+    [0x0001, 0, 0], [0x07FF, 4, 7], [0x8001, -3, 2],
+    [0x3801, 9, -5], [0x1234, 0x20, 0x30], [0xFFFF, 1, 1],
+] {
+    let code = probe[0];
+    let ox = probe[1];
+    let oy = probe[2];
+
+    stage_entry(m, 4, 0);
+    let rr = h::rd32(m, 0x1F006);
+    for j in 0..0x60 { h::poke8(m, rr + j, 0); }
+    h::poke16(m, rr + 0x28, 0);        // column
+    h::poke16(m, rr + 0x2A, 0);        // row, inside the window
+    h::poke32(m, rr + 0x58, 0x4001EA);  // the silent sprite
+    h::poke16(m, rr + 0x2C, code);
+    h::poke16(m, rr + 0x2E, ox & 0xFFFF);
+    h::poke16(m, rr + 0x30, oy & 0xFFFF);
+    h::arm_trap(m);
+    h::plant(m, 0x401280, 0x26F3E, "26f3e-part" + code, 7, []);
+
+    let n = h::rd16(m, 0x400406);
+    if n != 1 {
+        throw "part " + code + ": want one object, got " + n;
+    }
+    let got = obj(m, 0);
+    let want_attr = code & 0x7FF;
+    let want_x = pos5(ox + 0x18) | 0x8000;
+    let want_y = pos5(oy + 0x10) | ((code >> 11) & 7) | (code & 0x8000);
+    if got[0] != want_attr {
+        throw "part " + code + ": attr want " + want_attr + " got " + got[0];
+    }
+    if got[1] != want_x {
+        throw "part " + code + ": column want " + want_x + " got " + got[1];
+    }
+    if got[2] != want_y {
+        throw "part " + code + ": row want " + want_y + " got " + got[2];
+    }
+    parts_checked += 1;
+    vectors += 1;
+}
+
+// THE PART COUNT, which is the array's own length and differs by arm:
+// five for kinds 1, 2 and 4, three for kind $0F. A walk that runs one
+// entry short or one long is what this catches.
+for probe in [[4, 5], [0x0F, 3]] {
+    let ty = probe[0];
+    let want = probe[1];
+    stage_entry(m, ty, 0);
+    let rr = if ty == 4 { h::rd32(m, 0x1F006) } else { h::rd32(m, 0x1F0BA) };
+    let pbase = if ty == 4 { 0x2C } else { 0x26 };
+    let abase = if ty == 4 { 0x58 } else { 0x1C };
+    let rowat = if ty == 4 { 0x2A } else { 0x22 };
+    let colat = if ty == 4 { 0x28 } else { 0x20 };
+    for j in 0..0x60 { h::poke8(m, rr + j, 0); }
+    h::poke16(m, rr + colat, 0);
+    h::poke16(m, rr + rowat, 0);
+    h::poke32(m, rr + abase, 0x4001EA);
+    // Six non-zero triples, so only the bound can stop the walk.
+    for k in 0..6 {
+        h::poke16(m, rr + pbase + k * 6, 0x11 + k);
+        h::poke16(m, rr + pbase + k * 6 + 2, k);
+        h::poke16(m, rr + pbase + k * 6 + 4, k);
+    }
+    h::arm_trap(m);
+    h::plant(m, 0x401280, 0x26F3E, "26f3e-pn" + ty, 7, []);
+    let n = h::rd16(m, 0x400406);
+    if n != want {
+        throw "type " + ty + ": want " + want + " parts, got " + n;
+    }
+    vectors += 1;
+}
+
+// A ZERO CODE ENDS THE WALK, which is the one word $264F6 clears.
+{
+    stage_entry(m, 4, 0);
+    let rr = h::rd32(m, 0x1F006);
+    for j in 0..0x60 { h::poke8(m, rr + j, 0); }
+    h::poke32(m, rr + 0x58, 0x4001EA);
+    h::poke16(m, rr + 0x2C, 0x21);
+    h::poke16(m, rr + 0x2C + 6, 0);     // the terminator
+    h::poke16(m, rr + 0x2C + 12, 0x23);
+    h::arm_trap(m);
+    h::plant(m, 0x401280, 0x26F3E, "26f3e-pzero", 7, []);
+    let n = h::rd16(m, 0x400406);
+    if n != 1 {
+        throw "a zero code should end the walk at one, got " + n;
+    }
+    vectors += 1;
+}
+
+// ---- kind $2C, the drifting marbles -----------------------------
+//
+// TEN BYTES AND TWELVE-POINT-FOUR. $27906 is `mulu.w #$a` on the
+// index and $2791C and $27922 are both `asr.w #4`, so a position
+// here carries four fractional bits where every other arm carries
+// sixteen. Two objects, two codes apart, and NO BOUND TEST AT ALL.
+let drift_checked = 0;
+for probe in [
+    // [col, row, code]
+    [0, 0, 0], [0x40, 0x80, 0x12], [-48, 0x200, 0x7F],
+    [0x1FF, -64, 0x40], [0x100, 0x100, 0x2A],
+] {
+    let dcol = probe[0];
+    let drow = probe[1];
+    let dcode = probe[2];
+
+    stage_entry(m, 0x2C, 0);
+    for j in 0..10 { h::poke8(m, 0x400A9C + j, 0); }
+    h::poke16(m, 0x400A9C, dcol & 0xFFFF);
+    h::poke16(m, 0x400A9C + 2, drow & 0xFFFF);
+    h::poke16(m, 0x400A9C + 8, dcode);
+    h::arm_trap(m);
+    h::plant(m, 0x401280, 0x26F3E, "26f3e-drift" + dcode, 7, []);
+
+    let n = h::rd16(m, 0x400406);
+    if n != 2 {
+        throw "drift " + dcode + ": want two objects, got " + n;
+    }
+    // asr.w #4 on the staged words, then the row takes a further $10.
+    let c4 = s16v(dcol) / 16;
+    let r4 = s16v(drow) / 16 + 0x10;
+    let a = obj(m, 0);
+    let b = obj(m, 1);
+    if a[0] != ((dcode | 1) & 0xFFFF) {
+        throw "drift " + dcode + ": first attr want " + ((dcode | 1) & 0xFFFF) +
+            " got " + a[0];
+    }
+    if b[0] != ((dcode | 3) & 0xFFFF) {
+        throw "drift " + dcode + ": second attr want " + ((dcode | 3) & 0xFFFF) +
+            " got " + b[0];
+    }
+    if a[1] != pos5(c4 - 8) {
+        throw "drift " + dcode + ": first column want " + pos5(c4 - 8) +
+            " got " + a[1];
+    }
+    if b[1] != pos5(c4) {
+        throw "drift " + dcode + ": second column want " + pos5(c4) +
+            " got " + b[1];
+    }
+    // The $10001 the code is or'd with puts a 1 in the row word's low bit.
+    if a[2] != (pos5(r4) | 1) {
+        throw "drift " + dcode + ": first row want " + (pos5(r4) | 1) +
+            " got " + a[2];
+    }
+    if b[2] != (pos5(r4) | 1) {
+        throw "drift " + dcode + ": second row want " + (pos5(r4) | 1) +
+            " got " + b[2];
+    }
+    drift_checked += 1;
+    vectors += 1;
+}
+
+// ---- kind 1, the player slot ------------------------------------
+//
+// EIGHT BLOCKS AND TWO MODE SETS. $27356 skips the ball-and-shadow
+// pair and the lone code 7 for modes 4, $A, $B, 9, 2, 1 and 5;
+// $273D0 skips the four orientation segments for 9, 2, 1 and 5, and
+// $274FC draws through $1A8D2 instead for exactly those four. The
+// counts below are what tells the two sets apart, and a mode moved
+// from one to the other changes them.
+fn stage_slot(m, mode, shadow) {
+    stage_entry(m, 1, 0);
+    let rr = h::rd32(m, 0x1EFF6);
+    for j in 0..0xE2 { h::poke8(m, rr + j, 0); }
+    h::poke8(m, rr + 0x19, 0);          // the palette index
+    h::poke8(m, rr + 0x1A, mode);
+    h::poke8(m, rr + 0x1C, shadow);
+    h::poke32(m, rr + 0x1E, 0);         // the trail's first entry
+    h::poke32(m, rr + 0x5A, 0x4001EA);   // the marble modes' frame
+    h::poke32(m, rr + 0x62, 0x4001EA);
+    h::poke32(m, rr + 0xCC, 0x4001EA);
+    h::poke32(m, rr + 0xD4, 0xFFFFFFFF);
+    h::arm_trap(m);
+    rr
+}
+
+// A CLEAR SHADOW BYTE DRAWS NOTHING AT ALL, whatever the mode.
+for mode in [0, 1, 4, 6, 8, 0x0B] {
+    stage_slot(m, mode, 0);
+    h::plant(m, 0x401280, 0x26F3E, "26f3e-k1off" + mode, 7, []);
+    let n = h::rd16(m, 0x400406);
+    if n != 0 {
+        throw "kind 1 mode " + mode +
+            " with a clear shadow emitted " + n;
+    }
+    vectors += 1;
+}
+
+// The two mode sets, by how many objects each draws with every
+// sprite list empty: three for a plain mode (the pair plus the lone
+// code 7) and none for the marble modes, which draw through a frame
+// that is -1 here.
+for probe in [
+    [0, 3], [3, 3], [6, 3], [7, 3], [8, 3],
+    [1, 0], [2, 0], [5, 0], [9, 0],
+    [4, 0], [0x0A, 0], [0x0B, 0],
+] {
+    let mode = probe[0];
+    let want = probe[1];
+    stage_slot(m, mode, 1);
+    h::plant(m, 0x401280, 0x26F3E, "26f3e-k1m" + mode, 7, []);
+    let n = h::rd16(m, 0x400406);
+    if n != want {
+        throw "kind 1 mode " + mode + ": want " + want +
+            " objects, got " + n;
+    }
+    vectors += 1;
+}
+
+// THE FOUR ORIENTATION SEGMENTS, and the walk that is NOT dl_parts:
+// no bit 15 on the column word and the palette IS or'd into the
+// attribute. Mode 0 runs it; mode 1 does not.
+{
+    let rr = stage_slot(m, 0, 1);
+    for k in 0..5 {
+        h::poke16(m, rr + 0xA4 + k * 6, 0x31 + k);
+        h::poke16(m, rr + 0xA4 + k * 6 + 2, k);
+        h::poke16(m, rr + 0xA4 + k * 6 + 4, k);
+    }
+    h::arm_trap(m);
+    h::plant(m, 0x401280, 0x26F3E, "26f3e-k1ori", 7, []);
+    // Two for the pair, FOUR segments and not five, one for the code 7.
+    let n = h::rd16(m, 0x400406);
+    if n != 7 {
+        throw "kind 1 ori: want 2 + 4 + 1 objects, got " + n;
+    }
+    // The segments are objects 2 through 5.
+    let seg = obj(m, 2);
+    if seg[0] != 0x31 {
+        throw "kind 1 ori: attr want $31 got " + seg[0];
+    }
+    if seg[1] != pos5(0x18) {
+        throw "kind 1 ori: column want " + pos5(0x18) +
+            " with NO bit 15, got " + seg[1];
+    }
+    vectors += 1;
+}
+
+// BIT 14 OF A PART'S CODE SPLITS THE WALK, and kind 1's sight list
+// is the only place it is read: clear puts the part in the record's
+// own palette with no flip on the column, set takes the flip and
+// leaves the palette alone.
+for probe in [[0x0051, 0], [0x4051, 1]] {
+    let code = probe[0];
+    let flipped = probe[1];
+    let rr = stage_slot(m, 0, 1);
+    h::poke8(m, rr + 0x19, 1);          // a palette to tell apart
+    h::poke16(m, rr + 0x38, code);
+    h::poke16(m, rr + 0x3A, 0);
+    h::poke16(m, rr + 0x3C, 0);
+    h::arm_trap(m);
+    h::plant(m, 0x401280, 0x26F3E, "26f3e-k1b14-" + code, 7, []);
+    let n = h::rd16(m, 0x400406);
+    if n != 4 {
+        throw "kind 1 bit 14 " + code + ": want 4 objects, got " + n;
+    }
+    // OBJECT 3, NOT 2: the blocks run in order and the sight list is
+    // emitted after the ball pair and the lone code 7, so indices 0
+    // and 1 are the pair and 2 is the code 7.
+    let p = obj(m, 3);
+    let want_attr = if flipped == 1 { code & 0x7FF }
+                    else { (code & 0x7FF) | 0x800 };
+    let want_col = if flipped == 1 { pos5(0x18) | 0x8000 } else { pos5(0x18) };
+    if p[0] != want_attr {
+        throw "kind 1 bit 14 " + code + ": attr want " + want_attr +
+            " got " + p[0];
+    }
+    if p[1] != want_col {
+        throw "kind 1 bit 14 " + code + ": column want " + want_col +
+            " got " + p[1];
+    }
+    vectors += 1;
+}
+
+// ---- kind 6's table tail ----------------------------------------
+//
+// FOUR MORE OBJECTS, AND ONLY FOR ONE SCRIPT. $27B0A compares the
+// record's +$46 against sis_anim_2227a EXACTLY, $27B2C turns the
+// distance from +$42 to it into a frame index, and sis_kind6_code
+// supplies a code per frame with $FFFF meaning draw nothing. The four
+// step 8 across and 4 down from the record's own column.
+//
+// MEASURED AS A DELTA, because +$42 is dereferenced for the record's
+// OWN sprite and points into Atari's animation data, which this
+// fixture cannot stage. Holding +$42 still and moving +$46 off the
+// gate by two leaves that sprite drawing exactly what it drew before,
+// so the difference between the two runs is the tail and nothing
+// else. Asserting an absolute count here would be asserting whatever
+// frame $2227A happens to hold.
+fn stage_k6(m, anim_a, anim_shown) {
+    stage_entry(m, 6, 0);
+    let rr = h::rd32(m, 0x1F016);
+    for j in 0..0x56 { h::poke8(m, rr + j, 0); }
+    h::poke16(m, rr + 0x4E, 0);          // column
+    h::poke16(m, rr + 0x50, 0);          // row, inside the window
+    h::poke32(m, rr + 0x42, anim_shown);
+    h::poke32(m, rr + 0x46, anim_a);
+    h::arm_trap(m);
+    rr
+}
+
+fn k6_count(m, label, anim_a, anim_shown) {
+    stage_k6(m, anim_a, anim_shown);
+    h::plant(m, 0x401280, 0x26F3E, label, 7, []);
+    h::rd16(m, 0x400406)
+}
+
+// THE FIRST THREE FRAMES HOLD $FFFF and draw nothing; frame 3 on
+// draws four. The index is a distance in LONGS, so the shift is two
+// and frame F sits at $2227A plus 4F.
+for frame in [0, 1, 2, 3, 4, 7, 11, 22] {
+    let shown = 0x2227A + frame * 4;
+    let on = k6_count(m, "26f3e-k6on" + frame, 0x2227A, shown);
+    let off = k6_count(m, "26f3e-k6off" + frame, 0x2227C, shown);
+    let want = if frame < 3 { 0 } else { 4 };
+    if on - off != want {
+        throw "kind 6 frame " + frame + ": the tail should add " + want +
+            " objects, added " + (on - off) + " (gate on " + on +
+            ", gate off " + off + ")";
+    }
+    if want == 4 {
+        // The tail is emitted last, so it is the final four entries.
+        stage_k6(m, 0x2227A, shown);
+        h::plant(m, 0x401280, 0x26F3E, "26f3e-k6w" + frame, 7, []);
+        let n = h::rd16(m, 0x400406);
+        let first = obj(m, n - 4);
+        for k in 1..4 {
+            let o = obj(m, n - 4 + k);
+            if o[0] != first[0] {
+                throw "kind 6 frame " + frame + " tail object " + k +
+                    ": code want " + first[0] + " got " + o[0];
+            }
+            let dx = (o[1] & 0x3FE0) - (first[1] & 0x3FE0);
+            let dy = (o[2] & 0x3FE0) - (first[2] & 0x3FE0);
+            if dx != k * 8 * 32 {
+                throw "kind 6 frame " + frame + " tail object " + k +
+                    ": column step want " + (k * 8 * 32) + " got " + dx;
+            }
+            if dy != k * 4 * 32 {
+                throw "kind 6 frame " + frame + " tail object " + k +
+                    ": row step want " + (k * 4 * 32) + " got " + dy;
+            }
+        }
+        // A $FFFF code draws nothing, so a code that got through is
+        // never the terminator value.
+        if first[0] == 0x7FF {
+            throw "kind 6 frame " + frame +
+                ": a code of $FFFF should have drawn no tail";
+        }
+    }
+    vectors += 1;
+}
+
+// ---- kind 2's shadow gate ----------------------------------------
+//
+// THE BYTE AT +$1C DECIDES WHETHER THE RECORD IS DRAWN AT ALL, and a
+// teeth run found it untested: a port that tested the wrong value
+// passed every vector above, because none of them staged a clear one.
+// Kind 1's gate is covered by its own block; this is the twin.
+for probe in [[0, 0], [1, 1], [0x80, 1], [0xFF, 1]] {
+    let shadow = probe[0];
+    let draws = probe[1];
+    stage_entry(m, 2, 0);
+    let rr = h::rd32(m, 0x1EFFE);
+    for j in 0..0x7C { h::poke8(m, rr + j, 0); }
+    h::poke8(m, rr + 0x18, 2);           // status 2: the record's own frame
+    h::poke8(m, rr + 0x1C, shadow);
+    h::poke32(m, rr + 0x1E, 0);          // the trail's first entry
+    h::poke32(m, rr + 0x5A, 0x4001EA);   // a frame of -1 draws nothing
+    h::arm_trap(m);
+    h::plant(m, 0x401280, 0x26F3E, "26f3e-k2sh" + shadow, 7, []);
+
+    // With a -1 frame the sprite draws nothing either way, so the
+    // parts are what separates the two: one triple, drawn only when
+    // the gate lets the arm run.
+    let n = h::rd16(m, 0x400406);
+    if n != 0 {
+        throw "kind 2 shadow " + shadow +
+            ": a -1 frame and no parts should draw nothing, got " + n;
+    }
+    // Now with a part, so the gate has something to let through.
+    stage_entry(m, 2, 0);
+    for j in 0..0x7C { h::poke8(m, rr + j, 0); }
+    h::poke8(m, rr + 0x18, 2);
+    h::poke8(m, rr + 0x1C, shadow);
+    h::poke32(m, rr + 0x1E, 0);
+    h::poke32(m, rr + 0x5A, 0x4001EA);
+    h::poke16(m, rr + 0x38, 0x61);
+    h::poke16(m, rr + 0x3A, 0);
+    h::poke16(m, rr + 0x3C, 0);
+    h::arm_trap(m);
+    h::plant(m, 0x401280, 0x26F3E, "26f3e-k2sp" + shadow, 7, []);
+    let got = h::rd16(m, 0x400406);
+    if got != draws {
+        throw "kind 2 shadow " + shadow + ": want " + draws +
+            " objects, got " + got;
+    }
+    vectors += 1;
+}
+
+// ---- the bounds that only a full list can reach -----------------
+//
+// THREE NUMBERS THE STRUCTURAL FIXTURE CANNOT TEST, because its queue
+// terminates after a handful of entries and its records emit nothing:
+// the 31-byte scan, the 60-object cap, and the 56 words of index
+// fill. A teeth run found all three invisible. Each needs a list that
+// actually reaches the limit, which is what these three build.
+//
+// Slot 0 is staged as a kind $2C record, worth two objects and no
+// bound test of its own, so the object count is exactly twice the
+// number of queue entries the walk honors. Slot 1 stays kind 0, worth
+// none, which is how the scan bound is separated from the cap.
+fn stage_full(m, queue) {
+    h::budget(m, 1);
+    for i in 0..31 {
+        let at = 0x4001DC + i * 0x0E;
+        for j in 0..0x0E {
+            h::poke8(m, at + j, 0);
+        }
+    }
+    h::poke8(m, 0x4001DC, 0x2C);            // slot 0: two objects
+    h::poke8(m, 0x4001DC + 1, 0);
+    h::poke8(m, 0x4001DC + 0x0E, 0);        // slot 1: kind 0, silent
+    for i in 0..0x20 {
+        h::poke8(m, 0x4003BC + i, queue[i]);
+    }
+    for j in 0..10 { h::poke8(m, 0x400A9C + j, 0); }
+    h::poke16(m, 0x400A9C + 8, 0x55);
+    h::poke8(m, 0x4003E2, 1);
+    h::poke16(m, 0x400406, 0);
+    h::poke16(m, 0x4003AE, 8);
+    for i in 0..0x400 {
+        h::poke16(m, 0xA02000 + i * 2, 0x7777);
+    }
+    h::arm_trap(m);
+}
+
+// THE CAP. Thirty-one entries of two objects is sixty-two, and the
+// test at $2705E is made BEFORE each entry, so the walk gives up
+// having emitted exactly sixty. A cap of 64 lets all thirty-one
+// through and reports 62.
+{
+    let q = [];
+    for i in 0..0x20 { q.push(0); }
+    stage_full(m, q);
+    h::plant(m, 0x401280, 0x26F3E, "26f3e-cap", 7, []);
+    let n = h::rd16(m, 0x400406);
+    if n != 60 {
+        throw "a queue of 31 two-object entries should stop at 60, got " + n;
+    }
+    vectors += 1;
+}
+
+// THE SCAN BOUND. Thirty-one silent entries and the thirty-second
+// byte naming the only record that draws: a walk that honors 31
+// never reads it, and one that reads 32 bytes emits two objects. The
+// cap is nowhere near, so this isolates the bound.
+{
+    let q = [];
+    for i in 0..0x1F { q.push(1); }
+    q.push(0);
+    stage_full(m, q);
+    h::plant(m, 0x401280, 0x26F3E, "26f3e-scan", 7, []);
+    let n = h::rd16(m, 0x400406);
+    if n != 0 {
+        throw "the 32nd queue byte must not be read, but it emitted " + n;
+    }
+    vectors += 1;
+}
+
+// THE FILL'S LENGTH, from the far end. $26FF8 lays down $38 words
+// and stops, so the eight after them are whatever was there - and a
+// fill that runs to 64 overwrites them. Reading the garbage back is
+// the only way to see the difference, because every index the list
+// can reach is below 56 either way.
+{
+    let q = [];
+    for i in 0..0x20 { q.push(0xFF); }
+    stage_full(m, q);
+    h::plant(m, 0x401280, 0x26F3E, "26f3e-fillend", 7, []);
+    for k in 0..0x38 {
+        let want = k;
+        let got = h::rd16(m, 0xA02180 + k * 2);
+        if got != want {
+            throw "index fill word " + k + ": want " + want + " got " + got;
+        }
+    }
+    for k in 0x38..0x40 {
+        let got = h::rd16(m, 0xA02180 + k * 2);
+        if got != 0x7777 {
+            throw "the fill stops at $38 words, but word " + k +
+                " was written: " + got;
+        }
+    }
+    vectors += 1;
+}
+
 print("26f3e ok: " + vectors + " structural vectors, page word " +
       "and both pages, index fill, count clear, the three loop " +
       "bounds and the sort gate (sorted " + sorted +
       "), plus the type-$2A, type-$29, type-3, 5, $0A and $0C " +
       "arms, type 2's absent window, and types 4, 6, " +
-      "$0E, 7, 8, 9 and $0F");
+      "$0E, 7, 8, 9 and $0F; and the four the structural fixture " +
+      "could not see - the shared part walk (" + parts_checked +
+      " codes), kind 1's two mode sets and its bit-14 split, kind " +
+      "6's table tail, and kind $2C (" + drift_checked + " records); " +
+      "kind 2's shadow gate, and the full-list bounds: the " +
+      "60-object cap, the 31-byte " +
+      "scan and the 56-word fill read back from both ends");

@@ -427,6 +427,84 @@ CELLS = [
         "it.",
     ),
     (
+        "sis_kind6_code",
+        0x20F64,
+        0x2E,
+        ROM,
+        "One sprite code per animation frame for $26F3E's kind 6 arm, "
+        "indexed by how far the record's shown frame is past its first: "
+        "$27B2C is `(+$42 less +$46) >> 2`. A code of $FFFF draws "
+        "nothing, which is what the FIRST THREE entries hold.\n"
+        "TWENTY-THREE ENTRIES, MEASURED FROM BOTH SIDES. The words run "
+        "to $20F92, where sis_kind6_rowbias starts, and that table holds "
+        "23 bytes before the next structure; two parallel tables of the "
+        "same length corroborate each other. There is no terminator at "
+        "the END to take the length from - the $FFFF entries are at the "
+        "front - so the extent is the only thing that gives it.\n"
+        "NOTHING BOUNDS THE INDEX. A record past frame 22 reads off the "
+        "end of both, which the port reproduces rather than guards.",
+    ),
+    (
+        "sis_kind6_rowbias",
+        0x20F92,
+        23,
+        ROM,
+        "A signed row offset per animation frame, read with the same "
+        "index as sis_kind6_code above and added to the record's row "
+        "less $30 at $27B64. 23 bytes, which is where the count in that "
+        "cell's note comes from; $20FA9 is a pad byte and the three "
+        "longs after it are a script of their own.",
+    ),
+    (
+        "sis_anim_215c6",
+        0x215C6,
+        4,
+        ROM,
+        "One of two scripts $26F3E's kind 1 arm recognizes BY ADDRESS in "
+        "a slot's +$CC: $27440 compares against it and emits sprite code "
+        "$104 instead of 5 when it matches.\n"
+        "NAMED FOR ITS ADDRESS, because an identity test says nothing "
+        "about what the script animates. FOUR BYTES for the same reason "
+        "sis_identity is four: the cell is what the comparison reads.",
+    ),
+    (
+        "sis_anim_215ea",
+        0x215EA,
+        4,
+        ROM,
+        "The other script kind 1 recognizes by address, giving code $108 "
+        "and moving the column rather than the row. Compared at $2745C.",
+    ),
+    (
+        "sis_frame_21f36",
+        0x21F36,
+        0x0C,
+        ROM,
+        "The frame kind 2 draws when the record's status is not 2, "
+        "pushed STRAIGHT to $1A8D2 at $27272 rather than through a "
+        "pointer. One struct sis_frame, which is where the $0C comes "
+        "from: this is the descriptor itself and not a cursor to one.",
+    ),
+    (
+        "sis_anim_220ee",
+        0x220EE,
+        4,
+        ROM,
+        "The threshold kind 6 sorts its own sprite by: $27AC4 compares "
+        "the frame the record is showing against this address and picks "
+        "attribute $2800 below it, $3800 at or above. An ORDER test on "
+        "an address, so the cell is the four bytes compared.",
+    ),
+    (
+        "sis_anim_2227a",
+        0x2227A,
+        4,
+        ROM,
+        "The script kind 6 tests its +$46 against to decide whether the "
+        "four-object tail from sis_kind6_code is drawn at all: $27B0A, "
+        "and an exact match is the only case that draws it.",
+    ),
+    (
         "sis_marbspawn",
         0x22706,
         0x18,
