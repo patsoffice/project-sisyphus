@@ -138,11 +138,24 @@ static inline void sis_rom_26f3e(void)
     SIS_ROM_FN(0x26F3Eu, void (*)(void))();
 }
 
-/* $1973C, THE LAST OF THE THREE $194BA DISPATCHES TO that is still
- * Atari's: mode 1's head, which chases the nearest player. One t789
- * record pushed bare, 384 bytes. Mode 0's head and the tail both arms
- * run are ours, in squash.c. */
+/* THE T789 MOVEMENT FAMILY'S REMAINING ROM ROUTINES. All three of
+ * $194BA's arms are now ours, in squash.c, and what is left here is
+ * what those arms call: the second heading search and the two routines
+ * both searches turn around. Each takes one t789 record pushed bare. */
 struct sis_t789_rec;
+
+/* $198BC, THE SEARCH AGAIN WITH A NINE-ATTEMPT BUDGET. 186 bytes, the
+ * same loop as $19692 around the same two callees, with two
+ * differences: it backs the heading off by 4 before the first retry, so
+ * the turns sweep around the heading the chase picked rather than away
+ * from it, and it skips an attempt whose turned heading equals the one
+ * it started from.
+ *
+ * One call site, $198AE, at the end of the chase. */
+static inline void sis_rom_198bc(struct sis_t789_rec *rec)
+{
+    SIS_ROM_FN(0x198BCu, void (*)(struct sis_t789_rec *))(rec);
+}
 
 /* $19976, THE HEADING STEP: it turns the heading byte at +$26 into a
  * velocity pair and advances the position by it, reading two 16-entry
@@ -170,11 +183,6 @@ static inline void sis_rom_19976(struct sis_t789_rec *rec)
 static inline int32_t sis_rom_1937c(struct sis_t789_rec *rec)
 {
     return SIS_ROM_FN(0x1937Cu, int32_t (*)(struct sis_t789_rec *))(rec);
-}
-
-static inline void sis_rom_1973c(struct sis_t789_rec *rec)
-{
-    SIS_ROM_FN(0x1973Cu, void (*)(struct sis_t789_rec *))(rec);
 }
 
 /* $15148. One actor record. $14966 calls it from three places, and
@@ -218,7 +226,7 @@ struct sis_marble_rec;
 struct sis_actor_rec;
 void sis_rom_15148(struct sis_actor_rec *rec);
 struct sis_t789_rec;
-void sis_rom_1973c(struct sis_t789_rec *rec);
+void sis_rom_198bc(struct sis_t789_rec *rec);
 void sis_rom_19976(struct sis_t789_rec *rec);
 int32_t sis_rom_1937c(struct sis_t789_rec *rec);
 struct sis_player_rec;

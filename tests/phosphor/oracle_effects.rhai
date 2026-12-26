@@ -1839,6 +1839,34 @@ let rows = [
         "density": "40 probes from frame 9040; 2 calls wrote nothing",
     },
     #{
+        // Mode 1's head, the chase. Its own writes are one byte, the
+        // heading, but the comparison reaches a great deal further than
+        // that: $198BC runs below it on both sides and steps the record
+        // from whatever heading the chase chose, so a chase that picked
+        // the wrong slot shows up as a different position and velocity
+        // pair rather than as one byte.
+        //
+        // THE WALK IS WHAT THIS ROW IS FOR. The host groups drive the
+        // slot array themselves, two slots at offsets they chose; this
+        // is the only check that reads it against the array the game
+        // actually holds, where both marbles are live and moving.
+        // ITS WINDOW IS NOT THE FAMILY'S. Every other row here starts
+        // at 9040; this one cannot, because mode 1 does not run there.
+        // Breakpointing the entry put the first call at frame 9621 and
+        // the next four frames later, which is 581 frames past a scan
+        // that gives up after 300: from 9040 this row reported "no
+        // probe ran" rather than a divergence, and the figure in it was
+        // a guess carried over from $1953E's row.
+        "name": "1973C",
+        "at": 0x1973C,
+        "port": "sis_t789_chase",
+        "nargs": 1,
+        "movie": "all_levels",
+        "from": 9600,
+        "probes": 40,
+        "density": "every second frame from 9621, once mode 1 starts",
+    },
+    #{
         // FIVE ROWS CHOSEN BY CENSUS, not by reading the sources. The
         // run that picked them was
         //

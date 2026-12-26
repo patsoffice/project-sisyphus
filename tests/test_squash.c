@@ -71,11 +71,11 @@ static int n_folded(void)
     return n;
 }
 
-/* The ROM routines the fold's other two modes still reach, each recorded
- * in ORDER as well as counted. There were three and now there are two:
- * $1973C, which mode 1 runs, and $19692, which our own mode 0 head runs
- * as its tail. The squash arrives with mode 2 every time, so group R
- * reads zero here and group S is what drives the other arms.
+/* The ROM routines the fold's other two modes still reach, recorded in
+ * ORDER as well as counted. There were three and now there is one:
+ * $198BC, the second heading search, which our own mode 1 head runs as
+ * its tail. The squash arrives with mode 2 every time, so group R reads
+ * zero here and group S is what drives the other arms.
  *
  * THE RECORD IS KEPT TOO, because the fold hands each of them the record
  * it was given and a port passing something else would still count. */
@@ -91,14 +91,14 @@ static void saw_dispatch(uint32_t which, const struct sis_t789_rec *rec)
     n_dispatch_rom++;
 }
 
-/* Neither can take a const: each stands in for a ROM routine that writes
+/* It cannot take a const: it stands in for a ROM routine that writes
  * through the record, and a signature that disagrees with romcall.h is a
  * different function. */
 
 /* cppcheck-suppress constParameterPointer */
-void sis_rom_1973c(struct sis_t789_rec *rec)
+void sis_rom_198bc(struct sis_t789_rec *rec)
 {
-    saw_dispatch(0x1973Cu, rec);
+    saw_dispatch(0x198BCu, rec);
 }
 
 /* $19976, THE PROVISIONAL STEP, and $1937C, the verdict on where it
@@ -475,16 +475,16 @@ int main(void)
         assert(t->anim == 0x21F06u);
         assert(n_folded() == 1);
 
-        /* S2: MODE 1 RUNS A DIFFERENT HEAD AND THE SAME TAIL. $1973C is
-         * still Atari's, so the sequence names it; the picker then runs
-         * on whatever that left. Reading the two modes as one arm
-         * passes S1. */
+        /* S2: MODE 1 RUNS A DIFFERENT HEAD AND THE SAME TAIL. The head
+         * is the chase, whose own tail is $198BC, so the sequence names
+         * that; the picker then runs on whatever the chase left.
+         * Reading the two modes as one arm passes S1. */
         (void)stage(8, 0, 0);
         t->mode = 1;
         t->vel_y.all = 0x00010000u;
         sis_t789_anim(t);
         assert(n_dispatch_rom == 1);
-        assert(dispatch_seq[0] == 0x1973Cu);
+        assert(dispatch_seq[0] == 0x198BCu);
         assert(t->anim == 0x219B2u);
         assert(n_folded() == 1);
 
@@ -929,6 +929,252 @@ int main(void)
         assert(n_step == 4);
         assert(t->res_26[0] == 15);
         assert(t->vel_x.all == 0xBEEF0000u);
+    }
+
+    /* ---- W: $1973C, the chase -------------------------------------- */
+    {
+        struct sis_t789_rec *t = &sis_t789rec[4];
+
+        /* THE CREATURE SITS AT THE PUBLISHED POINT, 64 by 96, so a slot
+         * placed at 64 - dx by 96 - dy gives the chase exactly the
+         * difference named. Every row below says its dx and dy rather
+         * than the slot's address. */
+        #define WHERE(p, dx, dy)                                        \
+            do {                                                        \
+                (p)->status = 1;                                        \
+                (p)->pos_x.w.whole = (int16_t)(0x40 - (dx));            \
+                (p)->pos_y.w.whole = (int16_t)(0x60 - (dy));            \
+            } while (0)
+
+        /* THE BUDGET IS TWENTY PIXELS, which decides how every row here
+         * is written. $19744 seeds the best distance at $140 and the
+         * metric is the larger axis times SIXTEEN, so a slot is adopted
+         * only when it is under twenty pixels away. That is why the
+         * walking rows below use single-digit offsets and read their
+         * answer off the QUADRANT, which the sign gives at any distance,
+         * rather than off the ratio: at every distance a slot can be
+         * adopted at, both axes shift down to zero cells and the ratio
+         * arm is always the first one. Groups W6 and after reach the
+         * other ratio arms through the fallback, and say so. */
+
+        /* W1: THE NEARER OF TWO LIVE SLOTS WINS, and which one won is
+         * read off the quadrant: slot 0 is down and right of the
+         * creature and slot 1 is up and left, so the two answers differ
+         * by 8. */
+        (void)stage(7, 0, 0);
+        sis_nslots = 2;
+        WHERE(&sis_slots[0], 12, 12);
+        WHERE(&sis_slots[1], -6, -6);
+        sis_t789_chase(t);
+        assert(t->res_26[0] == 8);
+        assert(n_dispatch_rom == 1);
+        assert(dispatch_seq[0] == 0x198BCu);
+        assert(dispatch_rec == t);
+
+        /* AND THE OTHER WAY ROUND, so neither row is passing on the
+         * order of the walk. */
+        (void)stage(7, 0, 0);
+        sis_nslots = 2;
+        WHERE(&sis_slots[0], 6, 6);
+        WHERE(&sis_slots[1], -12, -12);
+        sis_t789_chase(t);
+        assert(t->res_26[0] == 0);
+
+        /* W2: A DEAD SLOT IS NO TARGET however close it is. $19756
+         * tests +$18 before the distance, so the farther live slot
+         * wins. */
+        (void)stage(7, 0, 0);
+        sis_nslots = 2;
+        WHERE(&sis_slots[0], 12, 12);
+        WHERE(&sis_slots[1], -6, -6);
+        sis_slots[1].status = 0;
+        sis_t789_chase(t);
+        assert(t->res_26[0] == 0);
+
+        /* W3: AND THE COUNT BOUNDS THE WALK. The same pair with the
+         * count at 1 never reaches slot 1, so the farther slot wins
+         * again, this time with slot 1 alive. */
+        (void)stage(7, 0, 0);
+        sis_nslots = 1;
+        WHERE(&sis_slots[0], 12, 12);
+        WHERE(&sis_slots[1], -6, -6);
+        sis_t789_chase(t);
+        assert(t->res_26[0] == 0);
+
+        /* W4: AND NOTHING INSIDE THE BUDGET CHASES SLOT 0 ANYWAY, even
+         * when slot 0 is dead. $19748 seeds the winner at the first
+         * slot and the ROM never asks whether the walk improved on it,
+         * so both slots being 600 pixels off leaves the heading coming
+         * from a record the walk rejected and the status byte said was
+         * not there.
+         *
+         * A PORT THAT CHECKED would be reasonable and wrong: falling
+         * back on the live slot instead would answer 10. */
+        (void)stage(7, 0, 0);
+        sis_nslots = 2;
+        WHERE(&sis_slots[0], 600, 600);
+        WHERE(&sis_slots[1], -600, -600);
+        sis_slots[0].status = 0;
+        sis_t789_chase(t);
+        assert(t->res_26[0] == 2);
+
+        /* W5: THE METRIC IS OCTAGONAL: the larger axis times 16 plus
+         * the smaller times 6. Two rows, each against a metric a port
+         * might reach for instead, and both inside the 320 budget.
+         *
+         * AGAINST MANHATTAN: slot 0 is 6 by 9 away, metric 180, and
+         * slot 1 is 12 by 2, metric 204. Octagonal takes slot 0;
+         * summing the axes takes slot 1 (15 against 14 scaled, 240
+         * against 224). */
+        (void)stage(7, 0, 0);
+        sis_nslots = 2;
+        WHERE(&sis_slots[0], 6, 9);
+        WHERE(&sis_slots[1], -12, -2);
+        sis_t789_chase(t);
+        assert(t->res_26[0] == 0);
+
+        /* AGAINST CHEBYSHEV: slot 0 is 10 by 10, metric 220, and slot 1
+         * is 13 by 1, metric 214. Octagonal takes slot 1; the larger
+         * axis alone takes slot 0 (160 against 208). */
+        (void)stage(7, 0, 0);
+        sis_nslots = 2;
+        WHERE(&sis_slots[0], 10, 10);
+        WHERE(&sis_slots[1], -13, -1);
+        sis_t789_chase(t);
+        assert(t->res_26[0] == 8);
+
+        /* W6: A KIND 7 GETS ONE OF SIXTEEN HEADINGS, four quadrants by
+         * four ratios. The whole map, because the quadrant arms and the
+         * ratio arms are independent and a row per quadrant would leave
+         * three quarters of the ratios unread.
+         *
+         * EVERY ROW HERE IS OUT OF BUDGET, which is not a flaw in the
+         * rows but the only way to reach these arms: a slot the walk
+         * adopts is within twenty pixels, where both cell counts are
+         * zero. The chase still reads the position of the slot these
+         * rows place, because that slot is the one $19748 seeded the
+         * winner with. The game reaches the ratio arms the same way. */
+        {
+            static const struct {
+                int16_t dx;
+                int16_t dy;
+                uint8_t want;
+            } face16[] = {
+                /* dx > 0, dy > 0: the quadrant that adds nothing */
+                {  64,  16, 1u }, {  64,  64, 2u }, {  16,  64, 3u },
+                /* dx < 0, dy > 0: plus 4 */
+                { -64,  16, 5u }, { -64,  64, 6u }, { -16,  64, 7u },
+                /* dx < 0, dy < 0: plus 8 */
+                { -64, -16, 9u }, { -64, -64, 10u }, { -16, -64, 11u },
+                /* dx > 0, dy < 0: plus 12 */
+                {  64, -16, 13u }, {  64, -64, 14u }, {  16, -64, 15u },
+            };
+            unsigned k;
+
+            for (k = 0; k != sizeof face16 / sizeof face16[0]; k++) {
+                (void)stage(7, 0, 0);
+                sis_nslots = 1;
+                WHERE(&sis_slots[0], face16[k].dx, face16[k].dy);
+                sis_t789_chase(t);
+                assert(t->res_26[0] == face16[k].want);
+            }
+        }
+
+        /* W7: AND A CREATURE EXACTLY LEVEL WITH THE MARBLE ALWAYS HEADS
+         * THE SAME WAY, whichever side of it the creature is on. A zero
+         * y difference takes the ratio arm's first branch for heading 0
+         * AND falls through every quadrant arm, since each of the three
+         * needs dy strictly positive or strictly negative. The rows
+         * differ in the sign of dx and agree in the answer. */
+        {
+            static const int16_t level[] = { 64, -64, 0 };
+            unsigned k;
+
+            for (k = 0; k != sizeof level / sizeof level[0]; k++) {
+                (void)stage(7, 0, 0);
+                sis_nslots = 1;
+                WHERE(&sis_slots[0], level[k], 0);
+                sis_t789_chase(t);
+                assert(t->res_26[0] == 0);
+            }
+        }
+
+        /* W8: THE RATIO READS CELLS AND THE QUADRANT READS PIXELS,
+         * which is the asymmetry a sub-cell difference exposes. Eight
+         * pixels of y is half a cell, so $19822's shift makes it zero
+         * and the ratio answers 0 as above - but $1984C tests the
+         * difference itself, so the quadrant still fires and the answer
+         * is a multiple of 4 rather than 0.
+         *
+         * READING EITHER TEST AT THE OTHER'S WIDTH FAILS A ROW HERE: at
+         * cell width the quadrant would add nothing and all four would
+         * answer 0, and at pixel width the ratio would answer 1 or 3 and
+         * none of the four would be a clean multiple. */
+        {
+            static const struct {
+                int16_t dx;
+                int16_t dy;
+                uint8_t want;
+            } sub[] = {
+                {  64,  8, 0u },  {  -64,  8, 4u },
+                { -64, -8, 8u },  {   64, -8, 12u },
+            };
+            unsigned k;
+
+            for (k = 0; k != sizeof sub / sizeof sub[0]; k++) {
+                (void)stage(7, 0, 0);
+                sis_nslots = 1;
+                WHERE(&sis_slots[0], sub[k].dx, sub[k].dy);
+                sis_t789_chase(t);
+                assert(t->res_26[0] == sub[k].want);
+            }
+        }
+
+        /* W9: A KIND 8 OR 9 GETS ONE OF FOUR, from the SIGNED y
+         * difference shifted down by 4, and reaches the x test only
+         * when that is exactly zero. */
+        {
+            static const struct {
+                uint8_t kind;
+                int16_t dx;
+                int16_t dy;
+                uint8_t want;
+            } face4[] = {
+                { 8u,   0,  64, 4u }, { 8u,   0, -64, 0x0Cu },
+                { 8u,  64,   0, 0u }, { 8u, -64,   0, 8u },
+                { 8u,   0,   0, 8u },
+                { 9u,   0,  64, 4u }, { 9u, -64,   0, 8u },
+            };
+            unsigned k;
+
+            for (k = 0; k != sizeof face4 / sizeof face4[0]; k++) {
+                (void)stage(face4[k].kind, 0, 0);
+                sis_nslots = 1;
+                WHERE(&sis_slots[0], face4[k].dx, face4[k].dy);
+                sis_t789_chase(t);
+                assert(t->res_26[0] == face4[k].want);
+            }
+        }
+
+        /* W10: AND THE FOUR-WAY SHIFT IS ARITHMETIC, WHICH IS NOT
+         * SYMMETRIC. $1987C is `asr.w #4`, so 8 pixels of y shifts to 0
+         * and MINUS 8 shifts to minus 1: a creature half a cell below
+         * the marble reads as level and one half a cell above reads as
+         * above. A port dividing by 16 rounds both to zero and answers
+         * the same heading twice. */
+        (void)stage(8, 0, 0);
+        sis_nslots = 1;
+        WHERE(&sis_slots[0], 64, 8);
+        sis_t789_chase(t);
+        assert(t->res_26[0] == 0);
+
+        (void)stage(8, 0, 0);
+        sis_nslots = 1;
+        WHERE(&sis_slots[0], 64, -8);
+        sis_t789_chase(t);
+        assert(t->res_26[0] == 0x0C);
+
+        #undef WHERE
     }
 
     /* NOTHING PRINTED. The squash asks for score through $28608, which

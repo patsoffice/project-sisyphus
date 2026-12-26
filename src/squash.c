@@ -13,7 +13,6 @@
 #include "memmap.h"
 #include "mobrec.h"
 #include "players.h"
-#include "membus.h"  /* rd_be32 and wr_be32, for the record's two head longs */
 #include "recmap.h"
 #include "rng.h"     /* sis_rand, which mode 0's head draws from four times */
 #include "romcall.h"
@@ -169,7 +168,7 @@ void sis_t789_anim(struct sis_t789_rec *rec)
         return;
     }
     if (mode == 1) {
-        sis_rom_1973c(rec);
+        sis_t789_chase(rec);
         sis_t789_face(rec);
         return;
     }
@@ -400,4 +399,127 @@ void sis_t789_steer(struct sis_t789_rec *rec)
 
     rec->pos_x.all = px;
     rec->pos_y.all = py;
+}
+
+/* A WORD ABSOLUTE VALUE, spelled the way the ROM spells it. $1976E
+ * zero-extends the word into a long, negates the LONG, and keeps the low
+ * word, which is a 16-bit negation and wraps for $8000 exactly as this
+ * does. `(uint16_t)-v` on the promoted int would be the same value; the
+ * cast pair is here to say that the wrap is Atari's and not an accident.
+ */
+static uint16_t sis_absw(int16_t v)
+{
+    return v < 0 ? (uint16_t)(0u - (unsigned)(uint16_t)v) : (uint16_t)v;
+}
+
+/* $1973C, tagged for tools/audit.py (FUN_0001973C).
+ *
+ * THE CHASE, mode 1's head. It walks the player slots for the nearest
+ * live marble and points the creature at it, then hands the record to
+ * $198BC, which is the heading search again with a nine-attempt budget.
+ *
+ * THE DISTANCE IS OCTAGONAL, not Euclidean: $197A2 and $197AE both take
+ * the larger of the two axes times 16 and add the smaller times 6, which
+ * is the usual cheap stand-in for a hypotenuse and is good to about 4%.
+ * Every step of it is WORD WIDE and wraps: a marble 4096 pixels away
+ * shifts its distance out of the word, so the arithmetic is written in
+ * uint16_t rather than widened to int.
+ *
+ * SLOT 0 IS THE DEFAULT TARGET. $19748 points the winner at the first
+ * slot before the walk and $19744 seeds the best distance at 320, so a
+ * creature with no live marble within 320 units chases slot 0 wherever
+ * it is, and a creature on a board with no live marble at all chases a
+ * dead record. The ROM never asks whether a winner was found.
+ *
+ * THE TWO KINDS READ THE DIRECTION DIFFERENTLY. A kind 7 gets one of
+ * sixteen headings: $19824 reads how far the axes differ in 16-pixel
+ * cells for the low two bits and $1984C adds a multiple of 4 for the
+ * quadrant. A kind 8 or 9 gets one of four, from the sign of the y
+ * distance alone unless it is zero.
+ *
+ * AND THE SHIFTS DIFFER IN KIND. The sixteen-way arm shifts the
+ * ABSOLUTE value with `lsr` and the four-way arm shifts the SIGNED one
+ * with `asr`, which is why this reads the sign from the shifted value
+ * on one arm and from the raw difference on the other. */
+void sis_t789_chase(struct sis_t789_rec *rec)
+{
+    struct sis_player_rec *best = &sis_slots[0];
+    struct sis_player_rec *p = &sis_slots[0];
+    uint16_t near = 0x140;
+    uint8_t s = 0;
+    int16_t dx;
+    int16_t dy;
+
+    /* THE SLOT POINTER WALKS, as $197C2's `add #$E2` does, rather than
+     * being indexed from the counter. Written as `&sis_slots[s]` GCC
+     * recomputed the stride twice an iteration, in long arithmetic, and
+     * lost the pointer between the status test and the second read. */
+    while ((uint16_t)(int16_t)(int8_t)s != sis_nslots) {
+        /* $19756: a dead slot is no target, and the count includes it. */
+        if (p->status != 0) {
+            uint16_t ax = (uint16_t)(sis_absw((int16_t)(rec->pos_x.w.whole
+                                                        - p->pos_x.w.whole))
+                                     << 4);
+            uint16_t ay = (uint16_t)(sis_absw((int16_t)(rec->pos_y.w.whole
+                                                        - p->pos_y.w.whole))
+                                     << 4);
+            uint16_t far = ax < ay ? ay : ax;
+            uint16_t nearer = ax < ay ? ax : ay;
+            uint16_t d = (uint16_t)((uint16_t)((uint16_t)(nearer >> 3) * 3u)
+                                    + far);
+
+            if (d < near) {
+                near = d;
+                best = p;
+            }
+        }
+
+        p++;
+        s = (uint8_t)(s + 1u);
+    }
+
+    dx = (int16_t)(rec->pos_x.w.whole - best->pos_x.w.whole);
+    dy = (int16_t)(rec->pos_y.w.whole - best->pos_y.w.whole);
+
+    if (rec->kind == 7) {
+        uint16_t cx = (uint16_t)(sis_absw(dx) >> 4);
+        uint16_t cy = (uint16_t)(sis_absw(dy) >> 4);
+
+        if (cy == 0) {
+            rec->res_26[0] = 0;
+        } else if (cx > cy) {
+            rec->res_26[0] = 1;
+        } else if (cy > cx) {
+            rec->res_26[0] = 3;
+        } else {
+            rec->res_26[0] = 2;
+        }
+
+        /* $1984C: and the quadrant on top, as a second write to the
+         * same byte. A zero on either axis takes the fourth arm and
+         * adds nothing, which is what puts the straight-line cases in
+         * the first quadrant's block. */
+        if (dx > 0 && dy < 0) {
+            rec->res_26[0] = (uint8_t)(rec->res_26[0] + 12u);
+        } else if (dx < 0 && dy < 0) {
+            rec->res_26[0] = (uint8_t)(rec->res_26[0] + 8u);
+        } else if (dx < 0 && dy > 0) {
+            rec->res_26[0] = (uint8_t)(rec->res_26[0] + 4u);
+        }
+    } else {
+        int16_t cx = (int16_t)(dx >> 4);
+        int16_t cy = (int16_t)(dy >> 4);
+
+        if (cy > 0) {
+            rec->res_26[0] = 4;
+        } else if (cy < 0) {
+            rec->res_26[0] = 0x0C;
+        } else if (cx > 0) {
+            rec->res_26[0] = 0;
+        } else {
+            rec->res_26[0] = 8;
+        }
+    }
+
+    sis_rom_198bc(rec);
 }

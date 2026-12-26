@@ -913,6 +913,14 @@ let rows = [
         "from": 9040, "args": [global::T789_REC],
     },
     #{
+        /* The chase: 7203 against 7033, 0.97x. Like $19692 above, most
+         * of that is $198BC and the two routines it turns around, all
+         * three still Atari's; the slot walk itself is two records.
+         *
+         * THE WINDOW DOES NOT HAVE TO ENTER IT. Mode 1 does not run at
+         * frame 9040 - the effects row had to move to 9600 for that -
+         * but this gate plants the call rather than catching one, so the
+         * snapshot only has to supply a usable record. */
         "name": "1973C", "at": 0x1973C, "shim": "rom3_1973c",
         "from": 9040, "args": [global::T789_REC],
     },

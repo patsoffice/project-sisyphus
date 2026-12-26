@@ -599,6 +599,16 @@ rom3_19692(struct sis_t789_rec *rec)
     sis_t789_steer(rec);
 }
 
+/* $1973C: one t789 record at $4(SP). ONE CALL SITE, $194FC, inside our
+ * own dispatch; the planted gates are what this symbol is for. */
+void rom3_1973c(struct sis_t789_rec *rec);
+
+__attribute__((section(".rom3_shim"))) void
+rom3_1973c(struct sis_t789_rec *rec)
+{
+    sis_t789_chase(rec);
+}
+
 /* $25C74: a record pointer at $4(SP) and a long at $8(SP) whose LOW
  * WORD is the amount. Two call sites, $124C8 and $2AB64, both direct
  * and both passing a player slot. */

@@ -39,4 +39,8 @@ void sis_t789_face(struct sis_t789_rec *rec);
  * ask whether the step is clear, turn and retry. One call site. */
 void sis_t789_steer(struct sis_t789_rec *rec);
 
+/* $1973C. Mode 1's head: the chase, which points the creature at the
+ * nearest live marble. One call site, in the dispatch above. */
+void sis_t789_chase(struct sis_t789_rec *rec);
+
 #endif /* SISYPHUS_SQUASH_H */
