@@ -120,6 +120,43 @@ struct sis_sight_tri {
 SIS_CT_ASSERT(sizeof(struct sis_sight_tri) == 6);
 SIS_CT_ASSERT(offsetof(struct sis_sight_tri, unk_04) == 4);
 
+/* A STOP ON AN ACTOR'S PATH, in CELLS rather than pixels. $151AE and
+ * $151BC compare the first two bytes against the actor's position
+ * shifted down by 19, which is sixteen bits of fraction and three more,
+ * so a cell is eight pixels.
+ *
+ * FOUR BYTES, FROM THE ARITHMETIC AND NOT FROM A COUNT. $15204 reads the
+ * third byte, sign-extends it to a long and shifts it left by 2 before
+ * adding the array's base, which is a stride of four and an index that
+ * may go backwards. The fourth byte is read by nothing in $15148, so it
+ * is reserved here rather than named.
+ *
+ * ALL THREE ARE SIGNED. Every read is an `ext.w` and the comparison is
+ * against a signed cell, so a path may run through negative cells and
+ * the step may point at an earlier entry.
+ *
+ * THE CHAINS ARE IN ROM AND THE REGION IS BOUNDED, which no code says
+ * and the data does. $2257A holds six longs, one per level, each the
+ * address of that level's actor-spawn list; those lists have eight-byte
+ * entries whose middle long is a path's base and end at an $FFFF; and
+ * every chain ends at an $FF $FF $FF $00. The last base any list names
+ * is $226FA and sis_marbspawn begins at $22706, so the chains occupy
+ * $2260A through $22705: 252 bytes, which is 63 stops exactly.
+ *
+ * READ AT A BREAKPOINT ON $15148, frame 2001 of the all-levels
+ * recording, where actor 2 carried $00022642 in both +$4A and +$4E.
+ * That chain is six stops long and its last `next` is 0, so it is a
+ * LOOP: the actor walks it forever rather than stopping at an end. */
+struct sis_waypoint {
+    int8_t cell_x;   /* +$0 */
+    int8_t cell_y;   /* +$1 */
+    int8_t next;     /* +$2  entries from the array's base, not bytes */
+    uint8_t res_03;  /* +$3 */
+};
+
+SIS_CT_ASSERT(sizeof(struct sis_waypoint) == 4);
+SIS_CT_ASSERT(offsetof(struct sis_waypoint, next) == 2);
+
 /* THE PREFIX EVERY MOVING THING SHARES, and a type rather than a note
  * because $264AA is handed records of three different types by its three
  * callers and reads the position out of all of them before it looks at
@@ -343,7 +380,18 @@ struct sis_actor_rec {
     /* +$2C, FIVE OF THEM, WHICH IS WHAT MODE 2 CLEARS. $264E0 points
      * the cursor here and $264D4 sets the count to 5. */
     struct sis_sight_tri sight[5]; /* +$2C..$49 */
-    uint8_t res_4A[0x0C];    /* +$4A..$55 */
+    /* +$4A AND +$4E, A PATH AND A CURSOR ON IT. $151AA follows +$4E to
+     * compare the FIRST stop against the actor's cell and $15204 and
+     * $1524E both compute the next cursor as `+$4E + next * 4`, so +$4E
+     * is the array's base and +$4A is where the actor is up to.
+     *
+     * THE CURSOR IS NEVER ADVANCED BY ONE. Every step goes through the
+     * stop's own `next` byte, which is what makes the path a chain
+     * rather than a list, and is why the two fields cannot be read as a
+     * pointer and a count. */
+    sis_ptr path_at SIS_BE;   /* +$4A  struct sis_waypoint * */
+    sis_ptr path SIS_BE;      /* +$4E  the array's first stop */
+    uint8_t res_52[4];        /* +$52..$55 */
     /* +$56. WHICH RECORD THIS ONE CHASES, as a WORD index into
      * sis_extab_t1: $14A72 reads it with `move.w` and $14A78 scales by
      * four. A byte here would read the wrong half. */
@@ -362,6 +410,8 @@ SIS_CT_ASSERT(offsetof(struct sis_actor_rec, pos_x) == 0x0C);
 SIS_CT_ASSERT(offsetof(struct sis_actor_rec, anim) == 0x58);
 SIS_CT_ASSERT(offsetof(struct sis_actor_rec, tick) == 0x24);
 SIS_CT_ASSERT(offsetof(struct sis_actor_rec, phase) == 0x27);
+SIS_CT_ASSERT(offsetof(struct sis_actor_rec, path_at) == 0x4A);
+SIS_CT_ASSERT(offsetof(struct sis_actor_rec, path) == 0x4E);
 SIS_CT_ASSERT(offsetof(struct sis_actor_rec, target) == 0x56);
 SIS_CT_ASSERT(offsetof(struct sis_actor_rec, anim_home) == 0x5C);
 SIS_CT_ASSERT(offsetof(struct sis_actor_rec, sight) == 0x2C);

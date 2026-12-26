@@ -14,7 +14,9 @@
 #include "players.h"
 #include "recmap.h"
 #include "romcall.h"
+#include "setup.h"   /* sis_rspawn, which mode 5 hands the marble to */
 #include "sight.h"
+#include "sndcue.h"  /* sis_sound_request and sis_15884 */
 
 /* $14966, tagged for tools/audit.py (FUN_00014966).
  *
@@ -87,7 +89,7 @@ void sis_actor_tick(struct sis_actor_rec *rec)
     rec->tick = (uint8_t)(rec->tick + 1);
     if ((int8_t)rec->rate > (int8_t)rec->tick) {
         if (rec->mode == 2) {
-            sis_rom_15148(rec);
+            sis_actor_state(rec);
         }
     } else {
         rec->tick = 0;
@@ -101,9 +103,9 @@ void sis_actor_tick(struct sis_actor_rec *rec)
                 rec->pos_x.all += rec->vel_x.all;
                 rec->pos_y.all += rec->vel_y.all;
             }
-            sis_rom_15148(rec);
+            sis_actor_state(rec);
         } else if (rec->mode == 2) {
-            sis_rom_15148(rec);
+            sis_actor_state(rec);
         }
     }
 
@@ -213,5 +215,232 @@ void sis_actor_tick_all(void)
 
     for (i = 0; i < SIS_ACTORREC_COUNT; i++) {
         sis_actor_tick(&sis_actorrec[i]);
+    }
+}
+
+/* WHERE A STOPPED ACTOR'S SEQUENCE RESTARTS, the literal long at $151C6
+ * and again at $151DE. Both the compare and the store, which is why it is
+ * one name: a port that spelled only the store would still agree with
+ * every fixture, because the compare's job is to make the arm idempotent
+ * rather than to decide anything. */
+#define SIS_ACTOR_ANIM_REST 0x20C18u
+
+/* HOW FAR THE CHASE WILL LOOK, in the units its own metric reports.
+ * $1535A and $15362 reject an axis over $100 cells BEFORE the metric is
+ * computed, $15386 catches the target under $70, and $153B2 gives up on
+ * steering at $C0 and above. The three are not one threshold read three
+ * ways: between $70 and $BF the actor steers, and at $C0 it marks itself
+ * and does not. */
+#define SIS_ACTOR_REACH_AXIS 0x100
+#define SIS_ACTOR_REACH_CATCH 0x70
+#define SIS_ACTOR_REACH_STEER 0xC0
+
+/* THE NEXT STOP, which both arms of the walk compute the same way:
+ * $15204 and $1524E are the same five instructions. The index comes from
+ * the stop the cursor is ON and the base from the path, so a step is
+ * never relative to where the cursor already is. */
+static sis_ptr sis_actor_next(const struct sis_actor_rec *rec)
+{
+    const struct sis_waypoint *at =
+        SIS_AS_CONST(struct sis_waypoint, rec->path_at);
+
+    return rec->path + (uint32_t)((int32_t)at->next * 4);
+}
+
+/* $15148, tagged for tools/audit.py (FUN_00015148).
+ *
+ * THE ACTOR'S STATE MACHINE: seven modes, a jump table, and a different
+ * routine under each. $14966 reaches it from three places and none of
+ * them is visible from here, every one being a bare `jsr` with the
+ * record pushed.
+ *
+ * THE RANGE CHECK IS THE DEFAULT ARM. $15160 and $1516C bound the mode
+ * at 0 and 6 before the `jmp`, so a record carrying anything else
+ * returns having done nothing at all - not even the $15460 that every
+ * one of the seven arms ends with. Mode 7, which mode 1's catch arm
+ * writes into its TARGET, is outside the table.
+ *
+ * A CELL IS EIGHT PIXELS. $1519C shifts the position long right by 19,
+ * which is the sixteen bits of fraction and three more.
+ *
+ * MODES 0 AND 3, THE WALK: compare the actor's cell against the stop it
+ * is heading for and against the path's first stop, and step the cursor
+ * when either matches. Reaching the FIRST stop also rewinds the
+ * sequence, which is the only arm that touches the animation.
+ *
+ * MODE 1, THE CHASE, ends at mode 6 whatever it decides, because the
+ * steering path falls through into $153DA's store rather than jumping
+ * past it. The one way out is the catch at $1538A, which puts the TARGET
+ * into mode 7 and this record into mode 5.
+ *
+ * MODES 5 AND 6 SNAP TO THE CELL CENTER and go to mode 3. The snap is
+ * `and $FFF80000` then `add $40000`: clear everything below the cell and
+ * add half of one, so an actor that was anywhere in the cell ends at its
+ * middle. Only mode 5 collects the marble. */
+void sis_actor_state(struct sis_actor_rec *rec)
+{
+    const struct sis_player_rec *me =
+        (const struct sis_player_rec *)(const void *)rec;
+    struct sis_player_rec *target;
+    const struct sis_waypoint *at;
+    int16_t cx;
+    int16_t cy;
+
+    switch (rec->mode) {
+    case 0:
+    case 3:
+        cx = (int16_t)((int32_t)rec->pos_x.all >> 19);
+        cy = (int16_t)((int32_t)rec->pos_y.all >> 19);
+        at = SIS_AS_CONST(struct sis_waypoint, rec->path);
+
+        if ((int16_t)at->cell_x == cx && (int16_t)at->cell_y == cy
+            && rec->anim_home != SIS_ACTOR_ANIM_REST) {
+            /* $151D2: THE REWIND. A mode 3 becomes a mode 0 here and in
+             * the arm below, so the two differ only in what they do
+             * about the sequence. */
+            if (rec->mode == 3) {
+                rec->mode = 0;
+            }
+
+            rec->anim_home = SIS_ACTOR_ANIM_REST;
+            rec->vel_y.all = 0;
+            rec->vel_x.all = 0;
+            rec->step = 1;
+            rec->anim = rec->anim_home;
+            rec->tick = 0;
+            rec->rate = 2;
+            rec->path_at = sis_actor_next(rec);
+        } else {
+            at = SIS_AS_CONST(struct sis_waypoint, rec->path_at);
+
+            if ((int16_t)at->cell_x == cx && (int16_t)at->cell_y == cy) {
+                if (rec->mode == 3) {
+                    rec->mode = 0;
+                }
+                rec->path_at = sis_actor_next(rec);
+            }
+            sis_rom_15460(rec);
+        }
+
+        /* $15266: and the walk's tail runs only for a mode 0, which
+         * either arm above may have just produced. */
+        if (rec->mode == 0) {
+            sis_rom_15670(rec);
+        }
+        break;
+
+    case 1:
+        target = SIS_AS(struct sis_player_rec,
+                        rd_be32(SIS_AT(SIS_EXTAB_T1_ADDR
+                                       + (uint32_t)((int32_t)rec->target
+                                                    * 4))));
+        {
+            int32_t dx = (int32_t)target->pos_x.all - (int32_t)rec->pos_x.all;
+            int32_t dy = (int32_t)target->pos_y.all - (int32_t)rec->pos_y.all;
+            uint16_t ax = (uint16_t)((dx < 0 ? -dx : dx) >> 12);
+            uint16_t ay = (uint16_t)((dy < 0 ? -dy : dy) >> 12);
+            uint16_t reach;
+
+            if (ax > SIS_ACTOR_REACH_AXIS || ay > SIS_ACTOR_REACH_AXIS) {
+                rec->mode = 6;
+                sis_rom_15460(rec);
+                break;
+            }
+
+            /* THE SAME OCTAGONAL METRIC THE CREATURES USE. The ROM
+             * spells this one signed, `asr.w` and `muls.w` against
+             * $1979C's `lsr.w` and `mulu.w`, and both axes being
+             * absolute values the two agree on every input, so the port
+             * is unsigned like the chase's. */
+            reach = ax > ay
+                ? (uint16_t)((uint16_t)((uint16_t)(ay >> 3) * 3u) + ax)
+                : (uint16_t)((uint16_t)((uint16_t)(ax >> 3) * 3u) + ay);
+
+            if (reach < SIS_ACTOR_REACH_CATCH) {
+                /* $1538A: THE CATCH. The marble is moved onto the
+                 * actor rather than the other way round. */
+                target->pos_x.all = rec->pos_x.all;
+                target->pos_y.all = rec->pos_y.all;
+                target->mode = 7;
+                rec->mode = 5;
+                sis_sound_request(0x33);
+            } else {
+                if (reach < SIS_ACTOR_REACH_STEER) {
+                    int16_t qx = divs_w(dx, (int16_t)reach);
+                    int16_t qy = divs_w(dy, (int16_t)reach);
+
+                    /* THE VELOCITY GOES ON THE TARGET, not on the
+                     * actor: $153CE and $153D6 write through A0. The
+                     * actor is dragging the marble toward itself. */
+                    target->vel_x.all = (uint32_t)(muls_w(0x400, qx) >> 4);
+                    target->vel_y.all = (uint32_t)(muls_w(0x400, qy) >> 4);
+                }
+
+                /* AND MODE 6 EITHER WAY. $153B6 jumps straight here and
+                 * the steering above falls into it. */
+                rec->mode = 6;
+            }
+
+            sis_rom_15460(rec);
+        }
+        break;
+
+    case 2:
+        sis_rom_25e7c(rec, 2);
+        if (rec->vel_x.all == 0 && rec->vel_y.all == 0) {
+            rec->mode = 4;
+        } else {
+            uint32_t px = rec->pos_x.all;
+            uint32_t py = rec->pos_y.all;
+            uint32_t arc = rec->ground.all;
+
+            rec->pos_x.all += rec->vel_x.all;
+            rec->pos_y.all += rec->vel_y.all;
+            sis_publish_point(me);
+            rec->ground.all = sis_ground(1);
+
+            /* $152D4: A STEP THAT CHANGES THE GROUND IS UNDONE, and
+             * which way it changed picks the mode: lower is mode 4 and
+             * higher is mode 1. The comparison is of the WHOLE long,
+             * which carries the hop arc above the height. */
+            if (arc != rec->ground.all) {
+                rec->mode = (uint8_t)((int32_t)rec->ground.all
+                                      < (int32_t)arc ? 4 : 1);
+                rec->pos_x.all = px;
+                rec->pos_y.all = py;
+                rec->ground.all = arc;
+            }
+        }
+        sis_rom_15460(rec);
+        break;
+
+    case 4:
+        rec->mode = 1;
+        sis_rom_15460(rec);
+        break;
+
+    case 5:
+    case 6:
+        rec->pos_x.all = (rec->pos_x.all & 0xFFF80000u) + 0x40000u;
+        rec->pos_y.all = (rec->pos_y.all & 0xFFF80000u) + 0x40000u;
+
+        if (rec->mode == 5) {
+            target = SIS_AS(struct sis_player_rec,
+                            rd_be32(SIS_AT(SIS_EXTAB_T1_ADDR
+                                           + (uint32_t)((int32_t)rec->target
+                                                        * 4))));
+            sis_15884();
+            target->countdown = 0x65;
+            sis_rspawn(target, 4);
+        }
+
+        rec->mode = 3;
+        sis_rom_14dec(rec);
+        sis_rom_15460(rec);
+        break;
+
+    default:
+        /* $15166 and $15172: outside 0 to 6, nothing happens. */
+        break;
     }
 }

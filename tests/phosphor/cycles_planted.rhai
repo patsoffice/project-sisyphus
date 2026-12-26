@@ -503,6 +503,27 @@ let rows = [
                 [0x401358, 0x00], [0x401359, 0x00]],
     },
     #{
+        // $15148, the state machine under it, on the same record.
+        //
+        // THE ARM PINS THE WALK RATHER THAN SETTING IT. Record 0 already
+        // holds mode 0 at frame 2200, so dropping the mode byte reads
+        // the same 2071 against 1875; it is here so that a later warmup
+        // cannot quietly move the row onto a different arm. The path
+        // pointers at $40134C and $401350 are left as the snapshot has
+        // them, an arm pointing them somewhere of its own being a walk
+        // over a path the game never has.
+        //
+        // WHICH ARM IS MEASURED IS WORTH 0.05x. Arming mode 2 instead
+        // reads 2061 against 1975, so 0.95x where the walk reads 0.90x:
+        // that arm's two ground queries and its publish are work neither
+        // side can shorten, and they dilute what our C saves. The walk
+        // is the arm the game spends its frames in, which is why the row
+        // measures that one.
+        "name": "15148", "at": 0x15148, "shim": "rom3_15148",
+        "from": 2200, "args": [0x401302],
+        "arm": [[0x40131A, 0x01], [0x40131C, 0x00]],
+    },
+    #{
         // $1493C, the driver above it: no arguments, four records.
         //
         // THE ARM IS $14966's, FOUR TIMES. It reads 65683 against 55741,

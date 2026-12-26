@@ -1857,6 +1857,31 @@ let rows = [
         // that gives up after 300: from 9040 this row reported "no
         // probe ran" rather than a divergence, and the figure in it was
         // a guess carried over from $1953E's row.
+        // The actor state machine, planted where $14966 itself is
+        // planted. The records are live from frame 179 of the movie and
+        // attract never drives the actor table at all, which is the
+        // same reason $14966's own rows are on this recording.
+        //
+        // WHICH ARMS A WINDOW REACHES IS NOT CHOSEN HERE. The walk is
+        // what the game spends its time in, so most probes are modes 0
+        // and 3; the host groups are what cover the other five, and the
+        // comment on group N says so rather than this row pretending to.
+        //
+        // THE TEETH SAY WHICH HALF IS WHICH. Shifting the cell by 18
+        // instead of 19 reads 16 findings over the 40, which is the walk
+        // under this window; reading `next` as unsigned reads NONE, the
+        // paths here never stepping backwards, and group N5 is what
+        // covers that byte's sign.
+        "name": "15148",
+        "at": 0x15148,
+        "port": "sis_actor_state",
+        "nargs": 1,
+        "movie": "all_levels",
+        "from": 1900,
+        "probes": 40,
+        "density": "the four actor records, live from frame 179",
+    },
+    #{
         "name": "1973C",
         "at": 0x1973C,
         "port": "sis_t789_chase",

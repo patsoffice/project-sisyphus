@@ -17,7 +17,9 @@
 #include "players.h"
 #include "recmap.h"
 #include "romcall.h"
+#include "setup.h"
 #include "sight.h"
+#include "sndcue.h"
 
 /* THE NUMBERS IN GROUP J ARE THE BOARD'S, not this file's: they are
  * diff_14966.rhai's J11 through J18, which planted the ROM's own
@@ -29,19 +31,88 @@
 #define IMAGE_LEN 0x24000
 #define SEQ_AT 0x21000   /* a sequence table of our own */
 #define TGT_AT 0x22000   /* the record the actor chases */
+#define PATH_AT 0x23000  /* a path of our own, for the state machine */
 static uint8_t image[IMAGE_LEN];
 extern uint8_t *sis_host_image;
 
-static int n_15148;
-static uint32_t seen_15148[8];
+/* THE FOUR ROUTINES THE STATE MACHINE STILL REACHES. $15460 is the one
+ * every arm but the rewind ends with, which makes it the witness the J
+ * groups below use for "the machine ran": the machine itself is ours
+ * now, so there is no call to it left to count.
+ *
+ * MODE 7 IS OUTSIDE THE MACHINE'S TABLE and several J groups use it for
+ * exactly that, so a group needing the machine to do nothing stages a 7
+ * and one needing it to run stages a 4, whose whole arm is a mode write
+ * and this call. */
+static int n_15460;
+static uint32_t seen_15460[8];
+static int n_15670;
+static int n_14dec;
+static int n_25e7c;
+static int32_t op_25e7c;
+static uint32_t seen_25e7c;
 
 /* cppcheck-suppress constParameterPointer */
-void sis_rom_15148(struct sis_actor_rec *rec)
+void sis_rom_15460(struct sis_actor_rec *rec)
 {
-    if (n_15148 < 8) {
-        seen_15148[n_15148] = SIS_OFF(rec);
+    if (n_15460 < 8) {
+        seen_15460[n_15460] = SIS_OFF(rec);
     }
-    n_15148++;
+    n_15460++;
+}
+
+/* cppcheck-suppress constParameterPointer */
+void sis_rom_15670(struct sis_actor_rec *rec)
+{
+    (void)rec;
+    n_15670++;
+}
+
+/* cppcheck-suppress constParameterPointer */
+void sis_rom_14dec(struct sis_actor_rec *rec)
+{
+    (void)rec;
+    n_14dec++;
+}
+
+/* cppcheck-suppress constParameterPointer */
+void sis_rom_25e7c(struct sis_actor_rec *rec, int32_t op)
+{
+    seen_25e7c = SIS_OFF(rec);
+    op_25e7c = op;
+    n_25e7c++;
+}
+
+/* AND THE THREE PORTS MODE 5 HANDS THE MARBLE TO. sndcue.c and setup.c
+ * are not linked here, so these stand in for them and record what they
+ * were given: the group about the collect wants the handoff rather than
+ * what the three do with it, each of which has its own groups. */
+static int n_cue;
+static int32_t cue[4];
+static int n_15884;
+static int n_rspawn;
+static uint32_t rspawn_rec;
+static int32_t rspawn_op;
+
+void sis_sound_request(int32_t id)
+{
+    if (n_cue < (int)(sizeof cue / sizeof cue[0])) {
+        cue[n_cue] = id;
+    }
+    n_cue++;
+}
+
+void sis_15884(void)
+{
+    n_15884++;
+}
+
+/* cppcheck-suppress constParameterPointer */
+void sis_rspawn(struct sis_player_rec *rec, int32_t subop)
+{
+    rspawn_rec = SIS_OFF(rec);
+    rspawn_op = subop;
+    n_rspawn++;
 }
 
 static int n_sight;
@@ -127,7 +198,22 @@ static void stage(uint8_t mode)
     }
     /* sis_extab_t1[0] names our target. */
     wr32(SIS_EXTAB_T1_ADDR, TGT_AT);
-    n_15148 = 0;
+    /* AND A PATH WHOSE FIRST STOP IS NOWHERE NEAR. With the image zero
+     * the path pointer was zero too, which pointed the state machine's
+     * walk at a stop in cell (0, 0) - the cell an actor at the staged
+     * position is standing in - so every mode 0 group tripped the
+     * rewind arm and read $20C18 back in the animation it had just set.
+     * Cell $7F is outside anything these groups place. */
+    a->path = PATH_AT;
+    a->path_at = PATH_AT;
+    wr32(PATH_AT, 0x7F7F0000u);
+    n_15460 = 0;
+    n_15670 = 0;
+    n_14dec = 0;
+    n_25e7c = 0;
+    n_cue = 0;
+    n_15884 = 0;
+    n_rspawn = 0;
     n_sight = 0;
     n_publish = 0;
     n_ground = 0;
@@ -172,7 +258,7 @@ int main(void)
         a->tick = 3;
         sis_actor_tick(a);
         assert(a->tick == 3);
-        assert(n_15148 == 0);
+        assert(n_15460 == 0);
         /* AND THE SIGHT CALL IS INSIDE THE GATE, which is the one thing
          * a reader of the decompile would put outside it. */
         assert(n_sight == 0);
@@ -187,7 +273,7 @@ int main(void)
         sis_actor_tick(a);
         assert(a->tick == 4);
         assert(a->anim == SEQ_AT);
-        assert(n_15148 == 0);
+        assert(n_15460 == 0);
         /* BUT THE SIGHT CALL STILL RUNS: it is outside every block. */
         assert(n_sight == 1);
     }
@@ -216,8 +302,14 @@ int main(void)
         sis_actor_tick(a);
         assert(a->tick == 4);
         assert(a->anim == SEQ_AT);
-        assert(n_15148 == 1);
-        assert(seen_15148[0] == SIS_OFF(a));
+        /* THE MACHINE'S MODE 2 ARM IS THE WITNESS, and it names the
+         * record twice over: $25E7C takes it with the sub-op 2, and the
+         * tail every arm ends with takes it again. */
+        assert(n_25e7c == 1);
+        assert(seen_25e7c == SIS_OFF(a));
+        assert(op_25e7c == 2);
+        assert(n_15460 == 1);
+        assert(seen_15460[0] == SIS_OFF(a));
     }
 
     /* ---- J2: the limit clears the counter and advances the pointer -- */
@@ -232,30 +324,37 @@ int main(void)
         assert(a->anim == SEQ_AT + 4u);
         /* ENTRY 1 IS NEITHER A TERMINATOR NOR HOME, so no rewind and no
          * call: this is the arm that does nothing but advance. */
-        assert(n_15148 == 0);
+        assert(n_15460 == 0);
     }
 
     /* ---- J3: a terminator rewinds ------------------------------------ */
     {
-        stage(7);
+        /* MODE 4 RATHER THAN 7, which is what the machine being ours
+         * costs this group: a 7 is outside its table and would run
+         * nothing to count. Mode 4's whole arm is a mode write and the
+         * tail, so it witnesses the entry without reaching anything
+         * else, and it is not 0 or 3, so $14966's velocity fold below
+         * still does not fire. That fold is J5's. */
+        stage(4);
         a = actor();
         a->tick = 9;
         a->step = 2;
         wr32(SEQ_AT + 8u, 0xFFFFFFFFu);
         sis_actor_tick(a);
         assert(a->anim == SEQ_AT);
-        assert(n_15148 == 1);
+        assert(n_15460 == 1);
+        assert(a->mode == 1);
     }
 
     /* ---- J4: a step of 0 lands on home, the other rewind ------------- */
     {
-        stage(7);
+        stage(4);
         a = actor();
         a->tick = 9;
         a->step = 0;
         sis_actor_tick(a);
         assert(a->anim == SEQ_AT);
-        assert(n_15148 == 1);
+        assert(n_15460 == 1);
     }
 
     /* ---- J5: a positive step that rewound folds the velocity --------- */
@@ -370,7 +469,13 @@ int main(void)
     /* ---- J8, J9, J10: which modes chase ------------------------------ */
     {
         static const uint8_t chasers[] = {1, 5, 6};
-        static const uint8_t idle[] = {0, 2, 3, 4, 7};
+        /* MODE 2 IS NOT IN THE IDLE LIST ANY MORE, and finding out why
+         * is what substituting $15148 bought. A mode 2 record reaches
+         * the state machine from the pacing block ABOVE the chase, and
+         * that arm's own ground test rewrites the mode to 1 or 4; at 1
+         * the chase below then runs in the SAME tick. The group it used
+         * to pass as part of is J10b. */
+        static const uint8_t idle[] = {0, 3, 4, 7};
         unsigned k;
 
         /* J8/J9: a failed match CLEARS the velocity, which is what makes
@@ -394,6 +499,22 @@ int main(void)
             assert(a->vel_x.all == 0x1234);
             assert(a->phase == 6);
         }
+
+        /* J10b: AND MODE 2 CHASES AFTER ALL, one arm later. The machine
+         * runs first and its ground test moves the record to mode 1, so
+         * the chase below sees a chaser and the failed match clears the
+         * velocity exactly as J8 does. Two things have to hold for that
+         * reading to be the right one rather than a coincidence: the
+         * mode must come back as 1, and the machine's own first call
+         * must have happened. */
+        stage_chase(2);
+        a = actor();
+        a->vel_x.all = 0x1234;
+        sis_actor_tick(a);
+        assert(n_25e7c == 1);
+        assert(a->mode == 1);
+        assert(a->vel_x.all == 0);
+        assert(a->phase == 7);
     }
 
     /* ---- J11 to J14: the arithmetic, against the board's numbers ----- */
@@ -670,7 +791,7 @@ int main(void)
         sis_host_image = image;
         memset(sis_actorrec, 0, sizeof sis_actorrec);
         n_sight = 0;
-        n_15148 = 0;
+        n_15460 = 0;
         n_publish = 0;
         n_ground = 0;
         for (i = 0; i < SIS_ACTORREC_COUNT; i++) {
@@ -688,7 +809,7 @@ int main(void)
         /* AND EVERY VISIT REACHED THE BODY. Without this the four bumps
          * could come from anything that touched the counters. */
         assert(n_sight == SIS_ACTORREC_COUNT);
-        assert(n_15148 == 0);
+        assert(n_15460 == 0);
 
         /* A DEAD RECORD DOES NOT STOP THE WALK: the driver has no gate,
          * so record 3 is still visited with record 1 dead. */
@@ -708,6 +829,374 @@ int main(void)
         assert(sis_actorrec[2].tick == 1);
         assert(sis_actorrec[3].tick == 1);
         assert(n_sight == SIS_ACTORREC_COUNT - 1);
+    }
+
+    /* ---- N: $15148, the state machine ------------------------------- */
+    {
+        struct sis_actor_rec *s;
+        struct sis_player_rec *t;
+
+        /* THE MACHINE IS CALLED DIRECTLY HERE, not through the tick:
+         * every group above drives it as $14966's callee and so can
+         * only reach the modes that caller lets through on the frame it
+         * stages. Seven arms need seven entries. */
+
+        /* N1: A MODE OUTSIDE 0 TO 6 DOES NOTHING AT ALL. $15160 and
+         * $1516C bound the index before the jump, so not even the tail
+         * every arm shares runs. Mode 7 is the one the chase's catch arm
+         * writes into its target, so this is reached. */
+        {
+            static const uint8_t out[] = { 7u, 8u, 0x80u, 0xFFu };
+            unsigned k;
+
+            for (k = 0; k != sizeof out / sizeof out[0]; k++) {
+                stage(out[k]);
+                s = actor();
+                sis_actor_state(s);
+                assert(s->mode == out[k]);
+                assert(n_15460 == 0);
+                assert(n_15670 == 0);
+                assert(n_14dec == 0);
+                assert(n_25e7c == 0);
+            }
+        }
+
+        /* N2: MODE 4 IS THE WHOLE OF ITS ARM: become a 1 and forward. */
+        stage(4);
+        s = actor();
+        sis_actor_state(s);
+        assert(s->mode == 1);
+        assert(n_15460 == 1);
+        assert(seen_15460[0] == SIS_OFF(s));
+        assert(n_15670 == 0);
+
+        /* N3: THE WALK WITH NEITHER STOP MATCHED forwards and stops.
+         * The staged path sits at cell $7F and the actor at cell 0. A
+         * mode 3 STAYS a 3, which is what keeps $15670 out of it. */
+        stage(3);
+        s = actor();
+        sis_actor_state(s);
+        assert(s->mode == 3);
+        assert(n_15460 == 1);
+        assert(n_15670 == 0);
+
+        /* AND A MODE 0 WITH NEITHER STOP MATCHED reaches $15670,
+         * because the tail tests the mode rather than the arm. */
+        stage(0);
+        s = actor();
+        sis_actor_state(s);
+        assert(n_15460 == 1);
+        assert(n_15670 == 1);
+
+        /* N4: REACHING THE CURRENT STOP STEPS THE CURSOR, by the stop's
+         * own `next` times four from the path's BASE. Two stops here,
+         * the cursor on the second, whose next is 0: the cursor goes
+         * back to the first rather than forward, which is what makes
+         * this a chain and not a list. */
+        stage(3);
+        s = actor();
+        /* A CELL IS $80000 OF FIXED POINT, eight pixels of $10000, and
+         * the half-cell the snap adds is $40000. */
+        s->pos_x.all = 0x80000u * 3u;   /* cell 3 */
+        s->pos_y.all = 0x80000u * 5u;   /* cell 5 */
+        wr32(PATH_AT, 0x7F7F0000u);     /* stop 0, nowhere near */
+        wr32(PATH_AT + 4u, 0x03050000u);/* stop 1: cell 3,5 and next 0 */
+        s->path_at = PATH_AT + 4u;
+        sis_actor_state(s);
+        assert(s->path_at == PATH_AT);
+        assert(s->mode == 0);           /* a 3 that matched becomes a 0 */
+        assert(n_15460 == 1);
+        assert(n_15670 == 1);           /* and the 0 reaches the tail */
+        /* AND THE ANIMATION IS UNTOUCHED: only the first stop rewinds. */
+        assert(s->anim == SEQ_AT);
+        assert(s->anim_home == SEQ_AT);
+
+        /* N5: A NEGATIVE `next` STEPS BACKWARDS, which is why the byte
+         * is signed. As an unsigned byte $FF would be 255 stops forward
+         * rather than one back. */
+        stage(0);
+        s = actor();
+        s->pos_x.all = 0x80000u * 3u;
+        s->pos_y.all = 0x80000u * 5u;
+        wr32(PATH_AT, 0x7F7F0000u);
+        wr32(PATH_AT + 4u, 0x0305FF00u);/* cell 3,5 and next -1 */
+        s->path_at = PATH_AT + 4u;
+        sis_actor_state(s);
+        assert(s->path_at == PATH_AT - 4u);
+
+        /* N6: REACHING THE FIRST STOP REWINDS EVERYTHING, and this is
+         * the only arm that touches the sequence. Seven writes, of
+         * which the pacing pair and the step are the ones a port that
+         * only wrote the animation would miss.
+         *
+         * IT DOES NOT FORWARD. The rewind arm is the one arm with no
+         * $15460, and a mode 0 still reaches $15670 after it. */
+        stage(0);
+        s = actor();
+        s->pos_x.all = 0x80000u * 3u;
+        s->pos_y.all = 0x80000u * 5u;
+        s->vel_x.all = 0x1234;
+        s->vel_y.all = 0x5678;
+        s->tick = 9;
+        s->rate = 9;
+        s->step = -3;
+        wr32(PATH_AT, 0x03050100u);     /* cell 3,5 and next 1 */
+        s->path_at = PATH_AT;
+        sis_actor_state(s);
+        assert(s->anim_home == 0x20C18u);
+        assert(s->anim == 0x20C18u);
+        assert(s->vel_x.all == 0);
+        assert(s->vel_y.all == 0);
+        assert(s->step == 1);
+        assert(s->tick == 0);
+        assert(s->rate == 2);
+        assert(s->path_at == PATH_AT + 4u);
+        assert(n_15460 == 0);
+        assert(n_15670 == 1);
+
+        /* AND ONLY ONCE. A record already showing the rest sequence
+         * falls to the second arm, which is what $151C6's compare is
+         * for: without it the arm would clear the velocity on every
+         * frame the actor stood on its first stop. */
+        stage(0);
+        s = actor();
+        s->pos_x.all = 0x80000u * 3u;
+        s->pos_y.all = 0x80000u * 5u;
+        s->anim_home = 0x20C18u;
+        s->vel_x.all = 0x1234;
+        s->step = -3;
+        wr32(PATH_AT, 0x03050100u);
+        s->path_at = PATH_AT;
+        sis_actor_state(s);
+        assert(s->vel_x.all == 0x1234);
+        assert(s->step == -3);
+        assert(n_15460 == 1);
+
+        /* N7: MODE 2 UNDOES A STEP THAT CHANGED THE GROUND, and which
+         * way it changed picks the mode. The stub answers a higher arc
+         * the second time, so this is the mode 1 side. */
+        stage(2);
+        s = actor();
+        s->pos_x.all = 0x40000;
+        s->pos_y.all = 0x80000;
+        s->vel_x.all = 0x10000;
+        s->vel_y.all = 0x20000;
+        s->ground.all = 0x20000;
+        ground_first = 0x30000;
+        sis_actor_state(s);
+        assert(n_25e7c == 1);
+        assert(op_25e7c == 2);
+        assert(s->mode == 1);
+        assert(s->pos_x.all == 0x40000);
+        assert(s->pos_y.all == 0x80000);
+        assert(s->ground.all == 0x20000);
+        assert(n_15460 == 1);
+
+        /* AND A LOWER ARC IS A MODE 4, the other half of the same
+         * test. A port comparing the other way round swaps these two. */
+        stage(2);
+        s = actor();
+        s->vel_x.all = 0x10000;
+        s->ground.all = 0x30000;
+        ground_first = 0x20000;
+        sis_actor_state(s);
+        assert(s->mode == 4);
+
+        /* AND AN UNCHANGED ARC KEEPS THE STEP. The position stays
+         * moved, the mode stays 2, and the record goes on walking. */
+        stage(2);
+        s = actor();
+        s->pos_x.all = 0x40000;
+        s->vel_x.all = 0x10000;
+        s->ground.all = 0x30000;
+        ground_first = 0x30000;
+        sis_actor_state(s);
+        assert(s->mode == 2);
+        assert(s->pos_x.all == 0x50000);
+
+        /* N8: A MODE 2 WITH NO VELOCITY NEVER STEPS. $15288 tests both
+         * longs after $25E7C has had its say, so the call happens either
+         * way and the move does not. */
+        stage(2);
+        s = actor();
+        s->pos_x.all = 0x40000;
+        sis_actor_state(s);
+        assert(n_25e7c == 1);
+        assert(s->mode == 4);
+        assert(s->pos_x.all == 0x40000);
+        assert(n_publish == 0);
+        assert(n_ground == 0);
+
+        /* N9: THE CHASE CATCHES A TARGET INSIDE $70, and the catch
+         * moves the MARBLE onto the actor rather than the other way
+         * round. A metric that close needs both axes inside four
+         * cells: $10000 of difference is a sixteenth of one. */
+        stage(1);
+        s = actor();
+        s->target = 0;
+        s->pos_x.all = 0x40000;
+        s->pos_y.all = 0x80000;
+        t = target();
+        t->pos_x.all = 0x41000;
+        t->pos_y.all = 0x81000;
+        sis_actor_state(s);
+        assert(s->mode == 5);
+        assert(t->mode == 7);
+        assert(t->pos_x.all == 0x40000);
+        assert(t->pos_y.all == 0x80000);
+        assert(n_cue == 1 && cue[0] == 0x33);
+        assert(n_15460 == 1);
+
+        /* N10: AND AN AXIS BEYOND $100 CELLS IS REJECTED BEFORE THE
+         * METRIC, which is a separate test from the $C0 one: this arm
+         * writes no velocity at all. $101000 shifts down to $101. */
+        stage(1);
+        s = actor();
+        s->target = 0;
+        t = target();
+        t->pos_x.all = 0x101000;
+        t->vel_x.all = 0x9999;
+        sis_actor_state(s);
+        assert(s->mode == 6);
+        assert(t->vel_x.all == 0x9999);
+        assert(n_cue == 0);
+        assert(n_15460 == 1);
+
+        /* N11: BETWEEN $70 AND $BF THE ACTOR STEERS THE MARBLE, and the
+         * velocity goes on the TARGET. A difference of $64000 shifts
+         * down to $64 on one axis and 0 on the other, whose metric is
+         * $64 - too close - so both axes carry $50000: $50 and $50 give
+         * $50 + ($50 >> 3) * 3 = $50 + $1E = $6E. Still too close.
+         * $60000 each gives $60 + $24 = $84, which steers. */
+        stage(1);
+        s = actor();
+        s->target = 0;
+        t = target();
+        t->pos_x.all = 0x60000;
+        t->pos_y.all = 0x60000;
+        sis_actor_state(s);
+        assert(s->mode == 6);
+        assert(n_cue == 0);
+        /* $60000 over $84 is $BA2 truncated, and $400 times that shifted
+         * down 4 is $BA2 * $40 = $2E880. BOTH AXES, the two being equal
+         * here, which is also what says the port divides each by the
+         * metric rather than one by the other. */
+        assert(t->vel_x.all == 0x2E880);
+        assert(t->vel_y.all == 0x2E880);
+
+        /* AND AT $C0 IT GIVES UP. $80000 on each axis gives a metric of
+         * $80 + ($80 >> 3) * 3 = $B0, which still steers; $90000 gives
+         * $90 + $36 = $C6, which does not. The pair is what pins the
+         * threshold rather than either row alone. */
+        stage(1);
+        s = actor();
+        s->target = 0;
+        t = target();
+        t->pos_x.all = 0x90000;
+        t->pos_y.all = 0x90000;
+        t->vel_x.all = 0x9999;
+        sis_actor_state(s);
+        assert(s->mode == 6);
+        assert(t->vel_x.all == 0x9999);
+
+        /* N11b: BOTH THRESHOLDS AT THEIR EXACT EDGE, which the rows
+         * above leave open: every one of them is well clear of a limit,
+         * so a port testing `<=` where the ROM tests `<` passes all of
+         * them. These four are the pairs either side of each bound.
+         *
+         * $52000 on both axes gives $52 + ($52 >> 3) * 3 = $70, and
+         * $51000 gives $6F. $70 does NOT catch - $15386's `ble` jumps
+         * away when the constant is less than or equal - so the first
+         * steers and the second collects.
+         *
+         * $8D000 gives $8D + $33 = $C0 and $8C000 gives $BF. $C0 does
+         * NOT steer, $153B6 being a `bge`, so the first writes no
+         * velocity and the second does. */
+        {
+            static const struct {
+                uint32_t pos;
+                uint8_t mode;      /* 5 is a catch, 6 is anything else */
+                int steered;
+            } edge[] = {
+                { 0x51000u, 5u, 0 },   /* $6F: inside the catch */
+                { 0x52000u, 6u, 1 },   /* $70: not, and steers */
+                { 0x8C000u, 6u, 1 },   /* $BF: the last that steers */
+                { 0x8D000u, 6u, 0 },   /* $C0: the first that does not */
+            };
+            unsigned k;
+
+            for (k = 0; k != sizeof edge / sizeof edge[0]; k++) {
+                stage(1);
+                s = actor();
+                s->target = 0;
+                t = target();
+                t->pos_x.all = edge[k].pos;
+                t->pos_y.all = edge[k].pos;
+                t->vel_x.all = 0x9999;
+                sis_actor_state(s);
+                assert(s->mode == edge[k].mode);
+                assert(n_cue == (edge[k].mode == 5u ? 1 : 0));
+                if (edge[k].steered) {
+                    assert(t->vel_x.all != 0x9999);
+                } else if (edge[k].mode == 6u) {
+                    assert(t->vel_x.all == 0x9999);
+                }
+            }
+        }
+
+        /* N12: MODES 5 AND 6 SNAP TO THE CELL CENTER. Anywhere in a
+         * cell lands at its middle, which is what the mask and the add
+         * together do: a port that only masked would land at the edge
+         * and one that only added would drift. */
+        {
+            static const struct {
+                uint32_t from;
+                uint32_t want;
+            } anywhere[] = {
+                { 0u,        0x40000u },  /* the cell's own start */
+                { 1u,        0x40000u },
+                { 0x40000u,  0x40000u },  /* already at the middle */
+                { 0x7FFFFu,  0x40000u },  /* the last unit in the cell */
+                { 0x80000u,  0xC0000u },  /* and the next cell over */
+            };
+            unsigned k;
+
+            for (k = 0; k != sizeof anywhere / sizeof anywhere[0]; k++) {
+                stage(6);
+                s = actor();
+                s->pos_x.all = anywhere[k].from;
+                s->pos_y.all = anywhere[k].from;
+                sis_actor_state(s);
+                assert(s->pos_x.all == anywhere[k].want);
+                assert(s->pos_y.all == anywhere[k].want);
+                assert(s->mode == 3);
+                assert(n_14dec == 1);
+                assert(n_15460 == 1);
+                /* AND A MODE 6 COLLECTS NOTHING. */
+                assert(n_rspawn == 0);
+                assert(n_15884 == 0);
+            }
+        }
+
+        /* N13: AND ONLY A MODE 5 COLLECTS. The same snap, plus the
+         * three calls that hand the marble over, in a record the
+         * machine reaches through the target index rather than through
+         * its own pointer. */
+        stage(5);
+        s = actor();
+        s->target = 0;
+        s->pos_x.all = 0x40001u;
+        t = target();
+        sis_actor_state(s);
+        assert(s->pos_x.all == 0x40000u);
+        assert(s->mode == 3);
+        assert(n_15884 == 1);
+        assert(t->countdown == 0x65);
+        assert(n_rspawn == 1);
+        assert(rspawn_rec == SIS_OFF(t));
+        assert(rspawn_op == 4);
+        assert(n_14dec == 1);
+        assert(n_15460 == 1);
     }
 
     printf("test_actor: ok\n");

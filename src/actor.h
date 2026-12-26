@@ -19,4 +19,9 @@ void sis_actor_tick(struct sis_actor_rec *rec);
  * index order. The ROM's one call site is the per-frame dispatch. */
 void sis_actor_tick_all(void);
 
+/* $15148. The state machine the tick above runs from three places:
+ * seven modes, each with its own arm, and a mode outside 0 to 6 doing
+ * nothing. One record, no answer. */
+void sis_actor_state(struct sis_actor_rec *rec);
+
 #endif /* SISYPHUS_ACTOR_H */

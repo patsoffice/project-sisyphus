@@ -3989,6 +3989,12 @@ NO_ROW = {
     # back when a kind does.
     "sis_spawn_entry": "INNER: the spawn table's element",
     "sis_frame": "INNER: one animation frame inside a record's anim",
+    "sis_waypoint": "INNER: one stop on the chain an actor record's path "
+    "points into, the same shape of reason as sis_frame above. It is also "
+    "in ROM, and a RECORDS row is for a RAM array reached from one of "
+    "Atari's extent tables; no port reads this region by address, every "
+    "reader following +$4A or +$4E, so it gets no cell either. "
+    "src/mobrec.h carries the extent evidence",
     "sis_oridesc": "INNER: one of the four segment descriptors at a slot's "
     "+$A4, pinned by sis_player_rec's own offsetof assert on ori",
     "sis_respawn_pt": "MIGRATED: tools/romdata.py emits the six lists as C "

@@ -609,6 +609,16 @@ rom3_1973c(struct sis_t789_rec *rec)
     sis_t789_chase(rec);
 }
 
+/* $15148: one actor record at $4(SP). Three call sites, $14988, $149F6
+ * and $14A00, all inside our own $14966. */
+void rom3_15148(struct sis_actor_rec *rec);
+
+__attribute__((section(".rom3_shim"))) void
+rom3_15148(struct sis_actor_rec *rec)
+{
+    sis_actor_state(rec);
+}
+
 /* $25C74: a record pointer at $4(SP) and a long at $8(SP) whose LOW
  * WORD is the amount. Two call sites, $124C8 and $2AB64, both direct
  * and both passing a player slot. */

@@ -185,13 +185,38 @@ static inline int32_t sis_rom_1937c(struct sis_t789_rec *rec)
     return SIS_ROM_FN(0x1937Cu, int32_t (*)(struct sis_t789_rec *))(rec);
 }
 
-/* $15148. One actor record. $14966 calls it from three places, and
- * which of the three it was is not visible to it: all three are a bare
- * `jsr` with the record pushed. */
+/* THE ACTOR STATE MACHINE'S REMAINING ROM CALLEES. $15148 is ours, in
+ * actor.c, and these four are what its arms still reach. Each takes one
+ * actor record pushed bare, except where the comment says otherwise. */
 struct sis_actor_rec;
-static inline void sis_rom_15148(struct sis_actor_rec *rec)
+
+/* $15460, THE TAIL EVERY ARM RUNS. All seven end with it and three of
+ * them run nothing else, so it is the first thing to take after this. */
+static inline void sis_rom_15460(struct sis_actor_rec *rec)
 {
-    SIS_ROM_FN(0x15148u, void (*)(struct sis_actor_rec *))(rec);
+    SIS_ROM_FN(0x15460u, void (*)(struct sis_actor_rec *))(rec);
+}
+
+/* $15670, WHICH ONLY A MODE 0 REACHES. $15266 tests the mode again
+ * AFTER the walk's arms have run, so a record that arrived as a 3 and
+ * was rewritten to 0 reaches this and one that stayed a 3 does not. */
+static inline void sis_rom_15670(struct sis_actor_rec *rec)
+{
+    SIS_ROM_FN(0x15670u, void (*)(struct sis_actor_rec *))(rec);
+}
+
+/* $14DEC, run once the snap has happened and the mode is already 3. */
+static inline void sis_rom_14dec(struct sis_actor_rec *rec)
+{
+    SIS_ROM_FN(0x14DECu, void (*)(struct sis_actor_rec *))(rec);
+}
+
+/* $25E7C, THE ONLY ONE WITH A SECOND ARGUMENT, a long pushed above the
+ * record. Mode 2 passes 2, and whether other callers pass anything else
+ * is not visible from here. */
+static inline void sis_rom_25e7c(struct sis_actor_rec *rec, int32_t op)
+{
+    SIS_ROM_FN(0x25E7Cu, void (*)(struct sis_actor_rec *, int32_t))(rec, op);
 }
 
 struct sis_player_rec;
@@ -224,7 +249,10 @@ void sis_rom_12896(struct sis_drive_rec *rec);
 void sis_rom_26f3e(void);
 struct sis_marble_rec;
 struct sis_actor_rec;
-void sis_rom_15148(struct sis_actor_rec *rec);
+void sis_rom_15460(struct sis_actor_rec *rec);
+void sis_rom_15670(struct sis_actor_rec *rec);
+void sis_rom_14dec(struct sis_actor_rec *rec);
+void sis_rom_25e7c(struct sis_actor_rec *rec, int32_t op);
 struct sis_t789_rec;
 void sis_rom_198bc(struct sis_t789_rec *rec);
 void sis_rom_19976(struct sis_t789_rec *rec);
