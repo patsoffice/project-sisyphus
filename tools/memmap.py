@@ -3442,6 +3442,12 @@ CELL_VARS = {
     # what $13704's `movea.w` does to sis_tile_x anyway. $121B8 plants
     # $FFFF in that cell at $121FC, so the difference between the two
     # readings is reachable and not theoretical.
+    # THE THIRD SAVED LONG, typed because its two siblings are and the
+    # same instruction writes all three: $121B8 copies a record's +$C,
+    # +$10 and +$14 into them with three `move.l`s and $1BDE2 copies all
+    # three back. A byte array for one of a matched trio made $1BC88's
+    # restore spell out a fold the other two did not need.
+    "sis_save_gnd": ("u32",),
     "sis_prev_tile_x": ("i16",),
     "sis_prev_tile_y": ("i16",),
     # THE THREE CELLS $262B2 ANSWERS AND $2591A READS BACK. Longs for the

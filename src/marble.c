@@ -248,13 +248,13 @@ void sis_marble_spawn(int32_t from, int32_t to)
         rec->vel_y.all = 0;
         rec->vel_x.all = 0;
         rec->status = 1;
-        rec->res_36 = 0;
+        rec->support_state = 0;
         rec->mode = 0x20;
         rec->trail[1].all = 0;
         rec->trail[0].all = 0;
         rec->res_67 = 0;
-        rec->res_56 = 0;
-        rec->res_58 = 0;
+        rec->drag = 0;
+        rec->cls = 0;
 
         for (j = 0; j != 5; j++) {
             rec->sight[j].first = 0;

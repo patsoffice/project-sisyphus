@@ -244,16 +244,36 @@ struct sis_marble_rec {
      * trail[2] holding whatever the record held while it was dead. */
     union sis_screenpos trail[3]; /* +$1E..$29 */
     uint8_t res_2A[0x0C];    /* +$2A..$35 */
-    uint8_t res_36;          /* +$36 */
+    /* +$36, AND $1BC88 IS WHY IT HAS A NAME. That routine walks
+     * the two slots and these two records through ONE pointer and
+     * reads this byte on whichever it was handed, so the field is
+     * the same field a slot carries here.
+     * Whether the marble is being held up by something. $1BFBE tests it
+     * nonzero before a collision is allowed to squash the other record,
+     * which is the same test and the same offset a slot's own
+     * support_state carries. */
+    uint8_t support_state;      /* +$36 */
     uint8_t res_37;          /* +$37 */
     /* +$38. FIVE TRIPLES AND NOT THREE: $15B36 steps by six and stops
      * at five, and 5 times 6 ends at $56 where the next named byte is.
      * The bird record carries three of these; the count is the array's,
      * not the triple's. */
     struct sis_sight_tri sight[5]; /* +$38..$55 */
-    uint8_t res_56;          /* +$56 */
+    /* +$56, AND $1BC88 IS WHY IT HAS A NAME. That routine walks
+     * the two slots and these two records through ONE pointer and
+     * reads this byte on whichever it was handed, so the field is
+     * the same field a slot carries here.
+     * $1BF66 adds $14 to it on a stun, which is what a slot's drag
+     * takes at the same offset. */
+    uint8_t drag;      /* +$56 */
     uint8_t res_57;          /* +$57 */
-    uint8_t res_58;          /* +$58 */
+    /* +$58, AND $1BC88 IS WHY IT HAS A NAME. That routine walks
+     * the two slots and these two records through ONE pointer and
+     * reads this byte on whichever it was handed, so the field is
+     * the same field a slot carries here.
+     * $1BCF8 bars a collision when it holds 10, reading it on whichever
+     * of the four records was passed in. */
+    uint8_t cls;      /* +$58 */
     uint8_t res_59[0x0E];    /* +$59..$66 */
     uint8_t res_67;          /* +$67 */
     uint8_t res_68[4];       /* +$68..$6B */

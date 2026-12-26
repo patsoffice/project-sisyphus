@@ -330,6 +330,24 @@ SIS_CT_ASSERT(sizeof(sis_scenepal)
               == SIS_SCENEPAL_BANKS * SIS_SCENEPAL_VARIANTS
                  * SIS_SCENEPAL_WORDS * 2);
 
+/* $1BC88'S SEPARATION PUSH, eight bytes indexed by the INTEGER PART of
+ * a velocity. The collision shoves the two marbles apart by this much,
+ * shifted twelve places, or fourteen when exactly one of the pair is a
+ * player.
+ *
+ * EIGHT IS WHERE THE TABLE ENDS and nothing in the routine clamps the
+ * index: $24ADE begins a run of ascending words no reader of this table
+ * touches. The bound comes from the speed cap instead, $26196 holding a
+ * marble to $50000, whose high word is 5. romdata.py checks the extent
+ * and that the eight values rise. */
+#define SIS_BUMP_PUSH_COUNT 8
+#define SIS_BUMP_PUSH_SHIFT 12
+#define SIS_BUMP_PUSH_SHIFT_MIXED 14
+
+extern const uint8_t sis_bump_push[SIS_BUMP_PUSH_COUNT];
+
+SIS_CT_ASSERT(sizeof(sis_bump_push) == SIS_BUMP_PUSH_COUNT);
+
 /* $1365C'S REGION-CROSSING LISTS, one per level.
  *
  * A RECORD IS A LINE OF TILES AND THE TWO REGIONS ON ITS SIDES. The

@@ -276,10 +276,10 @@ int main(void)
         assert(r->vel_y.all == 0);
         assert(r->status == 1);
         assert(r->mode == 0x20);
-        assert(r->res_36 == 0);
+        assert(r->support_state == 0);
         assert(r->res_67 == 0);
-        assert(r->res_56 == 0);
-        assert(r->res_58 == 0);
+        assert(r->drag == 0);
+        assert(r->cls == 0);
 
         /* A8: FIVE SIGHT TRIPLES CLEARED, first word only, and the
          * other two words of each left as they were. */
