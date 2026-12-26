@@ -73,20 +73,24 @@ fn routines(AT, LEN) {
     #{
         "name": "1ABD4",
         "control": 0x1ABD4,
-        // A PORT AGAIN, NOT A WATCH, AND THE REASON FLIPPED BACK. This
-        // row used to watch sis_1abd4 because the only call site at
-        // $1ABBE sits inside $1AA38, which was substituted then: the
-        // patched site never executed and the shim was entered zero
-        // times, so the row had to watch our own symbol to see
-        // anything. $1AA38 is Atari's again now, so the entry patch is
-        // what carries this routine and rom3_1abd4 is entered on every
-        // one of the 157 calls attract makes.
+        // A WATCH AGAIN, AND THE REASON HAS NOW FLIPPED THREE TIMES.
+        // This field is not a style choice and not a weaker `port`: it
+        // is a statement about WHICH SIDE OF THE PATCH RUNS, and the
+        // answer changes whenever the only caller changes hands.
         //
-        // WHICH IS WHY THE ROW WOKE UP NAMING A FUNCTION THAT NO
-        // LONGER EXISTS. A watch field is not a weaker port field, it
-        // is a statement about which side of the patch runs, and that
-        // changed without the row being touched.
-        "port": "sis_tsearch",
+        // The only call site is $1ABBE inside $1AA38. It watched
+        // sis_1abd4 while that caller was substituted in the old ports,
+        // became a `port` when the caller went back to Atari, and is a
+        // watch once more now that $1AA38 is ours as sis_tclassify: the
+        // call is an ordinary C call inside one translation unit, the
+        // patched entry at $1ABD4 is never executed, and a `port` row
+        // fails outright with "never reached rom3_1abd4".
+        //
+        // THAT FAILURE IS THE GATE WORKING. A row naming the wrong side
+        // does not quietly measure less; it stops. Porting a caller
+        // takes its callees' entries with it, and this row is where
+        // that shows up.
+        "watch": "sis_tsearch",
         "nargs": 1,
         "inputs": [[AT.sis_tsearch_bounds, 4],
                    [AT.sis_tsearch_bounds + 4, 4]],
@@ -311,13 +315,22 @@ fn routines(AT, LEN) {
         // value it writes is $1ABD4's answer. Comparing all 176 bytes
         // rather than the 22 written words is deliberate: it also
         // catches a write where the ROM leaves the input alone.
+        // AND `before` AS WELL AS `outputs`, because the routine writes
+        // OVER its own input: without the incoming window a wrong answer
+        // and the right answer to a differently-phased row look the
+        // same. The first two rows of the attract level are all zeros
+        // and classify to index 0, so a window that could not see the
+        // input would be agreeing about nothing for those calls.
         "name": "1AA38",
         "control": 0x1AA38,
-        "port": "sis_1aa38",
+        "port": "sis_tclassify",
         "nargs": 3,
         /* The key table, which the ROM reads two loads deep: this is
-           the outer pointer at $400474. */
-        "inputs": [[AT.sis_lvlrec, 4]],
+           the outer pointer at $400474. The search bounds are the
+           callee's, and they are here because a difference in them
+           moves every answer this row compares. */
+        "inputs": [[AT.sis_lvlrec, 4], [AT.sis_tsearch_bounds, 8]],
+        "before": [[2, 176]],
         "outputs": [[2, 176]],
         "after": [],
         // First fire is frame 316, from the census.

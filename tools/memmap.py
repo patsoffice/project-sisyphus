@@ -4394,6 +4394,10 @@ NO_ROW = {
     "src/mobrec.h carries the extent evidence",
     "sis_oridesc": "INNER: one of the four segment descriptors at a slot's "
     "+$A4, pinned by sis_player_rec's own offsetof assert on ori",
+    "sis_tilegroup": "OVERLAYS A BUFFER THE CALLER OWNS: $1AA38 is handed "
+    "the first group as its third argument, and $1A5A2 strides whole rows "
+    "of twenty-two through a base this map does not name, so there is no "
+    "cell for the struct to bind to",
     "sis_drift_rec": "OVERLAY: the ten-byte drifting marbles $26F3E's type "
     "$2C arm and $18DCA both read at $400A9C, which is sis_driverec's base "
     "on a $56 stride. Two layouts over one region, so a row of its own "
