@@ -175,14 +175,6 @@ struct sis_player_rec;
  * leftover half. */
 struct sis_actor_spawn;
 
-static inline int32_t sis_rom_15fe6(struct sis_player_rec *a,
-                                    struct sis_player_rec *b)
-{
-    return SIS_ROM_FN(0x15FE6u,
-                      int32_t (*)(struct sis_player_rec *,
-                                  struct sis_player_rec *))(a, b);
-}
-
 struct sis_player_rec;
 
 /* $177F8 HAS GONE THE SAME WAY, and for the same reason `make audit`
@@ -217,7 +209,6 @@ struct sis_actor_rec;
 void sis_rom_15460(struct sis_actor_rec *rec);
 struct sis_mini_rec;
 struct sis_player_rec;
-int32_t sis_rom_15fe6(struct sis_player_rec *a, struct sis_player_rec *b);
 struct sis_actor_spawn;
 
 #endif /* __m68k__ */

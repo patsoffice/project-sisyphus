@@ -600,6 +600,19 @@ rom3_1953e(struct sis_mini_rec *rec)
     sis_mini_face(rec);
 }
 
+/* $15FE6: two player records at $10(SP) and $14(SP) in the ROM, which
+ * pushes three registers. Its two call sites are $1577C inside our own
+ * $15670 and $15EB6 inside $15E24, which is Atari's, so the entry patch
+ * is what carries the second one. */
+int32_t rom3_15fe6(const struct sis_player_rec *a,
+                   const struct sis_player_rec *b);
+
+__attribute__((section(".rom3_shim"))) int32_t
+rom3_15fe6(const struct sis_player_rec *a, const struct sis_player_rec *b)
+{
+    return sis_player_ahead(a, b);
+}
+
 /* $14C0C: one list entry at $8(SP) in the ROM, which pushes D2 alone.
  * Its one call site is $14C80 inside $14C46, which is ours, so this is
  * the entry patch and nothing else. */

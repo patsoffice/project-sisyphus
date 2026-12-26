@@ -39,6 +39,14 @@ void sis_actor_nearstop(struct sis_actor_rec *rec);
  * once. The 68010's divu.w, overflow and all, is in actor.c. */
 void sis_actor_drag(struct sis_actor_rec *rec, int32_t mode);
 
+/* $15FE6. IS PLAYER B AHEAD OF PLAYER A? The smaller region leads, and
+ * within one region the smaller cell sum does. 0 unless both players are
+ * live at exactly 1. The answer is about the SECOND argument, which is
+ * the ROM's order and not this name's. */
+struct sis_player_rec;
+int32_t sis_player_ahead(const struct sis_player_rec *a,
+                         const struct sis_player_rec *b);
+
 /* $15670. WHICH PLAYER THIS ACTOR CHASES: walk the live player slots
  * keeping the last that passes five tests, drop one another actor has
  * already claimed, record the survivor's index in +$56, and take mode 1

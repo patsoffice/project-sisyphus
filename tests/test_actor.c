@@ -104,19 +104,6 @@ void sis_mob_remove(int32_t type, int32_t index)
     n_mob_remove++;
 }
 
-/* $15FE6, which only $15670's two-player tie-break reaches. The host
- * groups stage one player, so this counts calls and answers zero; the
- * board differential is where the real comparison is checked. */
-static int n_15fe6;
-
-int32_t sis_rom_15fe6(struct sis_player_rec *a, struct sis_player_rec *b)
-{
-    (void)a;
-    (void)b;
-    n_15fe6++;
-    return 0;
-}
-
 /* AND THE THREE PORTS MODE 5 HANDS THE MARBLE TO. sndcue.c and setup.c
  * are not linked here, so these stand in for them and record what they
  * were given: the group about the collect wants the handoff rather than
@@ -1852,7 +1839,6 @@ int main(void)
          * two unclaimed candidates is the very condition that sends the
          * routine to the tie-break, which overwrites whichever one the
          * walk chose. actor.c records that where the code is. */
-        n_15fe6 = 0;
         stage(0);
         q = actor();
         q->mode = 0;
@@ -1865,11 +1851,17 @@ int main(void)
         sis_actorrec[1].target = 0;
         sis_actor_target(q);
         assert(q->target == 9);
-        assert(n_15fe6 == 0);
 
-        /* Q9: AND WITH NEITHER CLAIMED THE TIE-BREAK DOES RUN. The stub
-         * answers zero, which $1578E reads as slot 0. */
-        n_15fe6 = 0;
+        /* Q9: AND WITH NEITHER CLAIMED THE TIE-BREAK DOES RUN, which is
+         * sis_player_ahead now rather than a stub answering zero. The
+         * two slots are copies, so the pair ties, the answer is 0 and
+         * $1578E reads that as slot 0.
+         *
+         * THE ACTOR CHASES THE TRAILING PLAYER. $15FE6 is asked as
+         * (slot 1, slot 0), so a 1 means slot 0 is AHEAD and $15792
+         * takes slot 1. The two halves below are the two directions,
+         * which the stub could not reach: with only one answer coming
+         * back, Q9 read the wiring and not the choice. */
         stage(0);
         q = actor();
         q->mode = 0;
@@ -1878,13 +1870,44 @@ int main(void)
         sis_slots[1].index = 9;
         sis_slots[0].index = 3;
         sis_actor_target(q);
-        assert(n_15fe6 == 1);
+        assert(q->target == 3);
+
+        /* SLOT 0 AHEAD ON THE CELL SUM, so the actor takes slot 1.
+         *
+         * THE SUM AND NOT THE REGION, because the region is one of the
+         * five candidacy filters: moving either slot out of the actor's
+         * region drops it from the walk entirely and the tie-break never
+         * runs. The position feeds nothing but the distance, which
+         * decides the mode and not the candidacy. */
+        stage(0);
+        q = actor();
+        q->mode = 0;
+        sis_nslots = 2;
+        sis_slots[1] = sis_slots[0];
+        sis_slots[1].index = 9;
+        sis_slots[0].index = 3;
+        sis_slots[0].pos_x.all = 0x00080000u;
+        sis_slots[1].pos_x.all = 0x00400000u;
+        sis_actor_target(q);
+        assert(q->target == 9);
+
+        /* AND SLOT 1 AHEAD, so it takes slot 0 instead. */
+        stage(0);
+        q = actor();
+        q->mode = 0;
+        sis_nslots = 2;
+        sis_slots[1] = sis_slots[0];
+        sis_slots[1].index = 9;
+        sis_slots[0].index = 3;
+        sis_slots[0].pos_x.all = 0x00400000u;
+        sis_slots[1].pos_x.all = 0x00080000u;
+        sis_actor_target(q);
         assert(q->target == 3);
 
         /* Q10: AND NOT WITH TWO PLAYERS AND ONLY ONE CANDIDATE. The
-         * counter has to reach zero, which takes two unclaimed slots; one
-         * leaves it at 1 and the walk's own winner stands. */
-        n_15fe6 = 0;
+         * routine's own counter has to reach zero, which takes two
+         * unclaimed slots; one leaves it at 1 and the walk's own winner
+         * stands. */
         stage(0);
         q = actor();
         q->mode = 0;
@@ -1893,7 +1916,6 @@ int main(void)
         sis_slots[1].index = 9;
         sis_slots[1].status = 0;
         sis_actor_target(q);
-        assert(n_15fe6 == 0);
         assert(q->target == 7);
     }
 
@@ -2212,6 +2234,82 @@ int main(void)
         }
 
         sis_level = 0;
+    }
+
+    /* ---- U: $15FE6, is player B ahead of player A ----------------- */
+    {
+        /* THE ANSWER IS ABOUT THE SECOND ARGUMENT, which is the ROM's
+         * order. Each case names both so the direction is readable. */
+        struct sis_player_rec *pa = &sis_slots[0];
+        struct sis_player_rec *pb = &sis_slots[1];
+
+        /* U1: EQUAL IN EVERY FIELD IS NOT AHEAD. A tie answers 0, so the
+         * caller's "nobody leads" and "A leads" are one answer. */
+        stage(0);
+        pa->status = 1;
+        pb->status = 1;
+        pa->region = 2;
+        pb->region = 2;
+        pa->pos_x.all = 0x00100000u;
+        pb->pos_x.all = 0x00100000u;
+        assert(sis_player_ahead(pa, pb) == 0);
+
+        /* U2: A SMALLER CELL SUM ON B LEADS, and a larger one does not.
+         * Both halves, because an inverted compare passes the first. */
+        pb->pos_x.all = 0x00080000u;
+        assert(sis_player_ahead(pa, pb) == 1);
+        pb->pos_x.all = 0x00180000u;
+        assert(sis_player_ahead(pa, pb) == 0);
+
+        /* U3: AND THE TWO AXES ARE ADDED, not compared separately. B is
+         * further along x and further back on y by more, so an x-only
+         * compare would call it ahead and the sum does not. */
+        pa->pos_x.all = 0x00100000u;
+        pa->pos_y.all = 0x00100000u;
+        pb->pos_x.all = 0x00080000u;
+        pb->pos_y.all = 0x00280000u;
+        assert(sis_player_ahead(pa, pb) == 0);
+
+        /* U4: THE REGION DECIDES BEFORE THE SUM. B is well behind on the
+         * sum and still leads on a smaller region. */
+        pb->region = 1;
+        assert(sis_player_ahead(pa, pb) == 1);
+        pb->region = 3;
+        assert(sis_player_ahead(pa, pb) == 0);
+
+        /* U5: AND IT IS A SIGNED BYTE. $FF is -1, which leads a 2;
+         * reading it unsigned would make it 255 and lose. */
+        pa->region = 2;
+        pb->region = 0xFF;
+        assert(sis_player_ahead(pa, pb) == 1);
+        pa->region = 0xFF;
+        pb->region = 2;
+        assert(sis_player_ahead(pa, pb) == 0);
+
+        /* U6: LIVE MEANS EXACTLY 1 ON BOTH. A 2 is not live, so a player
+         * mid-respawn is neither ahead nor behind. */
+        pa->region = 2;
+        pb->region = 1;
+        assert(sis_player_ahead(pa, pb) == 1);
+        pa->status = 2;
+        assert(sis_player_ahead(pa, pb) == 0);
+        pa->status = 1;
+        pb->status = 2;
+        assert(sis_player_ahead(pa, pb) == 0);
+        pb->status = 0;
+        assert(sis_player_ahead(pa, pb) == 0);
+
+        /* U7: AND THE SHIFT IS ARITHMETIC. A negative position gives a
+         * negative term, so B at -16 cells leads A at the origin; a
+         * logical shift would make it a huge positive and lose. */
+        stage(0);
+        pa->status = 1;
+        pb->status = 1;
+        pa->region = 0;
+        pb->region = 0;
+        pa->pos_x.all = 0;
+        pb->pos_x.all = 0xFF800000u;
+        assert(sis_player_ahead(pa, pb) == 1);
     }
 
     /* ---- T: $14C0C, the already-out test, on its own -------------- */

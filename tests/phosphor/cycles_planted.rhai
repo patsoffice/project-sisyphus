@@ -1214,6 +1214,19 @@ let rows = [
          * all and the walk over an empty list is a single compare: a
          * reading taken wherever the snapshot happened to be would be
          * measuring a terminator. */
+        /* $15FE6, the pair comparison, on the two player slots.
+         *
+         * NO ARM, AND THE SNAPSHOT DECIDES WHICH PATH RUNS. The routine
+         * has three exits of different lengths: either player not live
+         * at exactly 1 leaves at $15FFA, differing regions take the
+         * two-instruction compare at $16042, and matching regions take
+         * the four shifts and two adds. A snapshot in play has both
+         * players live in one region, which is the LONG path and the
+         * fair reading; both machines see the same one. */
+        "name": "15FE6", "at": 0x15FE6, "shim": "rom3_15fe6",
+        "from": 9040, "args": [0x400018, 0x4000FA],
+    },
+    #{
         /* $14C0C, the already-out test, on level 1's third list entry.
          * ARMED TO LEVEL 1 only so the argument is a real entry: the
          * routine never reads the level, and what it does read is the

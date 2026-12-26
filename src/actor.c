@@ -435,6 +435,67 @@ void sis_actor_spawn(int32_t from, int32_t to)
     }
 }
 
+/* $15FE6, tagged for tools/audit.py (FUN_00015fe6).
+ *
+ * IS PLAYER B AHEAD OF PLAYER A? The answer is 1 when B leads and 0
+ * otherwise, which includes every tie and every case where either player
+ * is not live.
+ *
+ * THE ARGUMENT ORDER IS THE ROM'S AND IT IS BACKWARDS FROM THE NAME.
+ * $15FEA takes the first argument into A1 and the second into A0, and
+ * every comparison below is B against A, so the answer is about the
+ * SECOND. $1577C asks it as (slot 1, slot 0), which reads as "is slot 0
+ * ahead of slot 1".
+ *
+ * LIVE MEANS EXACTLY 1. $15FF4 and $15FFC are `cmpi.b #1`, not `tst.b`,
+ * so a player mid-respawn at 2 is not a candidate and the answer is 0
+ * whichever way it would otherwise have gone.
+ *
+ * THE REGION DECIDES FIRST AND THE SMALLER ONE LEADS, compared as a
+ * SIGNED byte: $16046's `bge` after a `cmp.b` makes $FF read as -1 and
+ * beat a 2. The differential pins that both ways round, because an
+ * unsigned compare agrees with a signed one on every region the game
+ * actually uses.
+ *
+ * WITHIN ONE REGION IT IS THE CELL SUM, and the smaller leads. Each
+ * position long is shifted right 19 as a SIGNED long, truncated to a
+ * word, and the two words are added as words at $16022 and $16038 and
+ * compared as words at $1603A.
+ *
+ * THAT WORD WIDTH IS UNOBSERVABLE AND IS WRITTEN AS THE ROM WROTE IT
+ * ANYWAY. $7FFFFFFF >> 19 is $FFF and $80000000 >> 19 is -$1000, so a
+ * term never leaves 13 bits and a pair never leaves [-8192, 8190]: the
+ * truncations and the word add agree with a long add on every input the
+ * instruction can be given. A vector for the wrap was written, failed
+ * because no position can reach it, and was removed; breaking the port
+ * to a long add passes the whole row. The uint16_t spelling is here so
+ * the arithmetic is defined rather than because a host could differ.
+ *
+ * ITS HOME IS THIS FILE BECAUSE $15670 IS ITS LIVE CALLER. The other
+ * call site is $15EB6 inside $15E24, which is the same target search for
+ * a different creature on a $E2 stride and is not ported; when it lands,
+ * this moves with it rather than either file growing a copy. */
+int32_t sis_player_ahead(const struct sis_player_rec *a,
+                         const struct sis_player_rec *b)
+{
+    int16_t asum;
+    int16_t bsum;
+
+    if (a->status != 1u || b->status != 1u) {
+        return 0;
+    }
+    if ((int8_t)b->region != (int8_t)a->region) {
+        return (int8_t)b->region < (int8_t)a->region ? 1 : 0;
+    }
+    asum = (int16_t)(uint16_t)
+        ((uint16_t)(int16_t)((int32_t)a->pos_y.all >> 19)
+         + (uint16_t)(int16_t)((int32_t)a->pos_x.all >> 19));
+    bsum = (int16_t)(uint16_t)
+        ((uint16_t)(int16_t)((int32_t)b->pos_y.all >> 19)
+         + (uint16_t)(int16_t)((int32_t)b->pos_x.all >> 19));
+    return bsum < asum ? 1 : 0;
+}
+
 /* $15670, tagged for tools/audit.py (FUN_00015670).
  *
  * WHICH PLAYER THIS ACTOR CHASES. It walks the live player slots keeping
@@ -545,7 +606,7 @@ void sis_actor_target(struct sis_actor_rec *rec)
      * pair instead. An answer of 1 means slot 0 is ahead, and the actor
      * then takes slot 1. */
     if (sis_nslots == 2u && left == 0) {
-        won = (sis_rom_15fe6(&sis_slots[1], &sis_slots[0]) == 0)
+        won = (sis_player_ahead(&sis_slots[1], &sis_slots[0]) == 0)
                   ? &sis_slots[0]
                   : &sis_slots[1];
     }
