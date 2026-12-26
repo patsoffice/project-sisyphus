@@ -14,4 +14,8 @@ struct sis_player_rec;
  * add the distance it just covered to the score accumulator. */
 void sis_speed_limit(struct sis_player_rec *rec, uint32_t cap);
 
+/* $26196. Pick the cap from the record's mode and apply it: mode 0 gets
+ * the lower of the two literal limits, every other mode the higher. */
+void sis_speed_step(struct sis_player_rec *rec);
+
 #endif /* SISYPHUS_SPEED_H */

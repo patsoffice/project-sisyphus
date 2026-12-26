@@ -1213,6 +1213,16 @@ let rows = [
         "from": 9040, "args": [0x400018],
     },
     #{
+        /* $26196, the cap picker, on player slot 0. ELEVEN
+         * INSTRUCTIONS IN FRONT OF $261BC, so what this row measures is
+         * almost all the routine it calls, which has its own row below
+         * with the same `from` and the mode-0 cap: the pair of numbers
+         * is what separates the wrapper's own cost from its callee's.
+         * NO ARM, for the same reason the row below has none. */
+        "name": "26196", "at": 0x26196, "shim": "rom3_26196",
+        "from": 9040, "args": [0x400018],
+    },
+    #{
         /* $261BC, the speed limit, on player slot 0 with the cap the
          * $26196 wrapper passes for mode 0. NO ARM: the routine reads
          * the record and nothing else, and both machines read the same

@@ -626,6 +626,15 @@ rom3_14c0c(const struct sis_actor_spawn *entry)
     return sis_actor_held(entry);
 }
 
+/* $26196: one record at $4(SP). It saves no registers at all, so the
+ * argument is in the first slot above the return address. */
+void rom3_26196(struct sis_player_rec *rec);
+
+__attribute__((section(".rom3_shim"))) void rom3_26196(struct sis_player_rec *rec)
+{
+    sis_speed_step(rec);
+}
+
 /* $261BC: a record at $18(SP) and the cap at $1C(SP), past the twenty
  * bytes `movem.l` saved and the return address. */
 void rom3_261bc(struct sis_player_rec *rec, uint32_t cap);

@@ -1,138 +1,90 @@
-// diff_26196.rhai - ROM-vs-C differential for the $26196
-// threshold damp, ported as sis_dampen. Throws on mismatch.
+// diff_26196.rhai - ROM-vs-C differential for the $26196 cap
+// picker, ported as sis_speed_step. Stages a record's mode and
+// velocity pair, calls the entry, then asserts the clamp that
+// the cap it chose produces. Throws on mismatch.
 //
 // Usage:
 //   phosphor-script run tests/phosphor/diff_26196.rhai \
 //     --machine marblemadness <roms>
 //
-// One stack argument, the slot pointer at SP+4, and no movem.
-// The entry picks a threshold from the slot's +$1A - $40000 when
-// that byte is zero, $50000 otherwise - and tails into $261BC.
+// WHAT IT DOES IS CHOOSE, SO WHAT IS READ IS THE CHOICE. The
+// routine itself writes nothing: it picks $40000 or $50000 by
+// the record's mode and hands both to $261BC, whose clamp is
+// the only observable. Each case below therefore stages a
+// velocity high enough that the two caps give DIFFERENT
+// clamped pairs, and asserts the one the mode should have
+// picked. A magnitude between the caps would be clamped by one
+// and not the other, which is a weaker reading of the same
+// thing; these are above both.
 //
-// Since the whole body is the threshold choice, this pins it by
-// equivalence rather than by re-deriving $261BC's arithmetic
-// (that is diff_261bc.rhai's job): every vector runs $26196 on a
-// staged slot, records the post-state, re-stages the identical
-// bytes, runs $261BC directly with the threshold the port says,
-// and requires the two post-states to agree. A wrong constant or
-// an inverted test shows up as a disagreement.
+// The expected pairs are derived from $261BC's arithmetic, the
+// same way diff_261bc.rhai's are. An actor record is used
+// rather than a player slot so that the odometer does not
+// enter: this entry has nothing to do with it, and $261BC's
+// own row covers it.
 //
-// The discriminating vectors put the weighted speed BETWEEN the
-// two thresholds, where $40000 clamps the velocity and $50000
-// leaves it alone. Outside that band both thresholds act the
-// same way and the equivalence would hold against either
-// constant, so those vectors alone would prove nothing.
-//
-// The test is tst.b, so every non-zero byte picks $50000 - $01,
-// $80 and $FF alike. A port spelling it as a signed test would
-// pass on $01 and fail on $80.
+// No boot is needed: every cell read is poked first.
 
 import "mach" as h;
 
-const SLOT = 0x400900;
-const FLAG = 0x40039C;
-const LO = 0x40000;
-const HI = 0x50000;
+// THE MODDED SET, so a substituted routine is compared
+// against Atari's rather than against itself
+// (project-sisyphus-8mvb).
+let m = open_lenient("marblemadness", "build/romset-mod");
 
-// Stage the slot, then read back the five cells $261BC can move.
-fn stage(m, slot, v0, v1, mode, c4) {
-    for i in 0..0xC8 {
-        h::poke8(m, slot + i, 0);
-    }
-    h::poke32(m, slot, v0);
-    h::poke32(m, slot + 4, v1);
-    h::poke8(m, slot + 0x1A, mode);
-    h::poke16(m, slot + 0xC4, c4);
-    h::poke32(m, slot + 0xBC, 0);
-    h::poke8(m, slot + 0x19, 3);
-    h::poke8(m, 0x40039C, 0);
-    h::arm_trap(m);
+let rec = 0x401302;
+
+fn stage(m, rec, mode, vx, vy) {
+    h::poke32(m, rec, vx);
+    h::poke32(m, rec + 4, vy);
+    h::poke8(m, rec + 0x1A, mode);
 }
 
-fn readback(m, slot) {
-    [h::rd32(m, slot), h::rd32(m, slot + 4),
-     h::rd16(m, slot + 0xC4), h::rd32(m, slot + 0xBC),
-     m.read(0, 0x40039C)]
-}
-
-// Run $26196, then the same staging through $261BC with the
-// threshold the mode byte should have chosen, and compare.
-fn check(m, label, slot, v0, v1, mode, c4) {
-    stage(m, slot, v0, v1, mode, c4);
-    h::plant(m, 0x401280, 0x26196, label, 6, [slot]);
-    let via_wrap = readback(m, slot);
-
-    let want_thresh = if mode == 0 { 0x40000 } else { 0x50000 };
-    stage(m, slot, v0, v1, mode, c4);
-    h::plant(m, 0x401280, 0x261BC, label + "-direct", 6,
-             [slot, want_thresh]);
-    let via_direct = readback(m, slot);
-
-    let names = ["+0", "+4", "+$C4", "+$BC", "$40039C"];
-    for i in 0..5 {
-        if via_wrap[i] != via_direct[i] {
-            throw label + ": " + names[i] + " came back " +
-                via_wrap[i] + " through $26196 but " +
-                via_direct[i] + " through $261BC with threshold " +
-                want_thresh;
-        }
+fn want(m, rec, name, vx, vy) {
+    if h::rd32(m, rec) != vx {
+        throw name + ": want vx $" + vx.to_hex() + ", got $"
+            + h::rd32(m, rec).to_hex();
     }
-    via_wrap
+    if h::rd32(m, rec + 4) != vy {
+        throw name + ": want vy $" + vy.to_hex() + ", got $"
+            + h::rd32(m, rec + 4).to_hex();
+    }
 }
 
 h::arm_trap(m);
 
-// D0: the band between the two thresholds, where the choice
-// shows. A speed of $48000 is clamped by $40000 and spared by
-// $50000, so the velocity longs alone separate the modes.
-let zero = check(m, "26196-band-m0", 0x400900, 0x48000, 0, 0, 0x40);
-if zero[0] == 0x48000 {
-    throw "mode 0 did not clamp a speed above $40000";
-}
-let nonzero = check(m, "26196-band-m1", 0x400900, 0x48000, 0, 1, 0x40);
-if nonzero[0] != 0x48000 {
-    throw "a non-zero mode clamped a speed below $50000";
-}
+// T1: MODE 0 TAKES $40000. A velocity of $300000 on x alone is
+// well over both caps, so the clamped value names which was
+// used: $40000 gives $3FFC0.
+stage(m, rec, 0, 0x00300000, 0x00000000);
+h::plant(m, 0x401280, 0x26196, "26196", 300, [rec]);
+want(m, rec, "t1", 0x0003FFC0, 0x00000000);
+print("t1 ok");
 
-// D1: tst.b, so the high bit is just another non-zero byte and
-// picks $50000 like $01 does.
-let vectors = 2;
-for mode in [0x02, 0x7F, 0x80, 0xC0, 0xFF] {
-    let r = check(m, "26196-band-m" + mode, 0x400900, 0x48000, 0,
-                  mode, 0x40);
-    if r[0] != 0x48000 {
-        throw "mode " + mode + " clamped, so it chose $40000";
-    }
-    vectors += 1;
-}
+// T2: MODE 1 TAKES $50000, which clamps the same velocity to
+// $4FF80 instead. T1 and T2 together are the whole routine.
+stage(m, rec, 1, 0x00300000, 0x00000000);
+h::plant(m, 0x401280, 0x26196, "26196", 300, [rec]);
+want(m, rec, "t2", 0x0004FF80, 0x00000000);
+print("t2 ok");
 
-// D2: below both thresholds nothing clamps, above both everything
-// does. These hold for either constant, so they are here to pin
-// the tail call rather than the choice.
-for mode in [0, 1] {
-    check(m, "26196-low-m" + mode, 0x400900, 0x1000, 0x800, mode, 0x40);
-    check(m, "26196-high-m" + mode, 0x400900, 0x400000, 0x200000,
-          mode, 0x40);
-    vectors += 2;
-}
+// T3: AND SO DOES MODE $FF. $2619A is `tst.b`, not a compare
+// against 1, so every mode but zero takes the higher cap. A
+// port written as `mode == 1 ? high : low` passes T1 and T2
+// and fails here.
+stage(m, rec, 0xFF, 0x00300000, 0x00000000);
+h::plant(m, 0x401280, 0x26196, "26196", 300, [rec]);
+want(m, rec, "t3", 0x0004FF80, 0x00000000);
+print("t3 ok");
 
-// D3: the two band edges. The compare in $261BC is strict and
-// unsigned, so a speed exactly on a threshold holds.
-check(m, "26196-edge-lo", 0x400900, 0x40000, 0, 0, 0x40);
-check(m, "26196-edge-hi", 0x400900, 0x50000, 0, 1, 0x40);
-check(m, "26196-just-over", 0x400900, 0x50001, 0, 1, 0x40);
-vectors += 3;
+// T4: THE RECORD POINTER REACHES $261BC UNCHANGED, which the y
+// axis is what reads: a wrapper that passed a different record,
+// or dropped the second argument so that $261BC read a stale
+// stack slot, would not scale this pair the same way. Mode 2
+// takes the higher cap.
+stage(m, rec, 2, 0x00100000, 0x00300000);
+h::plant(m, 0x401280, 0x26196, "26196", 300, [rec]);
+want(m, rec, "t4", 0x0001AA80, 0x0004FF80);
+print("t4 ok");
 
-// D4: a primary address, so the +$C4 accumulate and the $28608
-// carry run under the wrapper too.
-check(m, "26196-prim", 0x400018, 0x48000, 0, 0, 0x40);
-check(m, "26196-prim-carry", 0x400018, 0x78000, 0x78000, 1, 0xA0);
-vectors += 2;
-
-// D5: negative velocities, so the fold runs before the choice.
-check(m, "26196-neg-m0", 0x400900, 0xFFFB8000, 0, 0, 0x40);
-check(m, "26196-neg-m1", 0x400900, 0xFFFB8000, 0, 1, 0x40);
-vectors += 2;
-
-print("26196 ok: " + vectors +
-      " vectors, equivalence against $261BC on both thresholds");
+print("26196 ok: 4 vectors");

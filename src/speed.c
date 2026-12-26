@@ -18,6 +18,12 @@
 #include "romdata.h" /* sis_drag, the curve $25E7C reads too */
 #include "score.h"
 
+/* THE TWO CAPS, which are all the choosing $26196 does: $261A0 and
+ * $261A8 are two literal longs and nothing reads a table. Mode 0 is the
+ * slower limit. */
+#define SIS_SPEED_CAP_MODE0 0x40000u
+#define SIS_SPEED_CAP_OTHER 0x50000u
+
 /* THE ACCUMULATOR'S WRAP POINT. $26266 compares against $A0 and $2626E
  * takes that much off, so the odometer is modulo $A0 and each wrap is
  * worth ten points. */
@@ -98,4 +104,25 @@ void sis_speed_limit(struct sis_player_rec *rec, uint32_t cap)
             (muls_w((int16_t)((int32_t)rec->vel_y.all >> 8),
                     (int16_t)factor) >> 6);
     }
+}
+
+/* $26196, tagged for tools/audit.py (FUN_00026196).
+ *
+ * PICK THE CAP AND APPLY IT. Eleven instructions: read the record's
+ * mode, choose between two literal limits, and hand both to $261BC.
+ *
+ * THE TEST IS `tst.b` ON THE MODE, so mode 0 alone takes the lower cap
+ * and every other mode takes the higher: not "mode 1", and no table.
+ *
+ * ALL THREE OF ITS CALL SITES ARE THE ROLL CHAIN. $180B0 in $17F66,
+ * $182AC in $1815A and $1843C in $182BA, which is why this file is
+ * where the three of them belong when they land.
+ *
+ * NO FRAME OF ITS OWN. $26196 saves no registers, so its record pointer
+ * is at $4(SP) where $261BC's is at $18(SP); the shim below takes it
+ * from the first slot. */
+void sis_speed_step(struct sis_player_rec *rec)
+{
+    sis_speed_limit(rec, rec->mode == 0u ? SIS_SPEED_CAP_MODE0
+                                         : SIS_SPEED_CAP_OTHER);
 }
