@@ -394,6 +394,40 @@ static inline void at_put32(uint32_t a, uint32_t v)
     wr_be32(SIS_AT(a), v);
 }
 
+/* at_put32's other half, and at_b_live's mirror: a store a compiler must
+ * MAKE rather than fold into the next one.
+ *
+ * $26B66 is why it exists. The push blanks the queue cursor, writes its
+ * byte, and puts the cursor back, because $26B88 bails on a zero cursor:
+ * the blank is a lock against a drain arriving from an interrupt in that
+ * window. With at_put32 the first store is dead by any reading the
+ * compiler can make of one function, and GCC duly dropped it, leaving
+ * the port storing an UNCLAMPED cursor where the ROM stores zero. That
+ * is not a smaller hazard than the ROM's, it is a different one.
+ *
+ * NO GATE CAN SEE THE DIFFERENCE, which is the reason to be careful
+ * here rather than the reason not to bother: nothing in this tree runs
+ * an interrupt inside a substituted routine, so the elision is silent in
+ * every direction. */
+static inline void at_put32_live(uint32_t a, uint32_t v)
+{
+    SIS_EVEN(a, 4, "write");
+#ifdef SIS_NATIVE_MEMBUS
+    *(volatile sis_u32_alias *)(void *)SIS_AT(a) = v;
+#else
+    /* FOUR BYTE STORES OFF THE BOARD, which is not what the ROM does and
+     * does not need to be: a host has no interrupt racing this and the
+     * byte order is what the host tests read. On m68k the arm above is
+     * the single move.l the hazard wants. */
+    volatile uint8_t *p = SIS_AT(a);
+
+    p[0] = (uint8_t)(v >> 24);
+    p[1] = (uint8_t)(v >> 16);
+    p[2] = (uint8_t)(v >> 8);
+    p[3] = (uint8_t)v;
+#endif
+}
+
 /* at_b's other half, which was missing: the read side had all four
  * widths and the write side had only two, so a routine writing a BYTE
  * absolutely had no way to say so. $28232's banner buffer is the first

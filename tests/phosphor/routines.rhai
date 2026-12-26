@@ -107,13 +107,9 @@ fn routines(AT, LEN) {
         // argument) can see it. That is what `after` is for.
         "name": "26B66",
         "control": 0x26B66,
-        // sis_26b66, NOT sis_qpush, since the collapse. The
-        // specialization is what the shim jumps to and what the ROM3
-        // image now contains: sis_qpush has no caller inside the
-        // closure any more, so --gc-sections drops it and a row
-        // watching that name fails with "no symbol" rather than a
-        // wrong number.
-        "port": "sis_26b66",
+        // sis_palette_push since the rewrite. The names before it were
+        // sis_qpush and then sis_26b66, both in old-ports/.
+        "port": "sis_palette_push",
         "nargs": 1,
         "inputs": [[AT.sis_dispq, 4]],
         "outputs": [],

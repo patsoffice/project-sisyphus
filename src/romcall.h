@@ -112,27 +112,22 @@ static inline void sis_rom_23c(int32_t sound)
     SIS_ROM_FN(0x23Cu, void (*)(int32_t))(sound);
 }
 
-/* $1D06A AND $26B66, THE TWO $13334 ENTERS AND THIS PORT DOES NOT.
+/* $1D06A, ONE OF THE TWO $13334 ENTERS AND THIS PORT DOES NOT. 182 bytes
+ * over eight tables at $24C7A and up, writing three words per step into
+ * $40076E. A `jsr` with one long pushed and nothing read off the frame,
+ * reached only from the arm $13334 takes on a flavor 6 record.
  *
- * $1D06A is 182 bytes over eight tables at $24C7A and up, writing three
- * words per step into $40076E; $26B66 is the sound queue's push. Both
- * are `jsr` with one long pushed and nothing read off the frame, and
- * both are reached only from the two arms $13334 takes on a flavor 6 and
- * a flavor 3 record.
+ * ITS SIBLING WAS $26B66, and that one is sis_palette_push now; the
+ * note below was written about the pair.
  *
- * NEITHER IS WORTH INLINING INTO THIS PORT and the board oracle is why:
+ * IT IS NOT WORTH INLINING INTO THIS PORT and the board oracle is why:
  * check-effects plants the call from the ROM's own snapshot, so both
- * runs enter the genuine routines with identical state and every write
- * they make is compared. A host test cannot see that, which is what
- * these two are for and all they are for. */
+ * runs enter the genuine routine with identical state and every write it
+ * makes is compared. A host test cannot see that, which is what this is
+ * for and all it is for. */
 static inline void sis_rom_1d06a(int32_t n)
 {
     SIS_ROM_FN(0x1D06Au, void (*)(int32_t))(n);
-}
-
-static inline void sis_rom_26b66(int32_t cue)
-{
-    SIS_ROM_FN(0x26B66u, void (*)(int32_t))(cue);
 }
 
 /* $26F3E and $28DEA, both `jsr` with nothing pushed and nothing read
@@ -202,7 +197,6 @@ struct sis_player_rec;
  * callees with identical state. */
 void sis_rom_23c(int32_t sound);
 void sis_rom_1d06a(int32_t n);
-void sis_rom_26b66(int32_t cue);
 void sis_rom_26f3e(void);
 struct sis_marble_rec;
 struct sis_actor_rec;

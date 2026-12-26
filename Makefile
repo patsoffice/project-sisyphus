@@ -368,7 +368,7 @@ endef
 TESTS = test_acid test_actor test_anim test_spawnpoint test_attract test_enemy test_birds \
 	test_marble test_setup test_heightfield test_orient test_proximity \
         test_region test_sight test_sndcue test_rng test_score test_drive \
-        test_mini test_script
+        test_mini test_script test_palette
 
 check: $(MEMMAP_C) $(addprefix run-,$(TESTS))
 ifeq ($(strip $(TESTS)),)
@@ -467,6 +467,9 @@ $(BUILD)/test_enemy: tests/test_enemy.c src/enemy.c | $(BUILD)
 # to make, so the group counts and orders the cues rather than queueing
 # them.
 $(BUILD)/test_sndcue: tests/test_sndcue.c src/sndcue.c | $(BUILD)
+	$(call hostlink)
+
+$(BUILD)/test_palette: tests/test_palette.c src/palette.c | $(BUILD)
 	$(call hostlink)
 
 # THE RANDOM IS A LEAF and its host group can therefore be exhaustive
@@ -696,7 +699,7 @@ ROM3_SRCS = src/rom3.c src/setup.c src/acid.c src/actor.c src/anim.c src/attract
 	src/screenpos.c src/orient.c src/heightfield.c src/romdata.c \
 	src/bios.c src/scriptdata.c src/proximity.c src/region.c src/spawnpoint.c \
 	src/sndcue.c src/rng.c src/pace.c src/score.c src/drive.c \
-	src/mini.c src/script.c
+	src/mini.c src/script.c src/palette.c
 # src/biosabi.S comes with it: bios.c's staged services call
 # bios_perform on m68k, and a blit nobody performs draws nothing.
 # --gc-sections keeps only what the shims reach, as above.

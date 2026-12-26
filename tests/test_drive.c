@@ -31,6 +31,7 @@
 #include "mobrec.h"
 #include "pace.h"
 #include "recmap.h"
+#include "palette.h"
 #include "romcall.h"
 
 /* THE TWO CALLS display_mob.c MAKES AND THIS FILE DOES NOT WANT. Neither
@@ -66,7 +67,7 @@ extern uint8_t *sis_host_image;
 static int n_1d06a;
 static int32_t seen_1d06a;
 static int n_26b66;
-static int32_t seen_26b66;
+static int16_t seen_26b66;
 
 void sis_rom_1d06a(int32_t n)
 {
@@ -74,9 +75,12 @@ void sis_rom_1d06a(int32_t n)
     n_1d06a++;
 }
 
-void sis_rom_26b66(int32_t cue)
+/* $26B66 IS sis_palette_push NOW, and this stays a stub rather than
+ * linking src/palette.c: what these groups read is the cue $13334
+ * chooses, not where the push puts it. test_palette.c owns the queue. */
+void sis_palette_push(int16_t set)
 {
-    seen_26b66 = cue;
+    seen_26b66 = set;
     n_26b66++;
 }
 

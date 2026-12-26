@@ -14,6 +14,7 @@
 #include "memmap.h"
 #include "mobrec.h"
 #include "recmap.h"
+#include "palette.h"
 #include "romcall.h"
 #include "romdata.h"
 
@@ -168,7 +169,7 @@ void sis_drive_project(struct sis_drive_rec *rec)
         if (rec->anim_a == SIS_IDENTITY_ADDR) {
             at = (int16_t)(at + 7);
         }
-        sis_rom_26b66((int32_t)(int8_t)sis_projcue[at]);
+        sis_palette_push((int16_t)(int8_t)sis_projcue[at]);
     }
 
     /* $13440: and the frame is now the one shown. */

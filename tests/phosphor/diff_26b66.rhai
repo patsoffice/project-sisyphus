@@ -1,7 +1,7 @@
-// diff_26b66.rhai - ROM-vs-C differential for the $26B66 queue
-// push, ported as sis_qpush. Stages the cursor long, calls the
-// entry, then asserts the byte landed and the cursor advanced.
-// Throws on mismatch.
+// diff_26b66.rhai - ROM-vs-C differential for the $26B66
+// palette-queue push, ported as sis_palette_push. Stages the
+// cursor long, calls the entry, then asserts the byte landed
+// and the cursor advanced. Throws on mismatch.
 //
 // Usage:
 //   phosphor-script run tests/phosphor/diff_26b66.rhai \
@@ -12,9 +12,17 @@
 // The clamp is the whole of the overflow handling: a full queue
 // keeps overwriting its last cell rather than growing.
 //
-// The clamp is a signed pointer compare at $26B7A, and it is an
-// upper clamp only, so a cursor already past the cap is pulled
-// back to it. Q3 and Q4 pin both halves of that.
+// The clamp is an UNSIGNED pointer compare at $26B7A - `bls`,
+// not `ble` - and it is an upper clamp only, so a cursor
+// already past the cap is pulled back to it. Q3 and Q4 pin both
+// halves of that.
+//
+// THE SIGNEDNESS ITSELF HAS NO VECTOR AND CANNOT HAVE ONE. This
+// header called it signed for as long as it has existed, which
+// no case here could have caught: the two compares differ only
+// for a cursor with the high bit set, and the entry writes its
+// byte THROUGH the cursor before comparing, so staging one
+// means writing to $80000000 first.
 //
 // The geometry is tight and worth stating: the cursor long
 // occupies $400408 to $40040B and the cap is $40040F, so the
@@ -24,6 +32,11 @@
 // or later.
 
 import "mach" as h;
+
+// THE MODDED SET, so a substituted routine is compared
+// against Atari's rather than against itself
+// (project-sisyphus-8mvb).
+let m = open_lenient("marblemadness", "build/romset-mod");
 
 const CURSOR = 0x400408;
 const CAP = 0x40040F;
@@ -67,4 +80,22 @@ check(m, "26b66-below", 0x400404, 0x66, 0x400404, 0x400405);
 // Q5: a high byte goes through whole.
 check(m, "26b66-high", 0x40040C, 0xFF, 0x40040C, 0x40040D);
 
-print("26b66 ok: 7 vectors");
+// Q6: THE ARGUMENT IS A WORD AND ONLY ITS LOW BYTE IS
+// STORED. $26B66 reads `move.w (0x6,SP)` and stores `move.b`,
+// so $1234 leaves $34 behind and the cell above it untouched.
+// Every case above passes a value under $100, where a word
+// store and a byte store agree.
+for i in 0..24 {
+    h::poke8(m, 0x400400 + i, 0);
+}
+h::poke32(m, 0x400408, 0x40040C);
+h::plant(m, 0x401280, 0x26B66, "26b66-word", 30, [0x1234]);
+if m.read(0, 0x40040C) != 0x34 {
+    throw "q6: want $34 at $40040C, got " + m.read(0, 0x40040C);
+}
+if m.read(0, 0x40040D) != 0 {
+    throw "q6: the byte above it was written too";
+}
+print("26b66-word ok");
+
+print("26b66 ok: 8 vectors");

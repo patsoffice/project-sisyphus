@@ -1,0 +1,81 @@
+/* The palette-update queue.
+ * Copyright (C) 2026.
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
+
+#include <stdint.h>
+
+#include "memmap.h"
+#include "membus.h"
+#include "palette.h"
+
+/* THE QUEUE'S GEOMETRY, as the cell's own note in build/memmap.h spells
+ * it: eight bytes at $400408, a cursor long at +0 and the four queued
+ * bytes at +4. The cap the push clamps to is the LAST of those four. */
+#define SIS_DISPQ_FLOOR (SIS_DISPQ_ADDR + 4u)
+#define SIS_DISPQ_CAP (SIS_DISPQ_ADDR + 7u)
+
+/* $26B66, tagged for tools/audit.py (FUN_00026b66).
+ *
+ * PUSH ONE PALETTE SET NUMBER. The byte goes where the cursor points,
+ * the cursor advances one, and a cursor past the last queued byte is
+ * pulled back to it.
+ *
+ * THE CURSOR IS AN ADDRESS AND THIS GOES THROUGH THE MEMBUS FOR IT. The
+ * cell holds a pointer into its own four bytes, so a port reading
+ * sis_dispq as a C array would have to convert that pointer back into an
+ * index, and on a host the conversion is not the identity: the cell is a
+ * real variable rather than a window into the image. at_u32 and at_putb
+ * keep the arithmetic in the address space the stored pointer belongs
+ * to, which is also the one the differential pokes.
+ *
+ * THE CLEAR AT $26B72 IS A LOCK, not dead code, and it is the reason
+ * this is not three lines. $26B88, the drain, opens with `tst.l` on this
+ * same cursor and returns at once when it is zero. So the push BLANKS
+ * the cursor, writes, and puts it back: a drain arriving from an
+ * interrupt in that window does nothing instead of walking a queue whose
+ * cursor is mid-update.
+ *
+ * THAT CLEAR NEEDS at_put32_live AND NOT at_put32, which this comment
+ * claimed the other way round until the disassembly was read. A plain
+ * store is dead by any reading of this function alone, and GCC dropped
+ * it: the emitted code stored the UNCLAMPED cursor early instead, which
+ * is a different hazard rather than a smaller one.
+ *
+ * NO GATE CAN SEE THE CLEAR. Nothing in this tree runs the drain from an
+ * interrupt inside the push, so dropping it passes the differential, the
+ * host group, the effects oracle and the cycle rows alike. It is kept
+ * because the ROM keeps it and because the hazard it closes is real, not
+ * because a check would fail without it.
+ *
+ * THE FOURTH PUSH IS LOST. The floor is $40040C and the drain pops while
+ * the cursor is ABOVE it, taking the byte below the cursor each time. A
+ * third push leaves the cursor at the cap, a fourth writes at the cap and
+ * the clamp holds it there, and the drain's first decrement steps to
+ * $40040E: the byte at $40040F is written by every push past the third
+ * and read by nothing. Three deep, with a dead letter box on top.
+ *
+ * THE CLAMP IS AN UNSIGNED COMPARE. $26B7A is `bls`, not `ble`, which
+ * this routine's differential described as "a signed pointer compare"
+ * for as long as it has existed. No vector can tell the two apart: they
+ * differ only for a cursor with the high bit set, and the push writes
+ * through the cursor before the compare, so reaching the disagreement
+ * means writing to $80000000 first. */
+void sis_palette_push(int16_t set)
+{
+    sis_ptr p = at_u32(SIS_DISPQ_ADDR);
+
+    at_put32_live(SIS_DISPQ_ADDR, 0u);
+    at_putb(p, (uint8_t)set);
+    p++;
+    /* AND THE LAST STORE IS LIVE TOO, FOR A SECOND REASON. With a plain
+     * at_put32 here, GCC used the cell as the merge point for the clamp:
+     * it stored the UNCLAMPED cursor, compared, and stored the clamped
+     * one over the top. Both an `if` and a ternary compiled that way,
+     * and pinning the cursor to a register with SIS_REG did not move it.
+     * The ROM stores once, and on the fourth push the extra store is a
+     * cursor of $400410 visible to a drain that the ROM never shows it:
+     * the drain would walk one byte further down than the queue holds.
+     * A volatile store cannot be duplicated, which settles it. */
+    at_put32_live(SIS_DISPQ_ADDR, p > SIS_DISPQ_CAP ? SIS_DISPQ_CAP : p);
+}

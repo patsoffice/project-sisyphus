@@ -46,6 +46,7 @@
 #include "screenpos.h"
 #include "drive.h"
 #include "script.h"
+#include "palette.h"
 #include "pace.h"
 #include "rng.h"
 #include "score.h"
@@ -622,6 +623,16 @@ __attribute__((section(".rom3_shim"))) int32_t
 rom3_14c0c(const struct sis_actor_spawn *entry)
 {
     return sis_actor_held(entry);
+}
+
+/* $26B66: one set number, read as a WORD at $6(SP) in the ROM, which
+ * pushes nothing. Six call sites, five of them Atari's, so this patch is
+ * doing real work rather than only covering an entry. */
+void rom3_26b66(int16_t set);
+
+__attribute__((section(".rom3_shim"))) void rom3_26b66(int16_t set)
+{
+    sis_palette_push(set);
 }
 
 /* $14BCE: no arguments, the answer in D0. Its one call site is $14C6C
