@@ -27,6 +27,102 @@
 #define SIS_SQUASH_ANIM9 0x21EFEu
 #define SIS_SQUASH_ANIM7 0x21F7Au
 
+/* THE SPAWN BOX, two literal longs rather than a table. $1905C and
+ * $19076 add $2CA and $2D2 to a scaled draw, so the nine minis land
+ * inside a 124-unit square whose corners are those two. */
+#define SIS_MINI_SPAWN_X 0x2CAu
+#define SIS_MINI_SPAWN_Y 0x2D2u
+
+/* THE SPAWN HEIGHT, the one $19094 writes as a whole long: $3F6E in the
+ * integer half and nothing in the fraction. */
+#define SIS_MINI_SPAWN_GROUND 0x3F6E0000u
+
+/* $18FFA, tagged for tools/audit.py (FUN_00018ffa).
+ *
+ * FILL THE ARENA: place all nine minis, three of each kind, at random
+ * points inside the spawn box, each on a square the others left free.
+ *
+ * ALL NINE OR NONE. $19006 walks the array first and returns the moment
+ * it finds a LIVE record, so a call with one mini still out does
+ * nothing at all. That is the whole of the reentrancy guard, and it is
+ * why $190EE has to clear every record rather than the live ones: a
+ * teardown that left a status behind would lock the spawner out.
+ *
+ * AND LIVE MEANS EXACTLY ONE. $19006 is `cmpi.b #1`, so a status of 2
+ * is a free record and the spawner fills it in. The differential's f0
+ * staged its blocker at 1, where that reading and "nonzero" agree, and
+ * a port testing nonzero passed the row: f2 stages a 2 now.
+ *
+ * THREE OF EACH, BY INDEX AND NOT BY DRAW. $19024 and $19032 are SIGNED
+ * byte compares against 3 and 6, so records 0 to 2 are kind 7, 3 to 5
+ * are kind 8 and 6 to 8 are kind 9. Nothing random enters the kind.
+ *
+ * THE RETRY LOOP DRAWS BOTH AXES AGAIN, not just the blocked one.
+ * $19092 branches back to $19050, which is the first `pea`, so a
+ * rejected point costs two fresh draws. Keeping one axis would consume
+ * the RNG at a different rate and every later draw in the frame would
+ * differ.
+ *
+ * THE DRAW IS A WORD AND THE SHIFT DISCARDS WHAT $13A98 LEFT ABOVE IT.
+ * $13A98 answers in D0's low word and leaves the high half alone, and
+ * $1905A shifts the whole long; but $19064's `asl.l #16` then moves the
+ * low word up and pushes everything else out, so the stale half cannot
+ * reach the record. The multiply cannot carry into it either: 31 * 4
+ * plus $2CA is $346.
+ *
+ * ONE PART OF THE ORDER AFTER THE LOOP MATTERS AND THE REST IS KEPT
+ * BECAUSE THE ROM STATES IT. $199D6 reads the ground, so $19094 has to
+ * stay ahead of $190B6, and breaking that fails the differential. The
+ * other two orderings here do not, and both were measured rather than
+ * assumed: exchanging $194BA with $199D6 passes, because mode 0's
+ * dispatch writes the velocity pair, the facing and the animation but
+ * never the position or the ground; and moving the +$1A write below the
+ * draw loop passes too, since nothing between the two reads it. The
+ * four clears are read by neither call.
+ *
+ * AND THE INDEX IS NOT WRITTEN HERE. $190BC reads +$19 to hand it to
+ * $18E6C but nothing in this routine sets it, so the nine indices are
+ * whatever put them there: they are written once, outside the spawn
+ * path, and a record that lost its index would be added to the display
+ * list under another record's name. */
+void sis_mini_spawn(void)
+{
+    uint8_t i;
+
+    for (i = 0; i != SIS_MINIREC_COUNT; i++) {
+        if (sis_minirec[i].status == 1u)
+            return;
+    }
+
+    for (i = 0; i != SIS_MINIREC_COUNT; i++) {
+        struct sis_mini_rec *rec = &sis_minirec[i];
+
+        rec->kind = i < 3u ? 7u : (i < 6u ? 8u : 9u);
+        rec->status = 1u;
+        rec->mode = 0u;
+
+        do {
+            rec->pos_x.all = (uint32_t)(uint16_t)
+                (sis_rand(0x20) * 4 + (int16_t)SIS_MINI_SPAWN_X) << 16;
+            rec->pos_y.all = (uint32_t)(uint16_t)
+                (sis_rand(0x20) * 4 + (int16_t)SIS_MINI_SPAWN_Y) << 16;
+        } while (sis_mini_blocked(rec) != 0);
+
+        rec->ground.all = SIS_MINI_SPAWN_GROUND;
+        rec->res_08[0] = 0u;
+        rec->res_08[1] = 0u;
+        rec->res_08[2] = 0u;
+        rec->res_08[3] = 0u;
+        rec->vel_y.all = 0u;
+        rec->vel_x.all = 0u;
+        rec->res_1B = 0u;
+
+        sis_mini_anim(rec);
+        sis_mini_project(rec);
+        sis_mob_add((int32_t)(int8_t)rec->kind, (int32_t)(int8_t)rec->index);
+    }
+}
+
 /* $199D6, tagged for tools/audit.py (FUN_000199d6).
  *
  * PROJECT A MINI ONTO THE SCREEN: publish its two world axes and store

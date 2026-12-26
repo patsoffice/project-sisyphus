@@ -92,6 +92,11 @@ void sis_mini_step(struct sis_mini_rec *rec);
  * chase at $1973C. */
 void sis_mini_turn(struct sis_mini_rec *rec);
 
+/* $18FFA. Fill the arena: nine minis, three of each kind, each on a
+ * free square inside the spawn box. Does nothing at all if any record is
+ * still live, which is the whole of the guard. */
+void sis_mini_spawn(void);
+
 /* $199D6. Project a mini onto the screen, publishing its two world axes
  * on the way: the pair sis_pub_x and sis_pub_y is left holding them. */
 void sis_mini_project(struct sis_mini_rec *rec);

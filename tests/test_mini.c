@@ -212,6 +212,7 @@ static int n_draw;
 
 static int32_t removed[16][2];
 static int n_remove;
+static int n_added;
 
 int16_t sis_rand(int32_t bound)
 {
@@ -267,6 +268,16 @@ void bios_stage_blit(struct bios_blit *stage, uint32_t entry, uint32_t desc,
     (void)desc;
     (void)arg;
     n_28e3c++;
+}
+
+/* $18E6C, the other half of the pair, stubbed for the same reason. Only
+ * the COUNT is kept: the one group that reaches a spawn is $18FFA's
+ * guard, which asserts there was none. */
+void sis_mob_add(int32_t type, int32_t index)
+{
+    (void)type;
+    (void)index;
+    n_added++;
 }
 
 /* $18F46, STUBBED RATHER THAN LINKED, as display_mob.c's own comment
@@ -1669,6 +1680,39 @@ int main(void)
         assert(seen_entry != 0);
         assert(seen_turned != 0);
         assert(seen_stopped != 0);
+    }
+
+    /* W: $18FFA'S GUARD, which is the half of the spawner a host can
+     * reach. The rest of it draws until $1937C accepts a point, which
+     * needs the maze and all nine records interacting; diff_18ffa.rhai
+     * checks that against a model, field by field.
+     *
+     * W1: ONE LIVE RECORD AND THE SPAWNER DOES NOTHING AT ALL. Not one
+     * draw, not one display-list add, and not one byte of any record.
+     */
+    {
+        uint8_t i;
+
+        memset(sis_minirec, 0, sizeof sis_minirec);
+        for (i = 0; i != SIS_MINIREC_COUNT; i++)
+            sis_minirec[i].kind = 0xA5u;
+        sis_minirec[4].status = 1u;
+        n_draw = 0;
+        n_added = 0;
+        sis_mini_spawn();
+        assert(n_draw == 0);
+        assert(n_added == 0);
+        for (i = 0; i != SIS_MINIREC_COUNT; i++)
+            assert(sis_minirec[i].kind == 0xA5u);
+        assert(sis_minirec[4].status == 1u);
+
+        /* AND THE OTHER HALF OF THE GUARD IS THE BOARD'S. A record at
+         * status 2 is a free record, so a call with one starts placing,
+         * and the placement cannot run here: $1937C rejects every point
+         * until the maze and all nine records are staged together, so
+         * the draw loop does not terminate. It ran until n_draw
+         * overflowed, which UBSan caught. diff_18ffa.rhai's f2 is where
+         * that reading of the status is checked. */
     }
 
     /* V: $190EE, THE TEARDOWN. Nine records, each with a kind and an

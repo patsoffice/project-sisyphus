@@ -625,6 +625,15 @@ rom3_14c0c(const struct sis_actor_spawn *entry)
     return sis_actor_held(entry);
 }
 
+/* $18FFA: no arguments. Its one call site is $145DC inside $144E4,
+ * beside $190EE's, so the entry patch is what carries this. */
+void rom3_18ffa(void);
+
+__attribute__((section(".rom3_shim"))) void rom3_18ffa(void)
+{
+    sis_mini_spawn();
+}
+
 /* $199D6: one record pointer at $14(SP), past the sixteen bytes
  * `movem.l` saved and the return address. */
 void rom3_199d6(struct sis_mini_rec *rec);

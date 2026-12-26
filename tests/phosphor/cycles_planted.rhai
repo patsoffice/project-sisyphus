@@ -1214,6 +1214,19 @@ let rows = [
          * all and the walk over an empty list is a single compare: a
          * reading taken wherever the snapshot happened to be would be
          * measuring a terminator. */
+        /* $18FFA, the mini spawner. NO ARM AND NO ARGUMENTS: whether
+         * it does anything depends on the nine statuses the snapshot
+         * holds, and both machines read the same nine.
+         *
+         * THE COST IS DOMINATED BY THE RETRY LOOP, which draws until
+         * $1937C accepts a point, so the measurement is of however
+         * many draws that snapshot's grid needed. Both runs make the
+         * same draws from the same seed, which is what makes the two
+         * costs comparable at all. */
+        "name": "18FFA", "at": 0x18FFA, "shim": "rom3_18ffa",
+        "from": 9040, "args": [],
+    },
+    #{
         /* $199D6, the mini projection, on record 3 of sis_minirec.
          *
          * NO ARM. The routine has no branch at all: the same eleven

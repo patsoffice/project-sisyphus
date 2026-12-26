@@ -1,5 +1,6 @@
 // diff_18ffa.rhai - ROM-vs-C differential for the $18FFA
-// level-4 record seeder. Stages the nine stride-$28
+// mini spawner, ported as sis_mini_spawn. Stages the nine
+// stride-$28
 // records at $401890 dead with id k in +$19, the seed
 // $4003A6, a -1-filled queue at $4003BC, and a zeroed
 // spawn table at $4001DC, calls the entry, then asserts
@@ -29,6 +30,11 @@
 // live ROM.
 
 import "mach" as h;
+
+// THE MODDED SET, so a substituted routine is compared
+// against Atari's rather than against itself
+// (project-sisyphus-8mvb).
+let m = open_lenient("marblemadness", "build/romset-mod");
 
 // Stage the nine records dead with id k in +$19.
 fn stage_dead(m) {
@@ -158,3 +164,39 @@ if h::rd16(m, 0x400692) != 0x02EE {
     throw "f1: want g692";
 }
 print("f1 ok");
+
+// F2: A STATUS OF 2 DOES NOT BLOCK THE SPAWN. $19006 is
+// `cmpi.b #1`, not `tst.b`, so only a status of exactly 1
+// holds the spawner off and anything else is a free record
+// to be filled in. F0 stages its blocker at 1, where the two
+// readings agree, so a port testing "nonzero" passed the row:
+// MEASURED, and this case is what fails it.
+//
+// The seed and the whole fixture are F1's, so the nine
+// records must come out F1's way again, blocker and all.
+stage_dead(m);
+stage_spawn(m);
+h::poke8(m, 0x401890 + 2 * 0x28 + 0x18, 2);
+h::poke16(m, 0x4003A6, 0x1234);
+call_18ffa(m);
+if h::rd16(m, 0x4003A6) != 0xDCE4 {
+    throw "f2: a status of 2 held the spawner off";
+}
+for k in 0..9 {
+    let s = 0x401890 + k * 0x28;
+    if m.read(0, s + 0x18) != 1 {
+        throw "f2: want status live";
+    }
+    if m.read(0, s + 0x25) != want_kind[k] {
+        throw "f2: want kind third";
+    }
+    if h::rd16(m, s + 0x0C) != want_x[k] {
+        throw "f2: want x word";
+    }
+    if h::rd16(m, s + 0x10) != want_y[k] {
+        throw "f2: want y word";
+    }
+}
+print("f2 ok");
+
+print("18ffa ok: 3 vectors");
