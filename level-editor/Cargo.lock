@@ -356,6 +356,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "level-editor-cli"
+version = "0.1.0"
+dependencies = [
+ "clap",
+ "level-editor-core",
+]
+
+[[package]]
 name = "level-editor-core"
 version = "0.1.0"
 

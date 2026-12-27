@@ -7,8 +7,11 @@ says how one gets made.
 
 PART OF IT IS BUILT. `level-editor/` holds a Rust workspace: a `core`
 crate with the lattice, the level model, the text interchange format,
-a primitive library and a ray-cast preview, and an `mcp` crate that
-drives them as tools. What is NOT built is everything downstream of
+a primitive library and a ray-cast preview, an `mcp` crate that
+drives them as tools, and a `cli` crate whose `level-editor` binary
+reads a level file back: `map` prints it, `render` draws it to a PNG.
+Both shells hold protocol or argument parsing and no geometry. What
+is NOT built is everything downstream of
 the authored height field: no Blender plugin, no classifier oracle, no
 compiler to strips and streams, no tile art. So the build order below
 is still the plan, and the crate is step 0 of it rather than step 1.
