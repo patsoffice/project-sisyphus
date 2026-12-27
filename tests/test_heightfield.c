@@ -36,7 +36,9 @@
 #include "players.h"
 #include "recmap.h"   /* the typed cells: sis_pub_x, sis_heightgrid */
 #include "romcall.h" /* sis_rom_1b5a6 and sis_rom_1b5b4, stubbed below */
-#include "sndcue.h"  /* sis_sound_request, stubbed below */
+#include "marble.h"  /* sis_marble_despawn, stubbed below */
+#include "setup.h"   /* sis_rspawn, stubbed below */
+#include "sndcue.h"  /* sis_sound_request and sis_15884, stubbed below */
 #include "romdata.h"
 
 /* THE TWO SIGN FORCES sis_bounce CALLS, which close the link and do
@@ -62,6 +64,34 @@ int32_t sis_sound_request(int32_t cue)
 {
     (void)cue;
     return 0;
+}
+
+/* AND THE FOUR sis_plane_hit REACHES. $1216A is an absolute value and is
+ * written out for the same reason the two above are; the other three are
+ * on the kill path, which no host vector here enters. The plane walk's
+ * own arms are checked on the board by
+ * tests/phosphor/diff_1cd00.rhai. */
+int32_t sis_rom_1216a(int32_t v)
+{
+    return v < 0 ? -v : v;
+}
+
+void sis_15884(void)
+{
+}
+
+void sis_marble_despawn(struct sis_marble_rec *rec, int32_t players,
+                        int32_t kill)
+{
+    (void)rec;
+    (void)players;
+    (void)kill;
+}
+
+void sis_rspawn(struct sis_player_rec *rec, int32_t subop)
+{
+    (void)rec;
+    (void)subop;
 }
 
 static int failures;

@@ -659,6 +659,21 @@ __attribute__((section(".rom3_shim"))) void rom3_1c676(void)
     sis_support_scan();
 }
 
+/* $1CD00: two records and a list index, at $8(A6), $C(A6) and the last
+ * byte of $10(A6) in the ROM, which builds a frame; a shim entered by
+ * the patch sees them at $4(SP), $8(SP) and $C(SP). EIGHT CALL SITES,
+ * all in $29CCE, which is still Atari's, so this patch is what gets the
+ * plane walk into C at all. */
+int32_t rom3_1cd00(struct sis_player_rec *rec, const struct sis_mob_head *at,
+                   int32_t which);
+
+__attribute__((section(".rom3_shim"))) int32_t
+rom3_1cd00(struct sis_player_rec *rec, const struct sis_mob_head *at,
+           int32_t which)
+{
+    return sis_plane_hit(rec, at, which);
+}
+
 /* $1B5C2: one record at $24(SP) in the ROM, which pushes eight
  * registers; a shim entered by the patch sees it at $4(SP). ONE CALL
  * SITE, $12338 inside $121B8, which is still Atari's, so this patch is

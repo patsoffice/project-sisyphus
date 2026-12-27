@@ -2,6 +2,8 @@
 #ifndef SIS_HEIGHTFIELD_H
 #define SIS_HEIGHTFIELD_H
 
+#include "memmap.h"  /* SIS_PLANES_LEN, asserted against struct sis_plane */
+#include "mobrec.h"  /* struct sis_mob_head, $1CD00's second record */
 #include "players.h"
 
 /* $1BAB2. Ghidra reads it as `undefined FUN_0001bab2(void)`, which is
@@ -47,6 +49,47 @@ void sis_refill_grid(void);
  * LONG, the record, at (0x24,SP); four fields are touched, the two
  * velocity longs and the two position longs. */
 void sis_bounce(struct sis_marble_rec *rec);
+
+/* ONE PLANE OF A LEVEL'S COLLISION GEOMETRY, sixteen bytes, and
+ * sis_planes holds the sixteen of them the seven lists in sis_planetab
+ * point into. A normal, a box the test point has to be inside, and an
+ * origin the distance is measured from.
+ *
+ * THE NORMAL'S X CARRIES THE LIST'S END. $1CDD4 takes $1000 off a first
+ * word above $800 and stops after that plane, so a reader has to undo
+ * the marker before using the value and there is no terminator record
+ * to skip. The field keeps its own name rather than being split: it is
+ * one word in the ROM and one word here.
+ *
+ * THE BOX AND THE ORIGIN ARE SIGNED BYTES, each sign-extended to a word
+ * before it is compared or subtracted, and the points they are compared
+ * against are tile-scale words. */
+struct sis_plane {
+    int16_t nx SIS_BE;       /* +$00, plus $1000 on a list's last */
+    int16_t ny SIS_BE;       /* +$02 */
+    int16_t nz SIS_BE;       /* +$04 */
+    int8_t lo_x;             /* +$06 */
+    int8_t hi_x;             /* +$07 */
+    int8_t lo_y;             /* +$08 */
+    int8_t hi_y;             /* +$09 */
+    int8_t lo_z;             /* +$0A */
+    int8_t hi_z;             /* +$0B */
+    int8_t ox;               /* +$0C */
+    int8_t oy;               /* +$0D */
+    int8_t oz;               /* +$0E */
+    uint8_t res_0F;          /* +$0F */
+} SIS_BE_STRUCT;
+
+SIS_CT_ASSERT(sizeof(struct sis_plane) == 0x10);
+SIS_CT_ASSERT(SIS_PLANES_LEN == 16 * sizeof(struct sis_plane));
+
+/* $1CD00. Walk one of sis_planetab's lists and resolve the record
+ * against the first plane it is close to: reflect the velocity off the
+ * plane, or reverse it outright, or kill the marble if it arrived from
+ * far enough above. ONE BYTE OF A LONG at $(0x13,A6), the list index,
+ * past two record longs. The answer is 1 only when the marble died. */
+int32_t sis_plane_hit(struct sis_player_rec *rec,
+                      const struct sis_mob_head *at, int32_t which);
 
 void sis_support_scan(void);
 

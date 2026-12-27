@@ -1586,6 +1586,40 @@ let rows = [
         "density": "every frame a record is stepped",
     },
     #{
+        // $1CD00, the plane collision. A PLAYED GAME IS THE ONLY WAY IN:
+        // the eight call sites are all in $29CCE, which attract never
+        // enters, so neither ab_sub nor ab_cycles can hold a row and
+        // this and cycles_planted are the board's whole account of it.
+        //
+        // ONE PROBE, AND THAT IS THE WINDOW'S OWN NUMBER. The marble is
+        // close enough to a plane to resolve against it rarely: raising
+        // the ceiling to 30 reads 38 calls here and still collects one,
+        // the other 37 walking their list and writing nothing. At a
+        // ceiling of 1 the scan stops as soon as it has the probe and
+        // reports 7 quiet calls, so that is the figure a passing run
+        // prints. The number was measured rather than guessed, and
+        // eight windows were tried (2050, 2054, 2055, 2056, 2060, 4190,
+        // 4200, 4210) before settling: each of them supplies exactly
+        // one writing call, and the other five tried across the
+        // recording supply NONE and fail the gate outright, which is
+        // what a vacuous window should do. A ceiling of 30 would have
+        // reported "ok" on all of them while covering one call.
+        //
+        // WHAT THE 84 VECTORS IN diff_1cd00 CANNOT DO. They stage the
+        // planes in ROM and the points in the cells, so every one is a
+        // geometry we chose. This is Atari's own plane list, the
+        // player's own position, and the writes compared below the
+        // stack floor rather than at the six longs a vector reads back.
+        "name": "1CD00",
+        "at": 0x1CD00,
+        "port": "sis_plane_hit",
+        "nargs": 3,
+        "movie": "full_playthrough",
+        "from": 2055,
+        "probes": 1,
+        "density": "1 writing call in 38, from frame 2055",
+    },
+    #{
         // $25DF6, the slope push. Every call writes: the two gradient
         // cells when either is steep, and the velocity pair always, so
         // there is no quiet arm and no window where it reports nothing.

@@ -421,6 +421,16 @@ static inline int32_t sis_rom_132e0(struct sis_drive_rec *rec)
     return SIS_ROM_FN(0x132E0u, int32_t (*)(struct sis_drive_rec *))(rec);
 }
 
+/* $1216A, AN ABSOLUTE VALUE ON A LONG: `move.l $4(SP),D0`, `bpl`,
+ * `neg.l`. $1CF54 is its only call site in the ROM, measuring a fall
+ * against a threshold, so like $1B5A6 and $1B5B4 it is declared here
+ * rather than ported with its caller and our $1CD00 makes the `jsr`
+ * Atari's did. cpuops.h's absl_l is the same arithmetic inline. */
+static inline int32_t sis_rom_1216a(int32_t v)
+{
+    return SIS_ROM_FN(0x1216Au, int32_t (*)(int32_t))(v);
+}
+
 /* $1B5A6 AND $1B5B4, AN ABSOLUTE VALUE AND A NEGATIVE ABSOLUTE VALUE.
  * One long each at $4(SP), answered in D0: $1B5A6 is `tst.l`, `bge`,
  * `neg.l` and $1B5B4 is the same with `ble`, so each forces a sign
@@ -528,6 +538,7 @@ void sis_rom_180be(void);
 void sis_rom_17346(int32_t from, int32_t to);
 void sis_rom_286ee(struct sis_timer *t, int32_t slot);
 int32_t sis_rom_132e0(struct sis_drive_rec *rec);
+int32_t sis_rom_1216a(int32_t v);
 int32_t sis_rom_1b5a6(int32_t v);
 int32_t sis_rom_1b5b4(int32_t v);
 int32_t sis_rom_12d6e(void);

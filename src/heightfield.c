@@ -39,6 +39,7 @@
 #include <stdint.h>
 
 #include "cpuops.h"
+#include "marble.h"  /* sis_marble_despawn, $1CD00's kill */
 #include "heightfield.h"
 #include "level.h"
 #include "membus.h"   /* SIS_AT and the big-endian readers */
@@ -47,7 +48,8 @@
 #include "recmap.h"   /* the typed cells: sis_pub_x, sis_tile_x, sis_slots */
 #include "romcall.h"
 #include "romdata.h"
-#include "sndcue.h"  /* sis_sound_request, $1B5C2's cue */
+#include "setup.h"   /* sis_rspawn, $1CD00's slot arm */
+#include "sndcue.h"  /* sis_sound_request and sis_15884, the cues */
 
 /* $1CABA, tagged for tools/audit.py (FUN_0001caba).
  *
@@ -1327,6 +1329,190 @@ void sis_bounce(struct sis_marble_rec *rec)
     if (sis_bounce_x[0] != 0u || sis_bounce_y[0] != 0u) {
         sis_sound_request(0x34);
     }
+}
+
+/* $1CD00, tagged for tools/audit.py (FUN_0001cd00).
+ *
+ * THE PLANE COLLISION. A level's walls are sixteen planes in sis_planes
+ * and the seven lists in sis_planetab group them; this walks one list
+ * and resolves the record against the first plane it is close enough to.
+ * Three outcomes per plane: slide along it, come straight back off it,
+ * or die.
+ *
+ * TWO RECORDS AND A LIST INDEX, the first at $(0x8,A6) and the second at
+ * $(0xC,A6), with the index the LAST BYTE of the long at $(0x10,A6).
+ * $1CD26 gives up at once on an index of -1, which is how the caller
+ * says this level has no planes.
+ *
+ * THE FIRST RECORD IS A PLAYER SLOT and the routine asks: $1CF76 and
+ * $1CF82 compare the pointer against $400018 and $4000FA, which are
+ * sis_slots[0] and sis_slots[1] on their $E2 stride, the same question
+ * $25BAE asks. $29CCE is the only caller and holds a slot in A2.
+ *
+ * THE SECOND RECORD IS READ FOR ITS POSITION AND NOTHING ELSE, three
+ * words at +$0C, +$10 and +$14, which is exactly what struct sis_mob_head
+ * names. It is a separate argument from the first and the caller may
+ * pass the same record twice.
+ *
+ * TWO TEST POINTS PER PLANE, FROM DIFFERENT ORIGINS. Both start from the
+ * second record's three position words with 8 added to the first two and
+ * nothing to the third; one then subtracts the published point and
+ * sis_norm, the other subtracts the high words of sis_save_x,
+ * sis_save_y and sis_save_gnd. The second is where the record was before
+ * this frame's integration, so a pair that straddles the plane is a
+ * crossing.
+ *
+ * EACH POINT HAS TO BE INSIDE THE BOX, and a plane is considered only if
+ * at least one of the two is. The distance is then the normal dotted
+ * with the point less the plane's origin, both products summed as longs
+ * from `muls.w`.
+ *
+ * $400 IS THE SKIN. A plane is skipped when BOTH distances are $400 or
+ * more and they share a sign: far on the same side is no contact. What
+ * is left is three cases, decided by the SECOND point alone:
+ *
+ *   - $400 or more: the record is still clear of the plane, so the
+ *     position goes back to the saved one and the velocity loses its
+ *     component along the normal. The walk then CONTINUES, so a second
+ *     plane in the list sees the velocity this one left.
+ *   - under $400 and support_state is not 2, or the fall is short: the
+ *     velocity is NEGATED and the position restored. The walk stops.
+ *   - under $400, support_state is 2, and the drop from +$2A to the
+ *     current ground is over $100000: the marble dies.
+ *
+ * THE NEGATION USES THE VELOCITY THE CALL ARRIVED WITH. $1CD32 copies
+ * the three longs into the frame before the walk and $1CFBC negates
+ * those, so a reverse after a slide undoes the slide as well. That is
+ * what the frame copy is for and a port that negated the current
+ * velocity would differ only on a list where both happen.
+ *
+ * THE FALL IS MEASURED AGAINST A SAVED GROUND, the long at +$2A that
+ * $253BC writes from +$14 while support_state is zero. $1216A is an
+ * absolute value, so a rise of over $100000 kills as surely as a drop.
+ *
+ * +$08 IS THE THIRD VELOCITY AND THIS ROUTINE IS WHY. players.h calls it
+ * unk_08 for being cleared with the other two; here it is multiplied by
+ * a plane normal's z, negated with the other two on a reverse, and has
+ * the normal's z component taken out of it on a slide. Renaming the
+ * field is project-sisyphus-uyqo. */
+int32_t sis_plane_hit(struct sis_player_rec *rec,
+                      const struct sis_mob_head *at, int32_t which)
+{
+    /* The velocity the call arrived with, which only the reverse uses. */
+    const int32_t vx0 = (int32_t)rec->vel_x.all;
+    const int32_t vy0 = (int32_t)rec->vel_y.all;
+    const int32_t vz0 = (int32_t)rec->unk_08.all;
+    const int16_t px = (int16_t)(at->pos_x.w.whole + 8);
+    const int16_t py = (int16_t)(at->pos_y.w.whole + 8);
+    const int16_t pz = at->ground.w.whole;
+    /* Against the published point, and against where the record was. */
+    const int16_t ax = (int16_t)(px - sis_pub_x);
+    const int16_t ay = (int16_t)(py - sis_pub_y);
+    const int16_t az = (int16_t)(pz - sis_norm);
+    const int16_t bx = (int16_t)(px - (int16_t)(sis_save_x >> 16));
+    const int16_t by = (int16_t)(py - (int16_t)(sis_save_y >> 16));
+    const int16_t bz = (int16_t)(pz - (int16_t)(sis_save_gnd >> 16));
+    const struct sis_plane *p;
+    int last;
+
+    if ((int8_t)which == -1) {
+        return 0;
+    }
+
+    p = SIS_AS_CONST(struct sis_plane,
+                     rd_be32(SIS_AT(SIS_PLANETAB_ADDR
+                                    + (uint32_t)(int32_t)(int16_t)
+                                        ((int16_t)(int8_t)which * 4))));
+
+    do {
+        int16_t nx = p->nx;
+        int16_t ny;
+        int16_t nz;
+        int in_a;
+        int in_b;
+
+        last = 0;
+        if (nx > 0x800) {
+            nx = (int16_t)(nx - 0x1000);
+            last = 1;
+        }
+        ny = p->ny;
+        nz = p->nz;
+
+        in_a = (p->lo_x <= ax && ax <= p->hi_x && p->lo_y <= ay
+                && ay <= p->hi_y && p->lo_z <= az && az <= p->hi_z);
+        in_b = (p->lo_x <= bx && bx <= p->hi_x && p->lo_y <= by
+                && by <= p->hi_y && p->lo_z <= bz && bz <= p->hi_z);
+
+        if (in_a || in_b) {
+            /* $1CEA6 does the z product first and adds the x and y into
+             * it; the sum is of longs either way. */
+            const int32_t da =
+                muls_w(nz, (int16_t)(az - p->oz))
+                + (muls_w(ny, (int16_t)(ay - p->oy))
+                   + muls_w(nx, (int16_t)(ax - p->ox)));
+            const int32_t db =
+                muls_w(nz, (int16_t)(bz - p->oz))
+                + (muls_w(ny, (int16_t)(by - p->oy))
+                   + muls_w(nx, (int16_t)(bx - p->ox)));
+            const uint32_t ma = absl_l((uint32_t)da);
+            const uint32_t mb = absl_l((uint32_t)db);
+
+            if ((int32_t)ma < 0x400 || (int32_t)mb < 0x400
+                || (((uint32_t)db ^ (uint32_t)da) & 0x80000000u) != 0u) {
+                if ((int32_t)mb < 0x400) {
+                    if (rec->support_state == 2u
+                        && sis_rom_1216a((int32_t)(rec->ground.all
+                                                   - rd_be32(&rec->res_2A[0])))
+                           > 0x100000) {
+                        sis_15884();
+                        sis_sound_request(0x46);
+                        if (rec == &sis_slots[0] || rec == &sis_slots[1]) {
+                            rec->countdown = 100;
+                            sis_rspawn(rec, 4);
+                        } else {
+                            /* $15BD0 takes the marble record; the four
+                             * fields it reads of this one agree. */
+                            sis_marble_despawn(
+                                (struct sis_marble_rec *)(void *)rec, 1, 1);
+                        }
+                        return 1;
+                    }
+                    rec->vel_x.all = (uint32_t)(-vx0);
+                    rec->vel_y.all = (uint32_t)(-vy0);
+                    rec->unk_08.all = (uint32_t)(-vz0);
+                    rec->pos_x.all = sis_save_x;
+                    rec->pos_y.all = sis_save_y;
+                    rec->ground.all = sis_save_gnd;
+                    return 0;
+                }
+
+                rec->pos_x.all = sis_save_x;
+                rec->pos_y.all = sis_save_y;
+                rec->ground.all = sis_save_gnd;
+                {
+                    /* The velocity is READ AGAIN here rather than taken
+                     * from the frame copy, so a second plane slides the
+                     * velocity the first one left. Each component is
+                     * shifted down seven and TRUNCATED TO A WORD before
+                     * the product, and the sum is shifted down eight and
+                     * truncated again before the three subtractions. */
+                    const int16_t s = (int16_t)
+                        ((muls_w(ny, (int16_t)((int32_t)rec->vel_y.all >> 7))
+                          + muls_w(nx, (int16_t)((int32_t)rec->vel_x.all >> 7))
+                          + muls_w(nz, (int16_t)((int32_t)rec->unk_08.all >> 7)))
+                         >> 8);
+
+                    rec->vel_x.all -= (uint32_t)muls_w(nx, s);
+                    rec->vel_y.all -= (uint32_t)muls_w(ny, s);
+                    rec->unk_08.all -= (uint32_t)muls_w(nz, s);
+                }
+            }
+        }
+        p++;
+    } while (last == 0);
+
+    return 0;
 }
 
 /* $1C676, tagged for tools/audit.py (FUN_0001c676).

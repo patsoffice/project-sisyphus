@@ -2934,6 +2934,26 @@ CELLS = [
         "The port carried this as `ad6t`.",
     ),
     (
+        "sis_planes",
+        0x24B5E,
+        256,
+        ROM,
+        "SIXTEEN PLANES OF COLLISION GEOMETRY, which the seven lists in "
+        "sis_planetab point into: a normal of three words, a bounding "
+        "box of six signed bytes, an origin of three more, and a spare. "
+        "Sixteen bytes each, which is $1CD00's own `moveq 0x10,D0` at "
+        "$1D054 plus the seven pointers landing $10, $30, $20, $30, "
+        "$10 and $30 apart.\n"
+        "A LIST ENDS INSIDE A NORMAL. $1CDD4 compares the first word "
+        "against $800 and, when it is larger, takes $1000 off it and "
+        "stops after that plane, so the x normal of a list's last entry "
+        "carries both the value and the marker. There is no terminator "
+        "record.\n"
+        "THE EXTENT IS FIXED FROM BOTH ENDS: sis_rstep1 ends at $24B5D "
+        "and sis_planetab begins at $24C5E, and sixteen records fill "
+        "exactly the $100 between them.",
+    ),
+    (
         "sis_planetab",
         0x24C5E,
         0x1C,
@@ -5084,6 +5104,16 @@ NO_ROW = {
     "Atari's extent tables; no port reads this region by address, every "
     "reader following +$4A or +$4E, so it gets no cell either. "
     "src/mobrec.h carries the extent evidence",
+    "sis_plane": (
+        "IT HAS A CELL AND THE CELL IS IN ROM, which a RECORDS row cannot "
+        "be: that row is for a RAM array reached from one of Atari's "
+        "extent tables, and these planes are reached only through "
+        "sis_planetab and only by $1CD00. A CELL_VARS entry is barred for "
+        "the same reason, an extern at a ROM address not being linkable, "
+        "so the binding is an assert instead: src/heightfield.h holds "
+        "SIS_PLANES_LEN == 16 * sizeof(struct sis_plane), which fails if "
+        "either the cell's extent or the struct's layout moves."
+    ),
     "sis_oridesc": "INNER: one of the four segment descriptors at a slot's "
     "+$A4, pinned by sis_player_rec's own offsetof assert on ori",
     "sis_chase_step": (
