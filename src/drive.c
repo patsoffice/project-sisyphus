@@ -204,3 +204,47 @@ void sis_drive_plant(int32_t script)
         sis_drive_op(SIS_AS(struct sis_drive_rec, (uint32_t)rec), 0, script);
     }
 }
+
+/* $12DAE, tagged for tools/audit.py (FUN_00012dae).
+ *
+ * IS THIS SPAWN RECORD ALREADY REPRESENTED? $12DFA asks before planting
+ * one, so a band crossed twice does not stack two copies of the same
+ * script onto two drive records.
+ *
+ * IT WALKS THE CONTIGUOUS ARRAY, NOT THE POINTER TABLE, and the pair of
+ * routines either side of it do the opposite: $12DB6 is
+ * `movea.l #$400A9C,A1` with `adda.l #$56` per step, where $12D6E reads
+ * the 25 longs at $1F016. Both reach the same records, because that ROM
+ * table holds $400A9C through $4012AC on exactly that stride. Two
+ * spellings of one walk, and this is the one that needs no ROM.
+ *
+ * STATUS MUST BE 1 EXACTLY. $12DBE is a `cmpi.b #1`, not a test for
+ * nonzero, so a record in any other live state is passed over as though
+ * it were free. Nothing here corrects that, and the differential stages
+ * a 2 to hold the reading.
+ *
+ * A NULL SCRIPT MATCHES BY FLAVOR INSTEAD. $12DD2 re-reads the same
+ * long $12DC6 already loaded and takes the flavor arm only when it is
+ * zero: a record asking to roll for its script collides with any live
+ * flavor $0C rather than with a pointer. The port reads the field once,
+ * because nothing between the two reads writes it. */
+int32_t sis_drive_holds(const struct sis_spawn_rec *spawn)
+{
+    const sis_ptr script = spawn->script;
+    int k;
+
+    for (k = 0; k != SIS_DRIVEREC_COUNT; k++) {
+        const struct sis_drive_rec *const rec = &sis_driverec[k];
+
+        if (rec->status != 1) {
+            continue;
+        }
+        if (script == rec->script_park) {
+            return 1;
+        }
+        if (script == 0 && rec->flavor == 0x0C) {
+            return 1;
+        }
+    }
+    return 0;
+}

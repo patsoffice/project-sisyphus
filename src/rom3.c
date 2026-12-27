@@ -872,6 +872,17 @@ __attribute__((section(".rom3_shim"))) void rom3_28db8(int32_t frames)
     sis_frame_hold(frames);
 }
 
+/* $12DAE: one long argument, the spawn record. Its one call site is
+ * $12E22 inside $12DFA, which is still Atari's, so this entry is
+ * live. */
+int32_t rom3_12dae(const struct sis_spawn_rec *spawn);
+
+__attribute__((section(".rom3_shim"))) int32_t
+rom3_12dae(const struct sis_spawn_rec *spawn)
+{
+    return sis_drive_holds(spawn);
+}
+
 /* $12D46: one long argument, the script. Its one call site is $13012
  * inside $12FD0, which is still Atari's. */
 void rom3_12d46(int32_t script);

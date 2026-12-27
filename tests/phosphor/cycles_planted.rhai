@@ -2072,6 +2072,20 @@ let rows = [
         "name": "28EB2", "at": 0x28EB2, "shim": "rom3_28eb2",
         "from": 600, "args": [1234, 2, 5, 7, 7, 0x3400],
     },
+    #{
+        /* $12DAE, THE DUPLICATE CHECK, measured on its LONGEST path.
+         * The argument is $1DEC0, the spawn directory itself: the
+         * routine reads only the long at +$2 of what it is handed, and
+         * the directory's +$2 is the middle of a ROM pointer, which no
+         * live record carries as a script. So the answer is a miss and
+         * all 25 records are walked, where a hit would stop at
+         * whichever index the snapshot happened to put it at and
+         * measure a different amount of work on each side of a later
+         * change. Both runs read the same bytes either way; this makes
+         * the amount of work read the same too. */
+        "name": "12DAE", "at": 0x12DAE, "shim": "rom3_12dae",
+        "from": 600, "args": [0x1DEC0],
+    },
 ];
 
 let ONLY = "";

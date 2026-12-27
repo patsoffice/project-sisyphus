@@ -4395,6 +4395,15 @@ NO_ROW = {
     "src/mobrec.h carries the extent evidence",
     "sis_oridesc": "INNER: one of the four segment descriptors at a slot's "
     "+$A4, pinned by sis_player_rec's own offsetof assert on ori",
+    "sis_spawn_rec": (
+        "NO SINGLE CELL HOLDS THESE. The records sit in cartridge ROM at "
+        "addresses the six-long directory at $1DEC0 supplies, one list "
+        "per level, so the array's base is a level-indexed read and not "
+        "a fixed address. A RECORDS row would have to name one of the "
+        "six lists and would then be wrong about the other five. "
+        "$12DFA walks whichever the level word selects, ending on the "
+        "$FF its first byte carries."
+    ),
     "sis_tilegroup": "OVERLAYS A BUFFER THE CALLER OWNS: $1AA38 is handed "
     "the first group as its third argument, and $1A5A2 strides whole rows "
     "of twenty-two through a base this map does not name, so there is no "

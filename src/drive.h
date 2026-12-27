@@ -9,6 +9,30 @@
 #include <stdint.h>
 
 #include "mobrec.h"
+#include "romabi.h"
+
+/* THE PER-LEVEL SPAWN LIST'S RECORD, six bytes of cartridge ROM. The
+ * list for a level is reached through the six-long directory at
+ * $1DEC0, walked with `addq.l #6,A2` at $12EE0 and ended by a $FF in
+ * its first byte, which $12E18 tests before anything else.
+ *
+ * THE FIRST TWO BYTES ARE A BAND, compared against the scroll's old and
+ * new position with `cmp.b` and copied into the drive record's +$52 and
+ * +$54 when the spawn happens, which is where the retire sweep reads
+ * them back. SIGNED, because $12E3E is a `blt` and $12E46 a `ble`.
+ *
+ * THE LONG AT +$2 IS A SCRIPT, AND A NULL MEANS SOMETHING. $12E4E tests
+ * it and a zero takes the arm that picks four scripts out of the table
+ * at $1DED8 instead of planting this one, so the field is not a
+ * pointer-or-nothing but a pointer-or-"roll for it". */
+struct sis_spawn_rec {
+    int8_t band_lo;        /* +$0 */
+    int8_t band_hi;        /* +$1 */
+    sis_ptr script SIS_BE; /* +$2 */
+} SIS_BE_STRUCT;
+
+SIS_CT_ASSERT(sizeof(struct sis_spawn_rec) == 6);
+SIS_CT_ASSERT(offsetof(struct sis_spawn_rec, script) == 2);
 
 /* $12F44. THREE ARGUMENTS and two sub-ops.
  *
@@ -27,6 +51,11 @@
  * would inline either half. The arity is Atari's, though, and a shim has
  * to match it, so the split would have to be undone at the boundary. */
 void sis_drive_op(struct sis_drive_rec *rec, int32_t op, int32_t arg);
+
+/* $12DAE. IS THIS SPAWN RECORD ALREADY LIVE? One long argument, the
+ * record, and the answer is 1 or 0 in D0. Its one call site is $12E22
+ * inside $12DFA, which skips a record this says yes to. */
+int32_t sis_drive_holds(const struct sis_spawn_rec *spawn);
 /* $12D46. ARM THE FIRST FREE DRIVE RECORD with a script, and do nothing
  * at all when none is free. Two calls and a sentinel test: $12D6E finds
  * the record, and unless it answers -1 the record is handed to
