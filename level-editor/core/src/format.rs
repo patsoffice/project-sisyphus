@@ -149,8 +149,22 @@ pub fn parse(text: &str) -> Result<Level, ParseError> {
         }
 
         match head {
-            "rows" => rows = Some(parse_i32(words.next(), line, "a row count")?),
-            "columns" => columns = Some(parse_i32(words.next(), line, "a column count")?),
+            // A REPEAT IS AN ERROR for the same reason an unknown key
+            // is. Taking the last quietly makes two files that differ
+            // load as the same level, and the one that got ignored is
+            // the one a reader's eye lands on first.
+            "rows" => {
+                if rows.is_some() {
+                    return Err(err(line, "`rows` is given twice"));
+                }
+                rows = Some(parse_i32(words.next(), line, "a row count")?);
+            }
+            "columns" => {
+                if columns.is_some() {
+                    return Err(err(line, "`columns` is given twice"));
+                }
+                columns = Some(parse_i32(words.next(), line, "a column count")?);
+            }
             "heights" => in_heights = true,
             other => {
                 return Err(err(
@@ -168,6 +182,17 @@ pub fn parse(text: &str) -> Result<Level, ParseError> {
     let columns = columns.ok_or_else(|| err(0, "no `columns` line"))?;
     if rows < 1 {
         return Err(err(0, format!("rows must be at least 1, found {rows}")));
+    }
+    // COLUMNS NEEDS THE SAME GUARD. Without it a `columns 0` file
+    // builds a lattice with no cells, so it has no corners, so the
+    // both-directions check in `build` has nothing to compare and
+    // passes: the reader answered a level with no terrain in it and
+    // reported success.
+    if columns < 1 {
+        return Err(err(
+            0,
+            format!("columns must be at least 1, found {columns}"),
+        ));
     }
 
     build(rows, columns, values)

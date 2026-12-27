@@ -132,3 +132,31 @@ fn a_bad_height_names_its_line() {
     assert!(e.line > 0, "the error carries a line number: {e}");
     assert!(e.message.contains("oops"), "{e}");
 }
+
+#[test]
+fn a_column_count_below_one_is_refused() {
+    // `rows` had this guard and `columns` did not, and the hole was
+    // quiet rather than loud: no cells means no corners, so the
+    // both-directions check in the builder has nothing to compare and
+    // the file loads as a level with no terrain in it.
+    let text = format::write(&Level::new(4)).replace("columns 22", "columns 0");
+    let e = format::parse(&text).unwrap_err();
+    assert!(e.message.contains("columns must be at least 1"), "{e}");
+
+    let text = format::write(&Level::new(4)).replace("columns 22", "columns -3");
+    let e = format::parse(&text).unwrap_err();
+    assert!(e.message.contains("columns must be at least 1"), "{e}");
+}
+
+#[test]
+fn a_header_key_given_twice_is_refused() {
+    // The same rule as an unknown key: a reader that silently took
+    // the last would load two different files as the same level.
+    let text = format::write(&Level::new(4)).replace("rows 4", "rows 9\nrows 4");
+    let e = format::parse(&text).unwrap_err();
+    assert!(e.message.contains("`rows` is given twice"), "{e}");
+
+    let text = format::write(&Level::new(4)).replace("columns 22", "columns 22\ncolumns 21");
+    let e = format::parse(&text).unwrap_err();
+    assert!(e.message.contains("`columns` is given twice"), "{e}");
+}
