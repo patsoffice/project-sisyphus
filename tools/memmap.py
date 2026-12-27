@@ -651,6 +651,23 @@ CELLS = [
         "$22FE8.",
     ),
     (
+        "sis_bonuspanel",
+        0x22B82,
+        48,
+        ROM,
+        "TWO BLIT DESCRIPTOR CHAINS, ONE PER PLAYER SLOT, which $118D2 "
+        "hands the BIOS word blitter as the bonus panel's two lines. "
+        "Each chain is two records of twelve bytes: a struct "
+        "bios_desc_rec, a pad byte, and a long pointing at the next "
+        "record or null. Slot 0's chain sits at column 3 and slot 1's "
+        "at column $16, rows 3 and 4 in both, and the text they point "
+        'at is "BONUS FOR" and "TIME LEFT:" at $233AE. '
+        "THE ROM HAS TWO LITERALS HERE AND NOT AN INDEX: $11944 and "
+        "$11958 push $22B9A and $22B82 from two arms of a branch, so "
+        "the cell covers both chains and the port picks between them "
+        "the way the ROM does.",
+    ),
+    (
         "sis_bonustext",
         0x228D6,
         12,
@@ -1402,6 +1419,21 @@ CELLS = [
         "UNLIKE THE OTHERS THIS ONE DOES NOT ABUT: board_19baa's pairs "
         "table is at $244F6, $60 further on, so $24496 to $244F5 belongs "
         "to something nothing here reaches.",
+    ),
+    (
+        "sis_bonuscol",
+        0x1D36E,
+        2,
+        ROM,
+        "A BYTE PER PLAYER SLOT, the column $118D2 prints that player's "
+        "bonus figure at: $0E for slot 0 and $21 for slot 1. The two "
+        "agree with the descriptor chains at sis_bonuspanel, whose "
+        "panels sit at columns 3 and $16 and whose text is 11 "
+        "characters wide. ONE READER AND TWO BYTES: $119B2 is the only "
+        "xref, it sign-extends the byte, and the loop it sits in is "
+        "bounded by sis_nslots, so nothing can reach a third entry. "
+        "The bytes that follow ($9A, $B4, $F0, $04, $9F, $84) belong "
+        "to whatever comes next and are not a continuation.",
     ),
     (
         "sis_windrose_x",
@@ -2890,6 +2922,24 @@ CELLS = [
         "own bound - $1A7BC takes `lea %a2@(32),%a5` as the end - and "
         "it is SIS_OLIST_LISTLEN, which the port already had at 32. "
         "Loaded as a long immediate at $1A7B2.",
+    ),
+    (
+        "sis_levelcue",
+        0x1EF92,
+        28,
+        ROM,
+        "SEVEN LONGS, ONE SOUND CUE PER RACE: 9, 11, 13, 18, 23, 25 and "
+        "28. TWO READERS INDEX IT DIFFERENTLY, which is what sets the "
+        "length. $11A08 in the bonus panel reads `(level - 1) * 4`, "
+        "taking entries 0 to 5 for races 1 to 6; $16AD6 in $16A20 reads "
+        "`level * 4` on the arm where the race is neither 3 nor 4, "
+        "taking entries 1 to 6. Seven entries is exactly the union and "
+        "an eighth is reachable by neither. "
+        "IT SITS INSIDE THE SPAN $13966 READS, the 256-entry spawn-cue "
+        "window romdata.h declares from $1ECCA, which runs off the end "
+        "of its own table and over this one. That is Atari's packing, "
+        "not an error: the regions the board reaches are all well under "
+        "$1E, so the window's live entries are elsewhere.",
     ),
     (
         "sis_extab_t1",

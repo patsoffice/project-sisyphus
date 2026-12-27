@@ -36,11 +36,35 @@
 // first computed. J4 pins that by changing +0x6A between them,
 // which must make no difference.
 //
-// Everything called is stepped over: the two BIOS blits, the
+// Everything called is stepped over: the blit request, the
 // formatter at $28E3C, the delay at $28DB8, the sound at $158AC,
 // the terrain rebuild at $16EC6 and the accumulate at $28608.
+//
+// FIVE OF THE SIX ARE PORTS AND ARE STOPPED AT BY SYMBOL, all five
+// substituted before this routine was, so the C calls them by name and
+// their ROM entries are never reached. The sixth was the BIOS thunk at
+// $142, and it is gone from this script for a different reason: a
+// substituted routine does not call the BIOS, it stages the request
+// through bios_stage_blit, so the descriptor and the page word are
+// read from THAT call's arguments. src/bios.c says why the staging
+// exists and what it does not model.
 
 import "mach" as h;
+
+let m = open_lenient("marblemadness", "build/romset-mod");
+m.load_elf("build/rom3.elf");
+
+let SYM_FMT = m.address(0, "sis_num_print");
+let SYM_HOLD = m.address(0, "sis_frame_hold");
+let SYM_SOUND = m.address(0, "sis_sound_request");
+let SYM_TERRAIN = m.address(0, "sis_level_enter");
+let SYM_ADD = m.address(0, "sis_score_add");
+let SYM_BLIT = m.address(0, "bios_stage_blit");
+if SYM_FMT == () || SYM_HOLD == () || SYM_SOUND == () || SYM_TERRAIN == ()
+   || SYM_ADD == () || SYM_BLIT == () {
+    throw "118d2: a callee did not resolve, so every arm below would " +
+        "read as a routine that calls nothing";
+}
 
 const P0 = 0x400018;
 const P1 = 0x4000FA;
@@ -123,7 +147,7 @@ h::arm_trap(m);
 // overwrites it, by stopping at the delay.
 stage(m, 0, 0, 0, 0, 2, 1);
 run_it(m);
-m.run_until(0, 0x28DB8, 200000);
+m.run_until(0, SYM_HOLD, 200000);
 h::check_clean(m, "j0");
 want(h::rd16(m, CRAM + 0x00), 0, "j0 the first pass clears $B00000");
 want(h::rd16(m, CRAM + 0x08), 0, "j0 and $B00008");
@@ -140,11 +164,16 @@ print("j0 ok");
 // J1: the sound id is a LONG from the table at $1EF92, indexed by
 // the level less one, and the terrain rebuild runs only for a
 // level under 6.
-pop_here(m, 1);
-let snd = pop_over(m, 0x158AC, 1);
+// THE HOLD'S LENGTH IS A VECTOR AND WAS NOT: J0 parked on the delay
+// and this stepped over it without reading what it had been handed,
+// so $28 became $30 and all eleven arms still passed.
+let held = pop_here(m, 1);
+want(held[0], 0x28, "j1 the panel holds for $28 frames");
+vectors += 1;
+let snd = pop_over(m, SYM_SOUND, 1);
 want(snd[0], h::rd32(m, 0x1EF92), "j1 level 1 takes the table's first long");
-m.run_until(0, [0x16EC6, 0x11A2C], 200000);
-want(m.regs(0)["PC"], 0x16EC6, "j1 a level under 6 rebuilds the terrain");
+m.run_until(0, [SYM_TERRAIN, SYM_ADD, 0x400160], 200000);
+want(m.pc(0), SYM_TERRAIN, "j1 a level under 6 rebuilds the terrain");
 vectors += 1;
 print("j1 ok");
 
@@ -174,10 +203,21 @@ h::poke8(m, P0 + 0xD8, 0x5A);
 h::poke8(m, P0 + 0x71, 0);
 h::poke8(m, P0 + 0x70, 0x5A);
 run_it(m);
-let b0 = pop_over(m, 0x142, 2);
-want(b0[0], 0x22B82, "j2 player 0 blits $22B82");
-want(b0[1], 0x2000, "j2 with attribute $2000");
-let f0 = pop_over(m, 0x28E3C, 6);
+// bios_stage_blit(stage, entry, desc, arg): four longs. The page is a
+// uint16_t in the prototype and the ABI still gives it a whole long,
+// zero in the high half, which is why it reads at +0x10 with rd32: an
+// rd16 there reads that zero and reported $0 against $2000.
+let b0sp = 0;
+m.run_until(0, SYM_BLIT, 200000);
+b0sp = m.regs(0)["A7"];
+let b0 = [h::rd32(m, b0sp + 8), h::rd32(m, b0sp + 12),
+          h::rd32(m, b0sp + 16)];
+m.set_reg(0, "pc", h::rd32(m, b0sp));
+m.set_reg(0, "a7", b0sp + 4);
+want(b0[0], 0x2572, "j2 the blit is the BIOS word blitter");
+want(b0[1], 0x22B82, "j2 player 0 blits $22B82");
+want(b0[2], 0x2000, "j2 with attribute $2000");
+let f0 = pop_over(m, SYM_FMT, 6);
 want(f0[0], 0x63 * 0x64, "j2 the score clamps at $63 and scales by $64");
 want(f0[1], 0, "j2 the formatter's flags are zero");
 want(f0[2], m.read(0, 0x1D36E), "j2 the column comes from $1D36E");
@@ -194,10 +234,14 @@ print("j2 ok");
 // skipped whole.
 stage(m, 2, 0, 3, 5, 2, 6);
 run_it(m);
-let b1 = pop_over(m, 0x142, 2);
+m.run_until(0, SYM_BLIT, 200000);
+let b1sp = m.regs(0)["A7"];
+let b1 = [h::rd32(m, b1sp + 12), h::rd32(m, b1sp + 16)];
+m.set_reg(0, "pc", h::rd32(m, b1sp));
+m.set_reg(0, "a7", b1sp + 4);
 want(b1[0], 0x22B9A, "j3 player 1 blits $22B9A");
 want(b1[1], 0x2400, "j3 with attribute $2400");
-let f1 = pop_over(m, 0x28E3C, 6);
+let f1 = pop_over(m, SYM_FMT, 6);
 want(f1[0], 5 * 0x64, "j3 its own score is scaled");
 want(f1[2], m.read(0, 0x1D36E + 1), "j3 and its own column");
 want(f1[5], 0x2400, "j3 and its own attribute");
@@ -208,10 +252,10 @@ print("j3 ok");
 // J4: the second walk hands over the long the FIRST walk
 // computed, so changing +0x6A in between makes no difference.
 // It also stamps +0x70 with $FF, undoing the first walk's clear.
-pop_over(m, 0x28DB8, 1);
-pop_over(m, 0x158AC, 1);
+pop_over(m, SYM_HOLD, 1);
+pop_over(m, SYM_SOUND, 1);
 h::poke16(m, P1 + 0x6A, 0x3E7);
-let acc = pop_over(m, 0x28608, 2);
+let acc = pop_over(m, SYM_ADD, 2);
 want(acc[0], P1, "j4 the second walk hands over the slot");
 want(acc[1], 5 * 0x64, "j4 and the score the first walk computed");
 m.run_until(0, 0x400160, 200000);
@@ -219,5 +263,58 @@ h::check_clean(m, "j4");
 want(h::rd16(m, P1 + 0x70) / 0x100, 0xFF, "j4 and stamps +0x70 with $FF");
 vectors += 1;
 print("j4 ok");
+
+// J6: THE OTHER SIDE OF THE TERRAIN GATE, which J1 cannot see. Race 6
+// is the last and has nothing after it, so sis_level_enter is not
+// called at all and the second walk follows the sound directly. A
+// comparison written `<= 6`, or the test dropped, lands here.
+stage(m, 3, 5, 0, 0, 2, 6);
+run_it(m);
+m.run_until(0, SYM_BLIT, 200000);
+pop_here(m, 0);
+pop_over(m, SYM_FMT, 0);
+pop_over(m, SYM_HOLD, 0);
+let snd6 = pop_over(m, SYM_SOUND, 1);
+want(snd6[0], h::rd32(m, 0x1EF92 + 5 * 4),
+     "j6 race 6 takes the table's sixth long");
+m.run_until(0, [SYM_TERRAIN, SYM_ADD, 0x400160], 200000);
+want(m.pc(0), SYM_ADD, "j6 race 6 rebuilds no terrain");
+vectors += 2;
+print("j6 ok");
+
+// J7: THE CLOCK BELOW THE CLAMP IS SCALED AND NOT CLAMPED, which J2
+// (sitting on $64) and J3 (at 5) bracket without pinning: $63 exactly
+// is the largest clock that passes through, and a clamp written `>=`
+// would cut it to the same 9,900 J2 expects. The pair below is the
+// only place the two readings differ.
+stage(m, 3, 0x63, 0, 0, 2, 1);
+run_it(m);
+m.run_until(0, SYM_BLIT, 200000);
+pop_here(m, 0);
+let f63 = pop_over(m, SYM_FMT, 6);
+want(f63[0], 0x63 * 0x64, "j7 a clock of $63 is paid in full");
+vectors += 1;
+
+stage(m, 3, 0x62, 0, 0, 2, 1);
+run_it(m);
+m.run_until(0, SYM_BLIT, 200000);
+pop_here(m, 0);
+let f62 = pop_over(m, SYM_FMT, 6);
+want(f62[0], 0x62 * 0x64, "j7 and $62 is paid $62 rather than the clamp");
+vectors += 1;
+print("j7 ok");
+
+// J8: A NEGATIVE CLOCK IS NOT CLAMPED EITHER, because the compare is
+// signed: the ROM pays a negative figure through to the formatter and
+// to $28608. An unsigned clamp would read -1 as past $63 and pay 9,900
+// where the board pays -100.
+stage(m, 3, 0xFFFF, 0, 0, 2, 1);
+run_it(m);
+m.run_until(0, SYM_BLIT, 200000);
+pop_here(m, 0);
+let fneg = pop_over(m, SYM_FMT, 6);
+want(fneg[0], 0xFFFFFF9C, "j8 a clock of -1 pays -100");
+vectors += 1;
+print("j8 ok");
 
 print("diff_118d2: " + vectors + " vectors ok");

@@ -33,6 +33,9 @@
 #include "score.h"
 #include "sndcue.h"
 
+#include "pace.h"   /* sis_frame_hold, stubbed below */
+#include "setup.h"  /* sis_level_enter, with it */
+
 static int n_cue;
 static int32_t cue[8];
 
@@ -369,6 +372,21 @@ void sis_rom_286b0(uint32_t table, int32_t col, int32_t row, int32_t mode)
     (void)mode;
     n_286b0++;
 }
+
+/* $118D2'S THREE OUTSIDE CALLS, STUBBED AND NOT ASSERTED ON. The bonus
+ * panel landed in score.c beside the number printer it uses, and these
+ * three are what it reaches outside this file. Its own checks are
+ * tests/phosphor/diff_118d2.rhai, which plants the call on the board
+ * and steps over every callee: twelve vectors, and twenty-eight of
+ * thirty-two deliberate breakages fail them. There is no group for it
+ * here because the arms that would be worth writing are the palette
+ * passes, and this file's image stops at $1F000 where the palette is at
+ * $B00000. Recording the calls without asserting on them is what these
+ * three do: they close the link. */
+static int n_bonus_calls;
+
+void sis_frame_hold(int32_t frames) { (void)frames; n_bonus_calls++; }
+void sis_level_enter(void) { n_bonus_calls++; }
 
 int main(void)
 {

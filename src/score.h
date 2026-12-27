@@ -74,6 +74,13 @@ void sis_num_place(int32_t col, int32_t row, int32_t mode);
  * $11B86 and $11FE6 in the attract sequencer and $115C4 in $11452. */
 void sis_scores_show(int32_t inserted);
 
+/* The bonus panel's blit requests, one per finished player. */
+extern struct bios_blit sis_bonus_blit;
+
+/* $118D2. The bonus panel between races: pay each finished player for
+ * the seconds left on the clock, and take the screen over to say so. */
+void sis_bonus_show(void);
+
 /* $28FA0. The same three longs read as words, and the same descriptor:
  * this is $28F62's twin with the GLYPH blitter in place of the word
  * one. Two call sites, the JSR in $28EB2 and a `movea.l #,a5` at

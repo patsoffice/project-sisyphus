@@ -17,6 +17,10 @@
 #include "romdata.h"
 #include "score.h"
 
+#include "pace.h"   /* sis_frame_hold, stubbed below */
+#include "setup.h"  /* sis_level_enter, with it */
+#include "sndcue.h" /* sis_sound_request, with it */
+
 /* WHY A HOST GROUP AT ALL, when the board oracle covers this routine's
  * one live path: because the shift is the body. Every call the game
  * makes carries an index of 0 or 1, so a board row cannot tell the
@@ -168,6 +172,27 @@ void sis_rom_286b0(uint32_t table, int32_t col, int32_t row, int32_t mode)
     p286_row = row;
     p286_mode = mode;
     n_286++;
+}
+
+/* $118D2'S THREE OUTSIDE CALLS, STUBBED AND NOT ASSERTED ON. The bonus
+ * panel landed in score.c beside the number printer it uses, and these
+ * three are what it reaches outside this file. Its own checks are
+ * tests/phosphor/diff_118d2.rhai, which plants the call on the board
+ * and steps over every callee: twelve vectors, and twenty-eight of
+ * thirty-two deliberate breakages fail them. There is no group for it
+ * here because the arms that would be worth writing are the palette
+ * passes, and this file's image stops at $1F000 where the palette is at
+ * $B00000. Recording the calls without asserting on them is what these
+ * three do: they close the link. */
+static int n_bonus_calls;
+
+void sis_frame_hold(int32_t frames) { (void)frames; n_bonus_calls++; }
+void sis_level_enter(void) { n_bonus_calls++; }
+int32_t sis_sound_request(int32_t cue)
+{
+    (void)cue;
+    n_bonus_calls++;
+    return 0;
 }
 
 static void reset(void)

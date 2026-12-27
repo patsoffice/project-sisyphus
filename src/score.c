@@ -13,6 +13,12 @@
 #include "romcall.h" /* sis_rom_1b4, the BIOS high score insert */
 #include "romdata.h" /* sis_awarddelta and sis_awardanim */
 
+/* What the bonus panel reaches. */
+#include "cpuops.h"  /* muls_w, for the clock's scale */
+#include "pace.h"    /* sis_frame_hold, the panel's forty frames */
+#include "setup.h"   /* sis_level_enter, the next race's terrain */
+#include "sndcue.h"  /* sis_sound_request, the race's own tune */
+
 /* THE BLIT WITNESS, which is why this is a variable and not a local:
  * bios_stage_blit records every request so a host vector can say what
  * was asked for, and on the cartridge it then makes the call. One
@@ -465,4 +471,164 @@ void sis_scores_show(int32_t inserted)
                       7, 0x1000);
         row = (int8_t)(row + 1);
     }
+}
+
+/* The bonus panel's two blits, witnessed for the host vectors the way
+ * sis_coin_blit witnesses the attract screen's. */
+struct bios_blit sis_bonus_blit;
+
+/* THE BONUS PANEL'S PALETTE WORDS, as $118DA and $11A76 write them.
+ * The panel takes the screen over for the length of a hold, so it
+ * darkens what the race was using and lights what the panel needs,
+ * then puts both back.
+ *
+ * WHICH WORDS THOSE ARE IS NOT A GUESS. Words 3, 7, 11 and 15 are the
+ * two pulse pairs players.h names: $26BEE walks the slow cursor into 3
+ * and 7, $26C78 walks the fast one into 11 and 15. The panel seizes
+ * the fast pair here exactly as $28AF2 does in countdown.c, which is
+ * the same two stores with the same two values. */
+#define BONUS_PAL_MARBLE0 0x00u  /* word 0 */
+#define BONUS_PAL_SLOW_A 0x06u   /* word 3, the slow pulse's first */
+#define BONUS_PAL_MARBLE1 0x08u  /* word 4 */
+#define BONUS_PAL_SLOW_B 0x0Eu   /* word 7, its second */
+#define BONUS_PAL_MARBLE2 0x10u  /* word 8 */
+#define BONUS_PAL_TEXT_A 0x12u   /* word 9 */
+#define BONUS_PAL_FAST_A 0x16u   /* word 11, the fast pulse's first */
+#define BONUS_PAL_MARBLE3 0x18u  /* word 12 */
+#define BONUS_PAL_TEXT_B 0x1Au   /* word 13 */
+#define BONUS_PAL_FAST_B 0x1Eu   /* word 15, its second */
+#define BONUS_PAL_TRIM 0x3Au     /* word 29 */
+
+/* $118D2, tagged for tools/audit.py (FUN_000118d2).
+ *
+ * THE BONUS PANEL BETWEEN RACES: darken the race's colors and light
+ * the panel's, blit "BONUS FOR" and "TIME LEFT:" for each player who
+ * finished, print the seconds left beside them, hold for forty
+ * frames, ring the level's tune, rebuild the terrain for the next
+ * race, and bank each printed figure into the score.
+ *
+ * THE TWO PALETTE PASSES ARE NOT INVERSES. The first clears words 0,
+ * 4, 8, 12 and 29 and sets 9 and 13 along with the fast pair; the
+ * second sets 0, 4, 8, 12 and 29 and clears 9 and 13, and the pair it
+ * sets is the SLOW one. Reading it as "undo the first" loses four of
+ * the fourteen stores, which is why they are spelled out twice.
+ *
+ * ONLY A FINISHED SLOT, IN BOTH WALKS. Status 3 is the whole test, so
+ * a player still rolling or waiting to join is skipped entire.
+ *
+ * THE FIGURE IS CARRIED BETWEEN THE WALKS, not re-read. Atari holds it
+ * in an eight-byte stack frame, two longs indexed by slot, and the
+ * second walk hands $28608 the same long the first printed: changing
+ * the clock in between cannot move the score, which diff_118d2.rhai
+ * pins as a vector. The array is sized to Atari's frame rather than
+ * to sis_nslots, so a third slot would write past it here exactly as
+ * it does there.
+ *
+ * THE CLAMP IS $63 AND THE SCALE IS $64, in that order, so the most
+ * any player can be paid is 9,900 and a clock of exactly 100 seconds
+ * pays 9,900 rather than 10,000. The compare is SIGNED, which is not
+ * decoration: a clock below zero is paid through, so -1 reaches the
+ * formatter as -100 rather than as the clamp.
+ *
+ * TWO WAYS OF WRITING THAT CLAMP CANNOT BE TOLD APART, and the teeth
+ * run is where that showed. `secs >= 99` and `secs > 99` both leave 99
+ * standing, because the value clamped to IS 99; and clamping the
+ * product at 9,900 instead of the input at 99 is the same function over
+ * every 16-bit input, negatives included. Neither mutation fails the
+ * differential and neither can: they are the same code. The thirty
+ * other breakages do fail it.
+ *
+ * NO BOARD ROW, FOR THE REASON THE HOLD GIVES. sis_frame_hold(0x28)
+ * puts forty frames inside this routine, so the effects oracle drops
+ * every probe as crossed and a cycle count would be the hold. The
+ * check is diff_118d2.rhai, which plants the call and steps over every
+ * callee; test_score.c stubs the three outside calls and asserts
+ * nothing about them, because the arms worth writing there are the
+ * palette passes and that file's image stops at $1F000. */
+void sis_bonus_show(void)
+{
+    int32_t paid[2];
+    struct sis_player_rec *p = &sis_slots[0];
+    const int16_t count = (int16_t)sis_nslots;
+    const uint8_t *col = SIS_AT(SIS_BONUSCOL_ADDR);
+    int16_t race;
+    int8_t i;
+
+    at_put16(SIS_PALETTE_ADDR + BONUS_PAL_MARBLE0, 0);
+    at_put16(SIS_PALETTE_ADDR + BONUS_PAL_MARBLE1, 0);
+    at_put16(SIS_PALETTE_ADDR + BONUS_PAL_TRIM, 0);
+    at_put16(SIS_PALETTE_ADDR + BONUS_PAL_MARBLE2, 0);
+    at_put16(SIS_PALETTE_ADDR + BONUS_PAL_MARBLE3, 0);
+    at_put16(SIS_PALETTE_ADDR + BONUS_PAL_TEXT_A, 0xAFFFu);
+    at_put16(SIS_PALETTE_ADDR + BONUS_PAL_TEXT_B, 0xAFFFu);
+    at_put16(SIS_PALETTE_ADDR + BONUS_PAL_FAST_A, 0xF00Fu);
+    at_put16(SIS_PALETTE_ADDR + BONUS_PAL_FAST_B, 0xAF00u);
+
+    for (i = 0; (int16_t)i != count; i = (int8_t)(i + 1), p++) {
+        int16_t secs;
+        uint16_t page;
+
+        if (p->status != 3u) {
+            continue;
+        }
+
+        p->flag_d8 = 0;
+        p->pulse_fast = 0xFF;
+        p->pulse_slow = 0;
+
+        /* Player 0's panel is at column 3 and player 1's at column 22,
+         * which is the whole of what the two descriptor chains differ
+         * in; the page word differs with them. */
+        page = (i == 0) ? 0x2000u : 0x2400u;
+        bios_stage_blit(&sis_bonus_blit, BIOS_BLIT_WORDS,
+                        (i == 0) ? SIS_BONUSPANEL_ADDR
+                                 : SIS_BONUSPANEL_ADDR + 0x18u,
+                        page);
+
+        secs = p->timer.secs;
+        if (secs > 99) {
+            secs = 99;
+        }
+        paid[(int16_t)i] = muls_w(secs, 100);
+
+        sis_num_print(paid[(int16_t)i], 0, (int32_t)(int8_t)col[(int16_t)i],
+                      4, 5, (int32_t)page);
+    }
+
+    sis_frame_hold(0x28);
+
+    /* $11A08 reads the race BEFORE the rebuild below can change it, and
+     * indexes the cue table by the race LESS ONE. $16AD6 reads the same
+     * table by the race itself, which is why sis_levelcue is seven
+     * longs and not six. */
+    race = (int16_t)sis_level;
+    sis_sound_request((int32_t)at_u32(SIS_LEVELCUE_ADDR
+                                      + 4u * (uint32_t)(race - 1)));
+
+    /* $11A1A: the sixth race has no terrain after it. THE ROM READS THE
+     * RACE AGAIN HERE, at $11A1C, rather than keeping the word it read
+     * at $119FC for the cue, so the gate asks a second time and the
+     * sound request between them is free to have moved it. */
+    if ((int16_t)sis_level < 6) {
+        sis_level_enter();
+    }
+
+    p = &sis_slots[0];
+    for (i = 0; (int16_t)i != count; i = (int8_t)(i + 1), p++) {
+        if (p->status != 3u) {
+            continue;
+        }
+        p->pulse_slow = 0xFF;
+        sis_score_add(p, paid[(int16_t)i]);
+    }
+
+    at_put16(SIS_PALETTE_ADDR + BONUS_PAL_MARBLE0, 0xAFFFu);
+    at_put16(SIS_PALETTE_ADDR + BONUS_PAL_MARBLE1, 0xAFFFu);
+    at_put16(SIS_PALETTE_ADDR + BONUS_PAL_TRIM, 0xAFFFu);
+    at_put16(SIS_PALETTE_ADDR + BONUS_PAL_SLOW_A, 0xF00Fu);
+    at_put16(SIS_PALETTE_ADDR + BONUS_PAL_SLOW_B, 0xAF00u);
+    at_put16(SIS_PALETTE_ADDR + BONUS_PAL_MARBLE2, 0xAFFFu);
+    at_put16(SIS_PALETTE_ADDR + BONUS_PAL_MARBLE3, 0xAFFFu);
+    at_put16(SIS_PALETTE_ADDR + BONUS_PAL_TEXT_A, 0);
+    at_put16(SIS_PALETTE_ADDR + BONUS_PAL_TEXT_B, 0);
 }
