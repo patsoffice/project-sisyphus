@@ -16,7 +16,14 @@
 // slot, so every case re-pokes the cursor, the flag,
 // mode, and count cells.
 
+// IT OPENS build/romset-mod. While this row was dormant it ran on the
+// stock machine --machine binds, so all five cases below compared
+// Atari's $132E0 with itself and would have passed whatever a port did.
+
 import "mach" as h;
+
+let m = open_lenient("marblemadness", "build/romset-mod");
+m.load_elf("build/rom3.elf");
 
 const TRAP = 0x400160;
 const STK = 0x401280;
@@ -124,4 +131,29 @@ if h::rd32(m, SLOT + 0x3E) != CUR + 8 {
 }
 print("flag ok");
 
-print("132e0 ok: advance, count, mode2, mode1, flag");
+// A DELAY OF ZERO AT THE END OF THE TABLE, which answers 0. Every case
+// above reaches the sentinel with a delay of 1 or 2, so a port that
+// answered 1 here would pass all five: the arm is $1332A, reached when
+// the `tst.w` before the decrement finds zero, and the decrement never
+// happens. It is the arm romcall.h described as answering 1, which is
+// how the case came to be written.
+zero_all(m);
+h::poke32(m, CUR, 0x14);
+h::poke32(m, CUR + 4, 0xFFFFFFFF);
+h::poke32(m, SLOT + 0x3E, CUR);
+h::poke32(m, C4A, 0x7A);
+h::poke32(m, SLOT + 0x4A, C4A);
+m.poke(0, SLOT + 0x1A, 1);
+h::poke16(m, SLOT + 0x1C, 0);
+if call_132e0(m, SLOT) != 0 {
+    throw "E6: want D0 0 on a zero delay";
+}
+if h::rd32(m, SLOT + 0x3E) != C4A {
+    throw "E6: want reload even so";
+}
+if h::rd16(m, SLOT + 0x1C) != 0 {
+    throw "E6: want the delay left alone";
+}
+print("zero delay ok");
+
+print("132e0 ok: advance, count, mode2, mode1, flag, zero delay");

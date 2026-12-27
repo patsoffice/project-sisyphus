@@ -233,6 +233,15 @@ let rows = [
         "from": 370, "args": [0x400018, 4],
     },
     #{
+        // $132E0, the frame-cursor step. Both its call sites are ports,
+        // so the shim is entered by nothing in attract and ab_cycles
+        // has no pair to make; planting is what is left. The record is
+        // drive record 0, which the snapshot has animating by this
+        // frame.
+        "name": "132E0", "at": 0x132E0, "shim": "rom3_132e0",
+        "from": 370, "args": [0x400A9C],
+    },
+    #{
         // $121B8, THE ROLLING SHELL, COSTED HERE BECAUSE NOTHING ELSE
         // CAN. Its row is barred from ab_sub and ab_cycles alike: the
         // game enters it only from a played session, so attract pairs

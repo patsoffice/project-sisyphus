@@ -97,6 +97,10 @@ void sis_drive_project(struct sis_drive_rec *rec);
  * record, at (0x20,SP) past the seven longs $13068 saves. */
 void sis_drive_step(struct sis_drive_rec *rec);
 
+/* $132E0: step the frame cursor, answering 1 when the sequence just
+ * ran out. See src/drive.c for the one path that answers 1. */
+int32_t sis_drive_advance(struct sis_drive_rec *rec);
+
 void sis_drive_tick(void);
 
 #endif /* SISYPHUS_DRIVE_H */

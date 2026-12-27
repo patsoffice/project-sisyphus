@@ -413,26 +413,6 @@ static inline void sis_rom_286ee(struct sis_timer *t, int32_t slot)
     SIS_ROM_FN(0x286EEu, void (*)(struct sis_timer *, int32_t))(t, slot);
 }
 
-/* $132E0, ADVANCE A DRIVE RECORD'S FRAME CURSOR AND SAY WHETHER THE
- * SEQUENCE IS SPENT. $131FE and $1328A push ONE long, the record, and
- * pop with `addq.l #0x8,SP` across the pair of calls they make with
- * $13334, which is the arity cross-check.
- *
- * THE ANSWER IS A FULL LONG. $1332C moves a byte into D0 and then
- * `ext.w`/`ext.l` widens it, so the `tst.l D0` both callers do tests a
- * value this routine wrote rather than a leftover high half.
- *
- * ONE STEP OR TWO, on draw_as: $132E4 advances by a long and $132EE
- * adds a second for any nonzero draw_as, which is how a record drawn
- * through the single-record pair walks its list twice as fast. On
- * reaching the $FFFFFFFF the cursor is reloaded from anim_a in mode 2
- * and anim_b otherwise, and the answer is 1 only when delay was already
- * zero or its last count has just run out. */
-static inline int32_t sis_rom_132e0(struct sis_drive_rec *rec)
-{
-    return SIS_ROM_FN(0x132E0u, int32_t (*)(struct sis_drive_rec *))(rec);
-}
-
 /* $1216A, AN ABSOLUTE VALUE ON A LONG: `move.l $4(SP),D0`, `bpl`,
  * `neg.l`. $1CF54 is its only call site in the ROM, measuring a fall
  * against a threshold, so like $1B5A6 and $1B5B4 it is declared here
@@ -548,7 +528,6 @@ void sis_rom_160d4(int32_t rec);
 void sis_rom_180be(void);
 void sis_rom_17346(int32_t from, int32_t to);
 void sis_rom_286ee(struct sis_timer *t, int32_t slot);
-int32_t sis_rom_132e0(struct sis_drive_rec *rec);
 int32_t sis_rom_1216a(int32_t v);
 int32_t sis_rom_1b5a6(int32_t v);
 int32_t sis_rom_1b5b4(int32_t v);

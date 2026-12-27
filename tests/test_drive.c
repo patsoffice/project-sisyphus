@@ -84,13 +84,6 @@ void sis_script_run(struct sis_drive_rec *rec)
     assert(0);
 }
 
-int32_t sis_rom_132e0(struct sis_drive_rec *rec)
-{
-    (void)rec;
-    assert(0);
-    return 0;
-}
-
 /* $13A98, THE GAME'S ONLY RANDOM, stubbed because sis_drive_scroll's
  * roll arm calls it. No group here drives that arm: it reads the spawn
  * lists through $1DEC0, which is cartridge ROM well past the end of

@@ -668,6 +668,15 @@ __attribute__((section(".rom3_shim"))) void rom3_1c676(void)
  * is what `candidates` means by PARTIAL on this routine, and it is
  * also why the port has to be right for a player slot and not only
  * for the two marble records. */
+/* $132E0, the frame-cursor step. */
+int32_t rom3_132e0(struct sis_drive_rec *rec);
+
+__attribute__((section(".rom3_shim")))
+int32_t rom3_132e0(struct sis_drive_rec *rec)
+{
+    return sis_drive_advance(rec);
+}
+
 /* $12D6E, the free-record scan. THE SENTINEL IS MADE HERE: the port
  * answers NULL and the ROM answers -1, and an address and a failure
  * share D0, so every ROM caller compares the long against -1. All

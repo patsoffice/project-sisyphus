@@ -550,7 +550,7 @@ void sis_drive_step(struct sis_drive_rec *rec)
                 rec->pos_x.all = rec->pos_x.all + rec->vel_x.all;
                 rec->pos_y.all = rec->pos_y.all + rec->vel_y.all;
                 sis_drive_project(rec);
-                if (sis_rom_132e0(rec) != 0) {
+                if (sis_drive_advance(rec) != 0) {
                     sis_script_run(rec);
                 }
             } else {
@@ -587,7 +587,7 @@ void sis_drive_step(struct sis_drive_rec *rec)
                     sis_ram_45c = (int16_t)muls_w((int16_t)step, 0x90);
                 }
                 sis_drive_project(rec);
-                if (sis_rom_132e0(rec) != 0) {
+                if (sis_drive_advance(rec) != 0) {
                     sis_script_run(rec);
                 }
             } else {
@@ -684,4 +684,52 @@ void sis_drive_tick(void)
     for (i = 0; i != (int8_t)SIS_DRIVEREC_COUNT; i++) {
         sis_drive_step(&sis_driverec[i]);
     }
+}
+
+/* $132E0, tagged for tools/audit.py (FUN_000132e0).
+ *
+ * ADVANCE THE FRAME CURSOR AND SAY WHETHER THE SEQUENCE IS SPENT.
+ * anim points into a table of frame pointers, so a step is four bytes,
+ * and a record with draw_as set takes two: that is how a record drawn
+ * through the single-record pair walks its list at twice the rate.
+ *
+ * $FFFFFFFF ENDS THE TABLE and the reload is chosen on mode: 2 takes
+ * anim_a and everything else anim_b. The reload happens before the
+ * delay is touched, so a spent sequence restarts whatever the delay
+ * then decides.
+ *
+ * THE ANSWER IS 1 ON ONE PATH ONLY: the table ended AND the delay was
+ * already counting AND this call took its last count. A delay of zero
+ * answers 0, which is the $1332A arm and is easy to get backwards,
+ * romcall.h having described it as answering 1. The differential has a
+ * case for it.
+ *
+ * D1 IS A BYTE WIDENED TWICE. $1332C moves it into D0 and sign-extends
+ * through word to long, so both callers' `tst.l D0` reads a value this
+ * routine wrote rather than a leftover high half.
+ */
+int32_t sis_drive_advance(struct sis_drive_rec *rec)
+{
+    int32_t spent = 0;
+
+    rec->anim += 4u;
+    if (rec->draw_as != 0u) {
+        rec->anim += 4u;
+    }
+
+    if (at_u32(rec->anim) == 0xFFFFFFFFu) {
+        spent = 1;
+        rec->anim = (rec->mode == 2u) ? rec->anim_a : rec->anim_b;
+
+        if (rec->delay == 0) {
+            spent = 0;
+        } else {
+            rec->delay--;
+            if (rec->delay != 0) {
+                spent = 0;
+            }
+        }
+    }
+
+    return spent;
 }
