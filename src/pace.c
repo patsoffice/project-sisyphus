@@ -322,3 +322,46 @@ void sis_frame_service(void)
         sis_display_build();
     }
 }
+
+/* $10116, tagged for tools/audit.py (FUN_00010116).
+ *
+ * THE VBLANK HANDLER, which is to say the thing that calls
+ * sis_frame_service above. It ends in `rte`, not `rts`, and it is
+ * reached through a pointer at $10006 rather than by any call: nothing
+ * in the ROM names this address, so substitute.py has no operand to
+ * rewrite and the entry JMP is the whole mechanism.
+ *
+ * ORDER, AND WHY THE ACK IS FIRST. `clr.w` on sis_vblank_ack clears the
+ * latch, so the hardware is released before any of the frame's work
+ * runs rather than after it. Then the two pacer bytes, then the
+ * service, then the stack mark.
+ *
+ * THE STACK MARK IS ALLOWED TO DISAGREE WITH ATARI'S. $400440 keeps the
+ * deepest SP ever seen, and sis_stackfloor's cell note has the xref
+ * that matters: nothing reads it. Our interrupt frame is not Atari's
+ * four saved longs, so the numbers differ and must; what the
+ * differential pins is the rule, that SP is stored when and only when
+ * it is below the mark. Reading SP needs one asm statement because C
+ * has no name for it - __builtin_frame_address is the frame pointer,
+ * which is a different thing and would be wrong here.
+ *
+ * GCC OWNS THE PROLOGUE. `interrupt_handler` emits the `rte` and saves
+ * whatever the body clobbers, which is why Atari's explicit
+ * `movem.l {A1 A0 D1 D0}` has no counterpart below: writing one would
+ * save those registers twice. */
+__attribute__((interrupt_handler)) void sis_vblank_isr(void)
+{
+    uint32_t sp;
+
+    at_put16(SIS_VBLANK_ACK_ADDR, 0);
+
+    sis_tick[0] = (uint8_t)(sis_tick[0] + 1u);
+    sis_slip = (uint8_t)(sis_slip + 1u);
+
+    sis_frame_service();
+
+    __asm__ __volatile__ ("move.l %%sp,%0" : "=d" (sp));
+    if (sp < sis_stackfloor) {
+        sis_stackfloor = sp;
+    }
+}

@@ -55,6 +55,14 @@ RETIRED_RE = re.compile(rf"^\s*\$({NAME}) retired: ")
 # A row NOTHING ENTERS, which both gates skip rather than only check-sub:
 # a retired routine is still costed, an unreachable one cannot be.
 UNREACH_RE = re.compile(rf"^\s*\$({NAME}) unreachable: ")
+# A THIRD REASON A ROW CARRIES NO RATIO, and the distinction is the
+# point: `unreachable` says nothing enters the routine, and $10116 is
+# entered every frame. It is entered by the CPU rather than by a call,
+# and leaves through `rte`, so a paired call never returns. Folding it
+# into `unreachable` would have silenced check-cycles with a reason that
+# is false, which is why it gets its own pattern here and its own line
+# in the gate.
+UNCALLABLE_RE = re.compile(rf"^\s*\$({NAME}) uncallable: ")
 
 # A ROW WHOSE ROUTINE IS NOT IN THE IMAGE. Distinct from retired and
 # unreachable, which are statements about the routine; this is a
@@ -191,7 +199,14 @@ def report_cycles(expect, logs):
         for line in logs.get(name, []):
             m = CYC_RE.match(line)
             b = BODY_RE.match(line)
-            u = UNREACH_RE.match(line)
+            # TWO REASONS A ROW CARRIES NO RATIO, matched together
+            # because they are handled identically: both are reported
+            # and both print the line the script wrote. They are
+            # separate PATTERNS because they are separate claims about
+            # the routine, which is the whole point of adding the
+            # second; they are one BRANCH because the handling has
+            # never differed.
+            u = UNREACH_RE.match(line) or UNCALLABLE_RE.match(line)
             s = NOTSUB_RE.match(line)
             if m and m.group(1).upper() == name:
                 seen.append("$" + name)
@@ -202,7 +217,8 @@ def report_cycles(expect, logs):
                     worst_name = "$" + name
             elif u and u.group(1).upper() == name:
                 # Counted as reported so the completeness check passes,
-                # but it contributes no ratio: there is nothing to cost.
+                # but it contributes no ratio: either nothing enters the
+                # routine, or nothing can CALL it and come back.
                 seen.append("$" + name)
                 print(line)
             elif s and s.group(1).upper() == name:

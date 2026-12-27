@@ -1128,6 +1128,36 @@ CELLS = [
         "so there was never anything for a caller to choose.",
     ),
     (
+        "sis_vblank_ack",
+        0x8A0000,
+        2,
+        HARD,
+        "THE VBLANK LATCH. $10116 opens with `clr.w $8A0000` and that is "
+        "the acknowledge: like sis_watchdog above, any access clears it "
+        "and the value written means nothing. src/crt0.S has written it "
+        "literally since before this cell existed, in the harness's own "
+        "_vblank, with the comment `ack VBLANK: any access clears the "
+        "latch`; that is a hand-written .S file which includes no header "
+        "and so cannot take the name, and the duplication is left rather "
+        "than papered over. Board-fixed.",
+    ),
+    (
+        "sis_stackfloor",
+        0x400440,
+        4,
+        RAM,
+        "THE DEEPEST SP EVER SEEN, AND NOTHING READS IT. $10116 compares "
+        "SP against it after the frame service returns and stores SP when "
+        "SP is lower; $100B0 seeds it with SP itself at boot. Those are "
+        "its only two writers and the handler's own compare is its only "
+        "reader, so the figure it accumulates is consumed by no code at "
+        "all: it is there for somebody with a debugger. That is what "
+        "makes it safe for our port to disagree with Atari's value, our "
+        "interrupt frame being a different size, and it is why the "
+        "differential pins the RULE - written only when SP is below it - "
+        "instead of the number.",
+    ),
+    (
         "sis_trackball",
         0xF20000,
         8,
@@ -4665,6 +4695,10 @@ CELL_VARS = {
     "sis_bios_hirec": ("rec", "struct sis_hiscore_rec"),
     "sis_deadman_stall": ("i8",),
     "sis_slip": ("u8",),
+    # An ADDRESS held as a long, compared against SP and replaced by it,
+    # so unsigned: $100B0 seeds it from SP and every value it ever holds
+    # is a stack pointer in cart RAM.
+    "sis_stackfloor": ("u32",),
     "sis_ram_3e4": ("u8",),
     # A LONG, which the cell note above already argued: $26978 is
     # `eor.l #1,(A5)` on it and $177F8 reads the whole long to index

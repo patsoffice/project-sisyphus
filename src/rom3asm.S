@@ -53,3 +53,31 @@ rom3_13a98:
                                   | half, big-endian: high word at 0(%sp)
     move.l (%sp)+,%d0             | caller's high word : our answer
     rts
+
+| $10116, THE VBLANK HANDLER, is a shim that is only a jump.
+|
+| Every other entry in this image is a function the ROM calls and
+| returns from. This one the CPU ENTERS with an exception frame already
+| pushed, and it has to leave through `rte`. The handler itself is C,
+| sis_vblank_isr in src/pace.c, carrying GCC's `interrupt_handler`
+| attribute so that GCC writes the register saves and the `rte`.
+|
+| SO WHY A THUNK AT ALL, rather than letting the entry JMP land on the C
+| function directly? Because the redirect is discovered by `nm` looking
+| for a symbol spelled rom3_<address>, and the address it records is
+| that symbol's own. Naming the C function rom3_10116 would satisfy the
+| tooling and lose the readable name; aliasing is a second symbol at one
+| address, which reads as a trick at the point where somebody is trying
+| to understand an interrupt path. A jump is six bytes and about twelve
+| cycles once a frame, and it says what is happening.
+|
+| NAME THE EDIT THAT MAKES THIS FAIL: point the jump somewhere else, or
+| change it to `jsr`. The first breaks every frame, and the second
+| returns through `rts` with an exception frame still on the stack,
+| which the differential's own first vector catches.
+
+    .section .rom3_shim,"ax",@progbits
+    .align 2
+    .global rom3_10116
+rom3_10116:
+    jmp sis_vblank_isr

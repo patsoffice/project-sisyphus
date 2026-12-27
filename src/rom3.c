@@ -659,6 +659,12 @@ __attribute__((section(".rom3_shim"))) void rom3_1c676(void)
     sis_support_scan();
 }
 
+/* $10116: the VBLANK handler. NO SHIM WRAPPER AND NO `jsr`. Every
+ * other entry here is a function the harness calls; this one is
+ * entered by the CPU with an exception frame on the stack and has to
+ * leave through `rte`, so the entry JMP must land on the handler
+ * itself. A wrapper would return through `rts` into nothing. */
+
 /* $11AC2: no arguments, no answer. A block copy from ROM to RAM. */
 void rom3_11ac2(void);
 

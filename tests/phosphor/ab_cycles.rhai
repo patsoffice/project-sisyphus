@@ -382,6 +382,25 @@ for r in ROUTINES {
               "port symbol is entered once its caller is substituted");
         continue;
     }
+    // UNCALLABLE, WHICH IS A THIRD THING AGAIN. The row above is for a
+    // routine nothing enters. This is for one that IS entered, every
+    // frame, but never by a CALL: $10116 is the VBLANK handler and
+    // leaves through `rte`, which pops a format-0 exception frame
+    // rather than a return address. A paired call to it does not come
+    // back, and this gate's own answer was to spend 400,000 cycles
+    // waiting before saying so.
+    //
+    // It is kept apart from `unreachable` rather than folded into it
+    // because that key states a reason - the caller was substituted -
+    // which is false here, and a false reason that happens to silence a
+    // gate is worse than a noisy gate. NAME THE EDIT THAT MAKES THIS
+    // FAIL: take `uncallable` off the row and check-cycles hangs out
+    // its 400,000 cycles and fails, which is exactly how it was found.
+    if r.uncallable == true {
+        print("  $" + r.name + " uncallable: it leaves through `rte`, so " +
+              "no paired call returns and there is nothing to cost");
+        continue;
+    }
     // The shim, unless the row names a symbol to watch instead: once a
     // routine's caller is substituted too, its shim is no longer the
     // entry anyone reaches and the port symbol is. ab_sub.rhai carries

@@ -1950,9 +1950,57 @@ fn routines(AT, LEN) {
         // ENTRY depends on state, and this one's entry is the
         // interrupt.
         "abtest": false,
+        "uncallable": true,
+        "name": "10116",
+        "control": 0x10116,
+        "port": "sis_vblank_isr",
+        "nargs": 0,
+        "inputs": [],
+        "outputs": [],
+        "after": [],
+        "warmup": 600,
+        "answer": false
+    },
+    #{
+        // $10116 is the VBLANK HANDLER ITSELF, and neither board gate
+        // can take it, for two separate reasons either of which would
+        // be enough.
+        //
+        // IT ENDS IN `rte`. Both ab_sub and check-effects PLANT a call:
+        // they push a return address and let the routine come back
+        // through `rts`. An `rte` pops a whole format-0 exception frame
+        // instead, so a planted call either faults or returns to
+        // whatever the status word and format word happened to be. The
+        // differential stages that frame by hand, which is the only way
+        // in, and is therefore the gate that covers this routine.
+        //
+        // AND ITS LOW-WATER MARK IS ALLOWED TO DIFFER. $400440 holds
+        // the deepest SP ever seen; Atari pushes four longs by hand and
+        // GCC's `interrupt_handler` pushes whatever our body clobbers,
+        // so the two images record different numbers from the same
+        // frame. That is not a divergence to be fixed: the cell is
+        // written by this handler and by boot, and read by nothing but
+        // this handler's own compare, so no behavior anywhere depends
+        // on the figure. A write-comparing oracle would report it every
+        // frame regardless, which is the second reason there is no row
+        // here to report it.
+        //
+        // WHAT COVERS IT INSTEAD is diff_10116 at 16 vectors, including
+        // a write watch that pins the acknowledge to $8A0000, the order
+        // of the two pacer bumps against the service that reads them,
+        // and the mark's comparison boundary measured against the
+        // handler's own frame rather than against Atari's four longs.
+        "abtest": false,
         "name": "28788",
         "control": 0x28788,
-        "port": "sis_frame_service",
+        // WATCHED, NOT SHIMMED, SINCE $10116 LANDED. The vblank handler
+        // was this routine's only caller and is now our own C, which
+        // calls sis_frame_service directly: rom3_28788's entry patch is
+        // never taken any more and a `port` row here reported that the
+        // substituted set never reached the shim. That is the same
+        // collapse this routine caused in three rows below when it was
+        // substituted, arriving one level up.
+        "watch": "sis_frame_service",
         "nargs": 0,
         "inputs": [[AT.sis_frame_latch, 1], [AT.sis_pageword, 2]],
         "outputs": [],
