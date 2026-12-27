@@ -699,7 +699,11 @@ fn routines(AT, LEN) {
         // than it is. The two arguments ARE the inputs.
         "name": "25E7C",
         "control": 0x25E7C,
-        "port": "sis_actor_drag",
+        /* WATCHED, NOT PORTED, since $121B8 was substituted: the shell
+         * is C now and calls this directly, so rom3_25e7c is
+         * never entered and a `port` row reports the substituted set as
+         * never having reached it. */
+        "watch": "sis_actor_drag",
         "nargs": 2,
         "inputs": [],
         "outputs": [],
@@ -735,7 +739,11 @@ fn routines(AT, LEN) {
         // the level word because it picks 4 candidates or 2.
         "name": "1BC88",
         "control": 0x1BC88,
-        "port": "sis_marble_bump",
+        /* WATCHED, NOT PORTED, since $121B8 was substituted: the shell
+         * is C now and calls this directly, so rom3_1bc88 is
+         * never entered and a `port` row reports the substituted set as
+         * never having reached it. */
+        "watch": "sis_marble_bump",
         "nargs": 1,
         "inputs": [[AT.sis_level, 2], [AT.sis_pub_x, 2],
                    [AT.sis_pub_y, 2],
@@ -1148,6 +1156,13 @@ fn routines(AT, LEN) {
                   [AT.sis_tile_x, 2], [AT.sis_tile_y, 2]],
         "abtest": false,
         "warmup": 500,
+        /* UNREACHABLE SINCE $121B8 WAS SUBSTITUTED, measured rather
+         * than assumed: a read watch on $1BAB2 over frames 300-420 of
+         * attract fires zero times now, where the shell's chain was
+         * the only thing entering it. The cost moved to
+         * cycles_planted.rhai, which plants the call and so does not
+         * depend on the game entering it at all. */
+        "unreachable": true,
         "answer": false
     },
     #{
@@ -1700,7 +1715,11 @@ fn routines(AT, LEN) {
         // later reading of 1.31x means somebody rolled it back up.
         "name": "1C676",
         "control": 0x1C676,
-        "port": "sis_support_scan",
+        /* WATCHED, NOT PORTED, since $121B8 was substituted: the shell
+         * is C now and calls this directly, so rom3_1c676 is never
+         * entered and a `port` row reports the substituted set as never
+         * having reached it. */
+        "watch": "sis_support_scan",
         "nargs": 0,
         // IT MUTATES ITS OWN OUTPUT, which is $28C38's lesson reached
         // from a different direction: the final pass is a read-modify-
@@ -1848,6 +1867,13 @@ fn routines(AT, LEN) {
         "after": [[AT.sis_gdelta_0, 4]],
         "abtest": false,
         "warmup": 370,
+        /* UNREACHABLE SINCE $121B8 WAS SUBSTITUTED, measured rather
+         * than assumed: a read watch on $1CC62 over frames 300-420 of
+         * attract fires zero times now, where the shell's chain was
+         * the only thing entering it. The cost moved to
+         * cycles_planted.rhai, which plants the call and so does not
+         * depend on the game entering it at all. */
+        "unreachable": true,
         // D0 is the height, and it is the whole point of the routine.
         "answer": true
     },
@@ -4172,6 +4198,13 @@ fn routines(AT, LEN) {
         // by $1B8B6, which is the first real bounce in attract.
         "abtest": false,
         "warmup": 555,
+        /* UNREACHABLE SINCE $121B8 WAS SUBSTITUTED, measured rather
+         * than assumed: a read watch on $1B5C2 over frames 300-420 of
+         * attract fires zero times now, where the shell's chain was
+         * the only thing entering it. The cost moved to
+         * cycles_planted.rhai, which plants the call and so does not
+         * depend on the game entering it at all. */
+        "unreachable": true,
         "answer": false
     }
     // $1BBAA HAS NO ROW, and a row was written and then removed

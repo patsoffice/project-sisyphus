@@ -148,7 +148,26 @@ struct sis_player_rec {
      * history being dropped without disturbing where the record
      * currently is. */
     union sis_screenpos trail[3]; /* +$1E..$29 */
-    uint8_t res_2A[8];       /* +$2A..$31 */
+    /* +$2A, THE HEIGHT A FALL IS MEASURED FROM, and two routines
+     * together are the evidence. $253BC copies +$14 into it while
+     * support_state is zero, so it tracks the ground under the marble
+     * for as long as the marble has support. $121B8 then reads it
+     * twice and only while support_state is 2: once to end the fall,
+     * `+$2A - +$14 > $800000` being far enough to lose the marble, and
+     * once on landing, where `|+$2A - ground| >> $F` is the argument
+     * to $25C74. Written while supported and read while falling is the
+     * whole of what it is. */
+    union sis_fixed fall_from; /* +$2A */
+    /* +$2E AND +$30, THE TILE THE FALL STARTED OVER. $121B8 writes the
+     * pair from sis_tile_x and sis_tile_y in the same breath as it
+     * sets support_state to 2, which is the one moment a fall begins.
+     *
+     * NO READER IS NAMED HERE because this work did not find one; the
+     * offsets are named for what writes them and when, which is more
+     * than res_2A[8] said and less than a purpose they have not been
+     * shown to have. */
+    int16_t fall_tile_x;     /* +$2E */
+    int16_t fall_tile_y;     /* +$30 */
     /* WHERE THE MARBLE LAST WAS, IN TILES, and the origin $2637A
      * measures its spawn-point search from.
      *

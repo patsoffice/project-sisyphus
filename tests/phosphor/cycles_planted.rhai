@@ -233,6 +233,43 @@ let rows = [
         "from": 370, "args": [0x400018, 4],
     },
     #{
+        // $121B8, THE ROLLING SHELL, COSTED HERE BECAUSE NOTHING ELSE
+        // CAN. Its row is barred from ab_sub and ab_cycles alike: the
+        // game enters it only from a played session, so attract pairs
+        // no calls at all, and oracle_effects.rhai says in its own
+        // words that this routine must not have a row of its own there.
+        // Planting is what is left, and it costs the whole chain of 28
+        // calls rather than a shim, which is the number that matters.
+        "name": "121B8", "at": 0x121B8, "shim": "rom3_121b8",
+        "from": 370, "args": [0x400018],
+    },
+    #{
+        // $1BAB2, THE TERRAIN QUERY, and $1CC62 and $1B5C2 below it.
+        // All three were costed by ab_cycles until $121B8 was
+        // substituted, and all three stopped being entered the moment
+        // it was: a read watch on each over frames 300-420 of attract
+        // fires zero times now. The shell's chain was the only thing
+        // reaching their ROM entries, because every other caller is a
+        // port already and a port calls a port directly.
+        //
+        // Planting is the same answer $1BB50 below got for the same
+        // reason, one level down: it does not ask the game to enter
+        // the routine, so a caller going to C cannot silence it.
+        "name": "1BAB2", "at": 0x1BAB2, "shim": "rom3_1bab2",
+        "from": 370, "args": [0x400018],
+    },
+    #{
+        // Sub-op 0, which is what $121B8 pushes with `clr.l -(SP)`:
+        // the arm that answers from the cache rather than rebuilding
+        // it. Costing the rebuild would report a different routine.
+        "name": "1CC62", "at": 0x1CC62, "shim": "rom3_1cc62",
+        "from": 370, "args": [0],
+    },
+    #{
+        "name": "1B5C2", "at": 0x1B5C2, "shim": "rom3_1b5c2",
+        "from": 555, "args": [0x400018],
+    },
+    #{
         // $1BB50, the quantize. COSTED HERE AND NOT BY ab_cycles
         // because its caller $1BAB2 is substituted: in ROM3 that caller
         // reaches sis_quantize as a C call inside one file and never

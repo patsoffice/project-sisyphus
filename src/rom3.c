@@ -35,6 +35,7 @@
 #include "heightfield.h"
 #include "proximity.h"
 #include "region.h"
+#include "roll.h"
 #include "setup.h"
 #include "sight.h"
 #include "acid.h"
@@ -657,6 +658,20 @@ void rom3_1c676(void);
 __attribute__((section(".rom3_shim"))) void rom3_1c676(void)
 {
     sis_support_scan();
+}
+
+/* $121B8: one long, the record. THE OTHER FOUR CALL SITES ARE
+ * COMPUTED - $253EC loads the address into A4 and does `jsr (A4)` at
+ * four places - so substitute.py rewrites the one direct operand in
+ * $158F6 and those four arrive through this entry patch instead. That
+ * is what `candidates` means by PARTIAL on this routine, and it is
+ * also why the port has to be right for a player slot and not only
+ * for the two marble records. */
+void rom3_121b8(int32_t rec);
+
+__attribute__((section(".rom3_shim"))) void rom3_121b8(int32_t rec)
+{
+    sis_roll_frame((struct sis_player_rec *)(void *)SIS_AT(rec));
 }
 
 /* $10116: the VBLANK handler. NO SHIM WRAPPER AND NO `jsr`. Every

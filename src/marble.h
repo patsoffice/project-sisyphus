@@ -23,6 +23,13 @@ void sis_marble_spawn(int32_t from, int32_t to);
  * either the status-2 chain or the common tail of three. $158CC is the
  * only call site and hands it each record in turn. */
 void sis_marble_dispatch(struct sis_marble_rec *rec);
+
+/* $121B8. ONE RECORD'S FRAME, and it takes a PLAYER record rather
+ * than a marble one: $253EC reaches it with a player slot at four
+ * computed call sites, and it tests the pointer against both slots
+ * itself. $158F6 passes a marble record cast to this type, which is
+ * what it already does for three other callees. */
+struct sis_player_rec;
 void sis_marble_walk(void);
 
 /* $1599A. No arguments. The address of a marble record not in play, or

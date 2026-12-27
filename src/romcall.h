@@ -117,6 +117,45 @@ static inline int32_t sis_rom_23c(int32_t sound)
     return SIS_ROM_FN(0x23Cu, int32_t (*)(int32_t))(sound);
 }
 
+/* THE FIVE $121B8 STILL REACHES. Its port closed twenty-two call
+ * boundaries and opened these, which is the shape of substituting a
+ * hub: every callee that was already ours stops being an entry patch
+ * and these five become new ones.
+ *
+ * $12886 is the screen-edge correction, handed the record alone.
+ * $29CCE is the walk over the $400A9C table. $160F6 takes the record
+ * AND the ground long $1CC62 just answered, the only two-argument one
+ * of the five. $18A1E is handed a HUD RECORD rather than a player
+ * record, which is why its argument is spelled from sis_hudrec at the
+ * call site. $1706C is the tail's last ROM call.
+ *
+ * All five discard their answers at the call site, so all five are
+ * void here rather than guessing a return type from a register. */
+static inline void sis_rom_12886(int32_t rec)
+{
+    SIS_ROM_FN(0x12886u, void (*)(int32_t))(rec);
+}
+
+static inline void sis_rom_29cce(int32_t rec)
+{
+    SIS_ROM_FN(0x29CCEu, void (*)(int32_t))(rec);
+}
+
+static inline void sis_rom_160f6(int32_t rec, int32_t ground)
+{
+    SIS_ROM_FN(0x160F6u, void (*)(int32_t, int32_t))(rec, ground);
+}
+
+static inline void sis_rom_18a1e(int32_t hud)
+{
+    SIS_ROM_FN(0x18A1Eu, void (*)(int32_t))(hud);
+}
+
+static inline void sis_rom_1706c(int32_t rec)
+{
+    SIS_ROM_FN(0x1706Cu, void (*)(int32_t))(rec);
+}
+
 /* $1B4, the BIOS high score insert, which $11AD8 calls once per entry.
  * It lands at $428E: for a rank under ten it packs the record's long
  * score into three bytes, folds its three initials into a base-40 word
@@ -371,11 +410,6 @@ static inline void sis_rom_253bc(int32_t rec)
     SIS_ROM_FN(0x253BCu, void (*)(int32_t))(rec);
 }
 
-static inline void sis_rom_121b8(int32_t rec)
-{
-    SIS_ROM_FN(0x121B8u, void (*)(int32_t))(rec);
-}
-
 /* $12D6E, THE FIRST-FREE DRIVE RECORD SCAN. No arguments, and it
  * answers the RECORD'S ADDRESS in D0 or -1 when all 25 are busy, which
  * is why the sentinel is compared as a long rather than tested for
@@ -538,11 +572,15 @@ void sis_rom_1464a(void);
 void sis_rom_11452(void);
 void sis_rom_1101e(void);
 void sis_rom_2ffb8(int32_t bank);
+void sis_rom_12886(int32_t rec);
+void sis_rom_29cce(int32_t rec);
+void sis_rom_160f6(int32_t rec, int32_t ground);
+void sis_rom_18a1e(int32_t hud);
+void sis_rom_1706c(int32_t rec);
 void sis_rom_2ff28(int32_t bank);
 void sis_rom_1a41e(void);
 void sis_rom_160d4(int32_t rec);
 void sis_rom_253bc(int32_t rec);
-void sis_rom_121b8(int32_t rec);
 void sis_rom_180be(void);
 void sis_rom_17346(int32_t from, int32_t to);
 void sis_rom_286ee(struct sis_timer *t, int32_t slot);

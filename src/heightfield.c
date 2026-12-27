@@ -1463,7 +1463,7 @@ int32_t sis_plane_hit(struct sis_player_rec *rec,
                 if ((int32_t)mb < 0x400) {
                     if (rec->support_state == 2u
                         && sis_rom_1216a((int32_t)(rec->ground.all
-                                                   - rd_be32(&rec->res_2A[0])))
+                                                   - rec->fall_from.all))
                            > 0x100000) {
                         sis_15884();
                         sis_sound_request(0x46);

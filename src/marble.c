@@ -20,6 +20,7 @@
 #include "sight.h"  /* sis_gate, $158F6's third tail call */
 #include "anim.h"   /* sis_anim_step, its status-2 head */
 #include "speed.h"  /* sis_roll_steer, $15984 in its tail */
+#include "roll.h"  /* sis_roll_frame, the shell the dispatch tail-calls */
 
 /* A spawn entry, eight bytes, as sis_marbspawn's per-level lists hold
  * them. $FF in the first byte ends a list. */
@@ -334,7 +335,7 @@ void sis_marble_dispatch(struct sis_marble_rec *rec)
 
     sis_rom_253bc((int32_t)SIS_OFF(rec));
     sis_roll_steer(rec);
-    sis_rom_121b8((int32_t)SIS_OFF(rec));
+    sis_roll_frame((struct sis_player_rec *)(void *)rec);
 }
 
 /* $158CC, tagged for tools/audit.py (FUN_000158cc).
