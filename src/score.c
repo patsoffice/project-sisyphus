@@ -597,10 +597,13 @@ void sis_bonus_show(void)
 
     sis_frame_hold(0x28);
 
-    /* $11A08 reads the race BEFORE the rebuild below can change it, and
-     * indexes the cue table by the race LESS ONE. $16AD6 reads the same
-     * table by the race itself, which is why sis_levelcue is seven
-     * longs and not six. */
+    /* THE LEVEL WORD HAS ALREADY ADVANCED when this routine runs, which
+     * is what makes the minus one right rather than an off-by-one:
+     * $1137A is `addq.w #1,($400394)` and $11380 is the call. So the
+     * word names the race about to start, zero based, the cue is the
+     * race just FINISHED, and the gate below asks whether a seventh
+     * race exists. $16AD6 reads the same table by the word itself,
+     * which is why sis_levelcue is seven longs and not six. */
     race = (int16_t)sis_level;
     sis_sound_request((int32_t)at_u32(SIS_LEVELCUE_ADDR
                                       + 4u * (uint32_t)(race - 1)));
