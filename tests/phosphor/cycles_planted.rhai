@@ -233,6 +233,16 @@ let rows = [
         "from": 370, "args": [0x400018, 4],
     },
     #{
+        // $286B0, the string printer. Its one call site is a port, so
+        // the shim is entered by nothing and ab_cycles has no pair to
+        // make. The arguments are score.c's own: the "HIGH ROLLER"
+        // pointer cell in ROM, column $F, row 9, mode $1400. The
+        // descriptor's buffer pointer is whatever $28580 wrote at
+        // init, which is what the live routine reads too.
+        "name": "286B0", "at": 0x286B0, "shim": "rom3_286b0",
+        "from": 370, "args": [0x22EA2, 0x0F, 9, 0x1400],
+    },
+    #{
         // $132E0, the frame-cursor step. Both its call sites are ports,
         // so the shim is entered by nothing in attract and ab_cycles
         // has no pair to make; planting is what is left. The record is

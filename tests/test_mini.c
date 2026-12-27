@@ -31,6 +31,7 @@
 #include "romdata.h"  /* sis_stepx and sis_stepy, the headings $19976 reads */
 #include "bios.h"     /* for the three BIOS stubs' prototypes */
 #include "score.h"
+#include "text.h"  /* sis_print_string, stubbed below */
 #include "sndcue.h"
 
 #include "pace.h"   /* sis_frame_hold, stubbed below */
@@ -364,7 +365,8 @@ uint32_t bios_hiscore(uint32_t ctl, uint32_t rec, int32_t index)
     return rec;
 }
 
-void sis_rom_286b0(uint32_t table, int32_t col, int32_t row, int32_t mode)
+void sis_print_string(uint32_t table, int32_t col, int32_t row,
+                      int32_t mode)
 {
     (void)table;
     (void)col;

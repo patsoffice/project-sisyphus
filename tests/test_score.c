@@ -16,6 +16,7 @@
 #include "romcall.h" /* for sis_rom_1b4's */
 #include "romdata.h"
 #include "score.h"
+#include "text.h"  /* sis_print_string, stubbed below */
 
 #include "pace.h"   /* sis_frame_hold, stubbed below */
 #include "setup.h"  /* sis_level_enter, with it */
@@ -165,7 +166,8 @@ static int32_t p286_mode;
 static uint32_t p286_table;
 static int n_286;
 
-void sis_rom_286b0(uint32_t table, int32_t col, int32_t row, int32_t mode)
+void sis_print_string(uint32_t table, int32_t col, int32_t row,
+                      int32_t mode)
 {
     p286_table = table;
     p286_col = col;

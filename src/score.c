@@ -5,6 +5,8 @@
 
 #include "score.h"
 
+#include "text.h"  /* sis_print_string, $286B0 */
+
 #include "bios.h"    /* the three BIOS services the number printer uses */
 #include "membus.h"  /* wr_be32, for the animation pointer at +$D4 */
 #include "memmap.h"
@@ -433,8 +435,8 @@ void sis_scores_show(int32_t inserted)
         bios_stage_blit(&sis_score_blit, BIOS_BLIT_WORDS,
                         SIS_TROUBLEMAKERS_ADDR, 0x1400u);
     } else {
-        sis_rom_286b0(SIS_HIROLLER_ADDR, 0x0F,
-                      (sis_master == 2) ? 3 : 9, 0x1400);
+        sis_print_string(SIS_HIROLLER_ADDR, 0x0F,
+                         (sis_master == 2) ? 3 : 9, 0x1400);
     }
 
     row = (sis_master == 2) ? 0x0D : 0x0B;

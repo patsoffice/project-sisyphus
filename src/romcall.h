@@ -295,21 +295,6 @@ static inline void sis_rom_1605c(int32_t rec)
     SIS_ROM_FN(0x1605Cu, void (*)(int32_t))(rec);
 }
 
-/* $286B0, THE STRING PRINTER, and the one of $11FF8's callees that is
- * still Atari's. Four arguments: a POINTER TO A POINTER at +$4, which
- * $286C6 dereferences before copying the string it names; a column and
- * a row, each pushed as a long and read as a byte; and a mode word.
- * It copies into sis_printdesc's own buffer and asks the word blitter,
- * so the port's one call site passes SIS_HIROLLER_ADDR rather than
- * the string's address. */
-static inline void sis_rom_286b0(uint32_t table, int32_t col, int32_t row,
-                                 int32_t mode)
-{
-    SIS_ROM_FN(0x286B0u,
-               void (*)(uint32_t, int32_t, int32_t, int32_t))(table, col, row,
-                                                              mode);
-}
-
 /* $117B2'S THREE REMAINING CALLEES. $1464A is the cold boot, 2158
  * bytes and sixteen new entries of its own; $11452 arms the state
  * machine; $1101E is the machine itself, the largest routine on this
@@ -511,8 +496,6 @@ void sis_rom_2822e(void);
 void sis_rom_253ec(int32_t rec);
 void sis_rom_1605c(int32_t rec);
 void sis_rom_15db6(int32_t rec);
-void sis_rom_286b0(uint32_t table, int32_t col, int32_t row,
-                   int32_t mode);
 void sis_rom_1464a(void);
 void sis_rom_11452(void);
 void sis_rom_1101e(void);

@@ -22,7 +22,14 @@
 // The blit tail is staged, not modeled, so this asserts the
 // descriptor only. See diff_28f62.rhai for that reasoning.
 
+// IT OPENS build/romset-mod. While this row was dormant it ran on the
+// stock machine --machine binds, so all four groups below compared
+// Atari's $286B0 with itself and would have passed whatever a port did.
+
 import "mach" as h;
+
+let m = open_lenient("marblemadness", "build/romset-mod");
+m.load_elf("build/rom3.elf");
 
 const DESC = 0x400410;
 const SRCPTR = 0x400940;

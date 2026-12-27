@@ -19,4 +19,8 @@
  * call sites. */
 void sis_text_init(void);
 
+/* $286B0: copy the string `table` points at into sis_printdesc's
+ * buffer, stage the position pair, and ask the word blitter. */
+void sis_print_string(uint32_t table, int32_t col, int32_t row, int32_t mode);
+
 #endif /* SISYPHUS_TEXT_H */
