@@ -143,6 +143,26 @@ static inline void sis_rom_1b4(int32_t rank, uint32_t rec)
     SIS_ROM_FN(0x1B4u, void (*)(int32_t, uint32_t))(rank, rec);
 }
 
+/* $16F6C and $1A41E, the two $1A236 runs after taking the screen down.
+ * Both take nothing and answer nothing.
+ *
+ * $16F6C, 216 bytes, is the level build: three sites call it and it is
+ * where the per-level access words at $239A0 and $239AC are stored into
+ * sis_access_idx_arg and sis_access_fixed_arg, which is why $1A236 sets
+ * those two cells BEFORE calling it rather than after.
+ *
+ * $1A41E, 38 bytes, is the shortest routine on the frontier and the
+ * only caller of it is $1A236. */
+static inline void sis_rom_16f6c(void)
+{
+    SIS_ROM_FN(0x16F6Cu, void (*)(void))();
+}
+
+static inline void sis_rom_1a41e(void)
+{
+    SIS_ROM_FN(0x1A41Eu, void (*)(void))();
+}
+
 /* $21E, the BIOS entry $28C7E calls once per alpha cell. It lands at
  * $383A, which reads a LONG index at +4 and a WORD value at +$A - the
  * low half of a long slot - and stores the word at $A03000 plus twice
@@ -280,6 +300,8 @@ void sis_rom_23c(int32_t sound);
 void sis_rom_14e(void);
 void sis_rom_21e(int32_t index, int32_t value);
 void sis_rom_1b4(int32_t rank, uint32_t rec);
+void sis_rom_16f6c(void);
+void sis_rom_1a41e(void);
 void sis_rom_11ac2(void);
 void sis_rom_13068(uint32_t rec);
 void sis_rom_160d4(int32_t rec);

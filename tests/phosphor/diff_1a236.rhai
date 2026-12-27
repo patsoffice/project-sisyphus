@@ -1,5 +1,5 @@
 // diff_1a236.rhai - ROM-vs-C differential for $1A236, the round
-// reset, ported as sis_1a236. Throws on mismatch.
+// reset, ported as sis_round_reset. Throws on mismatch.
 //
 // Usage:
 //   phosphor-script run tests/phosphor/diff_1a236.rhai \
@@ -25,10 +25,40 @@
 // The callees themselves are stepped over: all four are ported
 // and have their own differentials, and running them here would
 // bury what this routine does under what they do.
+//
+// IT RUNS BOTH IMAGES, and the two legs do not break at the same
+// places. TWO OF THE FOUR CALLEES ARE SUBSTITUTED: our port calls
+// sis_alpha_clear and sis_tiles_clear DIRECTLY, so on the patched
+// image nothing reaches $28C7E or $12174 and a leg waiting there
+// would hang. The other two, $16F6C and $1A41E, are reverse entries
+// and ARE reached at their ROM addresses on both legs. So the
+// patched leg breaks at a symbol for the first two and at the ROM
+// address for the last two, each leg collects the four subjects in
+// the order it meets them, and the two orders are compared.
+//
+// THE PUSHED ARGUMENT IS A BOARD FACT. Atari pushes one zero for
+// four calls; in C it is sis_alpha_clear's own argument and the
+// other three take none. The stock leg asserts the sharing, the
+// patched leg asserts only that the alpha clear gets a zero.
 
 import "mach" as h;
 
 const TABLE = 0x2BE00;
+const STOCK_SET = "build/romset-stock";
+const SUB_SET = "build/romset-mod";
+const ROM3_ELF = "build/rom3.elf";
+
+// The four calls in the order the ROM makes them. `sym` is the ROM3
+// symbol the patched leg breaks at, or () where the call still goes
+// to the ROM through a reverse entry. THE ORDER HERE IS NOT ITSELF A
+// CHECK: both legs collect what they actually meet, and the
+// comparison is between the two collections.
+const SUBJECTS = [
+    #{ "name": "alpha clear",    "at": 0x28C7E, "sym": "sis_alpha_clear" },
+    #{ "name": "playfield clear","at": 0x12174, "sym": "sis_tiles_clear" },
+    #{ "name": "level build",    "at": 0x16F6C, "sym": () },
+    #{ "name": "1A41E",          "at": 0x1A41E, "sym": () },
+];
 
 let vectors = 0;
 
@@ -61,6 +91,11 @@ fn start(m) {
 
 h::arm_trap(m);
 
+// ---------------- the stock leg ----------------
+
+let m = open_lenient("marblemadness", STOCK_SET);
+h::arm_trap(m);
+
 // J0: the four cells and the four calls, in order.
 h::poke16(m, 0x400394, 0x5A5A);
 h::poke16(m, 0x400662, 0x5A5A);
@@ -73,7 +108,7 @@ let a2 = through(m, 0x16F6C, "j0 third");
 let a3 = through(m, 0x1A41E, "j0 fourth");
 m.run_until(0, 0x400160, 40000);
 h::check_clean(m, "j0");
-want(h::rd16(m, 0x400394), 0, "j0 the state word clears");
+want(h::rd16(m, 0x400394), 0, "j0 the level word clears");
 want(h::rd16(m, 0x400662), 0, "j0 $400662 clears");
 want(h::rd16(m, 0x400664), 1, "j0 $400664 takes 1");
 want(h::rd32(m, 0x400474), h::rd32(m, TABLE), "j0 $400474 takes entry 0");
@@ -84,7 +119,7 @@ want(a3, 0, "j0 and the fourth");
 vectors += 1;
 print("j0 ok");
 
-// J1: a nonzero state word going in still lands on entry zero,
+// J1: a nonzero level word going in still lands on entry zero,
 // because the clear happens before the read.
 h::poke16(m, 0x400394, 3);
 h::poke32(m, 0x400474, 0x5A5A5A5A);
@@ -96,8 +131,116 @@ through(m, 0x1A41E, "j1 fourth");
 m.run_until(0, 0x400160, 40000);
 h::check_clean(m, "j1");
 want(h::rd32(m, 0x400474), h::rd32(m, TABLE),
-     "j1 a nonzero state word still picks entry 0");
+     "j1 a nonzero level word still picks entry 0");
 vectors += 1;
 print("j1 ok");
 
-print("diff_1a236: " + vectors + " vectors ok");
+// ---------------- the patched leg ----------------
+
+let p = open_lenient("marblemadness", SUB_SET);
+p.load_elf(ROM3_ELF);
+h::arm_trap(p);
+
+// Where each call lands on this image: a symbol for the two that
+// are substituted, the ROM address for the two reverse entries. A
+// symbol that is not in the image would make run_until a no-op and
+// the leg would collect nothing, so it is named as an error here
+// rather than discovered as an empty list.
+let stops = [];
+let by_addr = #{};
+for sub in SUBJECTS {
+    let a = sub.at;
+    if sub.sym != () {
+        let found = ();
+        try { found = p.address(0, sub.sym); } catch { found = (); }
+        if found == () {
+            throw "1a236: build/rom3.elf has no " + sub.sym +
+                  ", so the patched leg cannot see the " + sub.name;
+        }
+        a = found;
+    }
+    stops.push(a);
+    by_addr[`${a}`] = sub.name;
+}
+vectors += 1;
+
+// K0: the same staging, and the same four cells, on our image.
+h::poke16(p, 0x400394, 0x5A5A);
+h::poke16(p, 0x400662, 0x5A5A);
+h::poke16(p, 0x400664, 0x5A5A);
+h::poke32(p, 0x400474, 0x5A5A5A5A);
+start(p);
+
+// STOPS AT WHICHEVER COMES NEXT, not at the one expected next, so an
+// EXTRA call shows up as a fifth entry. A loop that ran to each in
+// turn would step over the first of a doubled call and run the
+// second for real on the way to the next subject.
+let order = [];
+let alpha_arg = -1;
+let guard = 0;
+loop {
+    p.run_until(0, stops, 40000);
+    let pc = p.regs(0)["PC"];
+    let name = by_addr[`${pc}`];
+    if name == () {
+        throw "1a236 patched leg: stopped at " + pc +
+              ", which is none of the four";
+    }
+    let sp = p.regs(0)["A7"];
+    if name == "alpha clear" && order.len() == 0 {
+        alpha_arg = h::rd32(p, sp + 4);
+    }
+    let ret = h::rd32(p, sp);
+    p.set_reg(0, "a7", sp + 4);
+    p.set_reg(0, "pc", ret);
+    order.push(name);
+    if ret == 0x400160 { break; }
+    guard += 1;
+    if guard > 10 {
+        throw "1a236 patched leg: still calling after 10 steps";
+    }
+}
+
+want(h::rd16(p, 0x400394), 0, "k0 the level word clears");
+want(h::rd16(p, 0x400662), 0, "k0 $400662 clears");
+want(h::rd16(p, 0x400664), 1, "k0 $400664 takes 1");
+want(h::rd32(p, 0x400474), h::rd32(p, TABLE), "k0 $400474 takes entry 0");
+want(alpha_arg, 0, "k0 the alpha clear is given row 0");
+vectors += 1;
+print("k0 ok");
+
+// K1: the same nonzero level word, on our image.
+h::poke16(p, 0x400394, 3);
+h::poke32(p, 0x400474, 0x5A5A5A5A);
+start(p);
+for sub in SUBJECTS {
+    p.run_until(0, stops, 40000);
+    let sp = p.regs(0)["A7"];
+    let ret = h::rd32(p, sp);
+    p.set_reg(0, "a7", sp + 4);
+    p.set_reg(0, "pc", ret);
+}
+want(h::rd32(p, 0x400474), h::rd32(p, TABLE),
+     "k1 a nonzero level word still picks entry 0");
+vectors += 1;
+print("k1 ok");
+
+// ---------------- the two legs agree ----------------
+
+let stock_order = ["alpha clear", "playfield clear", "level build", "1A41E"];
+if order.len() != stock_order.len() {
+    throw "1a236: the ROM makes " + stock_order.len() +
+          " calls and ours makes " + order.len();
+}
+for i in 0..order.len() {
+    if order[i] != stock_order[i] {
+        throw "1a236: call " + (i + 1) + " is the " + stock_order[i] +
+              " in the ROM and the " + order[i] + " in ours";
+    }
+}
+vectors += 1;
+
+print("diff_1a236: " + vectors + " vectors ok - the four cells and " +
+      "the four calls in order on both images, the one pushed long " +
+      "shared across all four on the board, and the dead index that " +
+      "is computed anyway");

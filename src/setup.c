@@ -43,6 +43,9 @@
 #include <stdint.h>
 
 #include "setup.h"
+#include "display_alpha.h"
+#include "display_tiles.h"
+#include "romcall.h"
 #include "sndcue.h"
 #include "region.h"
 
@@ -711,4 +714,57 @@ void sis_game_start(void)
     sis_ram_654[0] = 0;
     sis_ram_654[2] = 0;
     sis_ram_654[4] = 0;
+}
+
+/* $1A236, tagged for tools/audit.py (FUN_0001A236).
+ *
+ * THE ROUND RESET: it puts the level back to the first, points
+ * sis_lvlrec at that level's header and takes the screen down, then
+ * hands off to the two routines that build the new one.
+ *
+ * THE TABLE INDEX IS ALWAYS ZERO AND THE ROM COMPUTES IT ANYWAY.
+ * $1A24C re-reads sis_level, which $1A238 cleared six bytes earlier,
+ * sign-extends the word, scales it by four and adds $2BE00. The read
+ * is kept here rather than folded to a constant, because folding it
+ * would be transcribing the ROM's RESULT instead of the ROM: a
+ * reader comparing this against the disassembly should find the same
+ * instructions. GCC folds it anyway, which is its business.
+ *
+ * THE EXTENSION IS SIGNED, from the ext.l at $1A252, and that is
+ * unreachable: a level above $7FFF would index below the directory,
+ * and the only value the cell can hold here is the zero just stored.
+ *
+ * ONE PUSHED ARGUMENT SERVES FOUR CALLS ON THE BOARD. $1A266 pushes
+ * a single zero and $1A280 pops it once, so the three calls after
+ * the alpha clear find that same long at their own sp+4 and none of
+ * them reads it. In C the zero belongs to sis_alpha_clear alone, as
+ * it does in $11428.
+ *
+ * NO ROW IN routines.rhai, AND NOT FOR WANT OF A WITNESS: ATTRACT
+ * NEVER ENTERS IT. Measured, with a breakpoint at $1A236 over 4000
+ * frames of the stock set, which is past the point every other row
+ * in this batch fires. Both call sites are in the round machinery at
+ * $1A00A and $1A1E0, behind a coin. ab_sub is barred from a played
+ * game, so there is no pairing to be had and a row would report
+ * nothing rather than fail.
+ *
+ * WHAT COVERS IT IS tests/phosphor/diff_1a236.rhai, which runs the
+ * sequence on BOTH images and compares the four cells and the call
+ * order between them. */
+void sis_round_reset(void)
+{
+    const sis_level_dir *dir = SIS_AS_CONST(sis_level_dir,
+                                            SIS_LEVEL_DIR_ADDR);
+
+    sis_level = 0;
+    sis_access_idx_arg = 0;
+    sis_access_fixed_arg = 1;
+
+    sis_lvlrec = SIS_AS(struct sis_level_header,
+                        rd_be32((*dir)[(int32_t)(int16_t)sis_level]));
+
+    sis_alpha_clear(0);
+    sis_tiles_clear();
+    sis_rom_16f6c();
+    sis_rom_1a41e();
 }

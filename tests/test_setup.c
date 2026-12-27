@@ -2460,6 +2460,48 @@ static void group_v_impact_other_record(void)
     check(n_15bd0 == 0, "V5 and 31 itself does not");
 }
 
+/* $1A236's four calls, stubbed because this binary links neither
+ * display_alpha.c nor display_tiles.c and the two ROM entries have no
+ * host side at all. EACH RECORDS ITS PLACE IN THE SEQUENCE, which is
+ * what group BB reads: the routine's whole contribution is four cells
+ * and an order, and an order is not a final state, so nothing the
+ * suite compares after the call can see it. */
+static int rr_n;
+static int rr_order[8];
+static int32_t rr_alpha_row = -1;
+
+void sis_alpha_clear(int32_t row);
+void sis_tiles_clear(void);
+
+void sis_alpha_clear(int32_t row)
+{
+    if (rr_n < 8)
+        rr_order[rr_n] = 1;
+    rr_n++;
+    rr_alpha_row = row;
+}
+
+void sis_tiles_clear(void)
+{
+    if (rr_n < 8)
+        rr_order[rr_n] = 2;
+    rr_n++;
+}
+
+void sis_rom_16f6c(void)
+{
+    if (rr_n < 8)
+        rr_order[rr_n] = 3;
+    rr_n++;
+}
+
+void sis_rom_1a41e(void)
+{
+    if (rr_n < 8)
+        rr_order[rr_n] = 4;
+    rr_n++;
+}
+
 int main(void)
 {
     group_a_one_live_slot();
@@ -2533,6 +2575,60 @@ int main(void)
         check(latch_when_26f3e_first == 0,
               "AA the latch is not set before the driver runs");
         check(sis_frame_latch == 1, "AA and is set after it");
+    }
+
+    /* ---- $1A236, sis_round_reset -----------------------------------
+     * THE HOST SIDE IS WHERE THE ORDER IS CHECKED AT ALL. Attract never
+     * enters $1A236, measured with a breakpoint over 4000 frames, so
+     * there is no ab_sub pairing to be had; diff_1a236.rhai reads the
+     * sequence off both images and this reads it off the port, which
+     * is the same question asked where it is cheap to ask again. */
+    {
+        /* The directory entry the routine must take, and a second one
+         * it must not: putting a different address in entry 1 is what
+         * makes "takes entry 0" mean something. */
+        put_ptr(SIS_LEVEL_DIR_ADDR, 0, 0x0002BE40u);
+        put_ptr(SIS_LEVEL_DIR_ADDR, 1, 0x0002BF80u);
+
+        sis_level = 0x5A5A;
+        sis_access_idx_arg = 0x5A5A;
+        sis_access_fixed_arg = 0x5A5A;
+        sis_lvlrec = (struct sis_level_header *)&image[0x100u];
+        rr_n = 0;
+        rr_alpha_row = -1;
+
+        sis_round_reset();
+
+        /* BB: THE FOUR CELLS. Each was staged with a value that is not
+         * its answer, so each write has to happen. */
+        check(sis_level == 0, "BB the level goes back to the first");
+        check(sis_access_idx_arg == 0, "BB the idx argument clears");
+        check(sis_access_fixed_arg == 1, "BB the fixed argument takes 1");
+        check(sis_lvlrec == (struct sis_level_header *)&image[0x0002BE40u],
+              "BB sis_lvlrec takes directory entry 0");
+
+        /* CC: THE FOUR CALLS, IN THE ROM'S ORDER, AND FOUR OF THEM.
+         * A fifth call or a missing one changes rr_n; a swap changes
+         * the list. */
+        check(rr_n == 4, "CC four calls and no more");
+        check(rr_order[0] == 1, "CC the alpha clear comes first");
+        check(rr_order[1] == 2, "CC then the playfield clear");
+        check(rr_order[2] == 3, "CC then the level build");
+        check(rr_order[3] == 4, "CC then $1A41E");
+        check(rr_alpha_row == 0, "CC and the alpha clear is given row 0");
+
+        /* DD: A NONZERO LEVEL GOING IN STILL PICKS ENTRY 0, because
+         * $1A238's clear comes before $1A24C's read. Reading the cell
+         * first would pick entry 1 here. */
+        sis_level = 1;
+        sis_lvlrec = (struct sis_level_header *)&image[0x100u];
+        rr_n = 0;
+
+        sis_round_reset();
+
+        check(sis_lvlrec == (struct sis_level_header *)&image[0x0002BE40u],
+              "DD a level of 1 still picks entry 0");
+        check(sis_level == 0, "DD and the level is left at 0");
     }
 
 

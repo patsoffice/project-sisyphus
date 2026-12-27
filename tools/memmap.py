@@ -4144,6 +4144,13 @@ CELL_VARS = {
     "sis_frame_latch": ("u8",),
     "sis_master": ("i16",),
     "sis_nslots": ("u16",),
+    # BOTH ARE WORDS, which is how $1A236 writes them: a clr.w at
+    # $1A23E and a move.w #1 at $1A244. The cells carried no C form
+    # until that routine was ported, because nothing in C had reached
+    # them; a uint8_t[2] would have made the ROM's two word stores
+    # into byte pairs.
+    "sis_access_idx_arg": ("u16",),
+    "sis_access_fixed_arg": ("u16",),
     "sis_level": ("u16",),
     "sis_tile_x": ("u16",),
     "sis_tile_y": ("u16",),

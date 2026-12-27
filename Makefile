@@ -710,7 +710,8 @@ PHOSPHOR_CHECKS = boot_600f level_vectors sight_1800f diff_prox \
 	diff_10504 \
 	diff_machine \
 	diff_41c8 \
-	diff_1a9cc diff_boot_entry diff_100e0 diff_10146 diff_26bee diff_288f8 \
+	diff_1a9cc diff_boot_entry diff_100e0 diff_10146 diff_1a236 \
+	diff_26bee diff_288f8 \
 	diff_26d4e diff_26b88 diff_1ac18 diff_18dca diff_28d02 \
 	diff_28a96 diff_bios_472a diff_28972 diff_28788 \
 	diff_10116 diff_1abd4 diff_1aa38 diff_1ad54 diff_1a444 \
