@@ -67,7 +67,15 @@ typedef uint8_t sis_level_dir[6][4];
 /* The header a directory entry points at. */
 struct sis_level_header {
     uint8_t keytab_ptr[4];  /* +$00 -> a long -> the tile-class table  */
-    uint8_t res_04[8];      /* +$04..$0B */
+    uint8_t res_04[4];      /* +$04..$07 */
+    /* +$08, THE RUN BITS, one per strip record per band, sixteen to a
+     * word. $1A462 reads this pointer ONCE, before the band loop, and
+     * the stream then runs on across bands: every band consumes its
+     * own run bits and then a patch list, so the words a band reads
+     * depend on how many the bands before it did. That is why a fixture
+     * cannot stage one band in isolation from the middle of a
+     * level. */
+    uint8_t bits_ptr[4];    /* +$08 */
     /* +$0C, THE RUN-LENGTH STREAM OF REFERENCE WORDS, which $18FD0
      * expands into sis_refs: `movea.l (0xC,A0),A0` off this same base,
      * then word pairs of a count and a value until a count of zero. A
@@ -106,7 +114,25 @@ struct sis_level_header {
      * shift, rather than two byte reads we invented. */
     uint8_t start[2][2];    /* +$14  X in the high byte, Y in the low */
     uint8_t rows[2];        /* +$18  the row bound $1CB1A compares */
-    uint8_t res_1A[0x0C];   /* +$1A..$25 */
+    /* +$1A, HOW MANY STRIP RECORDS ONE BAND PAINTS. $1A45A reads it
+     * once, before the band loop, and $1A54A compares the run counter
+     * against it, so the count is the same for every band of the
+     * level. */
+    uint8_t runs[2];        /* +$1A */
+    /* +$1C, THE STRIP RECORDS THEMSELVES, eight bytes apiece, whose
+     * layout is in docs/level-format.md rather than in a C type here:
+     * $1AD54 reads them and nothing in this tree does. $1A4D0 re-reads
+     * this pointer at the TOP OF EVERY BAND, so each band paints the
+     * same records from the start; it is the bit stream at +$08 that
+     * carries the per-band difference. */
+    uint8_t runs_ptr[4];    /* +$1C */
+    uint8_t res_20[4];      /* +$20..$23 */
+    /* +$24, HOW MANY ENTRIES THE TERRAIN CLASS TABLE HOLDS. $1A470
+     * doubles it, adds sis_tsearch_bounds[0] (which $16F34 copied from
+     * classtab_ptr below) and subtracts two, which lands on the LAST
+     * entry rather than past it: the entries are words, and $1ABD4
+     * binary-searches the inclusive range. */
+    uint8_t classes[2];     /* +$24 */
     /* +$26, THE TERRAIN CLASS TABLE'S FIRST ENTRY. $16F34 copies this
      * long whole into sis_tsearch_bounds[0], where $1A470 computes the
      * far end from the entry count and $1ABD4 binary-searches between

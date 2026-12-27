@@ -10,6 +10,13 @@
 #include "membus.h"
 #include "memmap.h"
 
+/* What the terrain build reaches. */
+#include "level.h"    /* struct sis_level_header, the band's shape */
+#include "recmap.h"   /* sis_lvlrec, sis_refs and sis_tsearch_bounds */
+#include "romcall.h"  /* $1AD54 and $2FFB8, Atari's still */
+#include "romdata.h"  /* sis_pf_rowbase, the playfield's row bases */
+#include "tsearch.h"  /* sis_tclassify and struct sis_tilegroup */
+
 /* $12174, tagged for tools/audit.py (FUN_00012174).
  *
  * CLEAR THE PLAYFIELD. $800 longs from $A00000, which is the whole 64
@@ -159,5 +166,174 @@ void sis_paint_row(uint32_t dst, uint32_t src)
 
         src += 0x40u;
         round++;
+    }
+}
+
+/* THE PAINT BUFFER, AND IT IS THE RECORD BLOCK'S OWN BYTES. $400A9C
+ * through $401C47 has two tenants in time: while a level is being built
+ * it is a flat grid of struct sis_tilegroup, 24 rows of
+ * SIS_TCLASS_GROUPS, and once the level runs it is the drive, actor,
+ * acid, enemy, mini and bird arrays recmap.h declares there. The
+ * builder zeroes all of it on the way out, which is what hands the
+ * records a clean block; build/memmap.h's note on sis_driverec has the
+ * frame windows that were watched to establish it.
+ *
+ * SPELLED FROM THE RECORD BASE rather than as its own cell, because a
+ * second cell over the same bytes is exactly the overlap the map
+ * rejects, and rightly: there is one block here and two readings of
+ * it. */
+#define TILEBUF_ADDR SIS_DRIVEREC_ADDR
+#define TILEBUF_ROWS 24
+#define TILEBUF_ROW_BYTES ((uint32_t)SIS_TCLASS_GROUPS \
+                           * sizeof(struct sis_tilegroup))
+
+/* $1A444, tagged for tools/audit.py (FUN_0001a444).
+ *
+ * THE TERRAIN BUILD, BAND BY BAND. Each pass of the outer loop clears
+ * the paint buffer, paints every strip record into it through $1AD54,
+ * applies a patch list of single cells, classifies each row through
+ * $1AA38, and writes out pairs of rows to the playfield through
+ * $1A9CC. The level's bit stream says which of the two paint arms each
+ * strip takes, and the stream itself is what ends the loop.
+ *
+ * THE STREAM IS ONE WALK ACROSS EVERY BAND. $1A462 reads the pointer
+ * once, before the loop, and each band eats its own run bits and then a
+ * patch list of (position, value) pairs. A list ends on $FFFE or
+ * $FFFF, and WHICH ONE DECIDES WHETHER THE LEVEL IS DONE: both leave
+ * the patch loop, and only $FFFF leaves the band loop. Two terminators
+ * that differ in one bit are easy to read as one.
+ *
+ * THE BAND HEIGHT IS 24 ROWS OR WHAT IS LEFT. $1A4B4 compares the
+ * band's top against the level's row bound less 24 in LONG arithmetic
+ * and takes the remainder in WORD arithmetic, so a level whose rows are
+ * not a multiple of 24 finishes on a short band.
+ *
+ * THE BANK IS ARMED TWICE PER BAND, at $1A4EC with a byte from
+ * sis_terrainbank and at $1A5B0 with sis_access_idx_arg. $2FFB8 is a
+ * dummy read at $80080 + n * 32, which is the slapstic selecting a ROM
+ * bank: the strip records and the class table are read through that
+ * window, so the two calls are part of what the loops mean rather than
+ * bookkeeping around them.
+ *
+ * THE FINAL CLEAR IS COMPUTED FROM THE BLOCK'S ENDS, $401C48 less the
+ * base over four, which is 1,131 longs: the whole record block through
+ * the height grid. The per-band clear is $420 longs, which is 24 rows
+ * of 22 groups exactly and 300 bytes short of the whole.
+ *
+ * ONE LINE HERE CANNOT BE GOT WRONG. The short-band test reads `band >
+ * rows - 24`, and writing it `>=` changes nothing: at a band top of
+ * exactly rows - 24 the remainder IS 24, so both readings paint a full
+ * band. The teeth run reports it as a hole and it is not one; thirty of
+ * the other thirty-three breakages fail the differential and three do
+ * not compile.
+ *
+ * NO BOARD ROW. The build spans about 180 frames at every level start
+ * (the frame windows are in build/memmap.h's note on sis_driverec), so
+ * the effects oracle drops every probe as crossed and a cycle count
+ * would be $1AD54 and the ten bands. diff_1a444.rhai is the check: it
+ * stages a level record above the block, drives the bands from a
+ * hand-written stream, and reads the two loops' arguments at
+ * sis_tclassify and sis_paint_row. */
+void sis_terrain_build(void)
+{
+    uint8_t *const cells = SIS_AT(TILEBUF_ADDR);
+    /* The same bytes as longs, for the two clears. SIS_AS takes an
+     * ADDRESS and this is already a pointer: spelling it SIS_AS(uint32_t,
+     * cells) compiles on m68k, where SIS_AT is a cast, and adds a pointer
+     * to a pointer on the host, where it is an offset into the image. */
+    uint32_t *const words = (uint32_t *)(void *)cells;
+    const struct sis_level_header *const hdr = sis_lvlrec;
+    const int16_t nruns = (int16_t)rd_be16(hdr->runs);
+    const int16_t rows = (int16_t)rd_be16(hdr->rows);
+    const uint8_t *bits = SIS_AT(rd_be32(hdr->bits_ptr));
+    const int16_t *refs = sis_refs;
+    int16_t word = 0;
+    int16_t top = -0x18;
+    int32_t i;
+
+    sis_tsearch_bounds[1] = sis_tsearch_bounds[0]
+                            + (int32_t)(int16_t)rd_be16(hdr->classes) - 1;
+
+    do {
+        const int16_t band = (int16_t)(top + 0x18);
+        const int16_t paint_row = (int16_t)(band + 0x15);
+        const int16_t paint_col = (int16_t)((int16_t)(band >> 1) + 0x15);
+        const uint8_t *runs;
+        uint8_t *cellp;
+        int16_t height = 0x18;
+
+        if ((int32_t)band > (int32_t)rows - 0x18) {
+            height = (int16_t)(rows - band);
+        }
+
+        for (i = 0; i < 0x420; i++) {
+            words[i] = 0;
+        }
+
+        runs = SIS_AT(rd_be32(hdr->runs_ptr));
+        sis_rom_2ffb8((int32_t)(int8_t)at_b(SIS_TERRAINBANK_ADDR
+                                             + (uint32_t)(int32_t)
+                                                   (int16_t)sis_level));
+
+        for (i = 0; i < (int32_t)nruns; i++) {
+            sis_heartbeat[0]++;
+            if ((i & 0xF) == 0) {
+                word = (int16_t)rd_be16(bits);
+                bits += 2;
+            }
+            sis_rom_1ad54((int32_t)SIS_OFF(runs), (int32_t)paint_row,
+                          (int32_t)paint_col, (int32_t)height,
+                          ((int32_t)word >> (i & 0xF)) & 1);
+            runs += 8;
+        }
+
+        /* $1A550: the patch list, a position word then a value word.
+         * The position is the row in its high byte and the column in
+         * its low, which the ROM turns into a group index the same way
+         * the classifier strides rows. */
+        for (;;) {
+            const int32_t pos = (int32_t)(word = (int16_t)rd_be16(bits));
+
+            bits += 2;
+            if ((pos & 0xFFFE) == 0xFFFE) {
+                break;
+            }
+            wr_be16(cells + (uint32_t)((((pos >> 8) & 0xFF)
+                                            * (int32_t)SIS_TCLASS_GROUPS
+                                        + (pos & 0xFF))
+                                       * (int32_t)sizeof(
+                                             struct sis_tilegroup)),
+                    rd_be16(bits));
+            bits += 2;
+        }
+
+        sis_rom_2ffb8((int32_t)(int16_t)sis_access_idx_arg);
+
+        cellp = cells;
+        for (i = 0; i < (int32_t)height; i++) {
+            sis_heartbeat[0]++;
+            sis_tclassify(i & 1, (int32_t)*refs,
+                          (struct sis_tilegroup *)(void *)cellp);
+            refs++;
+            cellp += TILEBUF_ROW_BYTES;
+        }
+
+        cellp = cells;
+        for (i = 0; i < (int32_t)(int16_t)(height >> 1); i++) {
+            const int32_t slot = ((int32_t)band >> 1) + i;
+
+            sis_paint_row(SIS_PLAYFIELD_ADDR
+                              + (uint32_t)(int32_t)
+                                    (int16_t)sis_pf_rowbase[slot],
+                          SIS_OFF(cellp));
+            cellp += 2u * TILEBUF_ROW_BYTES;
+        }
+
+        top = band;
+    } while (word != -1);
+
+    for (i = 0; i < (int32_t)((SIS_SND_LATCH_ADDR - TILEBUF_ADDR) / 4u);
+         i++) {
+        words[i] = 0;
     }
 }

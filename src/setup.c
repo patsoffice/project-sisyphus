@@ -886,7 +886,7 @@ void sis_level_enter(void)
     sis_tsearch_bounds[0] =
         SIS_AS_CONST(uint16_t, rd_be32(hdr->classtab_ptr));
 
-    sis_rom_1a444();
+    sis_terrain_build();
 
     hdr = sis_lvlrec;
     total = (int16_t)rd_be16(hdr->origin);

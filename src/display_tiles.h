@@ -22,4 +22,9 @@ void sis_tiles_clear(void);
  * rounds with the last cut short. display_tiles.c has the seams. */
 void sis_paint_row(uint32_t dst, uint32_t src);
 
+/* $1A444. No arguments: build the whole level's terrain into the
+ * playfield, a band of 24 rows at a time, and leave the record block
+ * zeroed behind it. */
+void sis_terrain_build(void);
+
 #endif /* SISYPHUS_DISPLAY_TILES_H */

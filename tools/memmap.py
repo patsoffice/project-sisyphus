@@ -651,6 +651,23 @@ CELLS = [
         "$22FE8.",
     ),
     (
+        "sis_terrainbank",
+        0x24994,
+        6,
+        ROM,
+        "A BYTE PER RACE, the ROM bank $1A444 arms before it paints: 2, "
+        "2, 1, 2, 0 and 0 for the six values the level word takes while "
+        "a level is being built. $1A4E2 indexes it by that word "
+        "DIRECTLY, not less one, and sign-extends the byte before "
+        "handing it to $2FFB8, which turns n into a dummy read at "
+        "$80080 + n * 32 - the slapstic selecting a bank. "
+        "SIX AND NOT SEVEN, WHICH THE NEXT CELL SETTLED: $2499A is "
+        "sis_tileword, so a seventh entry would overlap it and the map "
+        "says so. The reach agrees: the builder runs from $16EC6, "
+        "which $118D2 calls only while the level word is under 6, and "
+        "sis_level is zero based, so the word here is 0 through 5.",
+    ),
+    (
         "sis_bonuspanel",
         0x22B82,
         48,

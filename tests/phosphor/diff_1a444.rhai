@@ -24,10 +24,16 @@
 // observed mid-flight, which is what the run_until addresses below
 // are for:
 //
-//   $1A4CE  the per-band clear has just finished
-//   $1A5A6  the patch list has just finished
 //   $1AD54  one run is about to be painted (its args are on sp)
 //   $2FFB8  a bank arm is about to happen (its arg is on sp)
+//
+// THE TWO BANK ARMS ARE ALSO THE CLOCK. $1A4CE and $1A5A6 were the two
+// other stopping points and they were addresses INSIDE Atari's body, so
+// they went when the port did. They are not missed: the first arm
+// happens immediately after the per-band clear and the second
+// immediately after the patch list, so stopping at the first $2FFB8
+// says the clear is done and stopping at the second says the list is.
+// `to_patch_done` below is that second stop.
 //
 // THE RECORD'S +$00 IS THE KEY TABLE $1AA38 WALKS, and on the board
 // it points into the bank window - which is why $1A444 arms the
@@ -42,6 +48,16 @@
 
 import "mach" as h;
 
+let m = open_lenient("marblemadness", "build/romset-mod");
+m.load_elf("build/rom3.elf");
+
+// $1AA38 AND $1A9CC WERE SUBSTITUTED BEFORE THIS ROUTINE WAS, so the C
+// calls sis_tclassify and sis_paint_row by name and their ROM entries
+// are never reached. Nothing here breaks on either - what the vectors
+// below watch is the bank arms, $1AD54 and the block itself - but both
+// still RUN, which is why the key table and the search bounds are
+// staged as carefully as they are. $1AD54 and $2FFB8 are Atari's.
+
 const SP = 0x401F80;
 const REC = 0x401C80;
 const STREAM = 0x401D00;
@@ -52,6 +68,16 @@ const CELLS = 0x400A9C;
 const BEAT = 0x4003F0;
 
 let vectors = 0;
+
+// Run to the SECOND bank arm, which is the patch list's end: step over
+// the first, let the run loop and the list happen, stop at the next.
+fn to_patch_done(m) {
+    m.run_until(0, 0x2FFB8, 60);
+    let sp = m.regs(0)["A7"];
+    m.set_reg(0, "pc", h::rd32(m, sp));
+    m.set_reg(0, "a7", sp + 4);
+    m.run_until(0, 0x2FFB8, 60);
+}
 
 fn want(got, exp, what) {
     if got != exp {
@@ -192,8 +218,7 @@ stage(m, 24, 0, 2, [0xFFFF]);
 h::poke16(m, 0x400662, 0x0005);
 // $1A5A6 is the second arm's SETUP - stopping at $1A5B6 instead
 // would step straight over the jsr this vector is here to watch.
-m.run_until(0, 0x1A5A6, 60);
-m.run_until(0, 0x2FFB8, 60);
+to_patch_done(m);
 let sp3 = m.regs(0)["A7"];
 want(h::rd32(m, sp3 + 4) & 0xFFFF, 5,
      "1a444 arms second from the word at 400662");
@@ -204,26 +229,26 @@ vectors += 1;
 // A position word is the row in its high byte and the column in
 // its low one, and the value goes to the cell's FIRST word.
 stage(m, 24, 0, 2, [0x0000, 0x1234, 0xFFFF]);
-m.run_until(0, 0x1A5A6, 60);
+to_patch_done(m);
 want(h::rd16(m, 0x400A9C + 0), 0x1234, "1a444 patches cell 0 at its first word");
 vectors += 1;
 
 stage(m, 24, 0, 2, [0x0305, 0x4321, 0xFFFF]);
-m.run_until(0, 0x1A5A6, 60);
+to_patch_done(m);
 want(h::rd16(m, 0x400A9C + (5 + 3 * 22) * 8), 0x4321,
      "1a444 a position is row over column, 22 cells to a row");
 vectors += 1;
 
 // Two patches in a row, so the pairs really are consumed in turn.
 stage(m, 24, 0, 2, [0x0001, 0x1111, 0x0102, 0x2222, 0xFFFF]);
-m.run_until(0, 0x1A5A6, 60);
+to_patch_done(m);
 want(h::rd16(m, 0x400A9C + 1 * 8), 0x1111, "1a444 consumes patch pairs in turn");
 want(h::rd16(m, 0x400A9C + (2 + 22) * 8), 0x2222, "1a444 and then the next");
 vectors += 2;
 
 // $FFFE ends a patch list too, and is NOT written as a patch.
 stage(m, 48, 0, 2, [0x0000, 0x5555, 0xFFFE, 0xFFFF]);
-m.run_until(0, 0x1A5A6, 60);
+to_patch_done(m);
 want(h::rd16(m, 0x400A9C + 0), 0x5555, "1a444 FFFE ends the list");
 vectors += 1;
 
@@ -236,7 +261,7 @@ stage(m, 24, 0, 2, [0xFFFF]);
 for j in 0..0x470 {
     h::poke32(m, 0x400A9C + j * 4, 0x5A5A5A5A);
 }
-m.run_until(0, 0x1A4CE, 60);
+m.run_until(0, 0x2FFB8, 60);
 want(h::rd32(m, 0x400A9C + 0x41F * 4), 0, "1a444 the band clear reaches 41F");
 want(h::rd32(m, 0x400A9C + 0x420 * 4), 0x5A5A5A5A,
      "1a444 and stops short of 420");
@@ -330,5 +355,170 @@ stage(m, 24, 0, 2, [0xFFFE, 0xFFFF]);
 m.run_until(0, 0x400160, 60);
 want(m.read(0, 0x4003F0), 24, "1a444 a zero-height band classifies nothing");
 vectors += 1;
+
+// ---------------- the two loops nothing watched ----------------
+//
+// EVERYTHING BELOW EXISTS BECAUSE OF A TEETH RUN. The vectors above
+// break at $1AD54 and at the bank arms, and when they were written the
+// classifier and the painter were ROM entries this fixture went out of
+// its way not to enter. Both are ours now, and ten deliberate
+// breakages passed everything above: the row parity frozen, the
+// reference word not advancing, the classifier striding a group where
+// it should stride a row, the painter running once per row rather than
+// per pair, the painter striding one row, the row base indexed off the
+// band's top instead of its half, and the run stream re-read every run
+// or every eight. Stopping on the two symbols is what sees any of it.
+
+let SYM_CLASS = m.address(0, "sis_tclassify");
+let SYM_PAINT = m.address(0, "sis_paint_row");
+if SYM_CLASS == () || SYM_PAINT == () {
+    throw "1a444: the classifier or the painter did not resolve, so " +
+        "every arm below would watch a routine that is never called";
+}
+
+// Read the arguments of the call the machine has just stopped on and
+// step over it, so the next stop is the next call.
+fn args_over(m, n) {
+    let sp = m.regs(0)["A7"];
+    let out = [];
+    let i = 0;
+
+    while i < n {
+        out.push(h::rd32(m, sp + 4 + i * 4));
+        i += 1;
+    }
+    m.set_reg(0, "pc", h::rd32(m, sp));
+    m.set_reg(0, "a7", sp + 4);
+    out
+}
+
+// K0: THE CLASSIFIER'S THREE ARGUMENTS, over four rows of one band.
+// The parity alternates, the reference word advances one word per row,
+// and the group pointer advances a whole row of 22 groups.
+stage(m, 24, 0, 2, [0xFFFF]);
+for j in 0..0x40 {
+    h::poke16(m, 0x400478 + j * 2, 0x100 + j);
+}
+for j in 0..4 {
+    m.run_until(0, SYM_CLASS, 60);
+    let a = args_over(m, 3);
+    want(a[0], j & 1, "1a444 row " + j + " classifies on its own parity");
+    want(a[1] & 0xFFFF, 0x100 + j,
+         "1a444 row " + j + " takes the next reference word");
+    want(a[2], 0x400A9C + j * 22 * 8,
+         "1a444 row " + j + " is a whole row on from the last");
+}
+vectors += 12;
+print("k0 ok");
+
+// K1: AND THE REFERENCE WORDS RUN ON ACROSS BANDS rather than starting
+// again, which is what makes the pointer a walk of the level and not of
+// the band. Band 1's first row takes word 24.
+stage(m, 48, 0, 2, [0xFFFE, 0xFFFF]);
+for j in 0..0x40 {
+    h::poke16(m, 0x400478 + j * 2, 0x100 + j);
+}
+for j in 0..24 {
+    m.run_until(0, SYM_CLASS, 60);
+    args_over(m, 0);
+}
+m.run_until(0, SYM_CLASS, 60);
+let k1 = args_over(m, 3);
+want(k1[1] & 0xFFFF, 0x118, "1a444 band 1 carries on through the words");
+want(k1[2], 0x400A9C, "1a444 and starts the block again");
+vectors += 2;
+print("k1 ok");
+
+// K2: THE PAINTER RUNS ONCE PER PAIR OF ROWS, strides two rows of
+// cells, and takes its playfield address from the row base table
+// indexed by HALF the band plus the pair. Band 0's two first pairs.
+stage(m, 24, 0, 2, [0xFFFF]);
+m.run_until(0, SYM_PAINT, 60);
+let p0 = args_over(m, 2);
+want(p0[1], 0x400A9C, "1a444 the painter starts at the block");
+want(p0[0], 0xA00000 + h::rd16(m, 0x1EB3A),
+     "1a444 and takes the first row base");
+m.run_until(0, SYM_PAINT, 60);
+let p1 = args_over(m, 2);
+want(p1[1], 0x400A9C + 2 * 22 * 8, "1a444 and strides two rows");
+want(p1[0], 0xA00000 + h::rd16(m, 0x1EB3A + 2),
+     "1a444 and the next row base with it");
+vectors += 4;
+
+// Twelve pairs for twenty-four rows, and then the band is done: a
+// thirteenth call would be the painter running per row.
+stage(m, 24, 0, 2, [0xFFFF]);
+for j in 0..12 {
+    m.run_until(0, SYM_PAINT, 60);
+    args_over(m, 0);
+}
+m.run_until(0, [SYM_PAINT, 0x400160], 60);
+want(m.pc(0), 0x400160, "1a444 twenty-four rows are twelve pairs");
+vectors += 1;
+print("k2 ok");
+
+// K3: THE SECOND BAND'S ROW BASES COME FROM HALF ITS TOP. Band 1 of a
+// 48-row level starts at pair 12, which is the only thing that tells
+// `band >> 1` from `band` - at band 0 they are the same number.
+stage(m, 48, 0, 2, [0xFFFE, 0xFFFF]);
+for j in 0..12 {
+    m.run_until(0, SYM_PAINT, 60);
+    args_over(m, 0);
+}
+m.run_until(0, SYM_PAINT, 60);
+let p2 = args_over(m, 2);
+want(p2[0], 0xA00000 + h::rd16(m, 0x1EB3A + 12 * 2),
+     "1a444 band 1 paints from pair 12 of the row bases");
+vectors += 1;
+print("k3 ok");
+
+// K4: THE RUN STREAM IS ONE WORD PER SIXTEEN RUNS, and the two words
+// are chosen so that each wrong cadence reads the SAME BIT of the WRONG
+// WORD. $0100 has only bit 8 and $0002 only bit 1, so a word taken
+// every run puts a set bit on run 1 and a word taken every eight puts a
+// clear bit on run 8; the right cadence is the only one that answers
+// 0, 0, 1, 0.
+//
+// THE FIRST TRY AT THIS USED $0001 TWICE AND A THIRD WORD OF $FFFF, and
+// the eight-run cadence passed it: at run 16 that reading takes the
+// terminator, whose bit 0 is set, which is the answer the right reading
+// gives from the second word. A stream word that is also a sentinel
+// answers for both.
+// EIGHTEEN RUNS AND NOT SEVENTEEN, which a third mutation settled: at
+// seventeen a cadence of one word per THIRTY-TWO runs never takes a
+// second word at all, so every run reads the first and run 16's bit 0
+// is the zero the right reading also gives. Run 17 is where the two
+// part, reading bit 1 of the second word against bit 1 of the first.
+stage(m, 24, 18, 2, [0x0100, 0x0002, 0xFFFF]);
+let want_bits = [0, 0, 1, 0, 1];
+let at_runs = [0, 1, 8, 16, 17];
+let seen = 0;
+for j in 0..18 {
+    m.run_until(0, 0x1AD54, 60);
+    let a = args_over(m, 5);
+    for k in 0..5 {
+        if at_runs[k] == j {
+            want(a[4], want_bits[k],
+                 "1a444 run " + j + " takes its own bit of its own word");
+            seen += 1;
+        }
+    }
+}
+want(seen, 5, "1a444 all five runs were seen");
+vectors += 6;
+print("k4 ok");
+
+// K5: THE BANK BYTE IS SIGN-EXTENDED, which Atari's own table cannot
+// show: every entry of sis_terrainbank is under $80, so a port reading
+// it unsigned agrees on all six. Poking a negative entry into the ROM
+// is what separates them, and the poke sticks.
+stage(m, 24, 0, 2, [0xFFFF]);
+m.poke(0, 0x24994, 0xFF);
+m.run_until(0, 0x2FFB8, 60);
+let bk = args_over(m, 1);
+want(bk[0], 0xFFFFFFFF, "1a444 a bank byte of $FF arms with -1");
+vectors += 1;
+m.poke(0, 0x24994, 0x02);
+print("k5 ok");
 
 print("diff_1a444 ok: " + vectors + " vectors");

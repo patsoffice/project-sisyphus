@@ -192,6 +192,17 @@ static inline void sis_rom_15db6(int32_t rec)
     SIS_ROM_FN(0x15DB6u, void (*)(int32_t))(rec);
 }
 
+/* $1AD54, which $1A444 calls once per strip record per band: the
+ * record address, the band's row and column origins, the band height,
+ * and the bit the run stream gave this record. Five longs, all read as
+ * words below. */
+static inline void sis_rom_1ad54(int32_t rec, int32_t row, int32_t col,
+                                 int32_t height, int32_t arm)
+{
+    SIS_ROM_FN(0x1AD54u, void (*)(int32_t, int32_t, int32_t, int32_t,
+                                  int32_t))(rec, row, col, height, arm);
+}
+
 /* $13EE6, $189E2 and $17230, the three of $10FCE's eleven calls that
  * are Atari's still. None takes an argument. */
 static inline void sis_rom_13ee6(void)
@@ -281,11 +292,6 @@ static inline void sis_rom_11452(void)
 static inline void sis_rom_1101e(void)
 {
     SIS_ROM_FN(0x1101Eu, void (*)(void))();
-}
-
-static inline void sis_rom_1a444(void)
-{
-    SIS_ROM_FN(0x1A444u, void (*)(void))();
 }
 
 static inline void sis_rom_2ffb8(int32_t bank)
@@ -462,6 +468,8 @@ void sis_rom_14e(void);
 void sis_rom_21e(int32_t index, int32_t value);
 void sis_rom_1b4(int32_t rank, uint32_t rec);
 void sis_rom_16f6c(void);
+void sis_rom_1ad54(int32_t rec, int32_t row, int32_t col, int32_t height,
+                   int32_t arm);
 void sis_rom_13ee6(void);
 void sis_rom_189e2(void);
 void sis_rom_17230(void);
@@ -476,7 +484,6 @@ void sis_rom_286b0(uint32_t table, int32_t col, int32_t row,
 void sis_rom_1464a(void);
 void sis_rom_11452(void);
 void sis_rom_1101e(void);
-void sis_rom_1a444(void);
 void sis_rom_2ffb8(int32_t bank);
 void sis_rom_2ff28(int32_t bank);
 void sis_rom_1a41e(void);

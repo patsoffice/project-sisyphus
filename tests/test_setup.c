@@ -50,6 +50,7 @@
 #include "screenpos.h"
 #include "setup.h"
 #include "sight.h"
+#include "display_tiles.h" /* sis_terrain_build, stubbed below */
 
 static int fails;
 
@@ -2532,7 +2533,12 @@ void sis_rom_2ff28(int32_t bank)
     rr_bank_fixed = bank;
 }
 
-void sis_rom_1a444(void)
+/* WAS sis_rom_1a444 AND IS THE PORT NOW: the terrain build is
+ * src/display_tiles.c's sis_terrain_build, so this file stubs the port
+ * rather than the reverse entry. The order it records is what the
+ * group below asserts; the build's own checks are
+ * tests/phosphor/diff_1a444.rhai. */
+void sis_terrain_build(void)
 {
     if (rr_n < 8)
         rr_order[rr_n] = 7;

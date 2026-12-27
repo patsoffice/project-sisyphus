@@ -40,11 +40,16 @@
 // window while still exercising the routine's own arithmetic; the
 // addresses are parameters in the port for the same reason.
 //
-// $1A444 IS STUBBED TO AN RTS, and $18FD0 CANNOT BE. $1A444 is a
-// reverse entry, so our port reaches it through a jsr to the ROM
-// and an rts written over its first word turns the call into
-// nothing; letting it run would clear the cell block out from
-// under the staging, the block covering $400A9C through $401C47.
+// THE TERRAIN BUILD IS STUBBED TO AN RTS, and $18FD0 CANNOT BE.
+// Letting the build run would clear the cell block out from under
+// the staging, the block covering $400A9C through $401C47.
+//
+// IT IS A PORT NOW AND NOT A REVERSE ENTRY. This used to write an
+// rts over $1A444 in the ROM, because our $16EC6 reached the build
+// through a jsr there. sis_level_enter calls sis_terrain_build
+// directly, so the rts goes over the PORT's first word instead and
+// the stop below is on its symbol; the ROM entry is never reached,
+// which is what the trap caught when the build was substituted.
 //
 // $18FD0 is a PORT, and sis_level_enter calls sis_refs_expand
 // directly: patching the ROM at $18FD0 would change an entry
@@ -60,6 +65,11 @@ m.load_elf("build/rom3.elf");
 
 // $18FD0's port, which our C calls directly.
 let SYM_REFS = m.address(0, "sis_refs_expand");
+let SYM_BUILD = m.address(0, "sis_terrain_build");
+if SYM_BUILD == () {
+    throw "16ec6: sis_terrain_build did not resolve, so the three " +
+        "vectors that order the build would watch nothing";
+}
 
 const SP = 0x401F80;
 const REC = 0x401C80;
@@ -99,7 +109,9 @@ fn want(got, exp, what) {
 // Point the level's three table slots at values of our own, stage
 // a record in work RAM, and enter. `prev664` is what $400664 holds
 // going in, which is what the fixed switch should be handed.
-fn stage(m, level, w662, w664, prev664, f10, f12, f26) {
+// `build` is sis_terrain_build's address: a Rhai function does not see
+// the outer script's variables, so the symbol comes in as a parameter.
+fn stage(m, build, level, w662, w664, prev664, f10, f12, f26) {
     // A function does not see the file's consts in Rhai, so the two
     // record addresses are spelled again here and the pairs must agree.
     let rec = 0x401C80;
@@ -108,10 +120,10 @@ fn stage(m, level, w662, w664, prev664, f10, f12, f26) {
     h::budget(m, 1);
     h::arm_trap(m);
 
-    // $1A444 stands in for itself; see the note at the top for why
+    // The build stands in for itself; see the note at the top for why
     // $18FD0 cannot and does not need to.
-    m.poke(0, 0x1A444, 0x4E);
-    m.poke(0, 0x1A444 + 1, 0x75);
+    m.poke(0, build, 0x4E);
+    m.poke(0, build + 1, 0x75);
 
     // ALL SIX SLOTS OF THE RECORD TABLE, so that reading the wrong
     // one is visible, and both word tables at this level's slot.
@@ -152,7 +164,7 @@ fn stage(m, level, w662, w664, prev664, f10, f12, f26) {
 
 // ---------------- the three published cells ----------------
 
-stage(m, 0, 0x0011, 0x0022, 0x00FF, 7, 0, 0x00123456);
+stage(m, SYM_BUILD, 0, 0x0011, 0x0022, 0x00FF, 7, 0, 0x00123456);
 m.run_until(0, 0x400160, 60);
 want(h::rd32(m, 0x400474), REC, "16ec6 publishes the record pointer");
 want(h::rd16(m, 0x400662), 0x0011, "16ec6 publishes 400662 from its table");
@@ -162,7 +174,7 @@ vectors += 4;
 
 // The level word indexes all three tables, so a different level
 // takes a different slot.
-stage(m, 3, 0x0033, 0x0044, 0x00FF, 7, 0, 0x00654321);
+stage(m, SYM_BUILD, 3, 0x0033, 0x0044, 0x00FF, 7, 0, 0x00654321);
 m.run_until(0, 0x400160, 60);
 want(h::rd32(m, 0x400474), REC, "16ec6 the level indexes the record table");
 want(h::rd16(m, 0x400662), 0x0033, "16ec6 and the 662 table");
@@ -173,13 +185,13 @@ vectors += 4;
 // ---------------- the two window requests ----------------
 
 // The arm is handed the NEW $400662, sign-extended.
-stage(m, 0, 0x0011, 0x0022, 0x00FF, 7, 0, 0);
+stage(m, SYM_BUILD, 0, 0x0011, 0x0022, 0x00FF, 7, 0, 0);
 m.run_until(0, 0x2FFB8, 60);
 let sp = m.regs(0)["A7"];
 want(h::rd32(m, sp + 4), 0x0011, "16ec6 arms with the new 400662");
 vectors += 1;
 
-stage(m, 0, 0xFFF0, 0x0022, 0x00FF, 7, 0, 0);
+stage(m, SYM_BUILD, 0, 0xFFF0, 0x0022, 0x00FF, 7, 0, 0);
 m.run_until(0, 0x2FFB8, 60);
 let sp1 = m.regs(0)["A7"];
 want(h::rd32(m, sp1 + 4), 0xFFFFFFF0, "16ec6 and sign-extends it");
@@ -187,7 +199,7 @@ vectors += 1;
 
 // The fixed switch is handed the OLD $400664 - the value from
 // before this call, not the one it is about to write.
-stage(m, 0, 0x0011, 0x0022, 0x0099, 7, 0, 0);
+stage(m, SYM_BUILD, 0, 0x0011, 0x0022, 0x0099, 7, 0, 0);
 m.run_until(0, 0x2FF28, 60);
 let sp2 = m.regs(0)["A7"];
 want(h::rd32(m, sp2 + 4), 0x0099, "16ec6 switches with the OLD 400664");
@@ -198,57 +210,57 @@ vectors += 2;
 // ---------------- the sequence ----------------
 
 // $18FD0 runs BEFORE the search base is published.
-stage(m, 0, 0x0011, 0x0022, 0x00FF, 7, 0, 0x00ABCDEF);
+stage(m, SYM_BUILD, 0, 0x0011, 0x0022, 0x00FF, 7, 0, 0x00ABCDEF);
 m.run_until(0, SYM_REFS, 60);
 want(h::rd32(m, 0x40065A), 0, "16ec6 18FD0 runs before the search base");
 want(h::rd16(m, 0x400664), 0x0022, "16ec6 but after 400664 is rewritten");
 vectors += 2;
 
-// $1A444 runs AFTER it, and after both window requests.
-stage(m, 0, 0x0011, 0x0022, 0x00FF, 7, 0, 0x00ABCDEF);
-m.run_until(0, 0x1A444, 60);
+// The build runs AFTER it, and after both window requests.
+stage(m, SYM_BUILD, 0, 0x0011, 0x0022, 0x00FF, 7, 0, 0x00ABCDEF);
+m.run_until(0, SYM_BUILD, 60);
 want(h::rd32(m, 0x40065A), 0x00ABCDEF,
-     "16ec6 the search base is set before 1A444");
+     "16ec6 the search base is set before the build");
 want(h::rd32(m, 0x400474), REC, "16ec6 and so is the record pointer");
 vectors += 2;
 
-// $40097C is published AFTER $1A444, not before.
-stage(m, 0, 0x0011, 0x0022, 0x00FF, 7, 0, 0);
-m.run_until(0, 0x1A444, 60);
-want(h::rd32(m, 0x40097C), 0, "16ec6 40097C is not set before 1A444");
+// $40097C is published AFTER the build, not before.
+stage(m, SYM_BUILD, 0, 0x0011, 0x0022, 0x00FF, 7, 0, 0);
+m.run_until(0, SYM_BUILD, 60);
+want(h::rd32(m, 0x40097C), 0, "16ec6 40097C is not set before the build");
 vectors += 1;
 
 // ---------------- the +$10 and +$12 fields ----------------
 
-stage(m, 0, 0x0011, 0x0022, 0x00FF, 100, 7, 0);
+stage(m, SYM_BUILD, 0, 0x0011, 0x0022, 0x00FF, 100, 7, 0);
 m.run_until(0, 0x400160, 60);
 want(h::rd32(m, 0x40097C), 100, "16ec6 40097C takes the word at +10");
 vectors += 1;
 
 // A long, from a SIGN-EXTENDED word.
-stage(m, 0, 0x0011, 0x0022, 0x00FF, 0xFFFB, 0, 0);
+stage(m, SYM_BUILD, 0, 0x0011, 0x0022, 0x00FF, 0xFFFB, 0, 0);
 m.run_until(0, 0x400160, 60);
 want(h::rd32(m, 0x40097C), 0xFFFFFFFB, "16ec6 and sign-extends it");
 vectors += 1;
 
 // Level 4 adds the word at +$12 on top; no other level does.
-stage(m, 4, 0x0011, 0x0022, 0x00FF, 100, 7, 0);
+stage(m, SYM_BUILD, 4, 0x0011, 0x0022, 0x00FF, 100, 7, 0);
 m.run_until(0, 0x400160, 60);
 want(h::rd32(m, 0x40097C), 107, "16ec6 level 4 adds the word at +12");
 vectors += 1;
 
-stage(m, 3, 0x0011, 0x0022, 0x00FF, 100, 7, 0);
+stage(m, SYM_BUILD, 3, 0x0011, 0x0022, 0x00FF, 100, 7, 0);
 m.run_until(0, 0x400160, 60);
 want(h::rd32(m, 0x40097C), 100, "16ec6 level 3 does not");
 vectors += 1;
 
-stage(m, 5, 0x0011, 0x0022, 0x00FF, 100, 7, 0);
+stage(m, SYM_BUILD, 5, 0x0011, 0x0022, 0x00FF, 100, 7, 0);
 m.run_until(0, 0x400160, 60);
 want(h::rd32(m, 0x40097C), 100, "16ec6 nor level 5");
 vectors += 1;
 
 // The +$12 add is signed too.
-stage(m, 4, 0x0011, 0x0022, 0x00FF, 100, 0xFFF9, 0);
+stage(m, SYM_BUILD, 4, 0x0011, 0x0022, 0x00FF, 100, 0xFFF9, 0);
 m.run_until(0, 0x400160, 60);
 want(h::rd32(m, 0x40097C), 93, "16ec6 and the +12 add is signed");
 vectors += 1;

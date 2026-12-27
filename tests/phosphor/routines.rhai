@@ -105,7 +105,13 @@ fn routines(AT, LEN) {
         // left with the others. The window is the strong part and it
         // stands: 54 bytes at the destination argument, which is every
         // byte the routine writes.
-        "port": "sis_paint_row",
+        //
+        // WATCHED AND NOT A SHIM, since $1A444 was substituted: the
+        // terrain build is the only caller and it calls this port by
+        // name, so nothing enters rom3_1a9cc and the row reported the
+        // shim as never reached. The port's own entry is what the
+        // calls arrive at now.
+        "watch": "sis_paint_row",
         "nargs": 2,
         "inputs": [],
         // Five rounds of ten bytes and one of four, at `dst`.
@@ -320,7 +326,10 @@ fn routines(AT, LEN) {
         // input would be agreeing about nothing for those calls.
         "name": "1AA38",
         "control": 0x1AA38,
-        "port": "sis_tclassify",
+        // WATCHED AND NOT A SHIM, for the reason $1A9CC's row gives:
+        // $1A444 is substituted and calls this port by name, so no
+        // call reaches rom3_1aa38.
+        "watch": "sis_tclassify",
         "nargs": 3,
         /* The key table, which the ROM reads two loads deep: this is
            the outer pointer at $400474. The search bounds are the
