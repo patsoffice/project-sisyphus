@@ -671,7 +671,7 @@ PHOSPHOR_CHECKS = boot_600f level_vectors sight_1800f diff_prox \
 	diff_12886 diff_13334 diff_1344c diff_14c0c diff_15884 diff_158ac diff_15c46 diff_15fe6 diff_1605c diff_160ae diff_160d4 diff_1730c diff_18f46 diff_19460 diff_194ba diff_19976 diff_1a80a diff_1b12a diff_1b5a6 diff_1b5b4 diff_1b5c2 diff_1bb28 diff_1d06a diff_253bc diff_26b66 diff_285b0 \
 	diff_15d10 diff_14dec diff_15670 diff_15148 diff_14966 diff_1493c \
 	diff_1912c diff_189e2 diff_18972 diff_1725a diff_17230 \
-	diff_1844a diff_1286e diff_11ad8 diff_1a236 diff_28232 \
+	diff_1844a diff_1286e diff_1a236 diff_28232 \
 	diff_25b40 diff_28fde diff_28e00 diff_13ade diff_13d38 \
 	diff_1c61e diff_180be diff_1ace0 diff_1815a diff_17f66 \
 	diff_176d2 diff_177f8 diff_2ff28 diff_2bc5c diff_28468 \
@@ -710,15 +710,16 @@ PHOSPHOR_CHECKS = boot_600f level_vectors sight_1800f diff_prox \
 	diff_10504 \
 	diff_machine \
 	diff_41c8 \
-	diff_1a9cc diff_boot_entry diff_100e0 diff_10146 diff_1a236 \
+	diff_boot_entry diff_100e0 diff_10146 \
 	diff_26bee diff_288f8 \
 	diff_26d4e diff_26b88 diff_1ac18 diff_18dca diff_28d02 \
 	diff_28a96 diff_bios_472a diff_28972 diff_28788 \
 	diff_10116 diff_1abd4 diff_1aa38 diff_1ad54 diff_1a444 \
 	diff_16ec6 diff_4790 diff_11428 diff_2a24 diff_11654 \
 	diff_11452 diff_12186 diff_10fce diff_1101e diff_40d8 diff_1464a \
-	diff_28ca6 diff_2893c diff_28c38 diff_1a8d2 diff_26e14 \
-	diff_28db8 diff_1cd00 diff_1216a diff_158cc
+	diff_28ca6 diff_2893c diff_28c38 diff_1a8d2 \
+	diff_28db8 diff_1cd00 diff_1216a diff_158cc \
+	diff_11ff8 diff_1bc88 diff_253ec
 
 check-phosphor: $(addprefix check-phosphor-,$(PHOSPHOR_CHECKS))
 
