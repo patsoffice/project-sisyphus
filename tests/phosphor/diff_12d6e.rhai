@@ -16,7 +16,14 @@
 // -1 assert masks to the low long so it holds however the
 // engine signs D0.
 
+// IT OPENS build/romset-mod. While this row was dormant it ran on the
+// stock machine --machine binds, so all three cases below compared
+// Atari's $12D6E with itself and would have passed whatever a port did.
+
 import "mach" as h;
+
+let m = open_lenient("marblemadness", "build/romset-mod");
+m.load_elf("build/rom3.elf");
 
 // Poke the +0x18 bytes of all 25 records, clearing only
 // the keep-th.
@@ -58,3 +65,17 @@ if call_12d6e(m) != h::rd32(m, 0x1F016 + 2 * 4) {
     throw "f2: want entry 2";
 }
 print("f2 ok");
+
+// F3: THE LAST RECORD, which is the one case that separates a bound of
+// 25 from a bound of 24. The three cases above free entry 0, entry 2 or
+// nothing, and a scan that stopped one short would answer all three
+// exactly as the ROM does: entry 0 and entry 2 are still found, and a
+// missed entry 24 still reports the sentinel the F1 case wants. $12DA2
+// compares the counter AFTER the increment, so the ROM reaches it.
+stage(m, 24);
+if call_12d6e(m) != h::rd32(m, 0x1F016 + 24 * 4) {
+    throw "f3: want entry 24";
+}
+print("f3 ok");
+
+print("12d6e ok: 4 vectors");

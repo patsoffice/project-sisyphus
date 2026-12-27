@@ -9,6 +9,8 @@
 
 #include "drive.h"
 
+#include "drivetab.h"  /* sis_freescan, $12D46's own first call */
+
 #include "cpuops.h"
 #include "display_mob.h"
 #include "membus.h"
@@ -201,10 +203,10 @@ void sis_drive_project(struct sis_drive_rec *rec)
  * leaves behind. */
 void sis_drive_plant(int32_t script)
 {
-    const int32_t rec = sis_rom_12d6e();
+    struct sis_drive_rec *const rec = sis_freescan();
 
-    if (rec != -1) {
-        sis_drive_op(SIS_AS(struct sis_drive_rec, (uint32_t)rec), 0, script);
+    if (rec != NULL) {
+        sis_drive_op(rec, 0, script);
     }
 }
 
@@ -280,12 +282,10 @@ int32_t sis_drive_holds(const struct sis_spawn_rec *spawn)
  * THE RECORD ARRIVES AS A LONG because that is what the free-record
  * scan answers with: an address or -1 in the same register. The
  * caller has already ruled out the -1. */
-static void scroll_plant_one(int32_t rec, const struct sis_spawn_rec *spawn,
+static void scroll_plant_one(struct sis_drive_rec *r,
+                             const struct sis_spawn_rec *spawn,
                              sis_ptr script)
 {
-    struct sis_drive_rec *const r = SIS_AS(struct sis_drive_rec,
-                                           (uint32_t)rec);
-
     r->unk_52 = (int16_t)spawn->band_lo;
     r->unk_54 = (int16_t)spawn->band_hi;
     sis_drive_op(r, 0, (int32_t)script);
@@ -334,9 +334,9 @@ static void scroll_plant(int8_t was, int8_t now)
         }
 
         if (spawn->script != 0) {
-            const int32_t rec = sis_rom_12d6e();
+            struct sis_drive_rec *const rec = sis_freescan();
 
-            if (rec == -1) {
+            if (rec == NULL) {
                 return;
             }
             scroll_plant_one(rec, spawn, spawn->script);
@@ -354,9 +354,9 @@ static void scroll_plant(int8_t was, int8_t now)
             int k;
 
             for (k = 0; k != 4; k++) {
-                const int32_t rec = sis_rom_12d6e();
+                struct sis_drive_rec *const rec = sis_freescan();
 
-                if (rec == -1) {
+                if (rec == NULL) {
                     return;
                 }
                 scroll_plant_one(rec, spawn,

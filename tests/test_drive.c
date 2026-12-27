@@ -23,6 +23,7 @@
 #include <string.h>
 
 #include "drive.h"
+#include "drivetab.h"  /* sis_freescan, stubbed below */
 #include "rng.h"
 #include "romdata.h"
 
@@ -113,9 +114,9 @@ int16_t sis_rand(int32_t bound)
  * test sets, so -1 and a real record are both reachable, which is the
  * whole of what $12D46 decides. */
 static int n_12d6e;
-static int32_t free_rec;
+static struct sis_drive_rec *free_rec;
 
-int32_t sis_rom_12d6e(void)
+struct sis_drive_rec *sis_freescan(void)
 {
     n_12d6e++;
     return free_rec;
@@ -673,7 +674,7 @@ int main(void)
         r->status = 0x5A;
         r->mode = 0x5B;
         r->script_park = 0xDEADBEEFu;
-        free_rec = -1;
+        free_rec = NULL;
         n_12d6e = 0;
         sis_drive_plant(0x1D854);
         assert(n_12d6e == 1);
@@ -681,7 +682,7 @@ int main(void)
         assert(r->mode == 0x5B);
         assert(r->script_park == 0xDEADBEEFu);
 
-        free_rec = (int32_t)REC_AT;
+        free_rec = r;
         n_12d6e = 0;
         sis_drive_plant(0x1D854);
         assert(n_12d6e == 1);

@@ -54,6 +54,7 @@
 #include "orient.h"
 #include "screenpos.h"
 #include "drive.h"
+#include "drivetab.h"
 #include "script.h"
 #include "palette.h"
 #include "rlink.h"
@@ -667,6 +668,23 @@ __attribute__((section(".rom3_shim"))) void rom3_1c676(void)
  * is what `candidates` means by PARTIAL on this routine, and it is
  * also why the port has to be right for a player slot and not only
  * for the two marble records. */
+/* $12D6E, the free-record scan. THE SENTINEL IS MADE HERE: the port
+ * answers NULL and the ROM answers -1, and an address and a failure
+ * share D0, so every ROM caller compares the long against -1. All
+ * three call sites are ports already, so nothing is expected to enter
+ * this; it exists because the entry is patched. */
+int32_t rom3_12d6e(void);
+
+__attribute__((section(".rom3_shim"))) int32_t rom3_12d6e(void)
+{
+    const struct sis_drive_rec *const rec = sis_freescan();
+
+    if (rec == NULL) {
+        return -1;
+    }
+    return (int32_t)SIS_OFF(rec);
+}
+
 /* $253BC, the footing record that heads the same chain. FOUR OF ITS
  * FIVE CALL SITES ARE IN $253EC, which is ROM still, so this shim is
  * what those four reach; the fifth is sis_marble_dispatch and calls

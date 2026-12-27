@@ -1273,8 +1273,12 @@ fn routines(AT, LEN) {
         // sides, so nothing positional can slip.
         "name": "12D6E",
         "control": 0x12D6E,
+        /* ONE KEY, NOT TWO. This row carried `watch` AND `port` for the
+         * same routine while it was unsubstituted, where neither was
+         * read; with the port in place only one can be right, and it is
+         * `watch`, since all three call sites are ports and the shim is
+         * entered by nothing. */
         "watch": "sis_freescan",
-        "port": "sis_freescan",
         "nargs": 0,
         "inputs": [],
         "outputs": [],
