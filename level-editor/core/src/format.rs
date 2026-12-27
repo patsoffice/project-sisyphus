@@ -1,11 +1,11 @@
 //! The level interchange format: the committed artifact.
 //!
 //! LINE ORIENTED TEXT, not JSON and not TOML, and the reason is the
-//! diff. A level 1 height field is 3643 numbers; as a JSON array one
-//! changed corner reflows the blob and the diff says nothing. One
-//! line per corner row means one changed corner is one changed line,
-//! which is what makes a level reviewable in a pull request and
-//! bisectable in git.
+//! diff. A level 1 field is 3440 cells of four words; as a JSON array
+//! one changed cell reflows the blob and the diff says nothing. One
+//! line per cell row means one changed cell is one changed line, which
+//! is what makes a level reviewable in a pull request and bisectable
+//! in git.
 //!
 //! NO DEPENDENCIES. The grammar is small enough that a hand parser is
 //! shorter than wiring serde plus a format crate, and it buys errors
@@ -16,21 +16,27 @@
 //!
 //! ```text
 //! # comments run to end of line
-//! sisyphus-level 1
+//! sisyphus-level 2
 //! rows 14
 //! columns 22
-//! heights
-//! -1 0 . . . . 16384 16384 .
-//!  0 0 . . . . 16384 16384 .
+//! cells
+//! 0 . . 16384,16384,16384,16384 .,.,16384,16384 .
+//! 1 . 16384,16384,16384,16384 . .
 //! ```
 //!
-//! A heights line is `<row> <first_k> <value>...`, values by
-//! increasing k. `.` is void. THE FIRST K IS WRITTEN rather than
-//! assumed, because corner rows do not all start at zero: the last
-//! one begins at 1, since the final cell row is narrowed and its
-//! south corners are offset by the stagger. Writing it makes the file
-//! say what it means, and gives the reader something to check the
-//! lattice against rather than trusting it.
+//! A cells line is `<row> <cell>...`, one cell per column from 0, each
+//! either `.` for a cell with no height at all or four words
+//! `+$0,+$2,+$4,+$6` with `.` for a void word.
+//!
+//! FOUR WORDS A CELL, because that is what the ROM stores and a single
+//! height per shared corner cannot hold a step or a half painted rim
+//! cell. See `level.rs` for which of the ROM's behaviors forced it.
+//!
+//! THE COLUMN COUNT IS NOT WRITTEN PER ROW. An earlier version wrote
+//! each row's first index, which for cells would be 0 on every line
+//! and could never disagree with anything. The row's LENGTH is the
+//! check instead: it has to match the lattice's width for that row, so
+//! a file that gets the odd-row narrowing wrong is refused.
 //!
 //! UNKNOWN KEYS ARE AN ERROR, not ignored. The header fields this
 //! format does not carry yet - the origin, the player start tiles,
@@ -42,11 +48,14 @@
 use std::collections::HashMap;
 use std::fmt;
 
-use crate::lattice::{Corner, Lattice};
+use crate::lattice::{Cell, Lattice};
 use crate::level::{Level, VOID};
 
 /// What this code reads and writes. Bumped by any grammar change.
-pub const FORMAT_VERSION: u32 = 1;
+///
+/// 2 moved the field from one height per shared corner to the ROM's
+/// four words per cell.
+pub const FORMAT_VERSION: u32 = 2;
 
 const MAGIC: &str = "sisyphus-level";
 const VOID_TOKEN: &str = ".";
@@ -73,36 +82,38 @@ fn err(line: usize, message: impl Into<String>) -> ParseError {
     }
 }
 
+fn word(height: i16) -> String {
+    if height == VOID {
+        VOID_TOKEN.to_string()
+    } else {
+        height.to_string()
+    }
+}
+
 /// A level as text, ready to commit.
 pub fn write(level: &Level) -> String {
     let lattice = level.lattice();
     let mut out = String::new();
     out.push_str("# A Sisyphus level height field. docs/level-editor.md.\n");
-    out.push_str("# heights: <row> <first_k> <value>...   '.' is void.\n");
+    out.push_str("# cells: <row> <cell>...   a cell is '.' or +$0,+$2,+$4,+$6.\n");
     out.push_str(&format!("{MAGIC} {FORMAT_VERSION}\n"));
     out.push_str(&format!("rows {}\n", lattice.rows));
     out.push_str(&format!("columns {}\n", lattice.columns));
-    out.push_str("heights\n");
+    out.push_str("cells\n");
 
-    let mut row = None;
-    let mut line = String::new();
-    for (corner, height) in level.corners().iter().zip(level.heights()) {
-        if row != Some(corner.row) {
-            if row.is_some() {
-                out.push_str(line.trim_end());
-                out.push('\n');
+    for row in 0..lattice.rows {
+        let mut line = format!("{row}");
+        for col in 0..lattice.row_width(row) {
+            let heights = level.cell_heights(Cell { row, col }).unwrap_or([VOID; 4]);
+            if heights.iter().all(|h| *h == VOID) {
+                line.push_str(" .");
+            } else {
+                line.push(' ');
+                let words: Vec<String> = heights.iter().map(|h| word(*h)).collect();
+                line.push_str(&words.join(","));
             }
-            row = Some(corner.row);
-            line = format!("{} {}", corner.row, corner.k);
         }
-        if *height == VOID {
-            line.push_str(" .");
-        } else {
-            line.push_str(&format!(" {height}"));
-        }
-    }
-    if row.is_some() {
-        out.push_str(line.trim_end());
+        out.push_str(&line);
         out.push('\n');
     }
     out
@@ -113,8 +124,8 @@ pub fn parse(text: &str) -> Result<Level, ParseError> {
     let mut rows: Option<i32> = None;
     let mut columns: Option<i32> = None;
     let mut seen_magic = false;
-    let mut in_heights = false;
-    let mut values: HashMap<Corner, i16> = HashMap::new();
+    let mut in_cells = false;
+    let mut values: HashMap<Cell, [i16; 4]> = HashMap::new();
 
     for (i, raw) in text.lines().enumerate() {
         let line = i + 1;
@@ -143,8 +154,8 @@ pub fn parse(text: &str) -> Result<Level, ParseError> {
             continue;
         }
 
-        if in_heights {
-            read_height_line(body, line, &mut values)?;
+        if in_cells {
+            read_cell_line(body, line, &mut values)?;
             continue;
         }
 
@@ -165,11 +176,11 @@ pub fn parse(text: &str) -> Result<Level, ParseError> {
                 }
                 columns = Some(parse_i32(words.next(), line, "a column count")?);
             }
-            "heights" => in_heights = true,
+            "cells" => in_cells = true,
             other => {
                 return Err(err(
                     line,
-                    format!("unknown key `{other}`; this format carries rows, columns, heights"),
+                    format!("unknown key `{other}`; this format carries rows, columns, cells"),
                 ));
             }
         }
@@ -184,10 +195,9 @@ pub fn parse(text: &str) -> Result<Level, ParseError> {
         return Err(err(0, format!("rows must be at least 1, found {rows}")));
     }
     // COLUMNS NEEDS THE SAME GUARD. Without it a `columns 0` file
-    // builds a lattice with no cells, so it has no corners, so the
-    // both-directions check in `build` has nothing to compare and
-    // passes: the reader answered a level with no terrain in it and
-    // reported success.
+    // builds a lattice with no cells, so the both-directions check in
+    // `build` has nothing to compare and passes: the reader answered a
+    // level with no terrain in it and reported success.
     if columns < 1 {
         return Err(err(
             0,
@@ -198,75 +208,99 @@ pub fn parse(text: &str) -> Result<Level, ParseError> {
     build(rows, columns, values)
 }
 
-/// Turn the parsed values into a level, checking them against the
+/// Turn the parsed cells into a level, checking them against the
 /// lattice the header declared.
 ///
-/// BOTH DIRECTIONS. A corner the lattice does not have is a file
-/// describing a different shape, and a corner the file omits would
+/// BOTH DIRECTIONS. A cell the lattice does not have is a file
+/// describing a different shape, and a cell the file omits would
 /// silently load as void, which is a real height here and not an
 /// absence. Neither is allowed to pass.
-fn build(rows: i32, columns: i32, values: HashMap<Corner, i16>) -> Result<Level, ParseError> {
+fn build(rows: i32, columns: i32, values: HashMap<Cell, [i16; 4]>) -> Result<Level, ParseError> {
     let lattice = Lattice { rows, columns };
-    let corners = lattice.corners();
 
-    if let Some(extra) = values.keys().find(|c| corners.binary_search(c).is_err()) {
+    if let Some(extra) = values.keys().find(|c| lattice.cell_index(**c).is_none()) {
         return Err(err(
             0,
             format!(
-                "corner (row {}, k {}) is not on a {rows}x{columns} lattice",
-                extra.row, extra.k
+                "cell (row {}, col {}) is not on a {rows}x{columns} lattice",
+                extra.row, extra.col
             ),
         ));
     }
-    if let Some(missing) = corners.iter().find(|c| !values.contains_key(c)) {
+    if let Some(missing) = lattice.cells().find(|c| !values.contains_key(c)) {
         return Err(err(
             0,
             format!(
-                "corner (row {}, k {}) is missing; every corner must be written, \
+                "cell (row {}, col {}) is missing; every cell must be written, \
                  since void is a value and not an absence",
-                missing.row, missing.k
+                missing.row, missing.col
             ),
         ));
     }
 
     let mut level = Level::new_with_columns(rows, columns);
-    for (corner, height) in values {
+    for (cell, heights) in values {
         level
-            .set_height(corner, height)
+            .set_cell_heights(cell, heights)
             .map_err(|e| err(0, e.to_string()))?;
     }
     Ok(level)
 }
 
-fn read_height_line(
+fn read_cell_line(
     body: &str,
     line: usize,
-    values: &mut HashMap<Corner, i16>,
+    values: &mut HashMap<Cell, [i16; 4]>,
 ) -> Result<(), ParseError> {
     let mut words = body.split_whitespace();
-    let row = parse_i32(words.next(), line, "a corner row")?;
-    let first_k = parse_i32(words.next(), line, "a first k")?;
+    let row = parse_i32(words.next(), line, "a cell row")?;
 
-    let mut k = first_k;
-    for word in words {
-        let height = if word == VOID_TOKEN {
-            VOID
-        } else {
-            word.parse::<i16>()
-                .map_err(|_| err(line, format!("`{word}` is not a height or `.`")))?
-        };
-        if values.insert(Corner { row, k }, height).is_some() {
+    let mut col = 0;
+    for token in words {
+        let heights = read_cell(token, line)?;
+        if values.insert(Cell { row, col }, heights).is_some() {
             return Err(err(
                 line,
-                format!("corner (row {row}, k {k}) written twice"),
+                format!("cell (row {row}, col {col}) written twice"),
             ));
         }
-        k += 1;
+        col += 1;
     }
-    if k == first_k {
-        return Err(err(line, format!("row {row} has no values")));
+    if col == 0 {
+        return Err(err(line, format!("row {row} has no cells")));
     }
     Ok(())
+}
+
+fn read_cell(token: &str, line: usize) -> Result<[i16; 4], ParseError> {
+    if token == VOID_TOKEN {
+        return Ok([VOID; 4]);
+    }
+    let mut out = [VOID; 4];
+    let mut seen = 0;
+    for (slot, part) in token.split(',').enumerate() {
+        if slot >= 4 {
+            return Err(err(line, format!("`{token}` has more than four words")));
+        }
+        out[slot] = if part == VOID_TOKEN {
+            VOID
+        } else {
+            part.parse::<i16>().map_err(|_| {
+                err(
+                    line,
+                    format!("`{part}` in `{token}` is not a height or `.`"),
+                )
+            })?
+        };
+        seen += 1;
+    }
+    if seen != 4 {
+        return Err(err(
+            line,
+            format!("`{token}` has {seen} words, a cell has four"),
+        ));
+    }
+    Ok(out)
 }
 
 fn parse_i32(word: Option<&str>, line: usize, what: &str) -> Result<i32, ParseError> {

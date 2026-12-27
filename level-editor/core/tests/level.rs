@@ -1,24 +1,44 @@
-//! Checks for the level model: void, corner sharing, cell lookup.
+//! Checks for the level model: void, four words a cell, cell lookup.
 
 use level_editor_core::lattice::{Cell, Corner, WORD_EAST, WORD_NORTH, WORD_WEST, cell_corners};
-use level_editor_core::level::{Level, LevelError, VOID};
+use level_editor_core::level::{CellKind, Level, LevelError, VOID};
 
 const ROWS: i32 = 16;
 
 #[test]
 fn a_new_level_is_entirely_void() {
     let level = Level::new(ROWS);
-    assert!(level.heights().iter().all(|h| *h == VOID));
+    assert!(level.words().iter().flatten().all(|h| *h == VOID));
     assert_eq!(level.occupied_cells(), 0);
-    assert_eq!(level.heights().len(), level.corner_count());
+    assert_eq!(level.words().len(), level.cell_count());
+}
+
+#[test]
+fn two_cells_can_hold_different_heights_for_a_corner_they_share() {
+    // WHAT THE CORNER-SHAPED STORAGE COULD NOT DO. The ROM gives every
+    // cell its own four words, so where the course steps down the two
+    // cells along the edge disagree about it on purpose: that is a
+    // wall. Race 1 disagrees 1494 times. Storing one height per shared
+    // corner had to pick one of the two and turned the wall into a
+    // slope.
+    let mut level = Level::new(ROWS);
+    let west = Cell { row: 4, col: 5 };
+    let east = Cell { row: 4, col: 6 };
+    assert_eq!(cell_corners(west)[WORD_EAST], cell_corners(east)[WORD_WEST]);
+
+    level.set_cell_heights(west, [700, 700, 700, 700]).unwrap();
+    level.set_cell_heights(east, [400, 400, 400, 400]).unwrap();
+
+    assert_eq!(level.cell_heights(west).unwrap()[WORD_EAST], 700);
+    assert_eq!(level.cell_heights(east).unwrap()[WORD_WEST], 400);
 }
 
 #[test]
 fn setting_a_corner_moves_every_cell_that_shares_it() {
-    // THE POINT OF STORING HEIGHTS ON CORNERS. A caller cannot set two
-    // disagreeing values for one point, because there is only one, so
-    // the sharing the ROM's overlapping strips rely on is structural
-    // here rather than maintained.
+    // The authoring shortcut: a point of the surface moves for every
+    // cell touching it, which is what a ramp builder wants. It is a
+    // convenience over the storage now rather than a property of it,
+    // so it needs asserting.
     let mut level = Level::new(ROWS);
     let cell = Cell { row: 4, col: 5 };
     let east = Cell { row: 4, col: 6 };
@@ -32,17 +52,33 @@ fn setting_a_corner_moves_every_cell_that_shares_it() {
 }
 
 #[test]
-fn set_cell_also_moves_the_neighbors_sharing_those_corners() {
-    // Named in set_cell's own docs as a sharp edge. Asserting it keeps
-    // it a documented behavior rather than a surprise.
+fn set_cell_leaves_the_neighbors_alone() {
+    // It used to move them, because the corners were shared storage.
+    // A cell owns its words now, so filling one leaves a hard edge
+    // rather than a rim, and the neighbor stays void.
     let mut level = Level::new(ROWS);
     let cell = Cell { row: 6, col: 3 };
     level.set_cell(cell, 500).unwrap();
 
+    assert_eq!(level.cell_kind(cell), Ok(CellKind::Solid));
     let east = Cell { row: 6, col: 4 };
-    assert_eq!(level.cell_heights(east).unwrap()[WORD_WEST], 500);
-    // The other three of the neighbor are untouched.
-    assert_eq!(level.cell_heights(east).unwrap()[WORD_EAST], VOID);
+    assert_eq!(level.cell_kind(east), Ok(CellKind::Void));
+    assert_eq!(level.cell_heights(east).unwrap()[WORD_WEST], VOID);
+    assert_eq!(level.occupied_cells(), 1);
+}
+
+#[test]
+fn corner_copies_finds_every_cell_that_names_a_corner() {
+    // The inverse of cell_corners, and the thing set_height walks. A
+    // copy it missed would leave one cell behind on an edit, which
+    // reads as a crack in the surface.
+    let level = Level::new(ROWS);
+    let corner = cell_corners(Cell { row: 7, col: 4 })[WORD_NORTH];
+    let copies = level.corner_copies(corner);
+    assert_eq!(copies.len(), 4, "an interior corner has four: {copies:?}");
+    for (cell, word) in copies {
+        assert_eq!(cell_corners(cell)[word], corner);
+    }
 }
 
 #[test]

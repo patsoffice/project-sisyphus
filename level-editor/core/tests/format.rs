@@ -2,7 +2,7 @@
 //! refusals that keep a half-understood file from loading quietly.
 
 use level_editor_core::format::{self, FORMAT_VERSION, ParseError};
-use level_editor_core::lattice::{Cell, Corner};
+use level_editor_core::lattice::{Cell, Corner, WORD_EAST, WORD_WEST};
 use level_editor_core::level::Level;
 
 const H: i16 = 16384;
@@ -24,7 +24,7 @@ fn a_level_survives_the_round_trip_exactly() {
     let after = format::parse(&text).expect("parses");
 
     assert_eq!(after.lattice(), before.lattice());
-    assert_eq!(after.heights(), before.heights());
+    assert_eq!(after.words(), before.words());
     assert_eq!(after.counts(), before.counts());
     // And writing it again gives the same bytes, so the format has no
     // state that only survives one trip.
@@ -32,30 +32,91 @@ fn a_level_survives_the_round_trip_exactly() {
 }
 
 #[test]
-fn void_is_written_compactly_and_read_back_as_a_height() {
-    let text = format::write(&Level::new(4));
-    assert!(text.contains(" ."), "void is a dot:\n{text}");
-    assert!(!text.contains(" 0 0"), "not spelled out as zeros:\n{text}");
-    let back = format::parse(&text).unwrap();
-    assert!(back.heights().iter().all(|h| *h == 0));
+fn two_cells_keep_their_own_height_for_a_corner_they_share() {
+    // THE WHOLE REASON FOR VERSION 2. The ROM stores four words a cell
+    // and lets neighbors disagree about the edge between them, which is
+    // how a wall is written rather than a slope; race 1 does it 1494
+    // times. A format that kept one height per shared corner would
+    // carry one of these two cells across and quietly drop the other.
+    let mut level = Level::new(8);
+    let west = Cell { row: 3, col: 5 };
+    let east = Cell { row: 3, col: 6 };
+    level.set_cell_heights(west, [H, H, H, H]).unwrap();
+    level
+        .set_cell_heights(east, [H - 40, H - 40, H - 40, H - 40])
+        .unwrap();
+
+    let text = format::write(&level);
+    let back = format::parse(&text).expect("parses");
+
+    assert_eq!(back.cell_heights(west).unwrap()[WORD_EAST], H);
+    assert_eq!(back.cell_heights(east).unwrap()[WORD_WEST], H - 40);
 }
 
 #[test]
-fn the_first_k_is_written_because_rows_do_not_all_start_at_zero() {
-    // The last corner row begins at k 1: the final cell row is
-    // narrowed and its south corners carry the stagger. A reader
-    // assuming zero would shift that row by one and corrupt it
-    // silently.
+fn void_is_written_compactly_and_read_back_as_a_height() {
+    let text = format::write(&Level::new(4));
+    assert!(text.contains(" ."), "void is a dot:\n{text}");
+    assert!(!text.contains(" 0,0"), "not spelled out as zeros:\n{text}");
+    let back = format::parse(&text).unwrap();
+    assert!(back.words().iter().flatten().all(|h| *h == 0));
+}
+
+#[test]
+fn a_row_of_the_wrong_width_is_refused() {
+    // The row's LENGTH is what says the lattice was understood: odd
+    // rows are narrowed to 21 and even ones hold 22. An earlier format
+    // wrote each row's first index instead, which for cells would be 0
+    // on every line and so could never disagree with anything.
     let level = Level::new(14);
     let text = format::write(&level);
-    let last = text.lines().last().unwrap();
+
+    let long: String = text
+        .lines()
+        .map(|l| {
+            if l.starts_with("3 ") {
+                format!("{l} .")
+            } else {
+                l.to_string()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    let e = format::parse(&long).unwrap_err();
     assert!(
-        last.starts_with("14 1 "),
-        "last row starts at k 1: `{last}`"
+        e.message.contains("not on a"),
+        "a 22nd cell on an odd row: {e}"
     );
 
-    let back = format::parse(&text).unwrap();
-    assert_eq!(back.corners(), level.corners());
+    let short: String = text
+        .lines()
+        .map(|l| {
+            if l.starts_with("2 ") {
+                let mut parts: Vec<&str> = l.split(' ').collect();
+                parts.pop();
+                parts.join(" ")
+            } else {
+                l.to_string()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    let e = format::parse(&short).unwrap_err();
+    assert!(
+        e.message.contains("is missing"),
+        "an even row one short: {e}"
+    );
+}
+
+#[test]
+fn a_cell_needs_all_four_of_its_words() {
+    let text = format::write(&Level::new(4)).replacen(" .", " 16384,16384", 1);
+    let e = format::parse(&text).unwrap_err();
+    assert!(e.message.contains("has 2 words"), "{e}");
+
+    let text = format::write(&Level::new(4)).replacen(" .", " 1,2,3,4,5", 1);
+    let e = format::parse(&text).unwrap_err();
+    assert!(e.message.contains("more than four"), "{e}");
 }
 
 #[test]
@@ -87,16 +148,16 @@ fn an_unknown_key_is_an_error_rather_than_skipped() {
 }
 
 #[test]
-fn a_corner_the_lattice_does_not_have_is_refused() {
+fn a_cell_the_lattice_does_not_have_is_refused() {
     let text = format::write(&Level::new(4));
-    let bad = format!("{text}2 99 7\n");
+    let bad = format!("{text}99 .\n");
     let e = format::parse(&bad).unwrap_err();
     assert!(e.message.contains("not on a"), "{e}");
 }
 
 #[test]
-fn a_missing_corner_is_refused_because_void_is_a_value() {
-    // Void is a height, not an absence, so an omitted corner cannot
+fn a_missing_cell_is_refused_because_void_is_a_value() {
+    // Void is a height, not an absence, so an omitted cell cannot
     // default to it: the file would load as a different level.
     let text = format::write(&Level::new(6));
     let dropped: String = text
@@ -109,9 +170,9 @@ fn a_missing_corner_is_refused_because_void_is_a_value() {
 }
 
 #[test]
-fn a_corner_written_twice_is_refused() {
+fn a_cell_written_twice_is_refused() {
     let text = format::write(&Level::new(4));
-    let twice = format!("{text}0 0 . .\n");
+    let twice = format!("{text}0 .\n");
     let e: ParseError = format::parse(&twice).unwrap_err();
     assert!(e.message.contains("written twice"), "{e}");
 }
@@ -120,9 +181,9 @@ fn a_corner_written_twice_is_refused() {
 fn comments_and_blank_lines_are_ignored() {
     let level = built();
     let text = format::write(&level);
-    let noisy = text.replace("heights\n", "\n# a note\nheights   # another\n");
+    let noisy = text.replace("cells\n", "\n# a note\ncells   # another\n");
     let back = format::parse(&noisy).expect("parses with comments");
-    assert_eq!(back.heights(), level.heights());
+    assert_eq!(back.words(), level.words());
 }
 
 #[test]

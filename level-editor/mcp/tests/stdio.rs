@@ -251,9 +251,11 @@ fn fill_cells_does_the_stagger_arithmetic_for_you() {
     );
     assert_eq!(out["filled_cells"], 16);
     assert_eq!(out["solid_cells"], 16, "exactly the cells asked for");
-    assert!(
-        out["edge_cells"].as_u64().unwrap() > 0,
-        "a platform has a rim"
+    assert_eq!(
+        out["edge_cells"].as_u64().unwrap(),
+        0,
+        "and no rim: a cell owns its four words, so filling one does \
+         not reach its neighbors"
     );
     assert_eq!(
         out["solid_cells"].as_u64().unwrap()
@@ -340,11 +342,11 @@ fn a_level_survives_save_and_load_through_a_file() {
     assert_eq!(after["edge_cells"], before["edge_cells"]);
     assert_eq!(after["void_cells"], before["void_cells"]);
 
-    // The file is text a human can read, one line per corner row.
+    // The file is text a human can read, one line per cell row.
     let text = std::fs::read_to_string(&path).unwrap();
-    assert!(text.contains("sisyphus-level 1"), "{text}");
+    assert!(text.contains("sisyphus-level 2"), "{text}");
     assert!(text.contains("rows 14"));
-    assert!(text.lines().any(|l| l.starts_with("2 0 ")), "a heights row");
+    assert!(text.lines().any(|l| l.starts_with("2 ")), "a cells row");
 
     std::fs::remove_dir_all(&dir).ok();
 }

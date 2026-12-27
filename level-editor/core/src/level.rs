@@ -1,10 +1,25 @@
-//! A level being authored: the lattice, and a height per corner.
+//! A level being authored: the lattice, and four heights per cell.
 //!
-//! HEIGHTS LIVE ON CORNERS, not cells. A cell's four words are its
-//! four corners, shared with its neighbors, which is how overlapping
-//! strips build one continuous surface in the ROM. Storing one value
-//! per corner makes that sharing structural: a caller cannot set two
-//! disagreeing values for the same point, because there is only one.
+//! HEIGHTS LIVE ON CELLS, not corners, and a cell owns its four
+//! outright. This module stored one height per shared corner until the
+//! ROM's own field was read back, and that model cannot hold what the
+//! ROM writes:
+//!
+//! - A STEP. Where the course drops, two cells that meet along an edge
+//!   hold different heights for the corners they share. Race 1 does
+//!   this 1494 times. One value per corner has to pick one of the two,
+//!   which pulls the wall into a slope.
+//! - A BOUNDARY CELL. The painter writes a cell only the corners the
+//!   strip owns, so a cell on the course rim carries two or three real
+//!   heights and zeros elsewhere. 482 of race 1's 2009 painted cells
+//!   are such cells, one deep all the way around.
+//!
+//! So the storage matches `paint_cell`: eight bytes a cell, four
+//! `int16_t` words, independent of the neighbors. `lattice::cell_corners`
+//! still says which corner each word IS, because the geometry has not
+//! changed, and `set_height` still writes every cell's copy of a corner
+//! at once for authoring. What is gone is the guarantee that they
+//! agree, which was never the ROM's.
 //!
 //! ZERO MEANS VOID, not ground, and that is read off the classifier
 //! rather than assumed. In the cell classifier (`$1AA38`), four equal
@@ -60,9 +75,11 @@ impl std::error::Error for LevelError {}
 #[derive(Clone, Debug)]
 pub struct Level {
     lattice: Lattice,
+    /// Four words a cell, in `Lattice::cells` order, indexed by
+    /// `Lattice::cell_index`. The ROM's eight bytes a cell.
+    words: Vec<[i16; 4]>,
+    /// Derived from the lattice, kept so callers can borrow it.
     corners: Vec<Corner>,
-    /// Indexed the same as `corners`, which is sorted by (row, k).
-    heights: Vec<i16>,
 }
 
 impl Level {
@@ -72,13 +89,27 @@ impl Level {
     /// over emptiness, so starting from emptiness means the author
     /// adds what exists instead of carving away what does not.
     pub fn new(rows: i32) -> Self {
-        let lattice = Lattice::new(rows);
+        Self::on(Lattice::new(rows))
+    }
+
+    /// An empty level on a lattice with a stated column count.
+    ///
+    /// For the reader, which takes the lattice from the FILE rather
+    /// than from a constant here. That indirection is the whole point
+    /// of writing `columns` out: a revision to the port's reading of
+    /// the painter's range test should cost a format version, not a
+    /// recompile.
+    pub fn new_with_columns(rows: i32, columns: i32) -> Self {
+        Self::on(Lattice { rows, columns })
+    }
+
+    fn on(lattice: Lattice) -> Self {
+        let words = vec![[VOID; 4]; lattice.cell_count()];
         let corners = lattice.corners();
-        let heights = vec![VOID; corners.len()];
         Self {
             lattice,
+            words,
             corners,
-            heights,
         }
     }
 
@@ -98,60 +129,93 @@ impl Level {
         self.lattice.cell_count()
     }
 
-    /// Every height, in corner order. The authored field, as stored.
-    pub fn heights(&self) -> &[i16] {
-        &self.heights
-    }
-
-    fn slot(&self, corner: Corner) -> Result<usize, LevelError> {
-        self.corners
-            .binary_search(&corner)
-            .map_err(|_| LevelError::NoSuchCorner(corner))
-    }
-
-    pub fn height(&self, corner: Corner) -> Result<i16, LevelError> {
-        Ok(self.heights[self.slot(corner)?])
-    }
-
-    pub fn set_height(&mut self, corner: Corner, height: i16) -> Result<(), LevelError> {
-        let slot = self.slot(corner)?;
-        self.heights[slot] = height;
-        Ok(())
+    /// Every cell's four words, in cell order. The authored field, as
+    /// stored and as the ROM lays it out.
+    pub fn words(&self) -> &[[i16; 4]] {
+        &self.words
     }
 
     /// Is this a cell the painter can actually write?
     pub fn has_cell(&self, cell: Cell) -> bool {
-        cell.row >= 0
-            && cell.row < self.lattice.rows
-            && cell.col >= 0
-            && cell.col < self.lattice.row_width(cell.row)
+        self.lattice.cell_index(cell).is_some()
+    }
+
+    fn slot(&self, cell: Cell) -> Result<usize, LevelError> {
+        self.lattice
+            .cell_index(cell)
+            .ok_or(LevelError::NoSuchCell(cell))
     }
 
     /// A cell's four heights, in WORD order: `+$0`, `+$2`, `+$4`, `+$6`.
     pub fn cell_heights(&self, cell: Cell) -> Result<[i16; 4], LevelError> {
-        if !self.has_cell(cell) {
-            return Err(LevelError::NoSuchCell(cell));
-        }
-        let corners = lattice::cell_corners(cell);
-        let mut out = [VOID; 4];
-        for (slot, corner) in out.iter_mut().zip(corners) {
-            *slot = self.height(corner)?;
-        }
-        Ok(out)
+        Ok(self.words[self.slot(cell)?])
     }
 
-    /// Set all four of a cell's corners at once.
+    /// Write a cell's four words, independent of its neighbors.
     ///
-    /// A convenience with a sharp edge worth naming: corners are
-    /// SHARED, so this also moves the neighboring cells that use them.
-    /// That is the format's own behavior and not a flaw here, but a
-    /// caller expecting a cell to be independent will be surprised.
+    /// THE PRIMARY SETTER now that storage matches the ROM. A step
+    /// between two cells is written by giving them different heights
+    /// for the edge they share, which is exactly what the ROM does and
+    /// what the corner-shaped API cannot express.
+    pub fn set_cell_heights(&mut self, cell: Cell, heights: [i16; 4]) -> Result<(), LevelError> {
+        let slot = self.slot(cell)?;
+        self.words[slot] = heights;
+        Ok(())
+    }
+
+    /// Set all four of one cell's corners to the same height.
+    ///
+    /// Only this cell. It used to move the neighbors too, because the
+    /// corners were shared storage; they are not any more.
     pub fn set_cell(&mut self, cell: Cell, height: i16) -> Result<(), LevelError> {
-        if !self.has_cell(cell) {
-            return Err(LevelError::NoSuchCell(cell));
+        self.set_cell_heights(cell, [height; 4])
+    }
+
+    /// Every copy of a corner that is on the lattice: which cell holds
+    /// it, and which of that cell's words it is.
+    ///
+    /// Up to four, and they may disagree. Answers in `cell_corners`
+    /// word order for the cells that exist.
+    pub fn corner_copies(&self, corner: Corner) -> Vec<(Cell, usize)> {
+        lattice::corner_cells(corner)
+            .into_iter()
+            .filter(|(cell, _)| self.has_cell(*cell))
+            .collect()
+    }
+
+    /// A corner's height, taking the first cell that gives it one.
+    ///
+    /// THE COPIES CAN DISAGREE, which is the point of the storage, so
+    /// this is a convenience and not the whole truth: use
+    /// `corner_copies` when the difference matters. Void only when
+    /// every cell holding the corner has it void.
+    pub fn height(&self, corner: Corner) -> Result<i16, LevelError> {
+        let copies = self.corner_copies(corner);
+        if copies.is_empty() {
+            return Err(LevelError::NoSuchCorner(corner));
         }
-        for corner in lattice::cell_corners(cell) {
-            self.set_height(corner, height)?;
+        for (cell, word) in copies {
+            let value = self.words[self.slot(cell)?][word];
+            if value != VOID {
+                return Ok(value);
+            }
+        }
+        Ok(VOID)
+    }
+
+    /// Set every cell's copy of a corner, so they agree.
+    ///
+    /// The authoring shortcut the shape builders use: moving a point of
+    /// the surface moves it for every cell that touches it. Writing a
+    /// step is `set_cell_heights` instead.
+    pub fn set_height(&mut self, corner: Corner, height: i16) -> Result<(), LevelError> {
+        let copies = self.corner_copies(corner);
+        if copies.is_empty() {
+            return Err(LevelError::NoSuchCorner(corner));
+        }
+        for (cell, word) in copies {
+            let slot = self.slot(cell)?;
+            self.words[slot][word] = height;
         }
         Ok(())
     }
@@ -161,13 +225,9 @@ impl Level {
     /// The count that says how much of a level exists, as against how
     /// much the lattice could hold.
     pub fn occupied_cells(&self) -> usize {
-        self.lattice
-            .cells()
-            .filter(|cell| {
-                self.cell_heights(*cell)
-                    .map(|h| h.iter().any(|v| *v != VOID))
-                    .unwrap_or(false)
-            })
+        self.words
+            .iter()
+            .filter(|h| h.iter().any(|v| *v != VOID))
             .count()
     }
 }
@@ -183,6 +243,7 @@ impl Level {
 /// An edge cell is not a mistake. It is the platform rim, and the
 /// classifier gives it a path of its own: a cell mixing zero with a
 /// real height takes the band-31 case rather than any height code.
+/// 482 of race 1's painted cells are edge cells.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CellKind {
     /// Every corner absent.
@@ -232,14 +293,12 @@ impl Level {
         counts
     }
 
-    /// Set every corner named by the cells in a rectangle.
+    /// Set every cell in a rectangle to one height.
     ///
-    /// EVERY CORNER THE REGION'S CELLS NAME, which makes those cells
-    /// solid and necessarily leaves a rim of edge cells around them,
-    /// because the boundary corners are shared outward. That is the
-    /// format's own behavior rather than a leak: a platform HAS a rim,
-    /// and the alternative - setting only the corners interior to the
-    /// region - leaves the cells the caller asked for ragged.
+    /// EXACTLY THE CELLS NAMED, with no rim. Filling used to write the
+    /// region's shared corners and so left a ring of edge cells around
+    /// it; a cell owns its words now, so the caller gets the block it
+    /// asked for and the neighbors stay void.
     ///
     /// Clipped to the lattice rather than refused, so a rectangle
     /// running off a narrowed odd row does the sensible thing. Answers
@@ -266,25 +325,5 @@ impl Level {
             }
         }
         Ok(filled)
-    }
-}
-
-impl Level {
-    /// An empty level on a lattice with a stated column count.
-    ///
-    /// For the reader, which takes the lattice from the FILE rather
-    /// than from a constant here. That indirection is the whole point
-    /// of writing `columns` out: a revision to the port's reading of
-    /// the painter's range test should cost a format version, not a
-    /// recompile.
-    pub fn new_with_columns(rows: i32, columns: i32) -> Self {
-        let lattice = Lattice { rows, columns };
-        let corners = lattice.corners();
-        let heights = vec![VOID; corners.len()];
-        Self {
-            lattice,
-            corners,
-            heights,
-        }
     }
 }

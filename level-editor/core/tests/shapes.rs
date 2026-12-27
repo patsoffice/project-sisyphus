@@ -409,10 +409,10 @@ fn mirroring_makes_an_asymmetric_region_symmetric() {
 
     // Mirroring again must change nothing: a symmetric field is a
     // fixed point of its own reflection.
-    let before: Vec<i16> = level.heights().to_vec();
+    let before: Vec<[i16; 4]> = level.words().to_vec();
     level.mirror(region).unwrap();
     assert_eq!(
-        level.heights(),
+        level.words(),
         before.as_slice(),
         "not symmetric after one pass"
     );

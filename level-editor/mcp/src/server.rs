@@ -277,7 +277,7 @@ impl LevelServer {
     }
 
     #[tool(
-        description = "Set corner heights. Zero is VOID. Corners are SHARED, so one write moves every cell that uses that corner; this is the format's behavior, not a side effect. All or nothing: a corner outside the lattice fails the whole call and writes none of it."
+        description = "Set corner heights, moving every cell that touches each corner so they stay in step. Zero is VOID. A CONVENIENCE OVER THE STORAGE, not a property of it: a cell owns its own four words, so this is the right tool for sculpting a continuous surface and the wrong one for a step. All or nothing: a corner outside the lattice fails the whole call and writes none of it."
     )]
     async fn set_heights(
         &self,
@@ -315,7 +315,7 @@ impl LevelServer {
     }
 
     #[tool(
-        description = "Set every corner named by the cells in a rectangle, which makes those cells solid. Works in CELL space, so the caller does not do the stagger arithmetic. A rim of edge cells necessarily appears around the rectangle, because boundary corners are shared outward: that is the format's behavior and a platform has a rim. Clipped to the lattice rather than refused, so a rectangle running off a narrowed odd row does the sensible thing. Height zero clears to void."
+        description = "Set every cell in a rectangle to one height, which makes exactly those cells solid. Works in CELL space, so the caller does not do the stagger arithmetic. No rim: a cell owns its four words, so filling does not reach the neighbors and the block comes out hard edged. Clipped to the lattice rather than refused, so a rectangle running off a narrowed odd row does the sensible thing. Height zero clears to void."
     )]
     async fn fill_cells(
         &self,
