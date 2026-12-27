@@ -3074,6 +3074,39 @@ fn routines(AT, LEN) {
         // own offset. Comparing our writes against Atari's on the real
         // call is the only check that could have. Teeth-tested by
         // putting the bug back: the row fails on $400996 and $4009A2.
+        // $10146: the attract poller, called from $117B2's loop. 82
+        // calls in attract from frame 245, which is the most of any
+        // routine in this batch, and they are not all the same call:
+        // the ring is usually empty and sometimes is not, so the
+        // early return and the arms below it both get taken.
+        "name": "10146",
+        "control": 0x10146,
+        "port": "sis_boot_poll",
+        "nargs": 0,
+        // the ring head and tail it pops through, and the three
+        // cells it decides on
+        "inputs": [[AT.sis_biosslice + 0x12, 2],
+                   [AT.sis_snd_disable, 2],
+                   [AT.sis_ram_3b2, 1],
+                   [AT.sis_ram_3b4, 1]],
+        "outputs": [],
+        // the same three, plus the head the pop advanced
+        "after": [[AT.sis_biosslice + 0x12, 2],
+                  [AT.sis_snd_disable, 2],
+                  [AT.sis_ram_3b2, 1],
+                  [AT.sis_ram_3b4, 1]],
+        // 1.39x, and 1.29x on the body alone: 177 cycles against
+        // 127. A routine this small has nowhere to put the shim's
+        // own jsr and jmp, which is the same arithmetic ab_cycles'
+        // header describes for the other sub-200-cycle rows. At 82
+        // calls across attract that is four thousand cycles in eight
+        // seconds.
+        //
+        // First fire is frame 245, from make candidates.
+        "warmup": 240,
+        "answer": false
+    },
+    #{
         // $100E0: the cartridge entry's screen helper. One call in
         // attract, at frame 245, which is the COLD BOOT rather than
         // anywhere in the free-running part: the two machines are

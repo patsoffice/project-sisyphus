@@ -39,4 +39,20 @@ extern struct bios_vmode sis_boot_vmode;
  * dropping it. */
 void sis_boot_screen(void);
 
+/* $10146: pop one event and fold it into the three cells above.
+ *
+ * Four paths, in the order the ROM tests them:
+ *
+ *   the ring is empty                 -> nothing moves
+ *   timer armed and the event is 255  -> clear the timer
+ *   flag set and the event is 0 mod 8 -> clear the flag and count
+ *   otherwise                         -> bump the count
+ *
+ * The first two tests are an AND, not a chain: $1015A falls through
+ * to the flag arm when the timer is clear, and $10160 falls through
+ * to the same place when the event is not 255. A reading that treats
+ * an armed timer as swallowing the event is wrong, and
+ * diff_boot_entry.rhai has the vector that separates them. */
+void sis_boot_poll(void);
+
 #endif /* SISYPHUS_BOOT_H */

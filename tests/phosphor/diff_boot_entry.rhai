@@ -1,6 +1,5 @@
-// diff_boot_entry.rhai - ROM-vs-C differential for the cartridge
-// entry helpers the boot runs at frame 245, and the two BIOS
-// services behind them.
+// diff_boot_entry.rhai - ROM-vs-C differential for $4D68, the BIOS
+// event-ring pop that the cartridge entry helpers poll.
 //
 // Usage:
 //   phosphor-script run tests/phosphor/diff_boot_entry.rhai \
@@ -13,10 +12,12 @@
 //   $4D98  set the video mode word and seed the BIOS slice.
 //          Reached as $254. Takes two longs; only their low words
 //          are used.
-//   $10146 the attract poller: pop an event and fold it into the
-//          three cells $100E0 sets up. $100E0 ITSELF IS NOT HERE:
-//          it is substituted, so its vectors are in
-//          tests/phosphor/diff_100e0.rhai against the patched image.
+//
+// $100E0 AND $10146 ARE NOT HERE ANY MORE. Both are substituted, so
+// their vectors moved to tests/phosphor/diff_100e0.rhai and
+// tests/phosphor/diff_10146.rhai, which open build/romset-mod. This
+// file is $4D68's, and $4D98's effects are asserted through $100E0
+// in the first of those.
 //
 // The ring lives in the BIOS slice at the top of the shared 8 KB
 // work RAM: sixteen bytes at $401F46, a head at $401F56 and a tail
@@ -136,101 +137,14 @@ vectors += 2;
 // ---------------------------------------------------------------
 
 // ---------------------------------------------------------------
-// $10146, the attract poller, one vector per path.
+// $10146: ITS VECTORS LEFT TOO.
+//
+// Six blocks, one per path, moved to tests/phosphor/diff_10146.rhai
+// when the routine was substituted, for the same reason $100E0's
+// did: a plant into a substituted routine on this stock set compares
+// Atari with Atari. What is left here is $4D68 alone, which is the
+// BIOS service both of those routines reach through and is not
+// substituted, so the stock set is right for it.
 // ---------------------------------------------------------------
-
-// Empty ring: the routine returns having touched nothing.
-h::budget(m, 1);
-clear_slice(m);
-h::poke8(m, 0x401F56, 0);
-h::poke8(m, 0x401F57, 0);
-h::poke16(m, 0x4003B8, 9);
-h::poke8(m, 0x4003B2, 4);
-h::poke8(m, 0x4003B4, 7);
-h::arm_trap(m);
-h::plant(m, 0x401280, 0x10146, "10146 empty", 30, []);
-want(h::rd16(m, 0x4003B8), 9, "10146 empty leaves the timer");
-want(m.read(0, 0x4003B2), 4, "10146 empty leaves the flag");
-want(m.read(0, 0x4003B4), 7, "10146 empty leaves the count");
-vectors += 3;
-
-// Timer armed and the byte is 255: the timer is cleared and nothing
-// else moves.
-h::budget(m, 1);
-clear_slice(m);
-h::poke8(m, 0x401F46, 0xFF);
-h::poke8(m, 0x401F56, 0);
-h::poke8(m, 0x401F57, 1);
-h::poke16(m, 0x4003B8, 9);
-h::poke8(m, 0x4003B2, 4);
-h::poke8(m, 0x4003B4, 7);
-h::arm_trap(m);
-h::plant(m, 0x401280, 0x10146, "10146 ff", 30, []);
-want(h::rd16(m, 0x4003B8), 0, "10146 clears the timer on FF");
-want(m.read(0, 0x4003B2), 4, "10146 FF leaves the flag");
-want(m.read(0, 0x4003B4), 7, "10146 FF leaves the count");
-vectors += 3;
-
-// Timer armed but the byte is not 255: falls through to the flag
-// arm, which here is zero, so only the count moves.
-h::budget(m, 1);
-clear_slice(m);
-h::poke8(m, 0x401F46, 0x10);
-h::poke8(m, 0x401F56, 0);
-h::poke8(m, 0x401F57, 1);
-h::poke16(m, 0x4003B8, 9);
-h::poke8(m, 0x4003B2, 0);
-h::poke8(m, 0x4003B4, 7);
-h::arm_trap(m);
-h::plant(m, 0x401280, 0x10146, "10146 timer other", 30, []);
-want(h::rd16(m, 0x4003B8), 9, "10146 keeps the timer for a non-FF byte");
-want(m.read(0, 0x4003B4), 8, "10146 bumps the count");
-vectors += 2;
-
-// Timer clear, flag set, byte a multiple of 8: flag and count clear.
-h::budget(m, 1);
-clear_slice(m);
-h::poke8(m, 0x401F46, 0x08);
-h::poke8(m, 0x401F56, 0);
-h::poke8(m, 0x401F57, 1);
-h::poke16(m, 0x4003B8, 0);
-h::poke8(m, 0x4003B2, 4);
-h::poke8(m, 0x4003B4, 7);
-h::arm_trap(m);
-h::plant(m, 0x401280, 0x10146, "10146 mult8", 30, []);
-want(m.read(0, 0x4003B2), 0, "10146 clears the flag on a multiple of 8");
-want(m.read(0, 0x4003B4), 0, "10146 clears the count too");
-vectors += 2;
-
-// Same, but the byte is not a multiple of 8: the count bumps and the
-// flag survives. This is the pair that pins the "& 7" rather than a
-// comparison.
-h::budget(m, 1);
-clear_slice(m);
-h::poke8(m, 0x401F46, 0x09);
-h::poke8(m, 0x401F56, 0);
-h::poke8(m, 0x401F57, 1);
-h::poke16(m, 0x4003B8, 0);
-h::poke8(m, 0x4003B2, 4);
-h::poke8(m, 0x4003B4, 7);
-h::arm_trap(m);
-h::plant(m, 0x401280, 0x10146, "10146 not mult8", 30, []);
-want(m.read(0, 0x4003B2), 4, "10146 keeps the flag for 9");
-want(m.read(0, 0x4003B4), 8, "10146 bumps the count for 9");
-vectors += 2;
-
-// The count is a BYTE: 255 wraps to 0 rather than widening.
-h::budget(m, 1);
-clear_slice(m);
-h::poke8(m, 0x401F46, 0x09);
-h::poke8(m, 0x401F56, 0);
-h::poke8(m, 0x401F57, 1);
-h::poke16(m, 0x4003B8, 0);
-h::poke8(m, 0x4003B2, 0);
-h::poke8(m, 0x4003B4, 0xFF);
-h::arm_trap(m);
-h::plant(m, 0x401280, 0x10146, "10146 count wrap", 30, []);
-want(m.read(0, 0x4003B4), 0, "10146 count wraps at 255");
-vectors += 1;
 
 print("diff_boot_entry ok: " + vectors + " vectors");

@@ -44,3 +44,47 @@ void sis_boot_screen(void)
     sis_ram_3b2[0] = 0;
     sis_snd_disable = 300;
 }
+
+/* $10146, tagged for tools/audit.py (FUN_00010146).
+ *
+ * ONE CALL SITE, in $117B2's attract loop, and it polls the same BIOS
+ * event ring $100E0's service posts into.
+ *
+ * THE WHOLE LONG IS COMPARED AGAINST -1. $1014C is a cmpi.l, and only
+ * the empty answer matches it: bios_popev leaves a popped byte in the
+ * low bits with the rest zero, so no real event can look like the
+ * empty one however high the byte.
+ *
+ * THE FIRST TWO TESTS ARE AN AND, NOT A CHAIN, and this is the
+ * reading that is easy to get wrong. $1015A falls through to the flag
+ * arm when the timer is clear, and $10160 falls through to the SAME
+ * place when the event is not 255. An armed timer does not swallow
+ * the event; it only gets the chance to consume a 255.
+ *
+ * THE 255 TEST IS A WORD. $1015C is a cmpi.w against $00FF, so an
+ * event of $01FF would match it. bios_popev cannot produce one, and
+ * the port compares the same width rather than narrowing to a byte
+ * and agreeing by luck.
+ *
+ * THE COUNT IS A BYTE AND $10186 IS AN ADDQ.B, so 255 wraps to 0
+ * rather than carrying into sis_ram_3b5, which nothing reads. */
+void sis_boot_poll(void)
+{
+    int32_t ev = bios_popev(&sis_boot_slice);
+
+    if (ev == -1)
+        return;
+
+    if (sis_snd_disable != 0u && (uint16_t)ev == 0x00FFu) {
+        sis_snd_disable = 0;
+        return;
+    }
+
+    if (sis_ram_3b2[0] != 0u && ((uint16_t)ev & 7u) == 0u) {
+        sis_ram_3b2[0] = 0;
+        sis_ram_3b4[0] = 0;
+        return;
+    }
+
+    sis_ram_3b4[0] = (uint8_t)(sis_ram_3b4[0] + 1u);
+}

@@ -115,6 +115,7 @@ BIOS_THUNK_RE = re.compile(r"#define\s+BIOS_THUNK_[0-9A-Fa-f]+\s+0x([0-9A-Fa-f]+
 # listed by hand, because a routine nobody calls has no constant to read.
 BIOS_MODELED = {
     0x13C: "$255A, the three descriptor bytes, modeled by bios_desc",
+    0x178: "$4D68, the event-ring pop, modeled by bios_popev",
 }
 
 

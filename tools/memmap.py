@@ -3192,6 +3192,22 @@ CELLS = [
         "sis_boot, which the $100E0 port replaced.",
     ),
     (
+        "sis_ram_3b4",
+        0x4003B4,
+        1,
+        RAM,
+        "THE EVENT COUNT $10146 BUMPS, and the companion of "
+        "sis_ram_3b2 above: the poller clears both together when the "
+        "flag is set and the event is a multiple of 8, and otherwise "
+        "bumps this one alone. A BYTE, from the addq.b at $10186, so "
+        "it wraps at 255 rather than carrying. $10146, $1464A and "
+        "$117B2 write it; $10146 and $117B2 read it.\n"
+        "ONE BYTE AND NOT TWO: $4003B5 has no reference in the ROM, "
+        "the same gap sis_ram_3b2 leaves at $4003B3. Spelled .count "
+        "in src/boot.h's struct sis_boot, which the $100E0 port "
+        "replaced.",
+    ),
+    (
         "sis_ram_3b6",
         0x4003B6,
         2,
