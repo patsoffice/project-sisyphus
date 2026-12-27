@@ -1926,17 +1926,22 @@ fn routines(AT, LEN) {
         // diff_28788 are the state coverage, and they are plantable
         // because a plant has no interrupt to cross.
         //
-        // IT READS 1.16x AND THE WHOLE EXCESS IS bios_perform. Two of
-        // the nine calls are BIOS services that Atari reaches with a
-        // bare `jsr $148` and `jsr $15A`, where we go through the
-        // variadic shim in src/biosabi.S. Taking both calls out drops
-        // our leg from 6189 to 3859 while the ROM leg keeps doing the
-        // BIOS work, so the pair costs 2330 here against the ROM's
-        // 2330 - 804: about 440 cycles an invocation, nearly all of it
-        // the `movem.l` saving ten longs and reading them back. ON
-        // EVERYTHING ELSE THE PORT IS AT PARITY, which is why the C
-        // below was not reworked to chase this. The shim is harness
-        // and a narrower clobber list is filed rather than done here.
+        // IT READ 1.16x UNTIL THE BIOS CALLS STOPPED GOING THROUGH THE
+        // SHIM. Two of the nine are BIOS services Atari reaches with a
+        // bare `jsr $148` and `jsr $15A`, and src/biosabi.S had to save
+        // d2-d7/a2-a5 around each one because that is what it owes its
+        // C caller. bios_perform0 says the same thing to the compiler
+        // as a clobber list instead, and the two sites went from 6189
+        // cycles to 5099: about 545 an invocation, nearly all of it the
+        // two `movem.l` of ten longs. The function now saves that set
+        // ONCE in its own prologue rather than three times a frame.
+        //
+        // 286 CYCLES UNDER THE ROM, so the rest of the port is faster
+        // than Atari's rather than level with it. An earlier note here
+        // claimed parity, which was arithmetic rather than measurement:
+        // subtracting the gap from the total and calling the remainder
+        // the ROM's own cost says nothing, the two being the same two
+        // numbers. What the measurement supports is the saving.
         //
         // THE COST PAIRS CLEANLY THOUGH, which is what this row is for.
         // The vblank vector reaches it once a frame in both legs, so

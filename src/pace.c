@@ -264,8 +264,8 @@ void sis_frame_service(void)
      * that dropped the calls. diff_28788 stops at both trampolines on
      * the real machine instead, which is where the question can be
      * answered. */
-    (void)bios_perform(BIOS_THUNK_2E18, 0, NULL);
-    (void)bios_perform(BIOS_THUNK_4CA0, 0, NULL);
+    (void)bios_perform0(BIOS_THUNK_2E18);
+    (void)bios_perform0(BIOS_THUNK_4CA0);
 #endif
     sis_countdown_service();
     sis_trackball_sample();
@@ -294,7 +294,7 @@ void sis_frame_service(void)
      * the equal branch would always be the one taken and a host test
      * would agree with a port whose two edges were swapped. */
     if (sis_snd_timer != -1) {
-        const int16_t depth = (int16_t)bios_perform(BIOS_THUNK_3F78, 0, NULL);
+        const int16_t depth = (int16_t)bios_perform0(BIOS_THUNK_3F78);
 
         if (depth == 0) {
             sis_snd_state = 0u;
