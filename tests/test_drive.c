@@ -183,7 +183,7 @@ static struct sis_drive_rec *stage(uint32_t off, uint8_t flavor,
     r->status = 1;
     r->mode = 3;
     r->flavor = flavor;
-    r->res_19 = index;
+    r->index = index;
 
     sis_olist[0].kind = flavor;
     sis_olist[0].index = index;

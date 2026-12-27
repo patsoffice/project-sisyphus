@@ -389,7 +389,14 @@ struct sis_drive_rec {
     union sis_fixed pos_y;   /* +$10 */
     union sis_fixed ground;  /* +$14 */
     uint8_t status;          /* +$18 */
-    uint8_t res_19;          /* +$19 */
+    /* +$19. THE INDEX WITHIN THIS ARRAY, as in the other five records
+     * of the family, and it was res_19 until $10392 named it: that
+     * routine's sixth pass stamps the record's own subscript here, the
+     * same write it makes into the other five arrays at the same
+     * offset. Both readers already treated it as an index without
+     * being able to say so - sis_drive_free hands it to
+     * sis_mob_remove and $13334's script call sign-extends it. */
+    uint8_t index;           /* +$19 */
     uint8_t mode;            /* +$1A */
     /* THE SPAWN ATTRIBUTE, AND IT PAIRS WITH THE PLAYER'S. $13A3A
      * compares this byte against sis_player_rec's region at the same
@@ -514,6 +521,7 @@ SIS_CT_ASSERT(offsetof(struct sis_drive_rec, anim) == 0x3E);
  * before anim, and an res_20 of $15 or $17 would put it where nothing
  * else asserts. */
 SIS_CT_ASSERT(offsetof(struct sis_drive_rec, status) == 0x18);
+SIS_CT_ASSERT(offsetof(struct sis_drive_rec, index) == 0x19);
 SIS_CT_ASSERT(offsetof(struct sis_drive_rec, mode) == 0x1A);
 SIS_CT_ASSERT(offsetof(struct sis_drive_rec, region) == 0x1B);
 SIS_CT_ASSERT(offsetof(struct sis_drive_rec, flavor) == 0x1F);

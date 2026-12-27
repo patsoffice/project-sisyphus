@@ -85,7 +85,7 @@ void sis_drive_op(struct sis_drive_rec *rec, int32_t op, int32_t arg)
         sis_reccount[0]--;
     if (rec->draw_as == 1)
         return;
-    sis_mob_remove(rec->flavor, rec->res_19);
+    sis_mob_remove(rec->flavor, rec->index);
 }
 
 

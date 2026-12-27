@@ -3303,7 +3303,8 @@ fn routines(AT, LEN) {
         // cannot spell them.
         "name": "10392",
         "control": 0x10392,
-        "port": "sis_armreset",
+        // IT WOKE UP STALE, naming the port that left with the others.
+        "port": "sis_records_free",
         "nargs": 0,
         "inputs": [],
         "outputs": [],
@@ -3314,8 +3315,15 @@ fn routines(AT, LEN) {
                   [AT.sis_driverec + 0x828, 2],
                   [AT.sis_marbrec + 0x18, 2],
                   [AT.sis_marbrec + 0x94, 2],
-                  [AT.sis_driverec + 0x866 + 0x18, 2],
-                  [AT.sis_driverec + 0x866 + 0x138, 2]],
+                  /* THE ACTOR ARRAY BY ITS OWN NAME. These two read
+                     AT.sis_driverec + $866, which is $401302 only
+                     because the six arrays happen to be contiguous:
+                     a cell of its own reached through the cell
+                     before it. The arrays are separate map cells and
+                     the offsets inside this one are $18 and 3 * $60
+                     + $18, which is what the ROM's own stride says. */
+                  [AT.sis_actorrec + 0x18, 2],
+                  [AT.sis_actorrec + 0x138, 2]],
         // First fire is frame 245, from the census.
         "warmup": 240,
         "answer": false

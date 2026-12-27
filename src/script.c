@@ -158,7 +158,7 @@ void sis_script_run(struct sis_drive_rec *rec)
                  * pair sis_mob_add takes. Both are sign-extended twice
                  * on the way out. */
                 sis_mob_add((int32_t)(int16_t)(int8_t)rec->flavor,
-                            (int32_t)(int16_t)(int8_t)rec->res_19);
+                            (int32_t)(int16_t)(int8_t)rec->index);
 
                 if (rec->flavor == 6u) {
                     /* $129C6: FLAVOR 6 ARRIVES WITH A CENSUS. The count

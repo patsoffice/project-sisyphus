@@ -1,5 +1,6 @@
-// diff_10392.rhai - ROM-vs-C differential for the $10392
-// arm-record reset. Stages garbage in every cell the routine
+// diff_10392.rhai - ROM-vs-C differential for $10392, which frees
+// and numbers every mob record, ported as sis_records_free.
+// Stages garbage in every cell the routine
 // writes, across all six arm-record arrays, calls the entry,
 // then asserts the cleared status bytes, the stamped index
 // bytes, the sixth array's extra clears, and that the record
@@ -9,7 +10,7 @@
 //   phosphor-script run tests/phosphor/diff_10392.rhai \
 //     --machine marblemadness <roms>
 //
-// The machine `m` is pre-bound by --machine. No boot is needed:
+// No boot is needed:
 // $10392 reads nothing at all - it only writes - so reset RAM
 // plus the staged garbage is a complete fixture. It takes no
 // arguments.
@@ -42,6 +43,12 @@
 // setup_model.py's reset10392; this pins them against the ROM.
 
 import "mach" as h;
+
+// OUR IMAGE AND NOT THE STOCK ONE. $10392 is substituted, so the
+// entry patch has to be in the image under test; the dormant version
+// of this script took the machine `m` from --machine, which is the
+// stock set and compares Atari's code with itself.
+let m = open_lenient("marblemadness", "build/romset-mod");
 
 // base, stride, count - the cartridge addresses, read off
 // $10392, $103B0, $103CE, $103EC, $1040A and $10428, with the
@@ -150,5 +157,5 @@ for p in passes() {
 
 h::check_clean(m, "10392");
 print("10392 ok: " + vectors + " vectors across all six " +
-      "arm-record arrays, their strides, their counts, the " +
+      "mob-record arrays, their strides, their counts, the " +
       "stamp-before-advance order, and the sixth array's extras");

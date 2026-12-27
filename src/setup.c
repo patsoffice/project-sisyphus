@@ -768,3 +768,68 @@ void sis_round_reset(void)
     sis_rom_16f6c();
     sis_rom_1a41e();
 }
+
+/* $10392, tagged for tools/audit.py (FUN_00010392).
+ *
+ * EVERY MOB RECORD FREED AND NUMBERED. Six arrays, one pass each, and
+ * every pass does the same two writes: clear the status byte and
+ * stamp the record's own index beside it. The sixth pass, over the
+ * drive records, clears three more fields.
+ *
+ * THE SIX ARRAYS ARE THE SIX $26F3E DISPATCHES, which is where their
+ * strides come from and why there are six. On the board they are
+ * CONTIGUOUS and each count is exactly what fits before the next
+ * base: $4009A4 + 2 x $7C is $400A9C, + 25 x $56 is $401302, + 4 x
+ * $60 is $401482, + 7 x $42 is $401650. That is independent
+ * confirmation of all twelve constants, and the port takes them from
+ * the map's COUNT macros rather than restating them.
+ *
+ * THE INDEX IS STAMPED BEFORE THE POINTER ADVANCES, $10448 against
+ * $10446, which is what makes record i carry i rather than i-1. The
+ * loops below write through the subscript, so the order cannot be
+ * got wrong the way a pointer walk can.
+ *
+ * THE PASS ORDER IS THE ROM'S, and it is not the arrays' address
+ * order: birds, minis, acids, actors, marbles, drives. It shows
+ * nowhere in the final state, since the arrays do not overlap, but
+ * the differential reads it off the record one past each array's end
+ * and a reordered port fails there. */
+void sis_records_free(void)
+{
+    uint8_t i;
+
+    for (i = 0; i != (uint8_t)SIS_BIRDREC_COUNT; i++) {
+        sis_birdrec[i].status = 0;
+        sis_birdrec[i].index = i;
+    }
+
+    for (i = 0; i != (uint8_t)SIS_MINIREC_COUNT; i++) {
+        sis_minirec[i].status = 0;
+        sis_minirec[i].index = i;
+    }
+
+    for (i = 0; i != (uint8_t)SIS_ACIDREC_COUNT; i++) {
+        sis_acidrec[i].status = 0;
+        sis_acidrec[i].index = i;
+    }
+
+    for (i = 0; i != (uint8_t)SIS_ACTORREC_COUNT; i++) {
+        sis_actorrec[i].status = 0;
+        sis_actorrec[i].index = i;
+    }
+
+    for (i = 0; i != (uint8_t)SIS_MARBREC_COUNT; i++) {
+        sis_marbrec[i].status = 0;
+        sis_marbrec[i].index = i;
+    }
+
+    /* The drive pass alone clears the position pair and the flavor,
+     * in the ROM's own order: status, pos_y, pos_x, flavor, index. */
+    for (i = 0; i != (uint8_t)SIS_DRIVEREC_COUNT; i++) {
+        sis_driverec[i].status = 0;
+        sis_driverec[i].pos_y.all = 0;
+        sis_driverec[i].pos_x.all = 0;
+        sis_driverec[i].flavor = 0;
+        sis_driverec[i].index = i;
+    }
+}

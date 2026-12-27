@@ -449,7 +449,7 @@ int main(void)
          * with (flavor, index) in that order. The index comes off the
          * record and not the script. */
         r = stage();
-        r->res_19 = 4;
+        r->index = 4;
         RUN(r, 0, 0, 0, 0, 0x0000, 0x0009);
         assert(n_add == 1);
         assert(add_type == 9);
@@ -460,7 +460,7 @@ int main(void)
         /* AND BOTH ARE SIGN-EXTENDED, which $129A6 and $129B0 do twice
          * each: a flavor of $FF reaches the list as -1 and not 255. */
         r = stage();
-        r->res_19 = 0xFF;
+        r->index = 0xFF;
         RUN(r, 0, 0, 0, 0, 0x0000, 0x00FF);
         assert(add_type == -1);
         assert(add_index == -1);
@@ -749,7 +749,7 @@ int main(void)
          * sequence runs in one call. Nine opcodes before the mode, every
          * one of them observable. */
         r = stage();
-        r->res_19 = 2;
+        r->index = 2;
         RUN(r, 0x0C, 0x0001, 0x1111,
             0x0D, 0x0002, 0x2222,
             0x0E, 0x0010, 0x0020,

@@ -66,9 +66,10 @@ void sis_game_start(void);
  * $1A41E. Two call sites, in $1A00A and $1A1E0. */
 void sis_round_reset(void);
 
-/* $1A236. No arguments and no answer: the level back to the first,
- * sis_lvlrec pointed at its header, the screen down, then $16F6C and
- * $1A41E. Two call sites, in $1A00A and $1A1E0. */
-void sis_round_reset(void);
+/* $10392. No arguments and no answer: every record in the six mob
+ * arrays freed and stamped with its own index, and the drive records'
+ * position pair and flavor cleared as well. Two call sites, in
+ * $1052A and $1476E. */
+void sis_records_free(void);
 
 #endif /* SISYPHUS_SETUP_H */
