@@ -52,17 +52,27 @@ void sis_15884(void)
  * above reaches the driver as $FF80. The casts here are that pair of
  * `ext` instructions and not decoration.
  *
- * NO ANSWER. $158B8's `moveq #0,D0` on the suppressed path and $23C's
- * own answer on the other are both discarded by every one of the
- * thirty-four, so the port is void.
+ * IT ANSWERS, AND THE PORT WAS VOID UNTIL $117B2 ARRIVED. The note
+ * here used to say the answer was discarded by every one of the
+ * thirty-four callers, which was wrong: the main loop's coin path at
+ * $1185A does `tst.l D0` on it and arms the attract countdown at 4
+ * when it is set. $158B8's `moveq #0,D0` is the suppressed path's
+ * answer and $23C's own is the other, which is 1 when the latch took
+ * the word and 0 when the driver stayed busy for 255 tries.
+ *
+ * THE SHIM RETURNED VOID WHILE ATARI'S $117B2 READ D0, so until this
+ * changed the coin path branched on whatever the port happened to
+ * leave in the register. No gate could see it: the ab row compares
+ * the cells a routine writes and `answer: false` says not to look at
+ * D0 at all.
  */
-void sis_sound_request(int32_t cue)
+int32_t sis_sound_request(int32_t cue)
 {
     if (sis_snd_disable != 0u) {
-        return;
+        return 0;
     }
 
-    sis_rom_23c((int32_t)(int16_t)(int8_t)cue);
+    return sis_rom_23c((int32_t)(int16_t)(int8_t)cue);
 }
 
 /* $288F8, tagged for tools/audit.py (FUN_000288f8).

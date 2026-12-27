@@ -29,10 +29,14 @@ extern uint8_t *sis_host_image;
 static int n_158ac;
 static int32_t snd_arg;
 
-void sis_sound_request(int32_t which)
+/* $158AC ANSWERS NOW, and the answer is what $117B2's coin
+ * path branches on. Nothing in this file reads it, so the
+ * stub gives the suppressed path's 0. */
+int32_t sis_sound_request(int32_t which)
 {
     snd_arg = which;
     n_158ac++;
+    return 0;
 }
 
 static int n_15884;

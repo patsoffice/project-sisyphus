@@ -18,7 +18,7 @@ void sis_15884(void);
  * $4003B8 is set, and otherwise handed to the driver through $23C. The
  * argument is a long because every call site pushes one, and only its
  * LOW BYTE is read, sign-extended on the way out. */
-void sis_sound_request(int32_t cue);
+int32_t sis_sound_request(int32_t cue);
 
 /* $288F8. No arguments, no answer: one of three cues, chosen by where
  * sis_snd_timer stands. NAMED FOR ITS ADDRESS for the same reason

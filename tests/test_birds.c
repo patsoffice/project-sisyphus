@@ -76,10 +76,14 @@ void sis_mob_add(int32_t type, int32_t index)
     last_index = index;
 }
 
-void sis_sound_request(int32_t sound)
+/* $158AC ANSWERS NOW, and the answer is what $117B2's coin
+ * path branches on. Nothing in this file reads it, so the
+ * stub gives the suppressed path's 0. */
+int32_t sis_sound_request(int32_t sound)
 {
     n_sound++;
     last_sound = sound;
+    return 0;
 }
 
 /* THE TICK'S FOUR OTHER CALLEES, all stubbed for the same reason the

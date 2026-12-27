@@ -43,10 +43,14 @@ void sis_rspawn(struct sis_player_rec *rec, int32_t subop)
     last_rec = rec;
 }
 
-void sis_sound_request(int32_t sound)
+/* $158AC ANSWERS NOW, and the answer is what $117B2's coin
+ * path branches on. Nothing in this file reads it, so the
+ * stub gives the suppressed path's 0. */
+int32_t sis_sound_request(int32_t sound)
 {
     n_sound++;
     last_sound = sound;
+    return 0;
 }
 
 /* WHAT A MISS ANSWERS. Not zero: the last live pool's right edge, low

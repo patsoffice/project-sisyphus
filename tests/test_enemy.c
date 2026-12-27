@@ -50,11 +50,15 @@ int16_t sis_rand(int32_t bound)
 static int n_cue;
 static int32_t cue[8];
 
-void sis_sound_request(int32_t id)
+/* $158AC ANSWERS NOW, and the answer is what $117B2's coin
+ * path branches on. Nothing in this file reads it, so the
+ * stub gives the suppressed path's 0. */
+int32_t sis_sound_request(int32_t id)
 {
     if (n_cue < (int)(sizeof cue / sizeof cue[0]))
         cue[n_cue] = id;
     n_cue++;
+    return 0;
 }
 
 #define MAX_REMOVE 64

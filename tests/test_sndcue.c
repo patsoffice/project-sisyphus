@@ -25,12 +25,19 @@
 static int32_t cue[CUES_MAX];
 static int n_cue;
 
-void sis_rom_23c(int32_t sound)
+/* THE THUNK ANSWERS, and the stub answers whatever a group chooses so
+ * that the forwarding can be pinned both ways. On the board it is 1
+ * when the latch took the word and 0 when the driver stayed busy for
+ * 255 tries. */
+static int32_t thunk_answer;
+
+int32_t sis_rom_23c(int32_t sound)
 {
     if (n_cue < CUES_MAX) {
         cue[n_cue] = sound;
     }
     n_cue++;
+    return thunk_answer;
 }
 
 int main(void)
@@ -107,6 +114,30 @@ int main(void)
         sis_snd_disable = 0x0001;
         sis_sound_request(0x2A);
         assert(n_cue == 0);
+
+        /* E3b: THE ANSWER IS FORWARDED, not invented. $117B2's coin
+         * path branches on it, and the port returned nothing until
+         * that routine arrived: the suppressed path answers 0 where
+         * the other hands back whatever the thunk gave. */
+        n_cue = 0;
+        sis_snd_disable = 0;
+        thunk_answer = 1;
+        assert(sis_sound_request(0x2A) == 1);
+        thunk_answer = 0;
+        assert(sis_sound_request(0x2A) == 0);
+        thunk_answer = 0x1234;
+        assert(sis_sound_request(0x2A) == 0x1234);
+        assert(n_cue == 3);
+
+        /* AND THE SUPPRESSED PATH ANSWERS 0 whatever the thunk would
+         * have said, which is $158B8's own `moveq #0,D0`. */
+        n_cue = 0;
+        sis_snd_disable = 1;
+        thunk_answer = 0x5A;
+        assert(sis_sound_request(0x2A) == 0);
+        assert(n_cue == 0);
+        sis_snd_disable = 0;
+        thunk_answer = 0;
 
         /* E4: ONLY THE LOW BYTE OF THE CUE IS READ. $158AC's own read is
          * `move.b (0x7,SP)`, so $1234 arrives as $34. */

@@ -123,12 +123,16 @@ static int n_rspawn;
 static uint32_t rspawn_rec;
 static int32_t rspawn_op;
 
-void sis_sound_request(int32_t id)
+/* $158AC ANSWERS NOW, and the answer is what $117B2's coin
+ * path branches on. Nothing in this file reads it, so the
+ * stub gives the suppressed path's 0. */
+int32_t sis_sound_request(int32_t id)
 {
     if (n_cue < (int)(sizeof cue / sizeof cue[0])) {
         cue[n_cue] = id;
     }
     n_cue++;
+    return 0;
 }
 
 void sis_15884(void)

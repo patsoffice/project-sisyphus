@@ -230,7 +230,7 @@ void rom3_25fc2(struct sis_player_rec *rec);
 void rom3_14966(struct sis_actor_rec *rec);
 void rom3_1493c(void);
 void rom3_15884(void);
-void rom3_158ac(int32_t cue);
+int32_t rom3_158ac(int32_t cue);
 void rom3_288f8(void);
 void rom3_12f44(struct sis_drive_rec *rec, int32_t op, int32_t arg);
 void rom3_12896(struct sis_drive_rec *rec);
@@ -469,10 +469,10 @@ rom3_15884(void)
 /* $158AC: one long at $4(SP), of which the routine reads the last byte.
  * THIRTY-FOUR ROM ROUTINES RAISE SOUND through here, which is more call
  * sites than any other entry patch carries. */
-__attribute__((section(".rom3_shim"))) void
+__attribute__((section(".rom3_shim"))) int32_t
 rom3_158ac(int32_t cue)
 {
-    sis_sound_request(cue);
+    return sis_sound_request(cue);
 }
 
 /* $288F8. */

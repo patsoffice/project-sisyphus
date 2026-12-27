@@ -297,10 +297,13 @@ void sis_region_entered(const struct sis_player_rec *rec)
 static int n_158ac;
 static int32_t s158ac_saw;
 
-void sis_sound_request(int32_t sound)
+/* $158AC ANSWERS NOW, for $117B2's coin path. Nothing here
+ * reads it, so the stub gives the suppressed path's 0. */
+int32_t sis_sound_request(int32_t sound)
 {
     n_158ac++;
     s158ac_saw = sound;
+    return 0;
 }
 
 /* $15884's stub, counted and not acted. The impact's loud arm is the

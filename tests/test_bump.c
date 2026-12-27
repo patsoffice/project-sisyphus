@@ -43,10 +43,13 @@ static int despawns;
 static int rspawns;
 static int silences;
 
-void sis_sound_request(int32_t id)
+/* $158AC ANSWERS NOW, for $117B2's coin path. Nothing here
+ * reads it, so the stub gives the suppressed path's 0. */
+int32_t sis_sound_request(int32_t id)
 {
     cues++;
     last_cue = id;
+    return 0;
 }
 
 void sis_rom_160d4(int32_t rec)

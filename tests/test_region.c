@@ -55,12 +55,15 @@ static int n_12896;
 static int32_t snd[8];
 static struct sis_drive_rec *saw_12896;
 
-void sis_sound_request(int32_t sound)
+/* $158AC ANSWERS NOW, for $117B2's coin path. Nothing here
+ * reads it, so the stub gives the suppressed path's 0. */
+int32_t sis_sound_request(int32_t sound)
 {
     if (n_158ac < (int)(sizeof snd / sizeof snd[0])) {
         snd[n_158ac] = sound;
     }
     n_158ac++;
+    return 0;
 }
 
 /* $186AC is substituted, so this stands in for OUR port rather than

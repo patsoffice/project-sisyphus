@@ -105,11 +105,16 @@
  * the low half of the pushed long, so a cue above $FF would reach the
  * driver as a word and $158AC's byte read is the only narrowing.
  *
- * IT ANSWERS 1 ON A WRITE AND 0 ON GIVING UP, which nothing in the ROM
- * reads, so this is void like the routine it used to stand beside. */
-static inline void sis_rom_23c(int32_t sound)
+ * IT ANSWERS 1 ON A WRITE AND 0 ON GIVING UP, AND $117B2 READS IT.
+ * This was void, and the note here said nothing in the ROM read it; the
+ * main loop's coin path does, through $158AC, which forwards whatever
+ * comes back. $1185A is a `tst.l`, so the answer is taken as a long
+ * even though $4C92 sets only the low byte: the high bits are
+ * whatever the BIOS left, and passing the register back untouched is
+ * the only way to reproduce that. */
+static inline int32_t sis_rom_23c(int32_t sound)
 {
-    SIS_ROM_FN(0x23Cu, void (*)(int32_t))(sound);
+    return SIS_ROM_FN(0x23Cu, int32_t (*)(int32_t))(sound);
 }
 
 /* $11AC2, which $12FD0 calls when sis_reccount is nonzero. No
@@ -358,7 +363,7 @@ struct sis_player_rec;
  * The board oracle is what checks the real composition: it plants the
  * call from the ROM's own snapshot so both runs enter the genuine
  * callees with identical state. */
-void sis_rom_23c(int32_t sound);
+int32_t sis_rom_23c(int32_t sound);
 void sis_rom_14e(void);
 void sis_rom_21e(int32_t index, int32_t value);
 void sis_rom_1b4(int32_t rank, uint32_t rec);
