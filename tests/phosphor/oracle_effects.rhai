@@ -728,7 +728,7 @@ let rows = [
         // through it with `txt` and w29's `script` null and primary
         // false, which silenced sis_gatehit and sis_holes: the goal
         // stopped triggering and level 1 could not be finished.
-        "name": "158F6", "at": 0x158F6, "port": "sis_158f6",
+        "name": "158F6", "at": 0x158F6, "port": "sis_marble_dispatch",
         "nargs": 1, "movie": "all_levels", "from": 1500, "probes": 60,
         "density": "level word 1, the SECOND course: one call per live record, two a walk",
     },

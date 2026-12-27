@@ -239,6 +239,37 @@ static inline void sis_rom_160d4(int32_t rec)
     SIS_ROM_FN(0x160D4u, void (*)(int32_t))(rec);
 }
 
+/* $158F6'S FOUR REMAINING CALLEES, each a bare record push like the
+ * one above and each on the frontier in its own right.
+ *
+ * $253BC is the common head; $182BA is the mover, 400 bytes, and
+ * $121B8 the shell, which closes twenty entries and is the largest
+ * thing $158F6 reaches. The fourth, $25FC2, is NOT HERE: it is
+ * sis_anim_step in anim.c already, and `make audit` is what insists on
+ * the difference, rightly, since a declaration for a routine in our
+ * own image describes a jump out through the entry patch and back. NONE OF THEM IS ENTERED IN
+ * ATTRACT THROUGH A LIVE MARBLE until frame 2032, which is what the
+ * $158CC and $158F6 rows measured from either side.
+ *
+ * WHETHER THE RECORD IS A SLOT OR A MARBLE depends on the caller, as
+ * it does for $160D4: $253BC and $182BA are reached from the player
+ * walk too. An int32_t rather than a typed pointer for that reason,
+ * and because that is what the push is. */
+static inline void sis_rom_253bc(int32_t rec)
+{
+    SIS_ROM_FN(0x253BCu, void (*)(int32_t))(rec);
+}
+
+static inline void sis_rom_182ba(int32_t rec)
+{
+    SIS_ROM_FN(0x182BAu, void (*)(int32_t))(rec);
+}
+
+static inline void sis_rom_121b8(int32_t rec)
+{
+    SIS_ROM_FN(0x121B8u, void (*)(int32_t))(rec);
+}
+
 /* $12D6E, THE FIRST-FREE DRIVE RECORD SCAN. No arguments, and it
  * answers the RECORD'S ADDRESS in D0 or -1 when all 25 are busy, which
  * is why the sentinel is compared as a long rather than tested for
@@ -339,6 +370,9 @@ void sis_rom_1a41e(void);
 void sis_rom_11ac2(void);
 void sis_rom_13068(uint32_t rec);
 void sis_rom_160d4(int32_t rec);
+void sis_rom_253bc(int32_t rec);
+void sis_rom_182ba(int32_t rec);
+void sis_rom_121b8(int32_t rec);
 void sis_rom_180be(void);
 void sis_rom_17346(int32_t from, int32_t to);
 void sis_rom_286ee(struct sis_timer *t, int32_t slot);

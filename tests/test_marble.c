@@ -12,6 +12,8 @@
 #include "display_mob.h"
 #include "heightfield.h"
 #include "marble.h"
+#include "sight.h"   /* sis_gate, stubbed for $158F6 */
+#include "anim.h"    /* sis_anim_step, stubbed with it */
 #include "membus.h"
 #include "memmap.h"
 #include "mobrec.h"
@@ -109,6 +111,50 @@ uint32_t sis_ground(int32_t rebuild)
     return ground_answer;
 }
 
+/* $158F6'S FIVE ROM CALLEES AND ITS ONE PORTED ONE, all recorded into
+ * one list. THE ORDER IS THE ROUTINE'S WHOLE CONTRIBUTION on most
+ * paths: it writes two counter fields and then picks between the
+ * status-2 chain and the tail of three, and nothing a final state can
+ * show says which calls were made or in what order. $1B9CC is already
+ * stubbed above and pushes its own tag from there. */
+#define D_RETARGET 1
+#define D_RSTEP    2
+#define D_HEAD     3
+#define D_MOVER    4
+#define D_SHELL    5
+#define D_TRAIL    6
+#define D_GATE     7
+
+static int n_disp;
+static int disp_order[12];
+static int32_t disp_rec[12];
+
+static void disp_note(int tag, int32_t rec)
+{
+    if (n_disp < 12) {
+        disp_order[n_disp] = tag;
+        disp_rec[n_disp] = rec;
+    }
+    n_disp++;
+}
+
+void sis_rom_160d4(int32_t rec) { disp_note(D_RETARGET, rec); }
+void sis_rom_253bc(int32_t rec) { disp_note(D_HEAD, rec); }
+void sis_rom_182ba(int32_t rec) { disp_note(D_MOVER, rec); }
+void sis_rom_121b8(int32_t rec) { disp_note(D_SHELL, rec); }
+
+/* cppcheck-suppress constParameterPointer */
+void sis_anim_step(struct sis_player_rec *rec)
+{
+    disp_note(D_RSTEP, (int32_t)SIS_OFF(rec));
+}
+
+/* cppcheck-suppress constParameterPointer */
+void sis_gate(struct sis_player_rec *rec)
+{
+    disp_note(D_GATE, (int32_t)SIS_OFF(rec));
+}
+
 /* $1B9CC, stubbed. It runs AFTER the field writes, so what it sees of
  * the record is what a group can pin the order with. */
 static int n_track;
@@ -124,6 +170,7 @@ void sis_screen_track(struct sis_player_rec *rec, int32_t refresh)
         (const struct sis_marble_rec *)(const void *)rec;
 
     track_arg = refresh;
+    disp_note(D_TRAIL, refresh);
     track_saw_status = m->status;
     track_saw_mode = m->mode;
     track_saw_sight0 = m->sight[0].first;
@@ -777,6 +824,129 @@ int main(void)
         sis_marbrec[0].status = 1;
         sis_marble_despawn(&sis_marbrec[0], 0, (int32_t)0x12340001);
         assert(sis_marbrec[0].status == 0);
+    }
+
+    /* ---- $158F6, sis_marble_dispatch -------------------------------
+     * THE DISPATCH, WHICH IS AN ORDER AND TWO COUNTDOWNS. Each case
+     * stages one record's four read fields and reads back the calls
+     * that followed. diff_158f6.rhai asks the same of the board;
+     * here it costs four pokes a case. */
+    {
+        struct sis_marble_rec *r = &sis_marbrec[0];
+        int32_t self = (int32_t)SIS_OFF(r);
+
+        /* AA: a live record takes the tail of three, in order. */
+        reset();
+        memset(r, 0, sizeof *r);
+        r->status = 1;
+        r->mode = 0x20;
+        n_disp = 0;
+        sis_marble_dispatch(r);
+        assert(n_disp == 3);
+        assert(disp_order[0] == D_HEAD);
+        assert(disp_order[1] == D_MOVER);
+        assert(disp_order[2] == D_SHELL);
+        assert(disp_rec[0] == self);
+
+        /* BB: a dead one calls nothing at all. */
+        r->status = 0;
+        r->unk_6c = 1;
+        r->drag = 1;
+        n_disp = 0;
+        sis_marble_dispatch(r);
+        assert(n_disp == 0);
+
+        /* CC: THE +$6C COUNTDOWN, which ticks only while POSITIVE and
+         * retargets only on the tick that reaches zero. A fixture
+         * staging 1 alone cannot tell the gate from its absence. */
+        r->status = 1;
+        r->mode = 0x21;
+        r->unk_6c = 2;
+        n_disp = 0;
+        sis_marble_dispatch(r);
+        assert(r->unk_6c == 1);
+        assert(n_disp == 3);
+
+        n_disp = 0;
+        sis_marble_dispatch(r);
+        assert(r->unk_6c == 0);
+        assert(n_disp == 4);
+        assert(disp_order[0] == D_RETARGET);
+
+        /* AND IT STOPS THERE rather than going negative. */
+        n_disp = 0;
+        sis_marble_dispatch(r);
+        assert(r->unk_6c == 0);
+        assert(n_disp == 3);
+
+        /* DD: -1 IS A DISABLED COUNTER, which is what $15AFA writes. */
+        r->unk_6c = -1;
+        n_disp = 0;
+        sis_marble_dispatch(r);
+        assert(r->unk_6c == -1);
+        assert(n_disp == 3);
+
+        /* EE: MODE $22 RETARGETS TOO, AND $23 DOES NOT. */
+        r->mode = 0x22;
+        r->unk_6c = 1;
+        n_disp = 0;
+        sis_marble_dispatch(r);
+        assert(disp_order[0] == D_RETARGET);
+
+        r->mode = 0x23;
+        r->unk_6c = 1;
+        n_disp = 0;
+        sis_marble_dispatch(r);
+        assert(n_disp == 3);
+        assert(disp_order[0] == D_HEAD);
+
+        /* FF: THE DRAG BYTE IS THE OTHER SHAPE. It decrements only
+         * while nonzero and is tested AFTER, so a record arriving
+         * with it already clear retargets on this call. */
+        r->mode = 0x24;
+        r->unk_6c = 0;
+        r->drag = 0;
+        n_disp = 0;
+        sis_marble_dispatch(r);
+        assert(r->drag == 0);
+        assert(n_disp == 4);
+        assert(disp_order[0] == D_RETARGET);
+
+        r->drag = 2;
+        n_disp = 0;
+        sis_marble_dispatch(r);
+        assert(r->drag == 1);
+        assert(n_disp == 3);
+
+        n_disp = 0;
+        sis_marble_dispatch(r);
+        assert(r->drag == 0);
+        assert(n_disp == 4);
+        assert(disp_order[0] == D_RETARGET);
+
+        /* GG: THE STATUS-2 CHAIN, which returns rather than falling
+         * into the tail, and which the mode-$24 test comes before. */
+        r->mode = 0x20;
+        r->status = 2;
+        r->drag = 0;
+        r->unk_6c = 0;
+        n_disp = 0;
+        sis_marble_dispatch(r);
+        assert(n_disp == 3);
+        assert(disp_order[0] == D_RSTEP);
+        assert(disp_order[1] == D_TRAIL);
+        assert(disp_order[2] == D_GATE);
+
+        /* AND THE TRAIL IS HANDED THE RECORD'S OWN ADDRESS, which is
+         * what the ROM leaves at $8(SP) rather than a flag it wrote. */
+        assert(disp_rec[1] == self);
+
+        r->mode = 0x24;
+        r->drag = 2;
+        n_disp = 0;
+        sis_marble_dispatch(r);
+        assert(n_disp == 3);
+        assert(disp_order[0] == D_HEAD);
     }
 
     printf("test_marble: ok\n");

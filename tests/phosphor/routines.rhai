@@ -1977,16 +1977,30 @@ fn routines(AT, LEN) {
         // 2032 every call returns at $15900 on a dead record and the
         // row cannot fail. And `abtest: false` for $158CC's reason too,
         // which is the same machine drifting - see that row.
+        // THE COST HEADLINE IS BIMODAL AND 1.00x MEANS DEAD, not
+        // equal: the walk hands over one live record and one dead one
+        // per pass, so six of the twelve calls cost 69 cycles and six
+        // cost about 19,800, and the median of that set is 69. The
+        // live pairs read 0.95x, our port being slightly ahead. Read
+        // the `spread` and the per-call arrays in build/cycles rather
+        // than the headline for this row.
         "abtest": false,
         "name": "158F6",
         "control": 0x158F6,
-        "watch": "sis_158f6",
+        "watch": "sis_marble_dispatch",
         "nargs": 1,
         "inputs": [],
-        /* the record before and after, whole: the dispatcher rewrites
-           the position and velocity longs in place */
-        "before": [[0, 0x7C]],
-        "outputs": [[0, 0x7C]],
+        /* THE FIELDS, NOT THE RECORD. These were [[0, 0x7C]] on both
+           sides while the row was dormant, and a window that wide
+           cannot be read at all: ab_sub folds a window into one
+           integer byte by byte, so anything past eight bytes
+           overflows the multiply and the gate dies rather than
+           failing. Whoever flips `abtest` back on gets a working row
+           this way. The two countdowns and the mode are what this
+           routine writes itself; the rest of the record is its
+           callees' and is covered by make check-effects. */
+        "before": [[0x18, 2], [0x56, 1], [0x6C, 2]],
+        "outputs": [[0x18, 2], [0x56, 1], [0x6C, 2]],
         "after": [],
         "warmup": 2600,
         "answer": false

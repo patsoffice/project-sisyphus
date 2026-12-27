@@ -10,11 +10,19 @@
 
 #include <stdint.h>
 
+struct sis_marble_rec;
+struct sis_player_rec;
+
 /* $15A12. The region moved from and the region moved to, each a long
  * read as a byte. It spawns the marbles the move brings into play and
  * tells the live ones that their own bound was crossed. marble.c has
  * the detail. */
 void sis_marble_spawn(int32_t from, int32_t to);
+
+/* $158F6. One marble record and no answer: two countdowns ticked, then
+ * either the status-2 chain or the common tail of three. $158CC is the
+ * only call site and hands it each record in turn. */
+void sis_marble_dispatch(struct sis_marble_rec *rec);
 
 /* $1599A. No arguments. The address of a marble record not in play, or
  * $FFFFFFFF when both are: an address rather than a pointer because the

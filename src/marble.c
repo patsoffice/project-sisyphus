@@ -17,6 +17,8 @@
 #include "recmap.h"
 #include "romcall.h"
 #include "score.h"  /* sis_award, the sequence the players arm runs */
+#include "sight.h"  /* sis_gate, $158F6's third tail call */
+#include "anim.h"   /* sis_anim_step, its status-2 head */
 
 /* A spawn entry, eight bytes, as sis_marbspawn's per-level lists hold
  * them. $FF in the first byte ends a list. */
@@ -278,4 +280,58 @@ void sis_marble_spawn(int32_t from, int32_t to)
 
         sis_marble_despawn(rec, 0, 1);
     }
+}
+
+/* $158F6, tagged for tools/audit.py (FUN_000158f6).
+ *
+ * ONE MARBLE RECORD, DISPATCHED. $158CC is its only caller and hands
+ * it each of the two records in turn, so everything below is per
+ * record and a dead one costs the status test alone.
+ *
+ * TWO COUNTDOWNS AND THEY ARE NOT THE SAME SHAPE. The word at +$6C
+ * decrements only while POSITIVE, which is what makes $15AFA's -1 a
+ * disabled counter rather than a counter about to wrap; the byte at
+ * +$56 decrements only while NONZERO and is then tested again, so a
+ * record arriving with it already clear fires the retarget on this
+ * call rather than the next. Both end at $160D4, and the first is
+ * additionally gated on mode $21 or $22.
+ *
+ * THE MODE-$24 ARM FALLS INTO THE COMMON TAIL either way: $15946
+ * branches to it when the drag byte is still set and $15952 jumps to
+ * it after the retarget. Only the status-2 arm returns early, and it
+ * is reached only when the mode is NOT $24.
+ *
+ * WHAT $1B9CC IS HANDED SECOND IS THE STACK, not an argument Atari
+ * wrote. $15964 pushes the record and $1595C's push of the same
+ * record is still below it, so the long at $8(SP) is the record's own
+ * address and the routine reads its low byte: $A4 or $20 for the two
+ * marbles. The port passes that address rather than a flag, because
+ * that is what the byte is. */
+void sis_marble_dispatch(struct sis_marble_rec *rec)
+{
+    if (rec->status == 0)
+        return;
+
+    if (rec->unk_6c > 0) {
+        rec->unk_6c = (int16_t)(rec->unk_6c - 1);
+        if (rec->unk_6c == 0 && (rec->mode == 0x21u || rec->mode == 0x22u))
+            sis_rom_160d4((int32_t)SIS_OFF(rec));
+    }
+
+    if (rec->mode == 0x24u) {
+        if (rec->drag != 0u)
+            rec->drag--;
+        if (rec->drag == 0u)
+            sis_rom_160d4((int32_t)SIS_OFF(rec));
+    } else if (rec->status == 2u) {
+        sis_anim_step((struct sis_player_rec *)(void *)rec);
+        sis_screen_track((struct sis_player_rec *)(void *)rec,
+                         (int32_t)SIS_OFF(rec));
+        sis_gate((struct sis_player_rec *)(void *)rec);
+        return;
+    }
+
+    sis_rom_253bc((int32_t)SIS_OFF(rec));
+    sis_rom_182ba((int32_t)SIS_OFF(rec));
+    sis_rom_121b8((int32_t)SIS_OFF(rec));
 }
