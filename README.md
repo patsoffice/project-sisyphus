@@ -916,12 +916,19 @@ opening several at once is the normal shape of a commit here, and a
 growing frontier alongside a growing substituted count is the metric
 working rather than failing.
 
-**"Plays through to the final level" was claimed here and has been
-dropped rather than restated.** Nothing in the gate set establishes it:
-the suite boots the machine, replays recordings and compares routines,
-and no target plays the game to the end. It may well still be true. It
-is not something this file can cite a command for, which is the
-standard the rest of the table is held to.
+**It plays through to the final level, on a human playthrough and not
+on a gate.** 2026-12-27, at 146 substituted routines: played to the
+last level, no issues reported. That is the whole of the evidence and
+the reason it is dated.
+
+No target establishes it and none can. The suite boots the machine,
+replays recordings and compares routines; nothing in it plays the game
+to the end, so this one line is testimony where every figure above is a
+command's output. It was briefly dropped from this file for exactly
+that reason, which was the wrong call: a dated observation from someone
+who played it is weaker than a gate and much stronger than silence. Read
+it as what it is, and expect it to go stale, a playthrough saying
+nothing about the commits that follow it.
 
 **THIS REPLACED A COUNT OF "219 of 221 ROM routines ported (99.1%)".**
 That was true of a different port, the one now in `old-ports/`, which
