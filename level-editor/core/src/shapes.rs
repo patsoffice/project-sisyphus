@@ -303,11 +303,16 @@ pub struct Connection {
 
 /// The steepest run worth laying by default, in height per cell.
 ///
-/// TIED TO THE FORMAT, not picked: the classifier bands a corner
-/// within 64 of its row's reference, so a step beyond that leaves the
-/// band and takes a different path through the tile vocabulary. It is
-/// a plausible ceiling rather than a measured one, and a caller can
-/// override it.
+/// LOOSE, AND KNOWN TO BE. It was justified by the classifier banding
+/// a corner within 64 of its row's reference, which is a span of tile
+/// CODES and says nothing about elevation. Now that
+/// `docs/level-format.md` has the height ratio, the same 64 reads as
+/// eight tiles of rise per tile of run: a wall, not a ramp, so this
+/// refuses almost nothing.
+///
+/// Left at 64 rather than lowered on a guess. Forty five degrees is
+/// `raycast::HEIGHT_UNIT`, eight, and what the races actually use has
+/// not been read off any of the six.
 pub const MAX_GRADE: f64 = 64.0;
 
 impl Level {

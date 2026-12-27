@@ -6,11 +6,10 @@
 //! flight of terraces beside them, and a rim on the upper platform:
 //! the shapes the arcade races are made of.
 //!
-//! THE HEIGHTS HERE ARE SMALL ON PURPOSE. One world unit is
-//! `height_unit` of the format's height, 64 by default, so a step of
-//! a few hundred becomes several cells of relief and the skirt turns
-//! every platform into a tower. That ratio is unmeasured, and this
-//! scene is a reminder of how much it decides.
+//! THE HEIGHTS HERE ARE SMALL ON PURPOSE. One cell of world height is
+//! `height_unit` of the format's height, eight by default, so a step
+//! of a few hundred becomes tens of cells of relief and the skirt
+//! turns every platform into a tower.
 
 use level_editor_core::lattice::Cell;
 use level_editor_core::level::Level;
@@ -18,7 +17,8 @@ use level_editor_core::shapes::{Axis, MAX_GRADE, Region};
 use level_editor_core::{png, raycast};
 
 const LOW: i16 = 16384;
-const RISE: i16 = 160;
+/// Two and a half cells, since eight of these make one.
+const RISE: i16 = 20;
 
 fn main() {
     let path = std::env::args()
@@ -50,7 +50,7 @@ fn main() {
         .steps(Region::new(8, 12, 16, 6), LOW, LOW + RISE, 5, Axis::Row)
         .unwrap();
 
-    let lifted = level.rim(Region::new(24, 3, 6, 7), 40).unwrap();
+    let lifted = level.rim(Region::new(24, 3, 6, 7), 5).unwrap();
     println!("rim: {lifted} corners lifted");
 
     let opts = raycast::Options {

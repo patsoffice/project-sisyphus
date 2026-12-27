@@ -27,12 +27,15 @@ pub const AZIMUTH_DEG: f64 = 45.0;
 
 /// How much world height one unit of the format's height makes.
 ///
-/// A GUESS, and tied to something rather than picked: the classifier
-/// bands corners within 64 of the row reference, so 64 is the format's
-/// own natural step of elevation. One such step is taken as one cell
-/// of world height. The real ratio is unmeasured; see
-/// project-sisyphus-hame.
-pub const HEIGHT_UNIT: f64 = 64.0;
+/// MEASURED, and `docs/level-format.md` is where. `sis_rground`
+/// multiplies a corner height by `$10000`, which is the published unit
+/// exactly, and the publish puts eight published units in a tile. So a
+/// corner height is one eighth of a cell and eight of them make one
+/// cell of world height.
+///
+/// It read 64 for as long as the ratio was taken as unmeasured, which
+/// drew every level eight times flatter than the hardware does.
+pub const HEIGHT_UNIT: f64 = 8.0;
 
 /// How far a platform's side wall drops, in cells.
 ///

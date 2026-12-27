@@ -21,15 +21,15 @@ fn main() {
         .unwrap();
     // A block standing well above the base, to cast onto it.
     level
-        .fill_cells(Cell { row: 6, col: 6 }, 6, 5, BASE + 320)
+        .fill_cells(Cell { row: 6, col: 6 }, 6, 5, BASE + 40)
         .unwrap();
 
     // A graded run down one side: each corner row a step lower, so the
     // surface slopes and the diffuse term has something to vary over.
     for row in 2..20 {
         for k in 12..17 {
-            let step = i16::try_from(row - 2).unwrap() * 12;
-            let _ = level.set_height(Corner { row, k }, BASE + 220 - step);
+            let step = i16::try_from(row - 2).unwrap();
+            let _ = level.set_height(Corner { row, k }, BASE + 28 - step);
         }
     }
 
