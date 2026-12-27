@@ -176,6 +176,20 @@ let rows = [
         // legs: that routine's own levels contribute nothing here, which
         // is why its substitution moved this row by less than $262B2's
         // did.
+        // $15E24, the chase's mode chooser. PLANTED BECAUSE ATTRACT
+        // NEVER ENTERS IT: $15DB6 reaches it only once a marble has a
+        // player to chase, so ab_cycles has no pair of calls to put
+        // side by side and this recording is the only place it runs.
+        //
+        // THE FLAG IS 1 SO THE TAIL RUNS. With the flag clear the
+        // routine stops after the mode ladder and the figure would be
+        // of the walk alone, leaving out the speed write and $1605C.
+        // The record is marble 0, which this recording has live from
+        // the first level.
+        "name": "15E24", "at": 0x15E24, "shim": "rom3_15e24",
+        "from": 1700, "args": [0x4009A4, 1],
+    },
+    #{
         "name": "2591A", "at": 0x2591A, "shim": "rom3_2591a",
         "from": 370, "args": [0x400018],
     },

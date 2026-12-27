@@ -56,6 +56,13 @@
 
 import "mach" as h;
 
+// THE PATCHED SET, AND NOT THE MACHINE --machine BINDS. $15E24 is
+// substituted, so the stock set would run Atari's code on both sides of
+// every assertion below and compare it with itself. Opening romset-mod
+// puts the entry JMP, the shim and sis_chase_mode in front of each
+// plant; $160D4, $1605C and the slot table stay Atari's either way.
+let m = open_lenient("marblemadness", "build/romset-mod");
+
 const WBASE = 0x400018;
 const NSLOTS = 0x400396;
 const SUBJ = 0x400900;
@@ -390,6 +397,144 @@ for step in 0..24 {
 if modes.len() < 2 {
     throw "the gap sweep never crossed $280, modes " + modes;
 }
+
+// E13 TO E20 EXIST BECAUSE OF A TEETH RUN. Everything above stages
+// only the reasons a slot is REJECTED, so a port that rejected more
+// than the ROM does agreed with every one of them: `status == 1`
+// widened to any live status, `support_state != 2` narrowed to zero
+// only, and the mode set with the 5 dropped all passed. So did keeping
+// the first match rather than the last, firing the two-slot tie
+// whichever slots matched, dropping either magnitude's sign, and
+// skipping the tail dispatch. These are the accepting cases.
+
+// E13: a slot mid-respawn, which is status 2 and not live. $15E50 is
+// `cmpi.b #1` and not a test, so this is skipped where any-live-counts
+// would take it.
+check(m, "15e24-respawning", [[2, 4, 0, 0, 0x1000, 0x1000, 0x61]],
+      [0x00, 4, 0, 0, 0, 1], 0);
+vectors += 1;
+
+// E14: a support state of 1. Only 2 is skipped, so this slot is a
+// candidate: the test is `cmpi.b #2`, not a test for a clear byte.
+r = check(m, "15e24-support1", [[1, 4, 1, 0, 0x1000, 0x1000, 0x62]],
+          [0x00, 4, 0, 0, 0, 1], 0);
+if r[2] != 0x62 {
+    throw "a slot settled at 1 was skipped, +$7A came back " + r[2];
+}
+vectors += 1;
+
+// E15: the two accepted modes the rejection cases never reach. Mode 5
+// is the one a shortened set loses.
+for probe in [[1, 0x63], [5, 0x64]] {
+    r = check(m, "15e24-mode" + probe[0],
+              [[1, 4, 0, probe[0], 0x1000, 0x1000, probe[1]]],
+              [0x00, 4, 0, 0, 0, 1], 0);
+    if r[2] != probe[1] {
+        throw "a slot in mode " + probe[0] + " was skipped";
+    }
+    vectors += 1;
+}
+
+// E16: THREE SLOTS, which is past what the game sets and the only way
+// to see which match the walk keeps. At two slots the tie below
+// discards the walk's choice entirely, so E7 above cannot tell first
+// from last; here the tie does not fire and the third slot's own +$19
+// is the answer.
+r = check(m, "15e24-three",
+          [[1, 4, 0, 0, 0x1000, 0x1000, 0x71],
+           [0, 4, 0, 0, 0x1000, 0x1000, 0x72],
+           [1, 4, 0, 0, 0x2000, 0x2000, 0x73]],
+          [0x00, 4, 0, 0, 0, 1], 0);
+if r[2] != 0x73 {
+    throw "the walk did not keep the last match, +$7A is " + r[2];
+}
+vectors += 1;
+
+// E17: two slots with ONE match, where the tie must NOT fire. The
+// running count is 1 rather than 0, and the walk's own slot stands
+// even though the other slot would win the comparison.
+r = check(m, "15e24-onlyone",
+          [[1, 4, 0, 0, 0x8000000, 0x8000000, 0x51],
+           [0, 4, 0, 0, 0x1000, 0x1000, 0x52]],
+          [0x00, 4, 0, 0, 0, 1], 0);
+if r[2] != 0x51 {
+    throw "the tie fired with only one match, +$7A is " + r[2];
+}
+vectors += 1;
+
+// E17b: the same, arranged so the tie would answer DIFFERENTLY. Slot 0
+// is live and leading but in a mode the walk rejects, slot 1 is the
+// only match. The walk's running count is 1 and the tie must not fire;
+// fire it anyway and $15FE6, which looks at status and position and not
+// at the mode, hands back slot 0 instead.
+r = check(m, "15e24-tie-not-fired",
+          [[1, 4, 0, 3, 0x8000000, 0x8000000, 0x53],
+           [1, 4, 0, 0, 0x1000, 0x1000, 0x54]],
+          [0x00, 4, 0, 0, 0, 1], 0);
+if r[2] != 0x54 {
+    throw "the tie fired past a one-slot match, +$7A is " + r[2];
+}
+vectors += 1;
+
+// E18: BOTH AXES NONZERO, so the three eighths of the smaller gap
+// reaches the sum. $200 and $100 weigh out to $260, just inside the
+// boundary; three quarters of the smaller would be $2C0, just outside
+// it, and every case above has one axis at zero.
+r = check(m, "15e24-weighted", [[1, 4, 0, 0, 0x200000, 0x100000, 0x91]],
+          [0x00, 4, 0, 0, 0, 1], 0);
+if r[0] != 0x21 {
+    throw "the weighted gap did not come in under $280, mode " + r[0];
+}
+vectors += 1;
+
+// E19: the same magnitudes with the match BEHIND the subject on both
+// axes. Each delta is negated by its own instruction, and a port that
+// keeps either sign reads a gap of tens of thousands.
+r = check(m, "15e24-behind", [[1, 4, 0, 0, 0, 0, 0x92]],
+          [0x00, 4, 0, 0x200000, 0x100000, 1], 0);
+if r[0] != 0x21 {
+    throw "a match behind the subject did not fold, mode " + r[0];
+}
+vectors += 1;
+
+// E20: THE TAIL DISPATCH, which nothing above can see. $1605C hands
+// $160AE a zero for mode $20, and $160AE writes +$6E from +$72 plus
+// six times the signed byte at the path's own +$2. Staging those two
+// pointers makes the call visible: without it +$6E keeps the fixture's
+// value.
+stage(m, [], [0x00, 4, 0, 0, 0, 0]);
+h::poke32(m, 0x400900 + 0x6E, 0x400A00);
+h::poke32(m, 0x400900 + 0x72, 0x400B00);
+h::poke8(m, 0x400A02, 3);
+h::plant(m, 0x401280, 0x15E24, "15e24-dispatch", 6, [0x400900, 1]);
+if h::rd32(m, 0x400900 + 0x6E) != 0x400B12 {
+    throw "the tail dispatch did not advance the path pointer, +$6E is $" +
+        h::rd32(m, 0x400900 + 0x6E).to_hex();
+}
+vectors += 1;
+
+// And the same with the byte negative, which is where $160AE's two
+// extensions show: it sign-extends the byte to a WORD and then takes
+// that word as UNSIGNED into the long multiply, so $FF steps forward
+// by six times $FFFF rather than back by six. The value is the
+// board's; this vector exists to keep it that way, since the step is
+// Atari's code and a port of it would be the obvious place to write a
+// signed multiply instead.
+stage(m, [], [0x00, 4, 0, 0, 0, 0]);
+h::poke32(m, 0x400900 + 0x6E, 0x400A00);
+h::poke32(m, 0x400900 + 0x72, 0x400B00);
+h::poke8(m, 0x400A02, 0xFF);
+h::plant(m, 0x401280, 0x15E24, "15e24-dispatch-neg", 6, [0x400900, 1]);
+if h::rd32(m, 0x400900 + 0x6E) != 0x460AFA {
+    throw "the path step was not six times the unsigned word, +$6E is $" +
+        h::rd32(m, 0x400900 + 0x6E).to_hex();
+}
+vectors += 1;
+
+// ONE EDIT TO THE PORT CANNOT BE SEEN FROM HERE. $15EFC's `bls` could
+// be `blo`: the two arms of the weighted gap are the same expression
+// when the two magnitudes are equal, so no input tells them apart.
+// $182BA carries the same instruction and the same note.
 
 print("15e24 ok: " + vectors + " vectors, " + modes.len() +
       " modes across the gap sweep");

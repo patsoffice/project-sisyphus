@@ -1002,6 +1002,20 @@ let rows = [
         "density": "ab_sub declares only +$00 and +$04",
     },
     #{
+        // $15E24, the chase's mode chooser. ATTRACT NEVER ENTERS IT:
+        // $15DB6 reaches it only once a marble is chasing a player,
+        // which the demo has no player for, so this row is a recorded
+        // game and there is no ab_sub row at all.
+        "name": "15E24",
+        "at": 0x15E24,
+        "port": "sis_chase_mode",
+        "nargs": 2,
+        "movie": "all_levels",
+        "from": 1700,
+        "probes": 8,
+        "density": "the chase runs per marble once a player is in its region",
+    },
+    #{
         "name": "182BA",
         "at": 0x182BA,
         "port": "sis_roll_steer",

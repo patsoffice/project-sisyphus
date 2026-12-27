@@ -192,6 +192,13 @@ static inline void sis_rom_15db6(int32_t rec)
     SIS_ROM_FN(0x15DB6u, void (*)(int32_t))(rec);
 }
 
+/* $1605C, the mode dispatcher $15E24 runs once it has written the
+ * mode and the speed. 82 bytes, one record long. */
+static inline void sis_rom_1605c(int32_t rec)
+{
+    SIS_ROM_FN(0x1605Cu, void (*)(int32_t))(rec);
+}
+
 /* $286B0, THE STRING PRINTER, and the one of $11FF8's callees that is
  * still Atari's. Four arguments: a POINTER TO A POINTER at +$4, which
  * $286C6 dereferences before copying the string it names; a column and
@@ -410,6 +417,7 @@ void sis_rom_14e(void);
 void sis_rom_21e(int32_t index, int32_t value);
 void sis_rom_1b4(int32_t rank, uint32_t rec);
 void sis_rom_16f6c(void);
+void sis_rom_1605c(int32_t rec);
 void sis_rom_15db6(int32_t rec);
 void sis_rom_286b0(uint32_t table, int32_t col, int32_t row,
                    int32_t mode);

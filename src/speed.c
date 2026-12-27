@@ -20,6 +20,7 @@
 #include "recmap.h"
 #include "romcall.h"
 #include "romdata.h" /* sis_drag, the curve $25E7C reads too */
+#include "actor.h"   /* sis_player_ahead, $15E24's tie-break */
 #include "score.h"
 
 /* THE TWO CAPS, which are all the choosing $26196 does: $261A0 and
@@ -515,4 +516,140 @@ void sis_roll_steer(struct sis_marble_rec *rec)
     }
 
     sis_speed_step((struct sis_player_rec *)(void *)rec);
+}
+
+/* $15E24, tagged for tools/audit.py (FUN_00015e24).
+ *
+ * CHOOSE A MARBLE'S MODE AND WHOM IT IS AFTER. $15DB6's tail calls this
+ * with the marble and a flag; the mode and the speed it writes are what
+ * $182BA then steers by, so the two routines are halves of one decision
+ * and the fields they share are named in mobrec.h for both.
+ *
+ * THE WALK KEEPS THE LAST MATCH, NOT THE NEAREST. It runs the live slot
+ * count looking for a player that is live, in this marble's own region,
+ * not settled, and in mode 0, 1 or 5; every match overwrites the
+ * previous one and decrements a running count. Nothing compares
+ * distances inside the loop.
+ *
+ * AND THE RUNNING COUNT IS THE SLOT COUNT'S OWN LOW BYTE. $15E42 reads
+ * $400397, which is the second byte of the word at $400396 rather than a
+ * cell of its own, so "the count changed" is exactly "at least one slot
+ * matched" for any count the game sets. A port that kept them apart
+ * could model a disagreement the board cannot have.
+ *
+ * TWO PLAYERS BOTH MATCHING IS A SPECIAL CASE, and a blunt one: $15EB0
+ * ignores whichever slot the walk settled on and asks $15FE6 about the
+ * first two, then measures the gap to the one that is BEHIND. With one
+ * player, or one match of two, the walk's own answer stands.
+ *
+ * THE GAP IS THE SAME OCTAGON AS $182BA'S IN LONG ARITHMETIC. $15F02
+ * shifts and multiplies longs where $18388 does the same sum in words,
+ * so this one cannot wrap at $FFFF; the inputs are two zero-extended
+ * words either way, which is why no vector can tell the widths apart.
+ *
+ * THE MODE LADDER. Under $280 and eligible gives $21, the chase; else a
+ * set +$6C gives $22; else any mode but $23 becomes $20. Eligible means
+ * a set +$6C or a region of 7 or 9, AND a clear support state: an
+ * airborne marble does not take up the chase.
+ *
+ * A CHANGED MODE EITHER STUNS OR FORCES. Leaving $21 calls $160D4,
+ * which is the stun entry and does not come back here; arriving at any
+ * other mode sets the flag the caller may already have set. The flag
+ * alone decides the speed write and the dispatch at the foot.
+ *
+ * THE ROM TESTS THAT FLAG TWICE, at $15F8E and again at $15FD2 with the
+ * speed write between them. The value cannot change in between, so one
+ * block is written here. The speed ladder is likewise four compares in
+ * the ROM and three here: $15FAE and $15FBA both load $70, so modes $20
+ * and $23 share an arm whichever way it is written. */
+void sis_chase_mode(struct sis_marble_rec *rec, int32_t force)
+{
+    const uint8_t was = rec->mode;
+    const int16_t count = (int16_t)sis_nslots;
+    struct sis_player_rec *best = NULL;
+    uint8_t forced = (uint8_t)force;
+    int8_t left = (int8_t)(uint8_t)sis_nslots;
+    /* $15E8A ADVANCES THE POINTER rather than indexing, and so does
+     * this: with the slot stride at $E2 an index costs a multiply every
+     * iteration. Indexing read 1.03x against the ROM and this reads
+     * 0.90x, which is 192 cycles over two slots. */
+    struct sis_player_rec *p = &sis_slots[0];
+    int8_t i;
+    uint8_t settled = 0;
+
+    for (i = 0; (int16_t)i != count; i = (int8_t)(i + 1), p++) {
+        if (p->status == 1u && rec->region == p->region
+            && p->support_state != 2u
+            && (p->mode == 0u || p->mode == 1u || p->mode == 5u)) {
+            left = (int8_t)(left - 1);
+            best = p;
+        }
+    }
+
+    if ((int16_t)left != count) {
+        int32_t dx;
+        int32_t dy;
+        uint16_t mx;
+        uint16_t my;
+        int32_t gap;
+
+        if (count == 2 && left == 0) {
+            best = (sis_player_ahead(&sis_slots[1], &sis_slots[0]) != 0)
+                       ? &sis_slots[1]
+                       : &sis_slots[0];
+        }
+
+        dx = (int32_t)best->pos_x.all - (int32_t)rec->pos_x.all;
+        if (dx < 0)
+            dx = -dx;
+        mx = (uint16_t)(dx >> 12);
+        dy = (int32_t)best->pos_y.all - (int32_t)rec->pos_y.all;
+        if (dy < 0)
+            dy = -dy;
+        my = (uint16_t)(dy >> 12);
+
+        /* $15EFC's `bls`: unsigned, and the equal case takes the second
+         * arm, as $18384 does. */
+        if (mx > my)
+            gap = (int32_t)(((uint32_t)my >> 3) * 3u + (uint32_t)mx);
+        else
+            gap = (int32_t)(((uint32_t)mx >> 3) * 3u + (uint32_t)my);
+
+        rec->target = (int16_t)(int8_t)best->index;
+
+        if (gap < 0x280
+            && (rec->unk_6c != 0 || rec->region == 7u || rec->region == 9u)
+            && rec->support_state == 0u) {
+            rec->mode = 0x21;
+            settled = 1;
+        } else if (rec->unk_6c != 0) {
+            rec->mode = 0x22;
+            settled = 1;
+        }
+    }
+
+    if (settled == 0u && rec->mode != 0x23u)
+        rec->mode = 0x20;
+
+    if (was != rec->mode) {
+        if (was == 0x21u)
+            sis_rom_160d4((int32_t)SIS_OFF(rec));
+        else
+            forced = 1;
+    }
+
+    if (forced != 0u) {
+        int16_t step;
+
+        if (rec->mode == 0x21u)
+            step = 0xC0;
+        else if (rec->mode == 0x22u)
+            step = 0x80;
+        else if (rec->mode == 0x20u || rec->mode == 0x23u)
+            step = 0x70;
+        else
+            step = 0;
+        rec->speed.all = (uint32_t)((int32_t)step << 12);
+        sis_rom_1605c((int32_t)SIS_OFF(rec));
+    }
 }

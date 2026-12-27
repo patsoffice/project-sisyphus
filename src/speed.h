@@ -49,4 +49,8 @@ void sis_roll_accel(struct sis_player_rec *rec);
 struct sis_marble_rec;
 void sis_roll_steer(struct sis_marble_rec *rec);
 
+/* $15E24. The marble and a flag, of which only the low byte is read:
+ * $15E2C takes it as a byte from the long $15DB6 pushes. */
+void sis_chase_mode(struct sis_marble_rec *rec, int32_t force);
+
 #endif /* SISYPHUS_SPEED_H */

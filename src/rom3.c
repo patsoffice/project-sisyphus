@@ -879,6 +879,16 @@ __attribute__((section(".rom3_shim"))) void rom3_28db8(int32_t frames)
     sis_frame_hold(frames);
 }
 
+/* $15E24: a record long at $4(SP) and a flag long at $8(SP), of which
+ * the routine reads only the last byte. */
+void rom3_15e24(int32_t rec, int32_t force);
+
+__attribute__((section(".rom3_shim"))) void rom3_15e24(int32_t rec,
+                                                       int32_t force)
+{
+    sis_chase_mode(SIS_AS(struct sis_marble_rec, rec), force);
+}
+
 /* $182BA: one record long at $4(SP). */
 void rom3_182ba(int32_t rec);
 
