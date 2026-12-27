@@ -172,6 +172,32 @@ static inline int16_t divs_w(int32_t num, int16_t den)
  * parses, and the resulting syntaxError aborts the whole file. The
  * __asm__ STATEMENTS further down are fine; it is only this form it
  * cannot take. */
+/* `ror.l #n` AND `swap`, WHICH ARE HOW THE ROM MOVES A FIELD ACROSS A
+ * LONG'S HALVES. $1A9CC packs 10-bit values and never shifts by more
+ * than eight: a rotate on a zero-extended word lifts the low bits to the
+ * long's top, and one `swap` then brings the whole arrangement down, in
+ * place of a mask and a 12-bit or 14-bit shift. That matters on a 68010,
+ * where an immediate shift reaches only eight and a wider one costs a
+ * `moveq` into a register plus a variable shift. Writing the packing
+ * with these took that routine from 1.49x to 1.31x, and reading the
+ * byte $1A9F0 reads as a byte and the last word where $1AA26 reads it
+ * took it to 1.24x. What is left is the prologue: GCC saves four
+ * registers where the ROM saves one, having turned the round counter
+ * into an end-pointer compare that wants one of them.
+ *
+ * GCC RECOGNIZES BOTH PATTERNS. These compile to the single
+ * instructions they name rather than to the shifts and ors they are
+ * written as, which is why they are expressions here and not asm. */
+static inline uint32_t ror_l(uint32_t v, unsigned int n)
+{
+    return (v >> n) | (v << (32u - n));
+}
+
+static inline uint32_t swap_w(uint32_t v)
+{
+    return (v >> 16) | (v << 16);
+}
+
 #ifdef __m68k__
 #define SIS_REG(type, name, reg) register type name __asm__(reg)
 #else

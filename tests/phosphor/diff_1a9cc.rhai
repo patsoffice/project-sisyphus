@@ -1,5 +1,5 @@
 // diff_1a9cc.rhai - ROM-vs-C differential for $1A9CC, the PEN ROW
-// PACKER, ported as sis_1a9cc.
+// PACKER, ported as sis_paint_row.
 //
 // IT PACKS PALETTE INDICES AND NOT HEIGHTS. This file called it `the
 // terrain strip packer` for as long as it existed, which had the right
@@ -19,13 +19,21 @@
 // The routine is pure - eight words in, 54 bytes out, no state and
 // no hardware - so the expectation is computed here from the
 // disassembly as a SECOND transcription, and the board adjudicates
-// between it and the one in src/terrain.c. The widths are the
+// between it and the one in src/display_tiles.c. The widths are the
 // whole content of the routine, so they are what the model spells
 // out: aslw and orw touch low words only, rorl turns all 32 bits
 // of a freshly zero-extended word, swap exchanges halves, and one
 // orb reaches just the low byte.
 
 import "mach" as h;
+
+// OUR IMAGE AND NOT THE STOCK ONE. $1A9CC is substituted, so the
+// entry patch has to be in the image under test; without this line
+// the script adjudicates between its model and Atari, which is a
+// different and much weaker claim than the one it makes. It ran
+// that way while the routine sat in old-ports/, and passing then
+// said nothing about any port.
+let m = open_lenient("marblemadness", "build/romset-mod");
 
 const SRC = 0x401A00;
 const DST = 0x401700;

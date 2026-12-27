@@ -42,3 +42,122 @@ void sis_tiles_clear(void)
         n--;
     } while (n != 0u);
 }
+
+/* $1A9CC, tagged for tools/audit.py (FUN_0001a9cc).
+ *
+ * PACK ONE PAINTER ROW. Eight values at `src` on an EIGHT-BYTE stride,
+ * squeezed into ten bytes as 10-bit big-endian fields, six rounds of it
+ * with the source advancing $40 a round. docs/ab-ram.md reads the
+ * caller as the painter: $1A444 hands this the cell buffer at $400A9C
+ * advancing 352 bytes a row, and a destination of $A00000 plus the row
+ * table's entry, so the ten bytes a round land in a playfield row.
+ *
+ * TEN BITS, AND THE SHIFTS ARE WHY. Eighty bits is exactly the ten
+ * bytes a full round writes, and every shift in the routine lines the
+ * eight values up end to end with none left over: $1A9DA puts the
+ * first at bits 22 to 31, $1A9E2's `ror.l #4` splits the second across
+ * the long's halves at 12 to 21, $1A9EC lands the third at 2 to 11 and
+ * $1A9F0's `or.b` the fourth's TOP TWO at 0 and 1. The second long
+ * resumes with the fourth's remaining eight and the word finishes the
+ * seventh's low six beside the eighth. A field of any other width
+ * would leave a gap or an overlap at one of those seams.
+ *
+ * NOTHING IS MASKED, SO THIS IS WORD ARITHMETIC AND NOT A BITFIELD
+ * PACK. The ROM shifts whole words and ORs them; a value with a bit
+ * above 9 set runs into its neighbor rather than being truncated, and
+ * the port has to do the same. Written as the ROM writes it, one
+ * `uint16_t` step at a time, rather than as a tidy expression over
+ * masked fields.
+ *
+ * THE THREE `&` MASKS BELOW ARE DOCUMENTATION AND NOT ARITHMETIC. They
+ * are where the ROM uses a ROTATE instead: `ror.l #4` on a zero-extended
+ * word leaves the low four bits at the long's top, and `swap` brings
+ * them back as bits 12 to 15, so the field width comes from the rotate
+ * distance. Spelling it as `(s1 & 0xF) << 12` says the same thing, and
+ * the `uint16_t` cast is what enforces it: widening the mask by a bit
+ * pushes that bit to 16, where the cast drops it. Tested, which is why
+ * it is written down - the teeth list for this routine carries three
+ * mask-widening mutations as EQUIVALENT rather than uncaught, and
+ * dropping a mask altogether passes too.
+ *
+ * WHAT THE VALUES ARE: PALETTE INDICES, not heights. Ten bits is the
+ * width of the board's shared 1024-entry index space - alpha at $000,
+ * motion at $100, playfield at $200, translucent at $300 - and
+ * diff_1a9cc.rhai measured it rather than reading it off: $3FF in all
+ * eight source slots of a live call came back as ten $FF bytes with
+ * nothing past them, so the eighty bits carry no gap and no spill. A
+ * playfield CELL is a different thing, one word of hflip, a 7-bit PROM
+ * lookup and the low byte of a tile code, which is what this packer was
+ * called for years before that measurement.
+ *
+ * THE LAST ROUND IS CUT SHORT MID-FIELD. $1A9F6 tests the round
+ * counter AFTER the first long is stored, so round five writes four
+ * bytes and returns: three whole values and the top two bits of a
+ * fourth, 54 bytes in all. The stream is therefore 43 fields and two
+ * bits, not a whole number of values, which is the shape of the
+ * consumer and not an accident of this loop. */
+void sis_paint_row(uint32_t dst, uint32_t src)
+{
+    int16_t round = 0;
+
+    for (;;) {
+        const uint16_t s0 = rd_be16(SIS_AT(src));
+        const uint16_t s1 = rd_be16(SIS_AT(src + 0x08u));
+        const uint16_t s2 = rd_be16(SIS_AT(src + 0x10u));
+        const uint16_t s3 = rd_be16(SIS_AT(src + 0x18u));
+        /* $1A9E2's rotate puts the second value's low four bits at the
+         * long's top and its high six in the low word; the `or.w` adds
+         * the first value beside them and $1A9E6's swap brings the
+         * pair down. */
+        uint32_t d0 = ror_l((uint32_t)s1, 4);
+
+        d0 |= (uint32_t)(uint16_t)(s0 << 6);
+        d0 = swap_w(d0);
+        d0 |= (uint32_t)(uint16_t)(s2 << 2);
+        /* $1A9F0 is `or.b (0x18,A1),D0b`: it reads the BYTE at +$18, not
+         * the word, and reaches the long's low byte only. Read as a byte
+         * here too. `s3 >> 8` is the same value and costs three
+         * instructions to the one this takes, the word already being in
+         * a register for the next long rather than for this one. */
+        d0 |= (uint32_t)at_b(src + 0x18u);
+        at_put32(dst, d0);
+        dst += 4u;
+
+        if (round == 5) {
+            return;
+        }
+
+        {
+            const uint16_t s4 = rd_be16(SIS_AT(src + 0x20u));
+            const uint16_t s5 = rd_be16(SIS_AT(src + 0x28u));
+            const uint16_t s6 = rd_be16(SIS_AT(src + 0x30u));
+
+            /* The seventh value is rotated ONCE and read TWICE: its low
+             * word joins this long and $1AA24's swap brings its high six
+             * bits down to start the trailing word. */
+            uint32_t d1 = ror_l((uint32_t)s6, 6);
+
+            d0 = ror_l((uint32_t)s4, 2);
+            d0 |= (uint32_t)(uint16_t)(s3 << 8);
+            d0 = swap_w(d0);
+            d0 |= (uint32_t)(uint16_t)(s5 << 4);
+            d0 |= (uint32_t)(uint16_t)d1;
+            at_put32(dst, d0);
+            dst += 4u;
+
+            /* THE EIGHTH VALUE IS READ HERE AND NOT WITH THE OTHERS.
+             * $1AA26 reads it at the end, after both longs are stored,
+             * and reading it early costs a stack slot: with four words
+             * and two rotations live at once GCC spills one, which adds
+             * a `subq.l #4,SP` to the prologue and a word store per
+             * round. */
+            d1 = swap_w(d1);
+            d1 |= (uint32_t)rd_be16(SIS_AT(src + 0x38u));
+            at_put16(dst, (uint16_t)d1);
+            dst += 2u;
+        }
+
+        src += 0x40u;
+        round++;
+    }
+}

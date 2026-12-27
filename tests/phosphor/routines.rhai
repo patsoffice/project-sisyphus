@@ -101,7 +101,11 @@ fn routines(AT, LEN) {
     #{
         "name": "1A9CC",
         "control": 0x1A9CC,
-        "port": "sis_1a9cc",
+        // IT WOKE UP STALE like the two above it, naming the port that
+        // left with the others. The window is the strong part and it
+        // stands: 54 bytes at the destination argument, which is every
+        // byte the routine writes.
+        "port": "sis_paint_row",
         "nargs": 2,
         "inputs": [],
         // Five rounds of ten bytes and one of four, at `dst`.

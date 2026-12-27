@@ -10,9 +10,16 @@
 #ifndef SISYPHUS_DISPLAY_TILES_H
 #define SISYPHUS_DISPLAY_TILES_H
 
+#include <stdint.h>
+
 /* $12174. No arguments and no answer: zero all $800 longs of the
  * playfield. Three call sites, all of them level or attract entry, and
  * $121A6's clear of color RAM is its twin down to the instruction. */
 void sis_tiles_clear(void);
+
+/* $1A9CC. Two longs, a playfield row address and a cell-buffer address,
+ * and no answer: pack 44 values into 54 bytes as 10-bit fields, six
+ * rounds with the last cut short. display_tiles.c has the seams. */
+void sis_paint_row(uint32_t dst, uint32_t src);
 
 #endif /* SISYPHUS_DISPLAY_TILES_H */

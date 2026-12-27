@@ -875,6 +875,15 @@ __attribute__((section(".rom3_shim"))) void rom3_28db8(int32_t frames)
     sis_frame_hold(frames);
 }
 
+/* $1A9CC: two long arguments, the playfield row and the cell buffer. */
+void rom3_1a9cc(uint32_t dst, uint32_t src);
+
+__attribute__((section(".rom3_shim"))) void rom3_1a9cc(uint32_t dst,
+                                                       uint32_t src)
+{
+    sis_paint_row(dst, src);
+}
+
 /* $18FD0: no arguments. */
 void rom3_18fd0(void);
 
