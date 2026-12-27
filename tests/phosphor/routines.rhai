@@ -3334,7 +3334,7 @@ fn routines(AT, LEN) {
         // disagreement.
         "name": "17F66",
         "control": 0x17F66,
-        "port": "sis_17f66",
+        "port": "sis_roll_accel",
         "nargs": 1,
         "inputs": [[AT.sis_effortpair, 4]],
         "before": [[0, 1, 0x18], [0, 1, 0x1A]],

@@ -1,5 +1,5 @@
 // diff_17f66.rhai - ROM-vs-C differential for $17F66, the
-// marble driver, ported as sis_17f66. Throws on mismatch.
+// marble driver, ported as sis_roll_accel. Throws on mismatch.
 //
 // Usage:
 //   phosphor-script run tests/phosphor/diff_17f66.rhai \
@@ -31,11 +31,17 @@
 // word ops with an arithmetic shift, and on 5 alone that factor
 // is floored at 4. J3 and J4 pin the two halves.
 //
-// Both callees are stepped over: $1815A and $26196 have their
-// own differentials, and $180BE's answer is exactly what J5
-// needs to witness.
+// $1815A and $180BE are stepped over, each having its own
+// differential, and stepping over $180BE is itself what J5
+// witnesses: the driver reads the pair in work RAM, not the
+// record's own bytes. $26196 USED TO BE STEPPED OVER TOO and is
+// not reached at all now; see the note on `drive` below.
 
 import "mach" as h;
+
+// OUR IMAGE AND NOT THE STOCK ONE. $17F66 is substituted, so the entry
+// patch has to be in the image under test.
+let m = open_lenient("marblemadness", "build/romset-mod");
 
 const SLOT = 0x401E00;
 const MODE = 0x400390;
@@ -89,14 +95,34 @@ fn step_over(m, entry) {
     a
 }
 
-// Run a steering case to its end, stepping over the dampener,
-// and hand back the two velocity longs.
+// Stop at the trap unless we are standing on it already. OUR PORT TAIL
+// CALLS WHERE THE ROM DID NOT: the chaser arm ends in `jmp $1815A`
+// rather than the ROM's `jsr` and branch, so step_over pops the planted
+// return itself and leaves the PC at the trap. Asking run_until for a PC
+// it is already at runs on and faults ON the trap, which reads exactly
+// like the routine having gone wrong.
+fn finish(m, label) {
+    if m.regs(0)["PC"] != 0x400160 {
+        m.run_until(0, 0x400160, 200000);
+    }
+    h::check_clean(m, label);
+}
+
+// Run a steering case to its end and hand back the two velocity longs.
+//
+// $26196 IS NO LONGER STEPPED OVER, because it is no longer entered:
+// sis_roll_accel calls the ported sis_speed_step directly and Atari's
+// address is never reached, so the step-over that used to isolate this
+// routine's writes would wait for a call that is not coming.
+//
+// LETTING THE LIMITER RUN CHANGES NOTHING HERE, which is why the
+// expectations below did not move. Its two caps are $40000 and $50000
+// and the largest velocity any group makes is $F40, so the clamp cannot
+// fire; and its scoring block is gated on the record BEING one of the
+// two real slots, which $401E00 is not.
 fn drive(m, slot, label) {
     start(m, slot);
-    let arg = step_over(m, 0x26196);
-    m.run_until(0, 0x400160, 200000);
-    h::check_clean(m, label);
-    want(arg, slot, label + " the dampener gets the slot");
+    finish(m, label);
     [s32(h::rd32(m, slot)), s32(h::rd32(m, slot + 4))]
 }
 
@@ -114,6 +140,11 @@ want(h::rd32(m, SLOT + 8), 0, "j0 and does not even fall");
 h::poke8(m, SLOT + 0x18, 3);
 h::plant(m, 0x401280, 0x17F66, "j0b", 200000, [SLOT]);
 want(h::rd32(m, SLOT + 8), 0, "j0 and 3 reads the same way");
+// AND THE VELOCITIES WITH IT. This slot's class is 0, which steers, so
+// a port testing only for 2 takes the steer arm here and leaves +$08
+// alone either way: the check above cannot tell the two apart.
+want(h::rd32(m, SLOT), 0, "j0 a status of 3 does not steer either");
+want(h::rd32(m, SLOT + 4), 0, "j0 nor on the second axis");
 vectors += 1;
 print("j0 ok");
 
@@ -125,8 +156,7 @@ h::poke8(m, SLOT + 0x36, 1);
 start(m, SLOT);
 let a1 = step_over(m, 0x1815A);
 want(a1, SLOT, "j1 the chaser gets the slot");
-m.run_until(0, 0x400160, 200000);
-h::check_clean(m, "j1");
+finish(m, "j1");
 want(h::rd32(m, SLOT), 0, "j1 attract mode drives nothing else");
 want(h::rd32(m, SLOT + 8), 0, "j1 and skips the drop");
 vectors += 1;
@@ -145,9 +175,16 @@ want(r2[1], -(5 * 0x160), "j2 and the second is negated");
 vectors += 1;
 print("j2 ok");
 
-// J3: +0x1A of 1 rescales by $1F less +0x56. The shift is
-// ARITHMETIC, so the negative axis rounds down, not toward
-// zero: -$6E0 >> 8 is -7, not -6.
+// J3: +0x1A of 1 rescales by $1F less +0x56, and the negative axis
+// rounds down rather than toward zero: -$6E0 >> 8 is -7, not -6.
+//
+// THE ARITHMETIC SHIFT IS NOT WHAT DOES THAT, which this comment used
+// to say. $18070's `asr.l #8` and a logical shift of the same count
+// differ only in the top EIGHT bits, and $18072's `muls.w` reads the
+// low word, so the two spell the same number here. Rounding down is the
+// shift's own doing, arithmetic or not. A teeth run made the shift
+// logical and every group still passed; the mutation was dropped as
+// equivalent rather than left looking uncaught.
 stage(m, SLOT, 5, 7);
 h::poke8(m, SLOT + 0x1A, 1);
 h::poke8(m, SLOT + 0x56, 0x0F);
@@ -179,9 +216,7 @@ h::poke8(m, OUTA, 2);
 h::poke8(m, OUTB, 3);
 start(m, SLOT);
 step_over(m, 0x180BE);
-step_over(m, 0x26196);
-m.run_until(0, 0x400160, 200000);
-h::check_clean(m, "j5");
+finish(m, "j5");
 want(s32(h::rd32(m, SLOT)), 3 * 0x160, "j5 the pick drives the slot");
 want(s32(h::rd32(m, SLOT + 4)), -(2 * 0x160), "j5 and the second axis");
 vectors += 1;
@@ -209,5 +244,83 @@ want(r7[0], 0, "j7 a +0x36 of 2 outranks the mode byte");
 want(s32(h::rd32(m, SLOT + 8)), 0 - 0x6000, "j7 and takes the drop");
 vectors += 1;
 print("j7 ok");
+
+
+// J8: THE WHOLE CLASS LIST, AND THE HOLE IN IT. J2 through J7 use four
+// classes between them, so dropping any of the other six from the list
+// passed, and so did adding $32 to it until J6 happened to use that
+// one. These two loops ask the question of every byte the list decides.
+let listed = [0x00, 0x2D, 0x2E, 0x2F, 0x30, 0x31, 0x38, 0x39, 0x3A, 0x3B];
+for cls in listed {
+    stage(m, SLOT, 5, 7);
+    h::poke8(m, SLOT + 0x58, cls);
+    h::poke8(m, SLOT + 0x36, 1);
+    let r = drive(m, SLOT, "j8 class $" + cls.to_hex());
+    want(r[0], 7 * 0x160, "j8 class $" + cls.to_hex() + " steers");
+    want(h::rd32(m, SLOT + 8), 0, "j8 class $" + cls.to_hex() +
+        " does not also drop");
+}
+for cls in [0x32, 0x33, 0x34, 0x35, 0x36, 0x37] {
+    stage(m, SLOT, 5, 7);
+    h::poke8(m, SLOT + 0x58, cls);
+    h::poke8(m, SLOT + 0x36, 1);
+    let r = drive(m, SLOT, "j8 class $" + cls.to_hex());
+    want(r[0], 0, "j8 class $" + cls.to_hex() + " is in the hole and " +
+        "must not steer");
+    want(s32(h::rd32(m, SLOT + 8)), 0 - 0x6000, "j8 class $" +
+        cls.to_hex() + " drops instead");
+}
+vectors += 1;
+print("j8 ok");
+
+// J9: MODE 1 HAS NO FLOOR, which is the other half of J4. J3 uses mode
+// 1 with a drag of $0F, leaving a scale of $10 that a floor of 4 never
+// touches, so giving mode 1 mode 5's floor passed. A drag of $40 takes
+// the scale to -$21 and the push goes BACKWARDS on both axes, which is
+// what the ROM does and what mode 5's floor exists to prevent.
+stage(m, SLOT, 5, 7);
+h::poke8(m, SLOT + 0x1A, 1);
+h::poke8(m, SLOT + 0x56, 0x40);
+let r9 = drive(m, SLOT, "j9");
+want(r9[0], 9 * -33 * 8, "j9 mode 1 takes a negative scale");
+want(r9[1], -7 * -33 * 8, "j9 and the second axis reverses with it");
+vectors += 1;
+print("j9 ok");
+
+// J10: NO SUPPORT STATE, NO PULL. $1808E's `tst.b` guards the drop, and
+// every group that reaches it stages a support state of 1 or 2, so
+// removing the guard passed. An unlisted class with the byte at zero is
+// the one case that asks.
+stage(m, SLOT, 5, 7);
+h::poke8(m, SLOT + 0x58, 0x32);
+h::poke8(m, SLOT + 0x36, 0);
+h::poke32(m, SLOT + 8, 0x11223344);
+let r10 = drive(m, SLOT, "j10");
+want(r10[0], 0, "j10 an unlisted class does not steer");
+want(h::rd32(m, SLOT + 8), 0x11223344, "j10 and with no support " +
+    "state it does not drop either");
+vectors += 1;
+print("j10 ok");
+
+// J11: AND THE SPEED STEP IS REACHED. Every group above stays far below
+// both of its caps, $40000 and $50000, so dropping the call to it
+// passed. Staged just under the mode 0 cap, the push carries the
+// velocity over it and the limiter scales BOTH axes back down.
+stage(m, SLOT, 5, 7);
+h::poke32(m, SLOT, 0x3FFFF);
+let r11 = drive(m, SLOT, "j11");
+if r11[0] >= 0x4099F {
+    throw "j11: the first axis is $" + r11[0].to_hex() + ", so the " +
+        "limiter never ran: $3FFFF plus $9A0 is over the $40000 cap";
+}
+if r11[0] < 0x3F000 {
+    throw "j11: the first axis is $" + r11[0].to_hex() + ", which is " +
+        "not a scale of $4099F but something else";
+}
+if r11[1] >= 0 {
+    throw "j11: the second axis lost its sign in the limiter";
+}
+vectors += 1;
+print("j11 ok");
 
 print("diff_17f66: " + vectors + " vectors ok");

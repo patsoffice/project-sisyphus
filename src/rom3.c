@@ -873,6 +873,16 @@ __attribute__((section(".rom3_shim"))) void rom3_28db8(int32_t frames)
     sis_frame_hold(frames);
 }
 
+/* $17F66: one long argument, the player record. Its three call sites
+ * are all inside $253EC, which is still Atari's. */
+void rom3_17f66(struct sis_player_rec *rec);
+
+__attribute__((section(".rom3_shim"))) void rom3_17f66(
+    struct sis_player_rec *rec)
+{
+    sis_roll_accel(rec);
+}
+
 /* $144E4: two long arguments, both read as their low WORDS. Its three
  * call sites are $105DC, $105F8 and $14460, all still Atari's. */
 void rom3_144e4(int32_t from, int32_t to);

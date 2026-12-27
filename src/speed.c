@@ -13,8 +13,10 @@
 #include "speed.h"
 
 #include "cpuops.h"  /* absl_l and divu_w, both of them the ROM's own */
+#include "memmap.h"
 #include "players.h"
 #include "recmap.h"
+#include "romcall.h"
 #include "romdata.h" /* sis_drag, the curve $25E7C reads too */
 #include "score.h"
 
@@ -125,4 +127,113 @@ void sis_speed_step(struct sis_player_rec *rec)
 {
     sis_speed_limit(rec, rec->mode == 0u ? SIS_SPEED_CAP_MODE0
                                          : SIS_SPEED_CAP_OTHER);
+}
+/* THE TEN CLASSES THE TRACKBALL STEERS. $17FA8 through $17FF2 test them
+ * one at a time, in this order, and a miss falls through to the pull
+ * arm. Nine are a run with a hole in it: $2D through $31 and $38
+ * through $3B, with $32 through $37 left out, and zero on its own. */
+static int roll_steered(uint8_t cls)
+{
+    switch (cls) {
+    case 0x00:
+    case 0x2D:
+    case 0x2E:
+    case 0x2F:
+    case 0x30:
+    case 0x31:
+    case 0x38:
+    case 0x39:
+    case 0x3A:
+    case 0x3B:
+        return 1;
+    default:
+        return 0;
+    }
+}
+
+/* $17F66, tagged for tools/audit.py (FUN_00017f66).
+ *
+ * FOUR PATHS, AND ONLY THE FIRST SKIPS THE SPEED STEP. $17F6E and
+ * $17F78 return outright on a status of 2 or 3, and $17F96 branches past
+ * $180B0 as well, so the attract chaser is the one arm that does not
+ * end in sis_speed_step. The other two fall into it.
+ *
+ * THE ATTRACT WORD OUTRANKS THE REST. When sis_master is 1 the chaser
+ * drives the marble and nothing below runs, which is the arm this takes
+ * for the whole of attract.
+ *
+ * THE EFFORT PAIR IS A ROUND TRIP THROUGH WORK RAM. $18008 and $18010
+ * write the record's two trackball bytes to $4006AA and $4006A8, and
+ * $18018 and $18022 read them straight back; when sis_nslots is 1,
+ * $180BE fills the same two cells instead and the record's own bytes go
+ * unread. Writing straight into locals would agree on every input and
+ * still be wrong: $28468 reads this pair afterwards.
+ *
+ * X COMES FROM +$C7 AND Y IS NEGATED. $18010 puts ball_dx at $4006A8,
+ * which $18032 scales into the x velocity, and $18008 puts ball_dy at
+ * $4006AA, which $1802C negates first. */
+void sis_roll_accel(struct sis_player_rec *rec)
+{
+    if (rec->status == 2 || rec->status == 3) {
+        return;
+    }
+
+    if (sis_master == 1) {
+        sis_rom_1815a(rec);
+        return;
+    }
+
+    if (rec->support_state != 2 && roll_steered(rec->cls)) {
+        int32_t dx;
+        int32_t dy;
+
+        if (sis_nslots == 1) {
+            sis_rom_180be();
+        } else {
+            sis_effortpair[2] = (uint8_t)rec->ball_dy;
+            sis_effortpair[0] = (uint8_t)rec->ball_dx;
+        }
+
+        dx = (int32_t)(int16_t)(int8_t)sis_effortpair[0] * 0x160;
+        dy = -((int32_t)(int16_t)(int8_t)sis_effortpair[2] * 0x160);
+
+        /* MODES 1 AND 5 SCALE THE PUSH BY WHAT IS LEFT OF THE DRAG, and
+         * mode 5 alone will not go below four. $1805C takes the drag
+         * from $1F as a WORD, so a drag above $1F gives a negative
+         * scale and pushes the marble backwards; mode 5's floor is what
+         * stops that, and mode 1 has no floor at all. */
+        if (rec->mode == 1 || rec->mode == 5) {
+            int16_t scale = (int16_t)(0x1F - (int16_t)(int8_t)rec->drag);
+
+            if (rec->mode == 5 && scale < 4) {
+                scale = 4;
+            }
+            /* muls_w AND NOT A PLAIN `*`. $18072's multiply is 16 by
+             * 16, and written as one GCC widened both sides first and
+             * called __mulsi3 twice, parking the scale in an address
+             * register on the way, which is the symptom cpuops.h
+             * describes. */
+            dx = muls_w((int16_t)(dx >> 8), scale) * 8;
+            dy = muls_w((int16_t)(dy >> 8), scale) * 8;
+        }
+
+        rec->vel_x.all += (uint32_t)dx;
+        rec->vel_y.all += (uint32_t)dy;
+    } else if (rec->support_state != 0) {
+        /* THE PULL, and $1808E's `tst.b` is what keeps it off a marble
+         * with no support state at all. $18094 takes $6000 off +$08
+         * every frame and $1809C holds it at -$50000. */
+        int32_t pull = (int32_t)rec->unk_08.all - 0x6000;
+
+        /* `<` and `<=` are the same test here, since the arm assigns
+         * the bound it compared against. $1809C's `bge` is the ROM's
+         * and is kept; a teeth run confirmed the other spelling is
+         * indistinguishable. */
+        if (pull < -0x50000) {
+            pull = -0x50000;
+        }
+        rec->unk_08.all = (uint32_t)pull;
+    }
+
+    sis_speed_step(rec);
 }

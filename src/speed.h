@@ -18,4 +18,10 @@ void sis_speed_limit(struct sis_player_rec *rec, uint32_t cap);
  * the lower of the two literal limits, every other mode the higher. */
 void sis_speed_step(struct sis_player_rec *rec);
 
+/* Advance one marble's velocity for this frame: the attract chaser, the
+ * trackball, or the pull that takes over when neither is steering it.
+ * Ends in sis_speed_step unless the marble is in a state that returns
+ * before anything happens at all. */
+void sis_roll_accel(struct sis_player_rec *rec);
+
 #endif /* SISYPHUS_SPEED_H */
