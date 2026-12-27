@@ -358,3 +358,86 @@ fn dedup_sorted(vals: impl Iterator<Item = f64>) -> Vec<f64> {
     v.dedup();
     v
 }
+
+/// `paint_cell`'s own indexing, from the disassembly at `$1AD54`:
+/// `sum = x + y - origin` and `r = (skew - x) + (sum >> 1)`, with `x`
+/// the loop variable the painter bounds by `col0`/`colN` (it compares
+/// `A3` against `-$2(A6)` and `-$4(A6)`, which the prologue loads with
+/// those two) and `y` the one it bounds by `row0`/`rowN` (`D6` against
+/// `-$8(A6)` and `-$6(A6)`).
+fn painted(x: i32, y: i32, origin: i32, skew: i32) -> Cell {
+    let sum = x + y - origin;
+    Cell {
+        row: sum,
+        col: (skew - x) + sum.div_euclid(2),
+    }
+}
+
+#[test]
+fn every_corner_cell_names_the_corner_back() {
+    // corner_cells is the inverse of cell_corners and set_height walks
+    // it, so a copy it missed would leave one cell behind on an edit:
+    // a crack in the surface that nothing else reports.
+    let l = Lattice::new(24);
+    let mut checked = 0;
+    for cell in l.cells() {
+        for (word, corner) in lattice::cell_corners(cell).iter().enumerate() {
+            let back = lattice::corner_cells(*corner);
+            assert!(
+                back.contains(&(cell, word)),
+                "{cell:?} word {word} names {corner:?}, which does not \
+                 name it back: {back:?}"
+            );
+            checked += 1;
+        }
+    }
+    assert_eq!(checked, l.cell_count() * 4);
+}
+
+#[test]
+fn the_rom_agrees_that_a_strips_first_cell_writes_its_south_corner() {
+    // THE PAIRING AGAINST THE ROM, not against the transcription.
+    // `each_word_is_the_corner_the_painter_writes_there` reaches the
+    // painter through `painted` and `words_written` above, so if that
+    // reading were rotated the constants would be rotated with it and
+    // the two would agree all the way down. These three cells come
+    // from the cells buffer at $400A9C, captured while the ROM built
+    // race 1 (frames 300-367, every write to the buffer logged).
+    //
+    // Band 0 paints with origin and skew both $15, from `top + $15`
+    // and `(top >> 1) + $15` at top 0. Its first three strip records
+    // start at (col0, row0) of (19, 7), (13, 13) and (7, 19). The
+    // painter writes a cell at (col0, row0) ONE word, `+$4`, and the
+    // capture holds exactly one word in each of these three cells.
+    const ORIGIN: i32 = 0x15;
+    const SKEW: i32 = 0x15;
+    let starts = [(19, 7), (13, 13), (7, 19)];
+    // (row, col, the four words as captured, in +$0 +$2 +$4 +$6 order)
+    let captured = [
+        (5, 4, [0, 0, 0x400C, 0]),
+        (5, 10, [0, 0, 0x400C, 0]),
+        (5, 16, [0, 0, 0x400C, 0]),
+    ];
+
+    for ((x, y), (row, col, words)) in starts.into_iter().zip(captured) {
+        let cell = painted(x, y, ORIGIN, SKEW);
+        assert_eq!(cell, Cell { row, col }, "where the painter puts ({x}, {y})");
+
+        let set: Vec<usize> = (0..4).filter(|i| words[*i] != 0).collect();
+        assert_eq!(set, vec![WORD_SOUTH], "the ROM wrote only +$4 here");
+
+        // And +$4 is south because south is the corner pointing INTO
+        // the strip: the one whose four sharing cells are the four at
+        // (x, y), (x+1, y), (x, y+1) and (x+1, y+1). Rotating the word
+        // constants breaks the first assert; moving south off
+        // (row + 1, col + stagger) breaks this one.
+        let inward = lattice::cell_corners(cell)[WORD_SOUTH];
+        for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+            let sharer = painted(x + dx, y + dy, ORIGIN, SKEW);
+            assert!(
+                lattice::cell_corners(sharer).contains(&inward),
+                "{sharer:?} shares the strip's first corner {inward:?}"
+            );
+        }
+    }
+}

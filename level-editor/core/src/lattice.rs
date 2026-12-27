@@ -67,8 +67,15 @@ pub const COLUMNS: i32 = 22;
 ///
 /// The compass names are this module's own; the offsets are the ROM's,
 /// and the pairing between them is what the painter fixes. See the
-/// module header for the derivation, and
-/// `each_word_is_the_corner_the_painter_writes_there` for the check.
+/// module header for the derivation.
+///
+/// TWO CHECKS, and the second is the one that cannot be argued with.
+/// `each_word_is_the_corner_the_painter_writes_there` compares these
+/// against the painter as this repo reads it, so a misreading would
+/// rotate the test and the constants together and they would agree.
+/// `the_rom_agrees_that_a_strips_first_cell_writes_its_south_corner`
+/// compares them against words captured out of the cells buffer while
+/// the ROM painted race 1, which no reading of ours can move.
 pub const WORD_NORTH: usize = 0;
 pub const WORD_EAST: usize = 1;
 pub const WORD_SOUTH: usize = 2;
@@ -169,6 +176,66 @@ impl Lattice {
             .map(|(i, c)| (c, i))
             .collect()
     }
+
+    /// A cell's position in `cells` order, which is storage order.
+    ///
+    /// Summed rather than multiplied, because odd rows are narrowed:
+    /// `row * columns` would drift by one per odd row above the cell
+    /// and index a neighbor's words.
+    pub fn cell_index(&self, cell: Cell) -> Option<usize> {
+        if cell.row < 0 || cell.row >= self.rows || cell.col < 0 {
+            return None;
+        }
+        if cell.col >= self.row_width(cell.row) {
+            return None;
+        }
+        let before: i32 = (0..cell.row).map(|row| self.row_width(row)).sum();
+        Some((before + cell.col) as usize)
+    }
+}
+
+/// The cells that name a corner, and which word of each one it is.
+///
+/// The inverse of `cell_corners`: up to four cells share a corner, and
+/// each holds its OWN height for it. Some of the four fall off the
+/// lattice at an edge, so a caller filters by `Level::has_cell`.
+///
+/// Derived by solving each arm of `cell_corners` for the cell, so
+/// `every_corner_cell_names_the_corner_back` can fail if either side
+/// moves without the other.
+pub fn corner_cells(corner: Corner) -> [(Cell, usize); 4] {
+    let north_row = corner.row + 1;
+    let south_row = corner.row - 1;
+    [
+        (
+            Cell {
+                row: north_row,
+                col: corner.k - north_row.rem_euclid(2),
+            },
+            WORD_NORTH,
+        ),
+        (
+            Cell {
+                row: corner.row,
+                col: corner.k - 1,
+            },
+            WORD_EAST,
+        ),
+        (
+            Cell {
+                row: south_row,
+                col: corner.k - south_row.rem_euclid(2),
+            },
+            WORD_SOUTH,
+        ),
+        (
+            Cell {
+                row: corner.row,
+                col: corner.k,
+            },
+            WORD_WEST,
+        ),
+    ]
 }
 
 /// A cell's four corners, in WORD order.
