@@ -1,4 +1,5 @@
-/* $259B4: bring every live slot to its starting state for a level.
+/* $259B4: bring every live slot to its starting state for a level,
+ * and $10456, which does the same for a whole game.
  * Copyright (C) 2026.
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
@@ -54,5 +55,10 @@ void sis_rspawn(struct sis_player_rec *rec, int32_t subop);
  * THE NAME IS OURS, as the ROM's two call sites agree on nothing but
  * the record; setup.c says what each arm does. */
 void sis_impact(struct sis_player_rec *rec, int32_t amount);
+
+/* $10456. No arguments and no answer: both player slots brought to a
+ * playable state by sis_nslots, each HUD record's style set, and nine
+ * cells cleared. Two call sites. */
+void sis_game_start(void);
 
 #endif /* SISYPHUS_SETUP_H */

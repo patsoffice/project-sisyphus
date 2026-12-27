@@ -3067,7 +3067,8 @@ fn routines(AT, LEN) {
         // putting the bug back: the row fails on $400996 and $4009A2.
         "name": "10456",
         "control": 0x10456,
-        "port": "sis_slotreset",
+        // IT WOKE UP STALE, naming the port that left with the others.
+        "port": "sis_game_start",
         "nargs": 0,
         /* the count it branches on and the byte it masks into $400398 */
         "inputs": [[AT.sis_nslots, 2], [AT.sis_ram_3dc, 1]],

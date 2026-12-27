@@ -658,3 +658,57 @@ void sis_impact(struct sis_player_rec *rec, int32_t amount)
         sis_sound_request(0x39);
     }
 }
+
+/* $10456, tagged for tools/audit.py (FUN_00010456).
+ *
+ * THE START OF A GAME, as $259B4 is the start of a level: it brings
+ * both player slots to a playable state and clears the nine cells the
+ * rest of the game reads as "a game is beginning".
+ *
+ * WHICH SLOTS ARE LIVE COMES FROM sis_nslots. $10472 compares the loop
+ * counter against it as a WORD after sign-extending the byte, and a
+ * slot below the count gets status 3 and mode 6 while the rest get
+ * status 0. With two slots and a count of 1 or 2 that is one branch
+ * each way, which is what the game asks for; the comparison is signed,
+ * so a negative count would make every slot dead.
+ *
+ * THE HUD STYLE IS SET PER SLOT, not per HUD record: $104AA writes $FF
+ * at $40098C plus $0A plus twelve times the counter, which is the
+ * `style` byte of each of the two HUD records. The stride is built with
+ * three adds from a shift rather than a multiply, and the port indexes
+ * the typed array instead.
+ *
+ * THE NINE CELLS AFTER THE LOOP are bytes but for sis_ram_010, which
+ * $104CC clears as a LONG. sis_ram_654 holds three of them two apart,
+ * which is why they are written through one cell at 0, 2 and 4. */
+void sis_game_start(void)
+{
+    struct sis_player_rec *rec = &sis_slots[0];
+    struct sis_hud_rec *hud = SIS_AS(struct sis_hud_rec, SIS_HUDREC_ADDR);
+    int8_t i;
+
+    for (i = 0; i != (int8_t)SIS_SLOTS_COUNT; i++, rec++) {
+        rec->score = 0;
+        rec->losses = 0;
+        rec->index = (uint8_t)i;
+
+        if ((int16_t)i < (int16_t)sis_nslots) {
+            rec->status = 3;
+            rec->mode = 6;
+        } else {
+            rec->status = 0;
+        }
+
+        hud[i].style = 0xFF;
+    }
+
+    sis_ram_3a4[0] = 0xFF;
+    sis_ram_3ba[0] = 0;
+    sis_ram_3e0[0] = 0;
+    sis_ram_010 = 0;
+    sis_ram_3e8[0] = 1;
+    sis_ram_398[0] = (uint8_t)(sis_ram_3dc[0] & 0x30u);
+    sis_ram_654[0] = 0;
+    sis_ram_654[2] = 0;
+    sis_ram_654[4] = 0;
+}

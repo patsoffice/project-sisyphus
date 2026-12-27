@@ -1,5 +1,6 @@
 // diff_10456.rhai - ROM-vs-C differential for the $10456
-// player-slot reset. Pokes fixtures into work RAM, calls
+// game start, ported as sis_game_start. Pokes fixtures into
+// work RAM, calls
 // the entry, then asserts the cleared slots, the index
 // bytes, the per-index table bytes, and the tail cells.
 // Throws on mismatch.
@@ -8,7 +9,7 @@
 //   phosphor-script run tests/phosphor/diff_10456.rhai \
 //     --machine marblemadness <roms>
 //
-// The machine `m` is pre-bound by --machine. No boot is
+// No boot is
 // needed or wanted: reset RAM is the clean slate and each
 // case re-pokes every cell the leaf reads (the count word
 // and the option byte), plus garbage in every cell it
@@ -22,6 +23,13 @@
 // in host tests; this script pins them against the ROM.
 
 import "mach" as h;
+
+// OUR IMAGE AND NOT THE STOCK ONE. $10456 is substituted, so
+// the entry patch has to be in the image under test; the
+// dormant version of this script took the machine `m` from
+// --machine, which is the stock set and compares Atari's
+// code with itself.
+let m = open_lenient("marblemadness", "build/romset-mod");
 
 const TRAP = 0x400160;
 const STK = 0x401280;
@@ -173,3 +181,7 @@ call_10456(m);
 check_slots(m, "r3", 0, 0x5A, 0, 0x5A);
 check_tail(m, "r3", 0);
 print("r3 ok");
+
+print("diff_10456: 4 cases ok - both slots, both HUD style " +
+      "bytes and all nine tail cells, over a signed count of " +
+      "-1, 0, 1 and 2 and an option byte masked three ways");
