@@ -378,6 +378,32 @@ fn routines(AT, LEN) {
         "answer": false
     },
     #{
+        "name": "28580",
+        "control": 0x28580,
+        // THE BODY IS BYTE-IDENTICAL TO ATARI'S: a `jsr $14E` and four
+        // `move.l #imm,(abs).l`, which is why this row is here at all.
+        // The differential already proves the four pairings and the
+        // BIOS call, with teeth on all six mutations, so what is left
+        // to learn is the SHIM, and the answer surprised the comment
+        // that stood here: 0.99x, because THE ROUTINE IS NOT 44 CYCLES.
+        // It measures 102,475, nearly all of it inside $14E, which
+        // zeroes 3,840 words of alpha RAM before the four stores run.
+        // An extra `jsr` and `rts` against that is a rounding error.
+        "port": "sis_text_init",
+        "nargs": 0,
+        "inputs": [],
+        "outputs": [],
+        // The four descriptors' text pointers, which are what the
+        // routine writes and nothing else is. A wrong pairing writes a
+        // different constant here, so the window is not vacuous for
+        // all that the values never vary between calls.
+        "after": [[AT.sis_printdesc + 2, 4], [AT.sis_textdesc + 2, 4],
+                  [AT.sis_coindesc + 2, 4], [AT.sis_blitdesc + 2, 4]],
+        // First fire is frame 245, from the census.
+        "warmup": 230,
+        "answer": false
+    },
+    #{
         // $28C38, the three-level countdown, and the easiest entry in
         // this table to justify: one stack argument, no context, and a
         // real answer in D0.

@@ -1,0 +1,22 @@
+/* The BIOS text descriptors: $28580, which points the four of them at
+ * their string buffers.
+ * Copyright (C) 2026.
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ *
+ * FOUR DESCRIPTORS AND FOUR BUFFERS, paired once at startup and never
+ * repaired. sis_printdesc at $400410 is the one $286B0 prints a loose
+ * string through, sis_textdesc at $40041C and sis_coindesc at $400428
+ * belong to the attract text and the coinage line, and sis_blitdesc at
+ * $400434 is what $286EE formats a number into. Each descriptor's +2 is
+ * the address of its own buffer, which is the whole of what this file
+ * does so far.
+ */
+#ifndef SISYPHUS_TEXT_H
+#define SISYPHUS_TEXT_H
+
+/* $28580. No arguments and no answer: clear the alpha layer through the
+ * BIOS, then write each of the four descriptors' text pointers. Four
+ * call sites. */
+void sis_text_init(void);
+
+#endif /* SISYPHUS_TEXT_H */

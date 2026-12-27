@@ -112,6 +112,19 @@ static inline void sis_rom_23c(int32_t sound)
     SIS_ROM_FN(0x23Cu, void (*)(int32_t))(sound);
 }
 
+/* $14E, the BIOS entry $28580 calls before it writes its four
+ * descriptor pointers. It lands at $31D0, which zeroes the blitter's
+ * workspace from $401F00 to $401F42 and then every word of the alpha
+ * layer, $A03000 to $A03F00.
+ *
+ * NO ARGUMENTS AND NO ANSWER, which the call site agrees with: $28580
+ * pushes nothing and reads nothing back, and the next instruction is a
+ * `move.l` of a literal. */
+static inline void sis_rom_14e(void)
+{
+    SIS_ROM_FN(0x14Eu, void (*)(void))();
+}
+
 /* $160D4, the stun entry, reached from $1BC88 when a collision stuns a
  * non-player. Two stores and a call: the mode, $15D10, and $70000 into
  * +$68.
@@ -220,6 +233,7 @@ struct sis_player_rec;
  * call from the ROM's own snapshot so both runs enter the genuine
  * callees with identical state. */
 void sis_rom_23c(int32_t sound);
+void sis_rom_14e(void);
 void sis_rom_160d4(int32_t rec);
 void sis_rom_180be(void);
 void sis_rom_17346(int32_t from, int32_t to);

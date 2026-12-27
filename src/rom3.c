@@ -46,6 +46,7 @@
 #include "display_list.h"
 #include "display_mob.h"
 #include "display_tiles.h"
+#include "text.h"
 #include "orient.h"
 #include "screenpos.h"
 #include "drive.h"
@@ -873,6 +874,14 @@ void rom3_28db8(int32_t frames);
 __attribute__((section(".rom3_shim"))) void rom3_28db8(int32_t frames)
 {
     sis_frame_hold(frames);
+}
+
+/* $28580: no arguments. */
+void rom3_28580(void);
+
+__attribute__((section(".rom3_shim"))) void rom3_28580(void)
+{
+    sis_text_init();
 }
 
 /* $1A9CC: two long arguments, the playfield row and the cell buffer. */
