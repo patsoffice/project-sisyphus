@@ -365,6 +365,40 @@ CELLS = [
         "each other and not with the ROM.",
     ),
     (
+        "sis_coinrule",
+        0x23C04,
+        20,
+        ROM,
+        "Five longs, each a descriptor for the UNDERLINE beneath one "
+        "coinage message, which $28232 indexes with `(sis_coinmode + 1) * "
+        "4` and blits at priority $1800. THE NEXT TABLE BOUNDS IT "
+        "EXACTLY: sis_cointext starts at $23C18, twenty bytes along, and "
+        "is indexed by the same expression from the same routine.\n"
+        "The five entries are $22852, $2286A, $22882, $2289A and "
+        "$228B2, which is every other member of a run of twelve-byte "
+        "descriptors on a $18 stride. sis_cointext holds the five "
+        "between them. Each descriptor's text is a row of ASCII "
+        'underscores: nine of them for "FREE PLAY", fifteen for "1 '
+        'COIN PER PLAY".',
+    ),
+    (
+        "sis_cointext",
+        0x23C18,
+        20,
+        ROM,
+        "Five longs, each a descriptor for one coinage message, indexed "
+        "by $28232 with the same `(sis_coinmode + 1) * 4` that reads "
+        "sis_coinrule and blitted at $3400, or $1400 on the dimmed "
+        "attract page. BOTH ENDS ARE PINNED: sis_coinrule's twenty bytes "
+        "end here, and a table of words ($13, $14, $15, $16) begins at "
+        "$23C2C.\n"
+        "The entries are $2285E, $22876, $2288E, $228A6 and $228BE, each "
+        "a row below its underline: the pairs sit at rows $1B and $1C of "
+        'the same column. Entry 0 reads "FREE PLAY" and entry 1 "1 '
+        "COIN PER PLAY\", which is how sis_coinmode's -1 was read as "
+        "free play rather than as an error.",
+    ),
+    (
         "sis_awarddelta",
         0x23CD4,
         0x22,
@@ -546,6 +580,36 @@ CELLS = [
         "list is a lone $FF terminator. So a seventh long would be read "
         "out of level 0's own entry, and the table cannot grow without "
         "the lists moving.",
+    ),
+    (
+        "sis_bonusrule",
+        0x228CA,
+        12,
+        ROM,
+        "ONE DESCRIPTOR, SINGLED OUT BY ADDRESS, like sis_marbpath_26e "
+        "below: $282AE pushes $228CA as a literal rather than reading it "
+        "out of a table. It is the underline under the bonus line, "
+        "blitted at $1800 and skipped on the dimmed attract page.\n"
+        "Twelve bytes, which is the stride of the descriptor pool it "
+        "sits in: $228BE before it is sis_cointext's last entry and "
+        "$228D6 after it is sis_bonustext, so both ends are held by "
+        "descriptors that code cites. Column $18, row $1B, text at "
+        "$22FE8.",
+    ),
+    (
+        "sis_bonustext",
+        0x228D6,
+        12,
+        ROM,
+        "The bonus line itself, pushed as a literal by $282C6 and "
+        "blitted at $3400, or $1400 on the dimmed page. It is drawn only "
+        "when sis_coinmode is not -1, since free play has no bonus to "
+        "announce, and $28232 follows it with sis_snd_timer's quotient "
+        "printed at column $21 and its fraction at column $23.\n"
+        "Column $18, row $1C, text at $22FF8: the row below "
+        "sis_bonusrule, the same pairing the coinage tables use. Twelve "
+        "bytes, bounded by that cell before it and by the descriptor at "
+        "$228E2 after it, which $14826 cites by address in turn.",
     ),
     (
         "sis_marbpath_26e",
@@ -745,6 +809,24 @@ CELLS = [
         "contiguous but the first two already belong to another "
         "routine's record, which is a thing to know before reading "
         "either one as private.",
+    ),
+    (
+        "sis_coinstr",
+        0x4006E2,
+        18,
+        RAM,
+        "The string sis_coindesc points at, which $2859A sets up. "
+        "EIGHTEEN BYTES BECAUSE THE NEXT ONE STARTS THERE: $28580's four "
+        "stores name $4006AC, $4006D0, $4006E2 and $4006F4 as the four "
+        "buffers' starts, so this one runs to $4006F3. The first is "
+        "bounded the same way at its other end, by sis_effortpair's four "
+        "bytes ending at $4006AB.\n"
+        "$28232 WRITES FIVE OF THE EIGHTEEN: a space, then either three "
+        "glyphs of a fraction or three more spaces, then a terminating "
+        "zero. The fractions are ASCII, built a byte at a time rather "
+        'than copied: "1/4", "1/3", "1/2", "2/3" and "3/4" for '
+        "sis_snd_timer's remainder of 3, 4, 6, 8 and 9 twelfths, and "
+        "blanks for every other remainder.",
     ),
     (
         "sis_watchdog",
@@ -1576,15 +1658,47 @@ CELLS = [
     (
         "sis_ram_3dc",
         0x4003DC,
-        6,
+        2,
         RAM,
-        "Two cells named together because they ABUT THEIR NEIGHBOURS "
-        "EXACTLY: sis_dlist's 32 bytes end at $4003DB and "
-        "sis_attract_count begins at $4003E2, so $4003DC through $4003E1 "
-        "is the whole gap. $4003DC is read by $10456 at $104DA and by "
-        "$10504 twice, and written by $1464A at $1489E; $4003E0 is "
-        "cleared by $10456 at $104C6 and read, written and read-"
-        "written by $10504 at $107B4, $10F2A and $10F4E.",
+        "Read by $10456 at $104DA and by $10504 twice, and written by "
+        "$1464A at $1489E. A word, from that write's `move.w`.\n"
+        "THIS WAS A SIX-BYTE CELL CALLED TWO, and the third word is what "
+        "corrected it: sis_coinmode at $4003DE is read three times by "
+        "$28232 and twice by $1464A, which is more traffic than either "
+        "word named here. The gap is still exactly accounted for, which "
+        "is what the old note was for: sis_dlist's 32 bytes end at "
+        "$4003DB and sis_attract_count begins at $4003E2, so $4003DC "
+        "through $4003E1 is three words and all three are now named.",
+    ),
+    (
+        "sis_coinmode",
+        0x4003DE,
+        2,
+        RAM,
+        "THE COINAGE SETTING, 0 through 3, or -1 for free play. $1464A "
+        "reads operator option $0B through the BIOS at $1486A, masks the "
+        "answer to a byte and stores it here; $E0 or more means the "
+        "option is unset, and then both this word and sis_snd_timer "
+        "become -1. Otherwise only the low two bits are kept, so the "
+        "stored value is 0 to 3.\n"
+        "$28232 USES IT AS A TABLE INDEX, one past itself: `(this + 1) * "
+        "4` picks a long out of sis_coinrule and the same long out of "
+        "sis_cointext, which is why those tables have FIVE entries for "
+        'four settings. Free play is entry 0 and reads "FREE PLAY"; '
+        'setting 0 is entry 1 and reads "1 COIN PER PLAY".\n'
+        "A word, and read signed: $14876 is `cmpi.w #$E0` with `blt` and "
+        "$2829E compares it with -1 before deciding whether a bonus line "
+        "follows.",
+    ),
+    (
+        "sis_ram_3e0",
+        0x4003E0,
+        2,
+        RAM,
+        "Cleared by $10456 at $104C6 and read, written and read-written "
+        "by $10504 at $107B4, $10F2A and $10F4E. The third word of what "
+        "used to be a six-byte sis_ram_3dc; see that cell for the gap it "
+        "accounts for.",
     ),
     (
         "sis_ram_3e8",
@@ -2336,6 +2450,24 @@ CELLS = [
         "at $24B39 is unrelated. Loaded as a long immediate at $1C5F4.",
     ),
     (
+        "sis_attract_page",
+        0x400392,
+        2,
+        RAM,
+        "WHICH ATTRACT PAGE IS SHOWING, 0 through 2, and the gap between "
+        "sis_master and sis_level is exactly its two bytes. $1101E's "
+        "state 1 is the whole mechanism: when sis_pagetimer runs out it "
+        "steps this word, wraps anything over 2 back to 0 and calls "
+        "$11452 for the new page's setup; reaching 0 hands the state "
+        "machine to $10FCE. $11654 is page 2's setup instead of $11452's, "
+        "and state 2 arrives at page 2 directly.\n"
+        "A WORD, and read signed: $1101E compares it with `cmp.w` and "
+        "tests the step with a signed branch. Page 2 is the one that "
+        "DIMS: $28232 reads this word and subtracts $2000 from every "
+        "blit priority on page 2, and skips the underline rule it would "
+        "otherwise draw at $1800.",
+    ),
+    (
         "sis_level",
         0x400394,
         2,
@@ -2879,6 +3011,23 @@ CELLS = [
         "the other: a column at +0, a row at +1, a cleared link at "
         "+6, and a POINTER at +2 to the string, which is storage "
         "elsewhere. $28624's score upload is one filler.",
+    ),
+    (
+        "sis_coindesc",
+        0x400428,
+        7,
+        RAM,
+        "The third of the four descriptors $28580 fills, and the only "
+        "one $28232 writes through. ITS BOUNDS ARE TWO CELLS ALREADY "
+        "HERE: sis_textdesc starts at $40041C and sis_blitdesc at "
+        "$400434, so this sits exactly twelve bytes after the one and "
+        "twelve before the other, which is the stride $28580's four "
+        "stores walk.\n"
+        "Seven bytes, the same shape as its neighbors: a column at +0, a "
+        "row at +1, a cleared link at +6, and a POINTER at +2 that "
+        "$2859A sets to sis_coinstr. $28232 reads that pointer and "
+        "writes five bytes of fraction glyphs through it, then hands the "
+        "descriptor itself to the word blitter.",
     ),
     (
         "sis_blitdesc",
@@ -3737,6 +3886,15 @@ CELL_VARS = {
     # seven bytes and becomes the descriptor it is. sis_blitdesc is the
     # same shape and stays a blob until something reads it.
     "sis_textdesc": ("rec", "struct bios_desc_rec"),
+    # The third of $28580's four, on the same shape as sis_textdesc.
+    "sis_coindesc": ("rec", "struct bios_desc_rec"),
+    # Eighteen bytes of which $28232 writes five. A byte array and not a
+    # record: the five are a space, three glyphs and a terminator, built
+    # one `move.b` at a time through the pointer at sis_coindesc + 2.
+    "sis_coinstr": ("arr", "uint8_t", 18),
+    # Both words are compared with signed branches; see their cells.
+    "sis_attract_page": ("i16",),
+    "sis_coinmode": ("i16",),
     # THE SWITCH FOLD'S THREE BYTES, promoted for $2893C, which is the
     # only routine that reads or writes any of them. A record and not
     # three cells because the row below already settled that the three

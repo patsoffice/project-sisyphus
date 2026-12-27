@@ -24,8 +24,8 @@ void sis_award(struct sis_player_rec *rec, int32_t award);
 void sis_score_upload(void);
 
 /* $28E3C. Six longs, of which only the first is read whole. Three call
- * sites, all direct: $2866E in the upload above, and two in the coin
- * and credit text that are still Atari's. */
+ * sites, all direct: $2866E in the upload above, $28310 in
+ * sis_coin_line, and one in the credit text that is still Atari's. */
 void sis_num_print(int32_t value, int32_t flags, int32_t col, int32_t row,
                    int32_t width, int32_t mode);
 

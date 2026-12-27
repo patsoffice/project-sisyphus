@@ -2752,15 +2752,28 @@ fn routines(AT, LEN) {
         // EVERY write: the ROM wrote six bytes we did not, and $40041C
         // among them is sis_28e3c's own (0x21, 0x1C) arguments landing
         // in a descriptor the port never touched. Two descriptors, one
-        // per text call. Fixed; src/slots.c carries the detail and
-        // project-sisyphus-bs3w the history.
+        // per text call. project-sisyphus-bs3w carries that history; the
+        // file it also named is gone with the port.
+        //
+        // SO BOTH DESCRIPTORS ARE DECLARED HERE NOW. That failure was a
+        // routine placing one of its two texts and not the other, which
+        // is exactly what an `after` on the buffer alone cannot see, and
+        // diff_28232 reads the same two byte pairs for the same reason.
         "name": "28232",
         "control": 0x28232,
-        "port": "sis_28232",
+        "port": "sis_coin_line",
         "nargs": 0,
-        "inputs": [[AT.sis_snd_timer, 2]],
+        "inputs": [
+            [AT.sis_snd_timer, 2],
+            [AT.sis_attract_page, 2],
+            [AT.sis_coinmode, 2]
+        ],
         "outputs": [],
-        "after": [[0x4006E2, 5]],
+        "after": [
+            [AT.sis_coinstr, 5],
+            [AT.sis_coindesc, 2],
+            [AT.sis_textdesc, 2]
+        ],
         "warmup": 400,
         "answer": false
     },

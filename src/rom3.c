@@ -61,6 +61,7 @@
 #include "sndcue.h"
 #include "spawnpoint.h"
 #include "input.h"
+#include "coinage.h"
 #include "countdown.h"
 #include "tsearch.h"
 #include "trackball.h"
@@ -871,6 +872,15 @@ void rom3_28db8(int32_t frames);
 __attribute__((section(".rom3_shim"))) void rom3_28db8(int32_t frames)
 {
     sis_frame_hold(frames);
+}
+
+/* $28232: no arguments. Its one call site is $11170 inside $1101E,
+ * which is still Atari's, so the entry patch is what reaches it. */
+void rom3_28232(void);
+
+__attribute__((section(".rom3_shim"))) void rom3_28232(void)
+{
+    sis_coin_line();
 }
 
 /* $1815A: one long argument, the player record. Its other call site is
