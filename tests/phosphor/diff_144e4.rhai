@@ -1,5 +1,5 @@
-// diff_144e4.rhai - ROM-vs-C differential for the $144E4
-// transition dispatcher. Derives the class pair from the
+// diff_144e4.rhai - ROM-vs-C differential for the $144E4 band
+// crossing, ported as sis_scroll_cross in src/scroll.c. Derives the class pair from the
 // two shorts and the $400474 word, then runs the entry
 // arms and the level-gated arms. Stages the level word,
 // the holder, the push cursor, the flag, the seed, and
@@ -28,6 +28,11 @@
 // the routine reads. The level tables stay live ROM.
 
 import "mach" as h;
+
+// OUR IMAGE AND NOT THE STOCK ONE. $144E4 is substituted, so the entry
+// patch has to be in the image under test. All four groups below were
+// green against Atari's own code first.
+let m = open_lenient("marblemadness", "build/romset-mod");
 
 // Stage the holder with a zeroed height word, so the
 // derived pair is the shorts shifted by 4.
@@ -321,3 +326,206 @@ if m.read(0, 0x400A9C + 0x18) != 0 {
     throw "d3: want drive kept";
 }
 print("d3 ok");
+
+// THE FOUR ENTRY ARMS, ONE GROUP EACH. D1 through D3 assert that every
+// record family is KEPT, which a port that never called the spawners at
+// all would also satisfy: a teeth run dropped each of the four calls in
+// turn and this file passed four times. What follows gives each callee
+// a crossing it acts on, taken from that callee's own differential, and
+// asserts only that it acted. The exact plants are its file's business.
+//
+// Each uses a level that gates nothing here, except D7 at level 3,
+// where both bands are above $29 and neither palette arm fires. That is
+// also what proves the four calls come BEFORE the level gates.
+
+// Count the live records of one family, all staged dead.
+fn live_of(m, base, stride, count) {
+    let n = 0;
+    for k in 0..count {
+        if m.read(0, base + k * stride + 0x18) != 0 {
+            n += 1;
+        }
+    }
+    n
+}
+
+// D4: $15A12, the marble spawner. Level 1 crossing ($20, $00) is the
+// diff_15a12 B vector.
+stage_holder(m);
+h::poke16(m, 0x400394, 1);
+stage_push(m);
+stage_dead(m);
+call_144e4(m, 0x200, 0x000);
+if live_of(m, 0x4009A4, 0x7C, 2) == 0 {
+    throw "d4: no marble record went live, so $15A12 was not called";
+}
+print("d4 ok");
+
+// D5: $14C46, the actor spawner. Level 1 crossing ($00, $06) is the
+// diff_14c46 B vector.
+stage_holder(m);
+h::poke16(m, 0x400394, 1);
+stage_push(m);
+stage_dead(m);
+call_144e4(m, 0x000, 0x060);
+if live_of(m, 0x401302, 0x60, 4) == 0 {
+    throw "d5: no actor record went live, so $14C46 was not called";
+}
+print("d5 ok");
+
+// D6: $17346, the acid spawner, which stays Atari's and reaches us as
+// sis_rom_17346. Level 5 crossing ($1A, $00) is the diff_17346 GH0
+// vector, and levels 3 and 4 carry no acid entries at all, which is why
+// no earlier group here could see this call.
+stage_holder(m);
+h::poke16(m, 0x400394, 5);
+stage_push(m);
+stage_dead(m);
+call_144e4(m, 0x1A0, 0x000);
+if live_of(m, 0x401482, 0x42, 7) == 0 {
+    throw "d6: no acid record went live, so $17346 was not called";
+}
+print("d6 ok");
+
+// D7: $12DFA, the drive scroller. Level 3 crossing ($50, $40) opens
+// three entries of that level's list, and both bands sit above $29 so
+// the palette arms stay out of it.
+stage_holder(m);
+h::poke16(m, 0x400394, 3);
+stage_push(m);
+stage_dead(m);
+m.write_bytes(0, 0x4003BC, [0xFF]);
+call_144e4(m, 0x500, 0x400);
+if live_of(m, 0x400A9C, 0x56, 25) == 0 {
+    throw "d7: no drive record went live, so $12DFA was not called";
+}
+print("d7 ok");
+
+// D8: THE ARENA'S LOW END, $1D EXACTLY. D2 enters at $20, three bands
+// inside, so moving the end to $1E passed. $145C2 is a `blt` against
+// $1D, which puts $1D itself inside.
+stage_holder(m);
+h::poke16(m, 0x400394, 4);
+stage_push(m);
+stage_seed(m);
+stage_dead(m);
+call_144e4(m, 0x000, 0x1D0);
+if m.read(0, 0x401890 + 0x18) == 0 {
+    throw "d8: the arena did not fill on a crossing to $1D, which is " +
+        "inside the span and not past its end";
+}
+print("d8 ok");
+
+// D9: AND ITS HIGH END, $38 EXACTLY. $145CA is a `ble`, so leaving
+// FROM $38 is leaving from inside and clears the arena. D3 leaves from
+// $35, so moving the end to $37 passed.
+stage_holder(m);
+h::poke16(m, 0x400394, 4);
+stage_push(m);
+h::poke8(m, 0x400762, 0);
+let e9 = h::rd32(m, 0x1F0E2);
+stage_clear(m, m.read(0, e9), m.read(0, e9 + 1));
+stage_dead(m);
+call_144e4(m, 0x380, 0x390);
+for k in 0..9 {
+    if m.read(0, 0x401890 + k * 0x28 + 0x18) != 0 {
+        throw "d9: record " + k + " survived a crossing out of $38, " +
+            "which is the last band inside the span";
+    }
+}
+print("d9 ok");
+
+// D10: THE PLANTER GATE'S LOW END, $03 EXACTLY. D3 arrives at $10, so
+// moving the end to $04 passed. $14602 is a `blt` against 3.
+stage_holder(m);
+h::poke16(m, 0x400394, 4);
+stage_push(m);
+h::poke8(m, 0x400762, 0);
+stage_dead(m);
+call_144e4(m, 0x000, 0x030);
+if m.read(0, 0x400762) != 1 {
+    throw "d10: the gate did not open on a crossing to band 3, which " +
+        "is inside the span";
+}
+print("d10 ok");
+
+// D11: THE ORIGIN IS SUBTRACTED. Every group above stages it at zero,
+// so a port that skipped $144FE's `sub.l` agreed with all of them. With
+// the origin at $100 the bands are ($28, $29) and the palette turns
+// over; without the subtraction they are ($38, $39) and nothing does.
+// This pins the $29 boundary itself at the same time.
+h::poke32(m, 0x400474, 0x400380);
+h::poke16(m, 0x400390, 0x100);
+h::poke16(m, 0x400394, 3);
+stage_push(m);
+call_144e4(m, 0x380, 0x390);
+if m.read(0, 0x40040C) != 9 {
+    throw "d11: no palette push: with the origin at $100 the crossing " +
+        "is ($28, $29) and turns the set over";
+}
+print("d11 ok");
+
+// D12: AND THE BAND BYTE IS SIGNED. $14502's `move.b` keeps the low
+// byte and $14586's `cmpi.b`/`bge` reads it signed, so a position below
+// the origin gives a NEGATIVE band that is below every boundary. With
+// the origin at $400 the crossing is (-$40, $29): read unsigned the old
+// band would be $C0, above $29, and neither arm would fire.
+h::poke32(m, 0x400474, 0x400380);
+h::poke16(m, 0x400390, 0x400);
+h::poke16(m, 0x400394, 3);
+stage_push(m);
+call_144e4(m, 0x000, 0x690);
+if m.read(0, 0x40040C) != 9 {
+    throw "d12: no palette push: a band below the origin is negative " +
+        "and below $29, not $C0 and above it";
+}
+print("d12 ok");
+
+// D13: THE OTHER HALF OF THE SUBTRACTION. D11 pins it on the OLD
+// position: dropping $14514's `sub.l` alone turns its ($28, $29) into
+// ($38, $29) and the push goes away. This pins it on the NEW one, where
+// the error goes the other way: ($10, $28) is short of the boundary and
+// must push NOTHING, while the same positions read without the origin
+// are ($10, $38) and would.
+h::poke32(m, 0x400474, 0x400380);
+h::poke16(m, 0x400390, 0x100);
+h::poke16(m, 0x400394, 3);
+stage_push(m);
+stage_dead(m);
+m.write_bytes(0, 0x4003BC, [0xFF]);
+call_144e4(m, 0x200, 0x380);
+if m.read(0, 0x40040C) != 0xFF {
+    throw "d13: a palette set was pushed: with the origin at $100 the " +
+        "crossing ends at $28 and never reaches $29";
+}
+if h::rd32(m, 0x400408) != 0x40040C {
+    throw "d13: the push cursor moved";
+}
+print("d13 ok");
+
+// D14: AN UNCHANGED BAND ANNOUNCES NOTHING, asked where a crossing
+// does. D0 holds at band $10, where no list has an entry either way, so
+// it cannot tell the early return from four calls that all declined.
+// This holds at $40, which D7 showed opens three of level 3's drive
+// entries, and asserts the table stays empty: if any of the four
+// callees acted on a pair of equal bands, dropping $1451C's `beq` would
+// show up right here.
+stage_holder(m);
+h::poke16(m, 0x400394, 3);
+stage_push(m);
+stage_dead(m);
+m.write_bytes(0, 0x4003BC, [0xFF]);
+call_144e4(m, 0x400, 0x400);
+if live_of(m, 0x400A9C, 0x56, 25) != 0 {
+    throw "d14: a drive record went live on an unchanged band";
+}
+if live_of(m, 0x4009A4, 0x7C, 2) != 0 {
+    throw "d14: a marble record went live on an unchanged band";
+}
+if live_of(m, 0x401302, 0x60, 4) != 0 {
+    throw "d14: an actor record went live on an unchanged band";
+}
+if live_of(m, 0x401482, 0x42, 7) != 0 {
+    throw "d14: an acid record went live on an unchanged band";
+}
+print("d14 ok");

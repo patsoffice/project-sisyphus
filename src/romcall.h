@@ -140,6 +140,13 @@ static inline void sis_rom_160d4(int32_t rec)
  * its own right rather than a permanent frontier entry; porting it
  * would turn $12D46's one new entry into none. Left here because
  * $12D46 is what was asked for. */
+/* $17346: the third thing a band crossing tells, two longs and no
+ * answer. Its own differential is tests/phosphor/diff_17346.rhai. */
+static inline void sis_rom_17346(int32_t from, int32_t to)
+{
+    SIS_ROM_FN(0x17346u, void (*)(int32_t, int32_t))(from, to);
+}
+
 static inline int32_t sis_rom_12d6e(void)
 {
     return SIS_ROM_FN(0x12D6Eu, int32_t (*)(void))();
@@ -197,6 +204,7 @@ struct sis_player_rec;
  * callees with identical state. */
 void sis_rom_23c(int32_t sound);
 void sis_rom_160d4(int32_t rec);
+void sis_rom_17346(int32_t from, int32_t to);
 int32_t sis_rom_12d6e(void);
 struct sis_marble_rec;
 struct sis_actor_rec;

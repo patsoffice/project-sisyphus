@@ -56,6 +56,7 @@
 #include "pace.h"
 #include "rng.h"
 #include "score.h"
+#include "scroll.h"
 #include "mini.h"
 #include "sndcue.h"
 #include "spawnpoint.h"
@@ -870,6 +871,16 @@ void rom3_28db8(int32_t frames);
 __attribute__((section(".rom3_shim"))) void rom3_28db8(int32_t frames)
 {
     sis_frame_hold(frames);
+}
+
+/* $144E4: two long arguments, both read as their low WORDS. Its three
+ * call sites are $105DC, $105F8 and $14460, all still Atari's. */
+void rom3_144e4(int32_t from, int32_t to);
+
+__attribute__((section(".rom3_shim"))) void rom3_144e4(int32_t from,
+                                                       int32_t to)
+{
+    sis_scroll_cross(from, to);
 }
 
 /* $12DFA: two long arguments, both read as their low bytes only. Its

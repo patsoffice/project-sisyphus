@@ -67,7 +67,17 @@ typedef uint8_t sis_level_dir[6][4];
 /* The header a directory entry points at. */
 struct sis_level_header {
     uint8_t keytab_ptr[4];  /* +$00 -> a long -> the tile-class table  */
-    uint8_t res_04[16];     /* +$04..$13 */
+    uint8_t res_04[12];     /* +$04..$0F */
+    /* +$10, THE LEVEL'S ORIGIN, signed, and the field $144E4 subtracts
+     * from a scroll position before dividing by 16 to get a band. The
+     * level entry sign-extends it into the long at $40097C and the
+     * projection reads that long's low half, so this word is where the
+     * camera total starts; see docs/level-format.md for the two values
+     * it takes, $C0F0 and $C114. A byte pair rather than an int16_t
+     * because this struct carries no scalar_storage_order, as the note
+     * on `start` below says. */
+    uint8_t origin[2];      /* +$10 */
+    uint8_t res_12[2];      /* +$12..$13 */
     /* +$14, AND ONE WORD PER PLAYER RATHER THAN TWO BYTES. $259F2
      * reads `move.w (0x0,A0,D0*0x1),D1w` with A0 at +$14 and D0 the
      * slot index doubled, then takes the axes out of that one word:

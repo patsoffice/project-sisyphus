@@ -3427,7 +3427,11 @@ fn routines(AT, LEN) {
         // taking $10 off it.
         "name": "15A12",
         "control": 0x15A12,
-        "port": "sis_marble_spawn",
+        // A WATCH ROW SINCE $144E4 WAS SUBSTITUTED: sis_scroll_cross
+        // calls this directly, so rom3_15a12 is never entered. Its
+        // other call sites are all inside routines that are still
+        // Atari's, which is why the row survived until now.
+        "watch": "sis_marble_spawn",
         "nargs": 2,
         "inputs": [[AT.sis_level, 2]],
         "outputs": [],
@@ -3464,9 +3468,15 @@ fn routines(AT, LEN) {
         // trigger span at +$52. MODE IS PART OF THE FIRST WINDOW on
         // purpose - $14D1E clears it on every plant, and that is the
         // measurement i19p turns on.
+        // A WATCH ROW SINCE $144E4 WAS SUBSTITUTED, the third of its
+        // callees to lose its shim to it. ab_sub had already retired
+        // this row under drift, so check-sub stayed quiet when the
+        // entries stopped arriving; ab_cycles is what reported it, as
+        // "not reached", because a routine that reports no number at all
+        // is a failure there rather than a row that passes.
         "name": "14C46",
         "control": 0x14C46,
-        "port": "sis_actor_spawn",
+        "watch": "sis_actor_spawn",
         "nargs": 2,
         "inputs": [[AT.sis_level, 2]],
         "outputs": [],
@@ -3542,9 +3552,42 @@ fn routines(AT, LEN) {
         // replaced them calls sis_drive_holds and sis_drive_op in the
         // same translation unit, so the cross-TU calls that cost the
         // old reading are not there to undo.
+        // A WATCH ROW SINCE $144E4 WAS SUBSTITUTED, the fifth routine to
+        // lose its shim to its own caller. sis_scroll_cross calls
+        // sis_drive_scroll directly, so nothing enters rom3_12dfa and a
+        // port row fails on "never reached". The row is worth MORE this
+        // way: `nargs` now compares the two bands OUR caller computed
+        // against the ones Atari's did, which is the board oracle for
+        // $14500's shift and $144FE's origin subtraction.
+        "name": "144E4",
+        "control": 0x144E4,
+        "port": "sis_scroll_cross",
+        "nargs": 2,
+        "inputs": [[AT.sis_level, 2], [AT.sis_lvlrec, 4]],
+        "outputs": [],
+        // THE SAME DRIVE RECORDS $12DFA's ROW WATCHES, on purpose. This
+        // routine writes exactly one cell of its own, sis_planter_gate,
+        // and only on level 4, which attract never reaches; everything
+        // else it does it does through five callees. So the witness has
+        // to be a callee's, and the drive records are the deepest of
+        // them. What this row adds over $12DFA's is the cycle cost of
+        // the whole announcement and the comparison of the two
+        // positions it is handed.
+        "after": [[AT.sis_driverec + 0x18, 4], [AT.sis_driverec + 0x36, 8],
+                  [AT.sis_driverec + 0x52, 4],
+                  [AT.sis_driverec + 0x56 + 0x18, 4],
+                  [AT.sis_driverec + 0x56 + 0x36, 8],
+                  [AT.sis_driverec + 0x56 + 0x52, 4],
+                  [AT.sis_planter_gate, 1]],
+        // $12DFA's first plant is frame 371 and this is its caller.
+        "warmup": 365,
+        "answer": false
+    }
+,
+        #{
         "name": "12DFA",
         "control": 0x12DFA,
-        "port": "sis_drive_scroll",
+        "watch": "sis_drive_scroll",
         "nargs": 2,
         "inputs": [[AT.sis_level, 2]],
         "outputs": [],
