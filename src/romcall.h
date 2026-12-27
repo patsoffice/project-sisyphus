@@ -117,14 +117,6 @@ static inline int32_t sis_rom_23c(int32_t sound)
     return SIS_ROM_FN(0x23Cu, int32_t (*)(int32_t))(sound);
 }
 
-/* $11AC2, which $12FD0 calls when sis_reccount is nonzero. No
- * arguments: $1303C is a bare `jsr` between a `tst.b` and a `move.l` of
- * a literal, so nothing is pushed and nothing is read back. */
-static inline void sis_rom_11ac2(void)
-{
-    SIS_ROM_FN(0x11AC2u, void (*)(void))();
-}
-
 /* $1B4, the BIOS high score insert, which $11AD8 calls once per entry.
  * It lands at $428E: for a rank under ten it packs the record's long
  * score into three bytes, folds its three initials into a base-40 word
@@ -548,7 +540,6 @@ void sis_rom_1101e(void);
 void sis_rom_2ffb8(int32_t bank);
 void sis_rom_2ff28(int32_t bank);
 void sis_rom_1a41e(void);
-void sis_rom_11ac2(void);
 void sis_rom_160d4(int32_t rec);
 void sis_rom_253bc(int32_t rec);
 void sis_rom_121b8(int32_t rec);

@@ -1568,6 +1568,29 @@ CELLS = [
         "to whatever comes next and are not a continuation.",
     ),
     (
+        "sis_rlinkseed",
+        0x1D370,
+        0x84,
+        ROM,
+        "THE SEED FOR sis_rlinks, copied there wholesale by $11AC2: "
+        "`movea.l #$0001D370,A1` against `movea.l #$0040076E,A0`, a "
+        "`moveq #$41` and a word copy, so 66 words move and nothing is "
+        "read on the way. That makes this a THIRD routine on that "
+        "buffer, after the two its own comment names, and the one that "
+        "puts something there to begin with.\n"
+        "TWENTY-TWO RECORDS OF THREE WORDS, which is $1D06A's shape and "
+        "not a guess: most rows read $9AB4 $F004 $9F84, and the four "
+        "that differ ($BF84, $F004 and $DF84 in the third word, at rows "
+        "4, 5, 6 and again at 16, 17, 18) differ only there. The last "
+        "row is $00F8 $CF84 $8F84 and breaks the pattern in all three. "
+        "The extent is exact rather than inferred from the stride: "
+        "$1D370 plus $84 is $1D3F4, where sis_windrose_x starts.\n"
+        "This is the gap sis_bonuscol's comment pointed at. It lists "
+        "the bytes that follow it ($9A, $B4, $F0, $04, $9F, $84) as "
+        "belonging to whatever came next, and they are this table's "
+        "first record.",
+    ),
+    (
         "sis_windrose_x",
         0x1D3F4,
         8,

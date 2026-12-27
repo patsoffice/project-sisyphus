@@ -8,14 +8,22 @@
 //   phosphor-script run tests/phosphor/diff_11ac2.rhai \
 //     --machine marblemadness <roms>
 //
-// The machine `m` is pre-bound by --machine. No boot is
-// needed or wanted: reset RAM is the clean slate and the
-// case re-pokes every fixture byte. $11AC2 takes no
-// arguments. The ROM source at $1D370 is read live, never
-// staged, so the script pins the copy against whatever the
-// ROM holds.
+// IT OPENS build/romset-mod ITSELF rather than taking the
+// machine --machine binds, which is the stock set. While
+// this row was dormant it ran on that stock machine, so
+// every word below compared Atari's $11AC2 with itself and
+// would have passed whatever a port did. No boot is needed
+// or wanted: reset RAM is the clean slate and the case
+// re-pokes every fixture byte. $11AC2 takes no arguments.
+// The ROM source at $1D370 is read live, never staged, so
+// the script pins the copy against whatever the ROM holds -
+// which is also what makes a port that copies from the
+// WRONG address fail here rather than agree.
 
 import "mach" as h;
+
+let m = open_lenient("marblemadness", "build/romset-mod");
+m.load_elf("build/rom3.elf");
 
 // Call the $11AC2 entry.
 fn call_11ac2(m) {

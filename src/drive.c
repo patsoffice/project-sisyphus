@@ -678,7 +678,7 @@ void sis_drive_tick(void)
     }
 
     if (sis_reccount[0] != 0u) {
-        sis_rom_11ac2();
+        sis_rlink_seed();
     }
 
     for (i = 0; i != (int8_t)SIS_DRIVEREC_COUNT; i++) {

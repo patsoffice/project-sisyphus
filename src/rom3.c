@@ -659,6 +659,14 @@ __attribute__((section(".rom3_shim"))) void rom3_1c676(void)
     sis_support_scan();
 }
 
+/* $11AC2: no arguments, no answer. A block copy from ROM to RAM. */
+void rom3_11ac2(void);
+
+__attribute__((section(".rom3_shim"))) void rom3_11ac2(void)
+{
+    sis_rlink_seed();
+}
+
 /* $28788: no arguments. THE VBLANK VECTOR IS THE CALLER, so unlike
  * every other shim here this one is not reached from a rewritten call
  * operand at all - substitute.py finds no direct site and the 6-byte

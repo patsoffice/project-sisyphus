@@ -58,9 +58,14 @@ void sis_display_build(void)
  * effects, which is what it had to become: $13068 was substituted, so
  * sis_drive_step is real code in this binary and a counting stub for it
  * would be a second definition. */
+
+/* $11AC2's port, stubbed to count. It was sis_rom_11ac2 until the
+ * routine was substituted; src/rlink.c is not linked here, so a stub
+ * is still what this binary needs and only the name changed. The
+ * prototype comes from rlink.h rather than romcall.h now. */
 static int n_11ac2;
 
-void sis_rom_11ac2(void)
+void sis_rlink_seed(void)
 {
     n_11ac2++;
 }

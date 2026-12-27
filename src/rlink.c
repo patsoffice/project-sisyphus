@@ -4,6 +4,7 @@
 
 #include "memmap.h"
 #include "recmap.h"
+#include "cpuops.h"
 #include "romdata.h"
 
 /* $1D06A, tagged for tools/audit.py (FUN_0001d06a).
@@ -119,4 +120,81 @@ void sis_rlink_fill(int16_t n)
             return;
         }
     }
+}
+
+/* $11AC2, tagged for tools/audit.py (FUN_00011ac2).
+ *
+ * ONE CALL SITE, GATED. $1303C is a bare `jsr` sitting between a
+ * `tst.b` and a `move.l` of a literal, reached from $12FD0 when
+ * sis_reccount is nonzero, so nothing is pushed and nothing is read
+ * back.
+ *
+ * SEED sis_rlinks FROM ROM. Six instructions: two address registers
+ * loaded with literals, a `moveq #$41`, a `move.w (A1)+,(A0)+` and a
+ * `dbf`. 66 words, start to finish, with nothing read and nothing
+ * decided.
+ *
+ * THE COUNT IS 66 AND NOT 65. `dbf` tests AFTER it decrements, so a
+ * `moveq #$41` runs the body $42 times, which is what makes the copied
+ * extent $84 bytes and lands its end exactly on sis_windrose_x. The
+ * do-while below has the same shape for the same reason: the body runs
+ * before anything is tested.
+ *
+ * IT COPIES WORDS AND NOT RECORDS, which is worth saying because the
+ * data is 22 records of three words and sis_rlink_fill above works in
+ * exactly those triplets. The structure belongs to the readers; this
+ * routine moves a block and cannot see a record boundary. Giving it a
+ * triplet loop would state a shape the ROM does not have here.
+ *
+ * THE LOOP IS ASSEMBLY, AND THREE C VERSIONS ARE WHY. Indexing both
+ * ends off one counter cost 2.23x: GCC formed the destination as
+ * `%a0@(0,%a1:l)`, an indexed mode with a long index register, once per
+ * word. Walking pointers did not fix it either, the two induction
+ * variables being merged into one pointer plus the DIFFERENCE of the
+ * literals held in D0, which is the same addressing mode and the same
+ * 2.23x. Pinning both to address registers with SIS_REG bought the
+ * `move.w (A1)+,(A0)+` and 1.17x, leaving four cycles a pass: exactly
+ * the ROM's one `dbf` against our `subq.w` and `bne`. Asking for dbf in
+ * C, by counting a signed word down to -1, produces the subtract AND a
+ * `cmpi.w #-1` on top, which is worse again.
+ *
+ * So the instruction is unreachable from C and the loop body is the
+ * whole routine. Two lines of asm say what four attempts at the C could
+ * not, and a block copy is the case where that trade is clearest: there
+ * is no logic here to hide in the asm, only an addressing mode and a
+ * decrement-and-branch.
+ *
+ * THE HOST ARM IS THE SAME COPY IN C, because tests/test_rlink.c
+ * compiles this file and a host has no `dbf`. It counts from 66 where
+ * the asm counts from 65, which is not a discrepancy: `dbf` tests after
+ * it decrements, so it runs its body n+1 times.
+ *
+ * IT SEEDS ONLY THE FIRST $84 OF $202. The rest of sis_rlinks is left
+ * as it was, so whatever this routine does not reach is either stale or
+ * never read, and $1CABA's $7FE index mask could reach far past both. */
+void sis_rlink_seed(void)
+{
+    const uint8_t *src = SIS_AT(SIS_RLINKSEED_ADDR);
+    uint8_t *dst = SIS_AT(SIS_RLINKS_ADDR);
+
+#ifdef __m68k__
+    uint16_t n = (uint16_t)(SIS_RLINKSEED_LEN / 2u) - 1u;
+
+    __asm__ __volatile__ (
+        "1:\n\t"
+        "move.w (%1)+,(%0)+\n\t"
+        "dbf %2,1b"
+        : "+a" (dst), "+a" (src), "+d" (n)
+        :
+        : "memory", "cc");
+#else
+    uint16_t n = (uint16_t)(SIS_RLINKSEED_LEN / 2u);
+
+    do {
+        wr_be16(dst, rd_be16(src));
+        src += 2;
+        dst += 2;
+        n--;
+    } while (n != 0u);
+#endif
 }

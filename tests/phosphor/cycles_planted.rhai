@@ -1744,6 +1744,21 @@ let rows = [
         "from": 306, "args": [],
     },
     #{
+        /* $11AC2, the sis_rlinks seed: 66 words out of ROM and into
+         * cart RAM, with no input and no branch. Costed because a block
+         * copy is where codegen shows up multiplied - a loop body two
+         * instructions worse than the ROM's `move.w (A1)+,(A0)+` pays
+         * that 66 times - and because there is nothing else to get
+         * wrong, so the number IS the port.
+         *
+         * Planted rather than paired: $11AC2 runs when $12FD0 finds
+         * sis_reccount nonzero, which no attract frame does, so
+         * check-cycles has nothing to pair and this gate is the only
+         * one that can price it. */
+        "name": "11AC2", "at": 0x11AC2, "shim": "rom3_11ac2",
+        "from": 306, "args": [],
+    },
+    #{
         /* The playfield clear, $121A6's twin: four times the longs over
          * four times the region, and the same loop around the same
          * store. 307 is where the census first sees it, one frame after
