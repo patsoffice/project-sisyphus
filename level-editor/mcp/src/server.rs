@@ -28,12 +28,14 @@ strips build one continuous surface. ZERO MEANS VOID, not ground: a level is pla
 over emptiness, new_level starts entirely void, and the author adds what exists. Start \
 with new_level {rows}, then lattice_info for the shape. Corners are named (row, k) and \
 cells (row, col); cell_at reports a cell's four heights in word order, +$0 +$2 +$4 +$6, \
-which is south, west, north, east on screen.";
+which is north, east, south, west on screen.";
 
 /// Level 1's own height, the header's +$18, as a default worth having.
 const DEFAULT_ROWS: i32 = 0xA0;
 
-const WORD_NAMES: [&str; 4] = ["+$0 south", "+$2 west", "+$4 north", "+$6 east"];
+/// Indexed by word, so the compass name follows `lattice`'s constants
+/// rather than being spelled twice.
+const WORD_NAMES: [&str; 4] = ["+$0 north", "+$2 east", "+$4 south", "+$6 west"];
 
 /// How many edits `undo` can walk back.
 ///
@@ -211,7 +213,7 @@ impl LevelServer {
     }
 
     #[tool(
-        description = "One cell: its four heights in word order (+$0, +$2, +$4, +$6 = south, west, north, east), the corners they come from, its world position, and whether any corner is non-void."
+        description = "One cell: its four heights in word order (+$0, +$2, +$4, +$6 = north, east, south, west), the corners they come from, its world position, and whether any corner is non-void."
     )]
     async fn cell_at(
         &self,

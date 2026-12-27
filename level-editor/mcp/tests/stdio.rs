@@ -160,9 +160,11 @@ fn setting_a_shared_corner_moves_both_cells() {
 
     let cell = s.call_ok("cell_at", serde_json::json!({"row": 4, "col": 5}));
     assert_eq!(cell["occupied"], false);
-    // The east corner of (4,5) is the west corner of (4,6).
-    let east = &cell["corners"][3];
-    assert_eq!(east["word"], "+$6 east");
+    // The east corner of (4,5) is the west corner of (4,6). East is
+    // word +$2 and west is +$6, which the painter fixes: see
+    // `each_word_is_the_corner_the_painter_writes_there`.
+    let east = &cell["corners"][1];
+    assert_eq!(east["word"], "+$2 east");
 
     s.call_ok(
         "set_heights",
@@ -172,10 +174,10 @@ fn setting_a_shared_corner_moves_both_cells() {
     );
 
     let again = s.call_ok("cell_at", serde_json::json!({"row": 4, "col": 5}));
-    assert_eq!(again["heights"][3], 300);
+    assert_eq!(again["heights"][1], 300);
     assert_eq!(again["occupied"], true);
     let neighbor = s.call_ok("cell_at", serde_json::json!({"row": 4, "col": 6}));
-    assert_eq!(neighbor["heights"][1], 300, "the shared corner is its west");
+    assert_eq!(neighbor["heights"][3], 300, "the shared corner is its west");
 }
 
 #[test]

@@ -395,13 +395,20 @@ fn build(level: &Level, opts: &Options) -> Vec<Tri> {
             lowest = lowest.min(p[i].z);
         }
 
-        // Word order is south, west, north, east. WIND COUNTER
-        // CLOCKWISE in xy so the normal points UP: going north, west,
-        // south, east walks (-,-) (+,-) (+,+) (-,+) around the square.
-        // The other order gives a downward normal, which shaded fine
-        // through the abs() below and broke shadows, since the ray
-        // was then offset INTO the surface it started on.
-        let (s, w, n, e) = (p[0], p[1], p[2], p[3]);
+        // WIND COUNTER CLOCKWISE in xy so the normal points UP: going
+        // north, west, south, east walks (-,-) (+,-) (+,+) (-,+)
+        // around the square. The other order gives a downward normal,
+        // which shaded fine through the abs() below and broke
+        // shadows, since the ray was then offset INTO the surface it
+        // started on.
+        //
+        // BY NAME, NOT BY POSITION. This read four literal indices,
+        // so correcting the word constants against the painter would
+        // have silently reversed the winding here.
+        let n = p[lattice::WORD_NORTH];
+        let e = p[lattice::WORD_EAST];
+        let s = p[lattice::WORD_SOUTH];
+        let w = p[lattice::WORD_WEST];
         push(&mut tris, n, w, s, Face::Top);
         push(&mut tris, n, s, e, Face::Top);
     }
@@ -416,12 +423,17 @@ fn build(level: &Level, opts: &Options) -> Vec<Tri> {
             let (x, y) = lattice::corner_world(*corner);
             at[i] = Vec3::new(x, y, z_of(level.height(*corner).unwrap_or(0)));
         }
-        // Each square edge, with the world neighbor across it.
+        // Each square edge, with the world neighbor across it. By
+        // name for the reason the winding above is.
+        let n = at[lattice::WORD_NORTH];
+        let e = at[lattice::WORD_EAST];
+        let s = at[lattice::WORD_SOUTH];
+        let w = at[lattice::WORD_WEST];
         let edges = [
-            ((wx, wy - 1), at[2], at[1]), // north to west
-            ((wx + 1, wy), at[1], at[0]), // west to south
-            ((wx, wy + 1), at[0], at[3]), // south to east
-            ((wx - 1, wy), at[3], at[2]), // east to north
+            ((wx, wy - 1), n, w), // north to west
+            ((wx + 1, wy), w, s), // west to south
+            ((wx, wy + 1), s, e), // south to east
+            ((wx - 1, wy), e, n), // east to north
         ];
         for (neighbor, a, b) in edges {
             if by_world.contains_key(&neighbor) {

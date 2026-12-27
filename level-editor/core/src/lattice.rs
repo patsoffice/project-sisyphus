@@ -20,11 +20,27 @@
 //! x == colN && y == rowN   ->  +$0 alone
 //! x == colN && y == row0   ->  +$2 alone
 //! x == col0 && y == rowN   ->  +$6 alone
+//! x interior, y interior   ->  all four
 //! ```
 //!
-//! Reading those as (low, high) on each axis puts `+$4` and `+$0` on
-//! opposite corners and `+$2` and `+$6` on the other two, which makes
-//! a cell a DIAMOND on screen with one word per point.
+//! THOSE SINGLE-CORNER CASES DO NOT NAME THE CORNER'S DIRECTION, and
+//! reading them as (low, high) on each axis is how this module held
+//! all four rotated by half a turn. At the strip's `(col0, row0)`
+//! cell the one word written is the corner pointing INTO the strip,
+//! not the one at the low end of both axes.
+//!
+//! Taking every branch together gives the rule that does name it: a
+//! word is written exactly when all four cells sharing the corner it
+//! names lie inside the strip. `+$4` goes down whenever
+//! `x != colN && y != rowN`, which is the condition for the
+//! `(+1/2, +1/2)` corner to be interior, so that is the corner it is;
+//! `+$0` goes down whenever `x != col0 && y != row0`, so it is
+//! `(-1/2, -1/2)`.
+//!
+//! The seam agrees from the other side. Where two strips share a
+//! column, the lower-x strip writes `+$0` and `+$2` there and the
+//! upper writes `+$4` and `+$6`, and each writes only the corners on
+//! its own side of the seam.
 //!
 //! CORNERS ARE SHARED, which is why overlapping strips build a
 //! continuous surface: a strip writes only the corners it owns and its
@@ -43,13 +59,18 @@ use std::collections::HashMap;
 /// Cells in an even row. `src/terrain.c`'s `r < 22 - (sum & 1)`.
 pub const COLUMNS: i32 = 22;
 
-/// The four words of a cell, in the order `src/terrain.c` writes them.
-/// Index 0 is `+$0` and index 3 is `+$6`, so a caller writing heights
-/// back into a cell can use the position directly.
-pub const WORD_SOUTH: usize = 0;
-pub const WORD_WEST: usize = 1;
-pub const WORD_NORTH: usize = 2;
-pub const WORD_EAST: usize = 3;
+/// The four words of a cell, in the order `old-ports/terrain.c` lays
+/// them out. Index 0 is `+$0` and index 3 is `+$6`, so a caller
+/// writing heights back into a cell can use the position directly.
+///
+/// The compass names are this module's own; the offsets are the ROM's,
+/// and the pairing between them is what the painter fixes. See the
+/// module header for the derivation, and
+/// `each_word_is_the_corner_the_painter_writes_there` for the check.
+pub const WORD_NORTH: usize = 0;
+pub const WORD_EAST: usize = 1;
+pub const WORD_SOUTH: usize = 2;
+pub const WORD_WEST: usize = 3;
 
 /// Walking the diamond's rim, for anything that needs a polygon rather
 /// than word order.

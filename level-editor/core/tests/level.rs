@@ -1,8 +1,6 @@
 //! Checks for the level model: void, corner sharing, cell lookup.
 
-use level_editor_core::lattice::{
-    Cell, Corner, WORD_EAST, WORD_NORTH, WORD_SOUTH, WORD_WEST, cell_corners,
-};
+use level_editor_core::lattice::{Cell, Corner, WORD_EAST, WORD_NORTH, WORD_WEST, cell_corners};
 use level_editor_core::level::{Level, LevelError, VOID};
 
 const ROWS: i32 = 16;
@@ -49,17 +47,20 @@ fn set_cell_also_moves_the_neighbors_sharing_those_corners() {
 
 #[test]
 fn a_cell_reads_its_four_corners_in_word_order() {
+    // POSITIONAL PASS-THROUGH, and only that: slot i of cell_heights
+    // holds the height of slot i of cell_corners, which is what lets a
+    // caller index either with the same word constant. Which corner a
+    // word IS belongs to the lattice tests, and spelling the four
+    // names out here only froze their values: this test had the old
+    // rotation baked in as 1, 2, 3, 4 against south, west, north,
+    // east, so it failed on a fix it had nothing to say about.
     let mut level = Level::new(ROWS);
     let cell = Cell { row: 2, col: 1 };
     let c = cell_corners(cell);
     for (i, corner) in c.iter().enumerate() {
         level.set_height(*corner, (i as i16) + 1).unwrap();
     }
-    let got = level.cell_heights(cell).unwrap();
-    assert_eq!(got[WORD_SOUTH], 1);
-    assert_eq!(got[WORD_WEST], 2);
-    assert_eq!(got[WORD_NORTH], 3);
-    assert_eq!(got[WORD_EAST], 4);
+    assert_eq!(level.cell_heights(cell).unwrap(), [1, 2, 3, 4]);
 }
 
 #[test]

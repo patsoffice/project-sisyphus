@@ -211,6 +211,146 @@ fn word_names_index_the_right_points() {
     assert!(east.0 < west.0 && east.1 > west.1);
 }
 
+/// A painting strip, in the world tile coordinates `paint_cell` is
+/// handed. `colN` and `rowN` are inclusive, as the painter's own
+/// `(col0 - 1) + cspan` makes them.
+struct Strip {
+    col0: i32,
+    coln: i32,
+    row0: i32,
+    rown: i32,
+}
+
+/// Which of a cell's words a visit to `(x, y)` writes.
+///
+/// Transcribed branch for branch from `paint_cell`, `old-ports/
+/// terrain.c:385-414`, and answering BYTE OFFSETS so it reads against
+/// that source rather than against this crate's word indices. The
+/// nesting is the painter's: `col0` is tested before `colN`, so a
+/// one-cell strip writes `+$4` alone.
+fn words_written(x: i32, y: i32, s: &Strip) -> Vec<usize> {
+    if x == s.col0 {
+        if y == s.row0 {
+            vec![4]
+        } else if y == s.rown {
+            vec![6]
+        } else {
+            vec![4, 6]
+        }
+    } else if x == s.coln {
+        if y == s.row0 {
+            vec![2]
+        } else if y == s.rown {
+            vec![0]
+        } else {
+            vec![0, 2]
+        }
+    } else if y == s.row0 {
+        vec![2, 4]
+    } else if y == s.rown {
+        vec![0, 6]
+    } else {
+        vec![0, 2, 4, 6]
+    }
+}
+
+/// The cell a world tile belongs to, inverting `cell_world`.
+///
+/// `cell_world` is `(row/2 - col, (row+1)/2 + col)`, whose halves sum
+/// to `row`, so `row` is `x + y` and `col` follows. The painter's
+/// `origin` and `skew` are a constant translation this module drops,
+/// which is why no bias appears here.
+fn cell_of(x: i32, y: i32) -> Cell {
+    let row = x + y;
+    Cell {
+        row,
+        col: row.div_euclid(2) - x,
+    }
+}
+
+/// Does the strip own this corner: are all four cells that share it
+/// inside the strip?
+fn owned(s: &Strip, corner: Corner) -> bool {
+    let (cx, cy) = lattice::corner_world(corner);
+    cx - 0.5 >= f64::from(s.col0) - EPSILON
+        && cx + 0.5 <= f64::from(s.coln) + EPSILON
+        && cy - 0.5 >= f64::from(s.row0) - EPSILON
+        && cy + 0.5 <= f64::from(s.rown) + EPSILON
+}
+
+#[test]
+fn world_to_cell_inverts_cell_to_world() {
+    // `cell_of` is the bridge the painter check below stands on, so it
+    // is checked before anything leans on it.
+    for row in 0..24 {
+        for col in 0..22 {
+            let cell = Cell { row, col };
+            let (x, y) = lattice::cell_world(cell);
+            assert_eq!(cell_of(x, y), cell);
+        }
+    }
+}
+
+#[test]
+fn each_word_is_the_corner_the_painter_writes_there() {
+    // THE CHECK THE WORD CONSTANTS ACTUALLY NEED, and the one the
+    // other word test cannot be: that one compares this module's
+    // labels against this module's own `corner_world`, so it holds
+    // under any rotation of the four as long as the labels turn with
+    // them. This compares them against the PAINTER.
+    //
+    // The painter's rule, read off its branches: it writes a word
+    // exactly when the corner that word names has all four of its
+    // sharing cells inside the strip. `+$4` goes down whenever
+    // `x != colN && y != rowN`, which is the condition for the
+    // `(+1/2, +1/2)` corner to be interior, and `+$0` whenever
+    // `x != col0 && y != row0`, the condition for `(-1/2, -1/2)`.
+    // Rotating the four constants breaks the equivalence on every
+    // boundary cell.
+    //
+    // The strip is placed so its cells land inside a 24-row lattice:
+    // x + y gives rows 7 through 19 and the columns come out 3
+    // through 9.
+    let l = Lattice::new(24);
+    let s = Strip {
+        col0: -3,
+        coln: 3,
+        row0: 10,
+        rown: 16,
+    };
+
+    let mut checked = 0;
+    for x in s.col0..=s.coln {
+        for y in s.row0..=s.rown {
+            let cell = cell_of(x, y);
+            assert!(
+                cell.row >= 0 && cell.col >= 0 && cell.col < l.row_width(cell.row),
+                "{cell:?} is off the lattice, so the strip is misplaced"
+            );
+            let wrote = words_written(x, y, &s);
+            let corners = lattice::cell_corners(cell);
+            for (word, corner) in corners.iter().enumerate() {
+                let offset = word * 2;
+                assert_eq!(
+                    wrote.contains(&offset),
+                    owned(&s, *corner),
+                    "at world ({x}, {y}), {cell:?}: the painter writes \
+                     +${offset:X} {}, but that word names {corner:?}, which \
+                     the strip {} own",
+                    if wrote.contains(&offset) { "yes" } else { "no" },
+                    if owned(&s, *corner) {
+                        "does"
+                    } else {
+                        "does not"
+                    }
+                );
+                checked += 1;
+            }
+        }
+    }
+    assert_eq!(checked, 7 * 7 * 4);
+}
+
 fn dedup_sorted(vals: impl Iterator<Item = f64>) -> Vec<f64> {
     let mut v: Vec<f64> = vals.map(|x| (x * 1e6).round() / 1e6).collect();
     v.sort_by(|a, b| a.partial_cmp(b).unwrap());
