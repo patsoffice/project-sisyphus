@@ -1,5 +1,5 @@
 // diff_1815a.rhai - ROM-vs-C differential for $1815A, the
-// attract waypoint chaser, ported as sis_1815a. Throws on
+// attract waypoint chaser, ported as sis_roll_chase. Throws on
 // mismatch.
 //
 // Usage:
@@ -25,10 +25,22 @@
 // A NEGATIVE SOUND BYTE MEANS SILENCE rather than an index, so
 // J2 pins that the table is not read at all for it.
 //
-// Both callees are stepped over: $012A is a BIOS service the
-// port does not model and $26196 has its own differential.
+// $012A IS STILL STEPPED OVER and $26196 no longer is. The port
+// performs the sound service for real now, through bios_perform,
+// which pushes the three longs into the same places Atari's call
+// site does, so the step-over reads them where it always did.
+// $26196 is a different case: the port calls the ported
+// sis_speed_step directly and Atari's address is never reached,
+// so waiting for it would wait forever. Letting the limiter run
+// changes nothing here, its caps being far above every velocity
+// these groups make, and its scoring block being gated on the
+// record being one of the two real slots, which $401E00 is not.
 
 import "mach" as h;
+
+// OUR IMAGE AND NOT THE STOCK ONE. $1815A is substituted, so the entry
+// patch has to be in the image under test.
+let m = open_lenient("marblemadness", "build/romset-mod");
 
 const SLOT = 0x401E00;
 const SCRIPT = 0x401F00;
@@ -98,6 +110,15 @@ fn step_over(m, entry) {
     [a, b, c]
 }
 
+// Stop at the trap unless we are standing on it already, which a
+// tail call in the port can leave us doing.
+fn finish(m, label) {
+    if m.regs(0)["PC"] != 0x400160 {
+        m.run_until(0, 0x400160, 200000);
+    }
+    h::check_clean(m, label);
+}
+
 h::arm_trap(m);
 
 // J0: a script that starts on its terminator does nothing at
@@ -121,9 +142,7 @@ let s = step_over(m, 0x12A);
 want(s[0], h::rd32(m, 0x242AA + 3 * 4), "j1 the sound comes from $242AA");
 want(s[1], 0x3400, "j1 and the fixed second argument");
 want(s[2], 0x5A, "j1 and the fixed third");
-step_over(m, 0x26196);
-m.run_until(0, 0x400160, 200000);
-h::check_clean(m, "j1");
+finish(m, "j1");
 want(h::rd32(m, PTR), SCRIPT + 4, "j1 the pointer advanced one entry");
 vectors += 1;
 print("j1 ok");
@@ -133,10 +152,15 @@ print("j1 ok");
 stage(m, SLOT, SCRIPT, PTR, 0xC0000, 0xC0000);
 put_script(m, SCRIPT, [[1, 1, 8, 0x80], [9, 9, 8, 0xFF]]);
 start(m, SLOT);
-step_over(m, 0x26196);
-m.run_until(0, 0x400160, 200000);
-h::check_clean(m, "j2");
+finish(m, "j2");
 want(h::rd32(m, PTR), SCRIPT + 4, "j2 a negative sound still advances");
+// AND THE CALL DOES NOT END THERE. $1821E loops back, so entry 1 is
+// chased in the same call; a port that returned after an arrival would
+// advance the cursor exactly as far and leave the velocity at zero.
+if h::rd32(m, SLOT) == 0 {
+    throw "j2: arriving ended the call: the next entry is nine tiles " +
+        "away and a chase moves the first velocity long";
+}
 vectors += 1;
 print("j2 ok");
 
@@ -156,14 +180,141 @@ print("j3 ok");
 stage(m, SLOT, SCRIPT, PTR, 0, 0);
 put_script(m, SCRIPT, [[1, 1, 8, 0x80]]);
 start(m, SLOT);
-step_over(m, 0x26196);
-m.run_until(0, 0x400160, 200000);
-h::check_clean(m, "j4");
+finish(m, "j4");
 want(h::rd32(m, PTR), SCRIPT, "j4 a chase does not advance");
 if h::rd32(m, SLOT) == 0 && h::rd32(m, SLOT + 4) == 0 {
     throw "j4: the chase moved neither velocity long";
 }
 vectors += 1;
 print("j4 ok");
+
+
+// J4 ASKED ONLY WHETHER THE CHASE MOVED SOMETHING, so every number in
+// the steering went unwitnessed: a teeth run broke the distance shift,
+// the magnitude, the speed and the blend, and J0 through J4 passed each
+// time. The four groups below are the same chase with the numbers
+// worked through, each staged so one decision changes the answer.
+//
+// The arithmetic, once, since all four follow it:
+//
+//   dx   = (tile << 19) - pos + $40000        $18178, $1817A, $1817E
+//   adx  = |dx| >> 12                         $181AE, $181B8
+//   chase while adx >= $20 or ady >= $20      $181D0 `bls`
+//   mag  = larger + (smaller >> 3) * 3        $18226, $18232
+//   n    = divs.w(d, mag)                     $18242
+//   speed = (tile speed << 16) >> 8, or $C0   $181A8, $18258, $18260
+//   vel += ((speed * n >> 4) - vel) >> 3      $18266, $18276, $18282
+
+// J5: a waypoint one tile away on both axes, from the origin. Equal
+// distances, so the magnitude's two arms agree and this group says
+// nothing about which is which; J6 does that.
+//
+//   dx = dy = $C0000, adx = ady = $C0
+//   mag = $C0 + ($18 * 3) = $108
+//   n = $C0000 / $108 = $BA2
+//   speed = 8 << 8 = $800
+//   vel = (($800 * $BA2) >> 4) >> 3 = $BA20
+//
+// IT ALSO CARRIES THE PULL, which no group here reached: the chase arm
+// has one of its own at $18290, the same $6000 a frame as $17F66's.
+stage(m, SLOT, SCRIPT, PTR, 0, 0);
+put_script(m, SCRIPT, [[1, 1, 8, 0x80]]);
+h::poke8(m, SLOT + 0x36, 1);
+h::plant(m, 0x401280, 0x1815A, "j5", 200000, [SLOT]);
+want(s32(h::rd32(m, SLOT)), 0xBA20, "j5 the first velocity long");
+want(s32(h::rd32(m, SLOT + 4)), 0xBA20, "j5 and the second");
+want(s32(h::rd32(m, SLOT + 8)), 0 - 0x6000, "j5 and the chase pulls too");
+want(h::rd32(m, PTR), SCRIPT, "j5 a chase leaves the cursor alone");
+vectors += 1;
+print("j5 ok");
+
+// J6: three tiles across and a tile_y of ZERO, which is two questions
+// in one staging.
+//
+// A ZERO IN THE SECOND BYTE IS NOT A TERMINATOR. $18168 tests (A3) and
+// nothing tests (1,A3), so this entry is live and chased.
+//
+// AND adx IS THE LARGER HERE, which J5 could not tell: $18222's `bls`
+// picks the other arm, so the magnitude takes adx whole and three
+// eighths of ady rather than the reverse.
+//
+//   dx = $1C0000, adx = $1C0;  dy = $40000, ady = $40
+//   mag = $1C0 + (8 * 3) = $1D8
+//   nx = $1C0000 / $1D8 = $F2F,  ny = $40000 / $1D8 = $22B
+//   vel_x = (($800 * $F2F) >> 4) >> 3 = $F2F0, vel_y = $22B0
+stage(m, SLOT, SCRIPT, PTR, 0, 0);
+put_script(m, SCRIPT, [[3, 0, 8, 0x80]]);
+h::plant(m, 0x401280, 0x1815A, "j6", 200000, [SLOT]);
+want(s32(h::rd32(m, SLOT)), 0xF2F0, "j6 a zero y byte is still a " +
+    "waypoint, and adx is the larger axis");
+want(s32(h::rd32(m, SLOT + 4)), 0x22B0, "j6 and the second axis");
+vectors += 1;
+print("j6 ok");
+
+// J7: EXACTLY $20 AWAY, which is the boundary itself, and close enough
+// that the script's own speed is thrown away.
+//
+// $181D0 is `bls`, so $20 is still a chase: the slot sits $20000 short
+// of the waypoint on x and exactly on it on y.
+//
+//   dx = $C0000 - $A0000 = $20000, adx = $20;  dy = 0, ady = 0
+//   mag = $20, which is under $40, so $18258 replaces the whole speed
+//   long with $C000 and $18260 reads it as $C0
+//   nx = $20000 / $20 = $1000
+//   vel_x = (($C0 * $1000) >> 4) >> 3 = $1800
+//
+// Were $20 an arrival instead, the cursor would move and the velocity
+// would not; were the speed not replaced, $800 would give $10000.
+stage(m, SLOT, SCRIPT, PTR, 0xA0000, 0xC0000);
+put_script(m, SCRIPT, [[1, 1, 8, 0x80]]);
+h::plant(m, 0x401280, 0x1815A, "j7", 200000, [SLOT]);
+want(s32(h::rd32(m, SLOT)), 0x1800, "j7 $20 away still chases, at the " +
+    "close-in speed");
+want(s32(h::rd32(m, SLOT + 4)), 0, "j7 and the on-target axis stays");
+want(h::rd32(m, PTR), SCRIPT, "j7 and it is a chase, not an arrival");
+vectors += 1;
+print("j7 ok");
+
+// J8: PAST THE WAYPOINT ON ONE AXIS, so that distance is NEGATIVE and
+// the abs at $181C0 is what the magnitude is built from. Read without
+// it, ady would be $EC0 rather than $140 and every number below would
+// move.
+//
+//   dx = $C0000, adx = $C0;  dy = $C0000 - $200000 = -$140000, ady = $140
+//   mag = $140 + ($18 * 3) = $188
+//   nx = $C0000 / $188 = $7D6,  ny = -$140000 / $188 = -$D0F
+//   vel_x = (($800 * $7D6) >> 4) >> 3 = $7D60
+//   vel_y = (($800 * -$D0F) >> 4) >> 3 = -$D0F0
+//
+// THE DIVIDE TRUNCATES TOWARD ZERO and the shifts do not: -$140000 over
+// $188 is -3343.67 and divs.w answers -3343, while the `asr.l` that
+// follows rounds the product down.
+stage(m, SLOT, SCRIPT, PTR, 0, 0x200000);
+put_script(m, SCRIPT, [[1, 1, 8, 0x80]]);
+h::plant(m, 0x401280, 0x1815A, "j8", 200000, [SLOT]);
+want(s32(h::rd32(m, SLOT)), 0x7D60, "j8 the near axis");
+want(s32(h::rd32(m, SLOT + 4)), 0 - 0xD0F0, "j8 and the one it has " +
+    "already passed, built from an absolute distance");
+vectors += 1;
+print("j8 ok");
+
+// J9: BETWEEN THE TWO THRESHOLDS. J7's magnitude is $20, which is below
+// $40 and below any smaller bound a port might use instead, so moving
+// $18254's compare to $30 passed. This one lands the magnitude at $3C:
+// still inside $40, so the close-in speed applies, and outside $30, so
+// a port using that bound would keep the script's own speed.
+//
+//   dx = $20000, adx = $20;  dy = $30000, ady = $30
+//   mag = $30 + (4 * 3) = $3C
+//   nx = $20000 / $3C = $888,  ny = $30000 / $3C = $CCC
+//   vel_x = (($C0 * $888) >> 4) >> 3 = $CCC, vel_y = $1332
+stage(m, SLOT, SCRIPT, PTR, 0xA0000, 0x90000);
+put_script(m, SCRIPT, [[1, 1, 8, 0x80]]);
+h::plant(m, 0x401280, 0x1815A, "j9", 200000, [SLOT]);
+want(s32(h::rd32(m, SLOT)), 0xCCC, "j9 a magnitude of $3C is still " +
+    "close in");
+want(s32(h::rd32(m, SLOT + 4)), 0x1332, "j9 and the second axis");
+vectors += 1;
+print("j9 ok");
 
 print("diff_1815a: " + vectors + " vectors ok");

@@ -873,6 +873,17 @@ __attribute__((section(".rom3_shim"))) void rom3_28db8(int32_t frames)
     sis_frame_hold(frames);
 }
 
+/* $1815A: one long argument, the player record. Its other call site is
+ * $254DE inside $253EC, which is still Atari's; $17F8E inside $17F66 is
+ * ours and calls the port directly. */
+void rom3_1815a(struct sis_player_rec *rec);
+
+__attribute__((section(".rom3_shim"))) void rom3_1815a(
+    struct sis_player_rec *rec)
+{
+    sis_roll_chase(rec);
+}
+
 /* $17F66: one long argument, the player record. Its three call sites
  * are all inside $253EC, which is still Atari's. */
 void rom3_17f66(struct sis_player_rec *rec);

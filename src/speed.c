@@ -11,9 +11,11 @@
  */
 
 #include "speed.h"
+#include "bios.h"
 
 #include "cpuops.h"  /* absl_l and divu_w, both of them the ROM's own */
 #include "memmap.h"
+#include "membus.h"
 #include "players.h"
 #include "recmap.h"
 #include "romcall.h"
@@ -128,6 +130,140 @@ void sis_speed_step(struct sis_player_rec *rec)
     sis_speed_limit(rec, rec->mode == 0u ? SIS_SPEED_CAP_MODE0
                                          : SIS_SPEED_CAP_OTHER);
 }
+/* The sound request this routine makes, kept so a host vector can see
+ * that it asked once and with what. */
+struct sis_2b50_call sis_chase_sound;
+
+/* $1815A, tagged for tools/audit.py (FUN_0001815a).
+ *
+ * A LOOP AND NOT A CHAIN OF CALLS. $1821E branches back to $18162,
+ * which re-reads sis_chasecur, so reaching a waypoint consumes it and
+ * asks the same question of the next one. A script whose every
+ * remaining waypoint is within reach is walked to its end in one call,
+ * and each one that is reached asks for its own sound.
+ *
+ * THE DISTANCE TEST IS UNSIGNED AND IT IS `>=`. $181D0 and $181D6 are
+ * `cmp.w` against $20 followed by `bls`, which branches when $20 is
+ * lower or SAME, so a marble exactly $20 away on either axis is still
+ * steering rather than arriving.
+ *
+ * THE WAYPOINT IS A TILE AND THE MARBLE IS NOT. $18178's `asl.l #$13`
+ * puts the tile in the same units as the position, and $1817E's
+ * $40000 is half a tile: the target is the tile's MIDDLE.
+ *
+ * divs_w AND NOT `/`, FOR THE LIBCALL AND NOT THE OVERFLOW. $18242 and
+ * $18248 divide a 32-bit distance by a 16-bit magnitude, and on the
+ * 68010 a quotient too large for sixteen bits leaves the DESTINATION
+ * alone. That cannot happen here: the magnitude is at least the larger
+ * axis, and each distance is under that axis plus one shifted back up
+ * by twelve, so no quotient reaches $1000 by much and none reaches
+ * $8000. A teeth run swapped in a plain `/` and every group passed.
+ *
+ * It stays divs_w anyway, for the reason that does bite: `/` on a
+ * 32-bit dividend compiles to __divsi3, which `make audit` fails on and
+ * which costs about 200 cycles a call. */
+void sis_roll_chase(struct sis_player_rec *rec)
+{
+    for (;;) {
+        const struct sis_chase_step *step = sis_chasecur;
+        int32_t dx;
+        int32_t dy;
+        int32_t speed_long;
+        uint16_t adx;
+        uint16_t ady;
+
+        if (step->tile_x == 0) {
+            return;
+        }
+
+        dx = (int32_t)((uint32_t)(int32_t)step->tile_x << 19)
+             - (int32_t)rec->pos_x.all + 0x40000;
+        dy = (int32_t)((uint32_t)(int32_t)step->tile_y << 19)
+             - (int32_t)rec->pos_y.all + 0x40000;
+        speed_long = (int32_t)((uint32_t)(int32_t)step->speed << 16);
+
+        adx = (uint16_t)(absl_l((uint32_t)dx) >> 12);
+        ady = (uint16_t)(absl_l((uint32_t)dy) >> 12);
+
+        if (adx >= 0x20u || ady >= 0x20u) {
+            int16_t speed;
+            int16_t nx;
+            int16_t ny;
+            uint16_t mag;
+
+            /* THE MAGNITUDE IS UNSIGNED THROUGHOUT. $18228 is `lsr.w`
+             * and $1822A `mulu.w`, and $18222's compare is `bls`: the
+             * larger axis plus three eighths of the smaller, which is
+             * the same cheap hypotenuse sis_speed_limit takes. */
+            if (adx <= ady) {
+                mag = (uint16_t)(ady + (uint16_t)((uint16_t)(adx >> 3) * 3u));
+            } else {
+                mag = (uint16_t)(adx + (uint16_t)((uint16_t)(ady >> 3) * 3u));
+            }
+
+            /* THE ZERO ARM CANNOT BE REACHED, and it is kept because
+             * $1823C is the ROM's. Both axes are absolute and the gate
+             * above needs one of them at $20 or more, and the magnitude
+             * is the larger of the two plus something, so it is at
+             * least $20 whenever this is reached at all. A teeth run
+             * replaced the arm's answer and every group passed; the
+             * mutation was dropped as unreachable rather than left
+             * looking uncaught. */
+            if (mag == 0u) {
+                nx = 0;
+                ny = 0;
+            } else {
+                nx = divs_w(dx, (int16_t)mag);
+                ny = divs_w(dy, (int16_t)mag);
+            }
+
+            /* CLOSE IN, THE SCRIPT'S OWN SPEED IS DROPPED. $18258
+             * replaces the whole long with $C000, which the shift below
+             * then reads as $C0. */
+            if (mag < 0x40u) {
+                speed_long = 0xC000;
+            }
+            speed = (int16_t)(speed_long >> 8);
+
+            rec->vel_x.all = (uint32_t)
+                ((int32_t)rec->vel_x.all
+                 + (((muls_w(speed, nx) >> 4) - (int32_t)rec->vel_x.all) >> 3));
+            rec->vel_y.all = (uint32_t)
+                ((int32_t)rec->vel_y.all
+                 + (((muls_w(speed, ny) >> 4) - (int32_t)rec->vel_y.all) >> 3));
+
+            if (rec->support_state != 0) {
+                int32_t pull = (int32_t)rec->unk_08.all - 0x6000;
+
+                if (pull < -0x50000) {
+                    pull = -0x50000;
+                }
+                rec->unk_08.all = (uint32_t)pull;
+            }
+
+            sis_speed_step(rec);
+            return;
+        }
+
+        /* THE WAYPOINT IS REACHED. Its sound is asked for first, unless
+         * the byte is negative, and only then does the cursor move. */
+        if (step->sound >= 0) {
+            bios_stage_sound(&sis_chase_sound,
+                             at_u32(SIS_CHASESOUND_ADDR
+                                    + (uint32_t)((uint16_t)
+                                        (int16_t)((int16_t)step->sound << 2))),
+                             0x3400u, 0x5Au);
+        }
+
+        step++;
+        if (step->tile_x == 0) {
+            sis_chasetimer = 1;
+            rec->unk_6E = 0xFF;
+        }
+        sis_chasecur = (struct sis_chase_step *)step;
+    }
+}
+
 /* THE TEN CLASSES THE TRACKBALL STEERS. $17FA8 through $17FF2 test them
  * one at a time, in this order, and a miss falls through to the pull
  * arm. Nine are a run with a hole in it: $2D through $31 and $38
@@ -179,7 +315,7 @@ void sis_roll_accel(struct sis_player_rec *rec)
     }
 
     if (sis_master == 1) {
-        sis_rom_1815a(rec);
+        sis_roll_chase(rec);
         return;
     }
 

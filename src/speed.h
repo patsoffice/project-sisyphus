@@ -8,6 +8,8 @@
 
 #include <stdint.h>
 
+#include "romabi.h"
+
 struct sis_player_rec;
 
 /* $261BC. Clamp a record's velocity pair to `cap`, and for a player slot
@@ -17,6 +19,24 @@ void sis_speed_limit(struct sis_player_rec *rec, uint32_t cap);
 /* $26196. Pick the cap from the record's mode and apply it: mode 0 gets
  * the lower of the two literal limits, every other mode the higher. */
 void sis_speed_step(struct sis_player_rec *rec);
+
+/* One waypoint of the attract chase script, which sis_chasecur points
+ * at. The map names the four bytes; what this adds is that all four are
+ * SIGNED, which $1816E, $18184, $1819C and $181DA each read with an
+ * `ext.w` or a `blt`. */
+struct sis_chase_step {
+    int8_t tile_x;  /* +$0  a zero here ends the script */
+    int8_t tile_y;  /* +$1 */
+    int8_t speed;   /* +$2  scaled up by 256 before it is used */
+    int8_t sound;   /* +$3  an index, or negative for no sound */
+};
+
+SIS_CT_ASSERT(sizeof(struct sis_chase_step) == 4);
+
+/* Steer one marble along that script, which is what drives attract.
+ * Reaching a waypoint asks for its sound and advances the cursor; the
+ * last one sets sis_chasetimer. Ends in sis_speed_step. */
+void sis_roll_chase(struct sis_player_rec *rec);
 
 /* Advance one marble's velocity for this frame: the attract chaser, the
  * trackball, or the pull that takes over when neither is steering it.

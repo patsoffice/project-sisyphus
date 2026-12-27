@@ -48,6 +48,7 @@ const MODE = 0x400390;
 const TWOP = 0x400396;
 const OUTA = 0x4006AA;
 const OUTB = 0x4006A8;
+const SCRIPT = 0x401F00;
 
 let vectors = 0;
 
@@ -148,17 +149,54 @@ want(h::rd32(m, SLOT + 4), 0, "j0 nor on the second axis");
 vectors += 1;
 print("j0 ok");
 
-// J1: attract mode hands the slot to $1815A and ends there, so
-// the dampener is never reached and the drop never applied.
+// J1: attract mode hands the slot to the chaser and ends there, so
+// nothing this routine does itself is reached.
+//
+// THE CHASER IS NO LONGER STEPPED OVER, because it is no longer
+// entered at Atari's address: $1815A is substituted and this routine
+// calls the port directly. The step-over that was here waited for a
+// call that is not coming, let the whole routine run, and faulted on
+// the trap, which reads like the routine going wrong.
+//
+// SO THE SCRIPT IS STAGED INSTEAD, in two halves. An empty one returns
+// at once and leaves everything alone, which rules out BOTH of this
+// routine's own arms: the slot's class is 0, which steers, and its
+// support state is 1, which would drop.
 stage(m, SLOT, 5, 7);
 h::poke16(m, MODE, 1);
 h::poke8(m, SLOT + 0x36, 1);
-start(m, SLOT);
-let a1 = step_over(m, 0x1815A);
-want(a1, SLOT, "j1 the chaser gets the slot");
-finish(m, "j1");
+h::poke8(m, SCRIPT, 0);
+h::poke8(m, SCRIPT + 1, 0);
+h::poke32(m, 0x400446, SCRIPT);
+h::plant(m, 0x401280, 0x17F66, "j1", 200000, [SLOT]);
 want(h::rd32(m, SLOT), 0, "j1 attract mode drives nothing else");
 want(h::rd32(m, SLOT + 8), 0, "j1 and skips the drop");
+
+// And a far waypoint, which the chaser steers toward. An empty script
+// cannot tell a call from no call, so this is the half that witnesses
+// one: the velocity moves, and it does NOT move by $9A0, which is what
+// this routine's own steer arm would have written from the same slot.
+stage(m, SLOT, 5, 7);
+h::poke16(m, MODE, 1);
+h::poke8(m, SLOT + 0x36, 1);
+h::poke8(m, SCRIPT, 9);
+h::poke8(m, SCRIPT + 1, 9);
+h::poke8(m, SCRIPT + 2, 8);
+h::poke8(m, SCRIPT + 3, 0x80);
+h::poke8(m, SCRIPT + 4, 0);
+h::poke8(m, SCRIPT + 5, 0);
+h::poke32(m, 0x400446, SCRIPT);
+h::plant(m, 0x401280, 0x17F66, "j1b", 200000, [SLOT]);
+if h::rd32(m, SLOT) == 0 {
+    throw "j1: the chaser was not called: a waypoint nine tiles away " +
+        "is a chase and a chase moves the first velocity long";
+}
+if s32(h::rd32(m, SLOT)) == 9 * 0x160 {
+    throw "j1: the first velocity long moved by $9A0, which is this " +
+        "routine's own trackball arm and not the chaser";
+}
+want(h::rd32(m, 0x400446), SCRIPT, "j1 a chase does not advance the " +
+    "cursor");
 vectors += 1;
 print("j1 ok");
 

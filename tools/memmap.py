@@ -1055,6 +1055,22 @@ CELLS = [
         "bit of the index.",
     ),
     (
+        "sis_chasesound",
+        0x242AA,
+        28,
+        ROM,
+        "The seven sound scripts $1815A asks for when the chase reaches "
+        "a waypoint: $022BB2, $022BEE, $022C1E, $022C4E, $022C8A, "
+        "$022CBA and $022CEA. Named by $181F0's `movea.l #0x242aa,A0` "
+        "and indexed by the waypoint's fourth byte, shifted left two at "
+        "$181EE, so the entries are LONGS.\n"
+        "BOTH ENDS ARE PINNED BY A NEIGHBOR AND NOT BY A COUNT. "
+        "sis_spawnattr1 runs $24292 for 24 bytes and so ends exactly "
+        "here, and sis_lvl3_word2 begins exactly where this stops: the "
+        "seven are what fits between two cells this map already had, "
+        "which is why 28 is a measurement rather than a guess.",
+    ),
+    (
         "sis_lvl3_word2",
         0x242C6,
         0x30,
@@ -3850,6 +3866,8 @@ CELL_VARS = {
     # $262DA tests it against $FF rather than against -1.
     "sis_respawn_attr": ("u8",),
     "sis_lvlrec": ("ptr", "struct sis_level_header"),
+    "sis_chasecur": ("ptr", "struct sis_chase_step"),
+    "sis_chasetimer": ("u16",),
     # A CURSOR INTO A RECORD, so the pointee is the emitted word and not
     # a struct: $264AA writes three bare words per entry through it and
     # the triple has no declared type yet.
@@ -4423,6 +4441,15 @@ NO_ROW = {
     "src/mobrec.h carries the extent evidence",
     "sis_oridesc": "INNER: one of the four segment descriptors at a slot's "
     "+$A4, pinned by sis_player_rec's own offsetof assert on ori",
+    "sis_chase_step": (
+        "THE SCRIPT IS IN ROM AND THE CURSOR IS THE ONLY HANDLE ON IT. "
+        "sis_chasecur holds a long pointing at the current waypoint, and "
+        "$1815A advances that long rather than indexing a base, so there "
+        "is no cell for the array: a RECORDS row would have to name one "
+        "script and the cursor walks whichever one attract started. "
+        "sis_chasecur's CELL_VARS entry carries the type, which is what "
+        "binds the layout to something this map does name."
+    ),
     "sis_spawn_rec": (
         "NO SINGLE CELL HOLDS THESE. The records sit in cartridge ROM at "
         "addresses the six-long directory at $1DEC0 supplies, one list "

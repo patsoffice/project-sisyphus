@@ -140,13 +140,6 @@ static inline void sis_rom_160d4(int32_t rec)
  * its own right rather than a permanent frontier entry; porting it
  * would turn $12D46's one new entry into none. Left here because
  * $12D46 is what was asked for. */
-/* $1815A: the attract chaser, which steers a marble toward whatever it
- * is chasing. One long, the record. */
-static inline void sis_rom_1815a(struct sis_player_rec *rec)
-{
-    SIS_ROM_FN(0x1815Au, void (*)(struct sis_player_rec *))(rec);
-}
-
 /* $180BE: fills sis_effortpair for a single-slot game. No arguments and
  * no answer: the pair in work RAM is the whole of its effect. */
 static inline void sis_rom_180be(void)
@@ -218,7 +211,6 @@ struct sis_player_rec;
  * callees with identical state. */
 void sis_rom_23c(int32_t sound);
 void sis_rom_160d4(int32_t rec);
-void sis_rom_1815a(struct sis_player_rec *rec);
 void sis_rom_180be(void);
 void sis_rom_17346(int32_t from, int32_t to);
 int32_t sis_rom_12d6e(void);

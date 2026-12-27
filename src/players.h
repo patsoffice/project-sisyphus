@@ -223,9 +223,14 @@ struct sis_player_rec {
      * this byte.
      *
      * WHAT EITHER ONE MEANS IS STILL UNKNOWN, and naming them would be
-     * guessing: both writers of +$6E store $FF ($25AFA and $137F8), so
-     * no other value has been seen in either byte and nothing has been
-     * found that reads them. */
+     * guessing: all THREE writers of +$6E store $FF ($25AFA, $137F8 and
+     * $18212), so no other value has been seen in either byte and
+     * nothing has been found that reads them.
+     *
+     * THE THIRD WRITER IS WHAT $1815A DOES WHEN THE CHASE SCRIPT RUNS
+     * OUT, which is the one place the stamp has a story attached: the
+     * same instruction run sets sis_chasetimer to 1. That says when it
+     * is written, not what it means, so the name stays. */
     uint8_t unk_6D;          /* +$6D */
     /* THREE BYTES, NOT AN ARRAY OF FOUR. This was `def_cur[4]`, and
      * the array is the one shape in this struct the ROM does not
@@ -233,7 +238,7 @@ struct sis_player_rec {
      * stores of $FF, at +$71, +$70 and +$6E, and nothing touches +$6F
      * or indexes the run. Three stores grouped into an array is a
      * guess about what they have in common. */
-    uint8_t unk_6E;          /* +$6E  $25AFA stores $FF */
+    uint8_t unk_6E;          /* +$6E  three writers, all storing $FF */
     uint8_t res_6F[1];       /* +$6F  never touched */
     /* +$70. THE MARBLE COLOR PULSE CURSOR, and $FF IS OFF rather than a
      * step. $26BEE reads it, turns it into a word index with `asr.l #2`

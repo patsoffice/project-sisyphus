@@ -3302,7 +3302,7 @@ fn routines(AT, LEN) {
         // in both, so the sequences line up.
         "name": "1815A",
         "control": 0x1815A,
-        "watch": "sis_1815a",
+        "watch": "sis_roll_chase",
         "nargs": 1,
         "inputs": [[AT.sis_chasecur, 4]],
         /* the velocity pair the steering writes */
