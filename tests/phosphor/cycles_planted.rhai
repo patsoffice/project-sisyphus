@@ -176,6 +176,19 @@ let rows = [
         // legs: that routine's own levels contribute nothing here, which
         // is why its substitution moved this row by less than $262B2's
         // did.
+        // $251DE, the player supervisor. Planted for the same reason
+        // as $15E24 below: attract has no players to supervise, so
+        // ab_cycles has nothing to pair.
+        // 42,000 CYCLES IS NOT THIS ROUTINE. $253EC runs on every live
+        // slot and is Atari's still, so both legs spend nearly all of
+        // this figure in the same code and 0.99x says the walk around
+        // it is a wash rather than that the port is fast. What the row
+        // can still catch is a software divide or a multiply where the
+        // ROM has neither.
+        "name": "251DE", "at": 0x251DE, "shim": "rom3_251de",
+        "from": 400, "args": [],
+    },
+    #{
         // $15E24, the chase's mode chooser. PLANTED BECAUSE ATTRACT
         // NEVER ENTERS IT: $15DB6 reaches it only once a marble has a
         // player to chase, so ab_cycles has no pair of calls to put

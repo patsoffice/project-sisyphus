@@ -192,6 +192,27 @@ static inline void sis_rom_15db6(int32_t rec)
     SIS_ROM_FN(0x15DB6u, void (*)(int32_t))(rec);
 }
 
+/* $1BBAA, which $251DE runs before its walk. 222 bytes, no
+ * arguments. */
+static inline void sis_rom_1bbaa(void)
+{
+    SIS_ROM_FN(0x1BBAAu, void (*)(void))();
+}
+
+/* $2822E, which $251DE calls when a slot's clock has passed 400. No
+ * arguments. */
+static inline void sis_rom_2822e(void)
+{
+    SIS_ROM_FN(0x2822Eu, void (*)(void))();
+}
+
+/* $253EC, which $251DE runs on every live slot before deciding what to
+ * do with it. One record long. */
+static inline void sis_rom_253ec(int32_t rec)
+{
+    SIS_ROM_FN(0x253ECu, void (*)(int32_t))(rec);
+}
+
 /* $1605C, the mode dispatcher $15E24 runs once it has written the
  * mode and the speed. 82 bytes, one record long. */
 static inline void sis_rom_1605c(int32_t rec)
@@ -417,6 +438,9 @@ void sis_rom_14e(void);
 void sis_rom_21e(int32_t index, int32_t value);
 void sis_rom_1b4(int32_t rank, uint32_t rec);
 void sis_rom_16f6c(void);
+void sis_rom_1bbaa(void);
+void sis_rom_2822e(void);
+void sis_rom_253ec(int32_t rec);
 void sis_rom_1605c(int32_t rec);
 void sis_rom_15db6(int32_t rec);
 void sis_rom_286b0(uint32_t table, int32_t col, int32_t row,

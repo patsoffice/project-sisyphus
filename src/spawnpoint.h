@@ -13,4 +13,9 @@ struct sis_player_rec;
  * the slot being placed. */
 void sis_respawn_pick(const struct sis_player_rec *rec);
 
+/* $251DE. Walk the live slots once a frame: tally the idle and the
+ * finished, put back whichever has fallen off the screen, and set the
+ * master word to 3 when the tallies say the game is over. */
+void sis_players_watch(void);
+
 #endif /* SISYPHUS_SPAWNPOINT_H */

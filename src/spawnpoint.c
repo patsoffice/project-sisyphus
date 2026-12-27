@@ -15,6 +15,9 @@
 #include "proximity.h"
 #include "recmap.h"
 #include "screenpos.h"
+#include "romcall.h"  /* $1BBAA, $2822E and $253EC, all still Atari's */
+#include "score.h"    /* sis_award, $251DE's last call */
+#include "sndcue.h"   /* sis_sound_request, the fall's own cue */
 
 /* The screen row a spawn point would put a marble on, which is the whole
  * of what the search ranks by.
@@ -264,4 +267,115 @@ void sis_respawn_pick(const struct sis_player_rec *rec)
             sis_respawn_attr = fb_attr;
         }
     }
+}
+
+/* $251DE, tagged for tools/audit.py (FUN_000251de).
+ *
+ * THE PLAYER SUPERVISOR, once a frame from $10FD4. It walks the live
+ * slots, tallies the idle and the finished, puts back any that have
+ * fallen off the screen, and decides from the two tallies whether the
+ * game is over.
+ *
+ * THREE TALLIES AND ONLY TWO ARE READ. One counts a status of 0 or 2,
+ * the other a status of 3, and the third is the walk's own index. A slot
+ * that falls through every test is counted by neither of the first two,
+ * which is why they cannot be derived from each other.
+ *
+ * WHAT A FALLEN MARBLE IS: THE SCREEN ROW, not the height. $25246 reads
+ * the first trail entry's row word, and the test is not a window
+ * however much it reads like one. The slot comes back when the row is
+ * past $EC and the level is NOT 4, or when the row is above -8 and the
+ * level IS 4: at level 4 a marble leaves through the TOP. A row of $100
+ * on level 4 is left alone, and a row of 0 is left alone everywhere.
+ *
+ * AND ONLY WITH TWO PLAYERS. $2523E takes the respawn path no further
+ * when the slot count is anything but 2, so a single player's fall is
+ * somebody else's business.
+ *
+ * THE TIMER PAYS FIVE SECONDS FOR THE FALL and floors at one rather
+ * than going negative: $25332 writes 1 and clears the tenths and sixths
+ * with it, so the clock restarts from a whole second.
+ *
+ * THE GAME-OVER WORD HAS TWO PATHS AND THE SECOND NEEDS BOTH TALLIES.
+ * The master word becomes 3 when the finished tally equals the slot
+ * count, or when it is NON-ZERO and the idle tally is one less than the
+ * count. Two idle slots and no finished one write nothing at all: the
+ * `tst.b` at $25390 sits between the two tests and reads as part of the
+ * first. A master word of 1 is left alone either way.
+ *
+ * $25246 AND $25260 MASK THE ROW WITH $FFFF BEFORE COMPARING IT. The
+ * mask is a whole word wide and changes nothing; it is not written
+ * here, and no vector could see it if it were. */
+void sis_players_watch(void)
+{
+    const int16_t count = (int16_t)sis_nslots;
+    struct sis_player_rec *p = &sis_slots[0];
+    int8_t idle = 0;
+    int8_t done = 0;
+    int8_t i;
+
+    sis_rom_1bbaa();
+
+    /* $25372 advances the pointer; the $E2 stride makes an index cost a
+     * multiply every iteration. */
+    for (i = 0; (int16_t)i != count; i = (int8_t)(i + 1), p++) {
+        if (p->status == 0u) {
+            idle = (int8_t)(idle + 1);
+            continue;
+        }
+
+        if (p->timer.secs > 400)
+            sis_rom_2822e();
+        sis_rom_253ec((int32_t)SIS_OFF(p));
+
+        if (p->status == 2u) {
+            idle = (int8_t)(idle + 1);
+        } else if (p->status == 3u) {
+            done = (int8_t)(done + 1);
+        } else {
+            const int16_t row = p->trail[0].w.row;
+
+            if (count == 2
+                && ((row > 0xEC && sis_level != 4u)
+                    || (row < -8 && sis_level == 4u))
+                && p->support_state != 2u
+                && (p->mode == 0u || p->mode == 1u || p->mode == 5u)) {
+                sis_respawn_pick(p);
+                p->pos_x.all = sis_respawn_x << 16;
+                p->pos_y.all = sis_respawn_y << 16;
+                sis_tile_y = 0xFFFFu;
+                sis_tile_x = 0xFFFFu;
+                sis_query_point(p);
+                p->ground.all = sis_ground(0);
+                p->region = sis_respawn_attr;
+                p->unk_08.all = 0;
+                p->vel_y.all = 0;
+                p->vel_x.all = 0;
+                p->countdown = 0;
+                p->drag = 0;
+                p->support_state = 0;
+                p->cls = 0;
+                p->trail[2].all = 0;
+                p->trail[1].all = 0;
+                sis_screen_track(p, 0);
+                p->timer.secs = (int16_t)(p->timer.secs - 5);
+                if (p->timer.secs < 0) {
+                    p->timer.secs = 1;
+                    p->timer.tenths = 0;
+                    p->timer.sixths = 0;
+                }
+                (void)sis_sound_request(0x3C);
+                p->script_5A = 0;
+                p->mode = 4;
+                p->losses = (uint16_t)(p->losses + 1);
+                p->countdown = 0x65;
+                sis_award(p, 0x0F);
+            }
+        }
+    }
+
+    if (((int16_t)done == count
+         || (done != 0 && (int32_t)(int16_t)idle == (int32_t)count - 1))
+        && sis_master != 1u)
+        sis_master = 3;
 }

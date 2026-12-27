@@ -53,6 +53,32 @@
 
 import "mach" as h;
 
+// THE PATCHED SET, SINCE $251DE IS SUBSTITUTED. On the stock set every
+// assertion below would be about Atari's code and this script would
+// compare it with itself.
+let m = open_lenient("marblemadness", "build/romset-mod");
+m.load_elf("build/rom3.elf");
+
+// SIX OF THE CALLEES ARE PORTS AND ARE STOPPED AT BY SYMBOL. $17934,
+// $1BAB2, $1CC62, $1B9CC, $158AC and $285B0 were all substituted before
+// this routine was, so sis_players_watch calls them as C functions and
+// their ROM entries are never reached: stepping over the addresses
+// would wait for calls that no longer happen. The arguments are still
+// on the stack, this ABI passing them there, so pop_over reads them the
+// same way. $1BBAA, $2822E and $253EC are Atari's still and keep their
+// addresses.
+let SYM_PICK = m.address(0, "sis_respawn_pick");
+let SYM_QUERY = m.address(0, "sis_query_point");
+let SYM_GROUND = m.address(0, "sis_ground");
+let SYM_TRACK = m.address(0, "sis_screen_track");
+let SYM_SOUND = m.address(0, "sis_sound_request");
+let SYM_AWARD = m.address(0, "sis_award");
+if SYM_PICK == () || SYM_QUERY == () || SYM_GROUND == ()
+   || SYM_TRACK == () || SYM_SOUND == () || SYM_AWARD == () {
+    throw "251de: a ported callee did not resolve, so the respawn arm " +
+        "would read as no calls at all";
+}
+
 const P0 = 0x400018;
 const P1 = 0x4000FA;
 const NPLAY = 0x400396;
@@ -167,7 +193,7 @@ print("j2 ok");
 // witness.
 stage(m, 1, 0x100, 3, 0, 2, 1, 0);
 pop_over(m, 0x253EC, 1);
-let r3 = pop_over(m, 0x17934, 1);
+let r3 = pop_over(m, SYM_PICK, 1);
 want(r3[0], P0, "j3 a word past $EC respawns off level 4");
 
 // And a word of 0 is skipped at that same level, which is what
@@ -190,7 +216,7 @@ m.run_until(0, 0x400160, 200000);
 h::check_clean(m, "j4 level 4 skips a word past $EC");
 stage(m, 1, 0xFFF0, 3, 0, 2, 4, 0);
 pop_over(m, 0x253EC, 1);
-let r4 = pop_over(m, 0x17934, 1);
+let r4 = pop_over(m, SYM_PICK, 1);
 want(r4[0], P0, "j4 and takes one below -8 instead");
 vectors += 1;
 print("j4 ok");
@@ -203,16 +229,16 @@ h::poke16(m, P0 + 0x6A, 3);
 h::poke8(m, P0 + 0x6C, 0x5A);
 h::poke8(m, P0 + 0x6E, 0x5A);
 pop_over(m, 0x253EC, 1);
-pop_over(m, 0x17934, 1);
-pop_over(m, 0x1BAB2, 1);
-pop_over(m, 0x1CC62, 1);
-pop_over(m, 0x1B9CC, 2);
-let snd = pop_over(m, 0x158AC, 1);
+pop_over(m, SYM_PICK, 1);
+pop_over(m, SYM_QUERY, 1);
+pop_over(m, SYM_GROUND, 1);
+pop_over(m, SYM_TRACK, 2);
+let snd = pop_over(m, SYM_SOUND, 1);
 want(snd[0], 0x3C, "j5 the respawn rings sound $3C");
 want(h::rd16(m, P0 + 0x6A), 1, "j5 a score under 5 floors at 1");
 want(h::rd16(m, P0 + 0x6C) / 0x100, 0, "j5 and +0x6C is cleared");
 want(h::rd16(m, P0 + 0x6E) / 0x100, 0, "j5 and +0x6E with it");
-let aw = pop_over(m, 0x285B0, 2);
+let aw = pop_over(m, SYM_AWARD, 2);
 want(aw[0], P0, "j5 the award gets the slot");
 want(aw[1], 0x0F, "j5 and an index of $F");
 want(h::rd16(m, P0 + 0x1A) / 0x100, 4, "j5 the slot ends in state 4");
@@ -239,5 +265,196 @@ h::check_clean(m, "j7");
 want(h::rd16(m, STATE), 1, "j7 a state word of 1 is left alone");
 vectors += 1;
 print("j7 ok");
+
+// J8 TO J17 EXIST BECAUSE OF A TEETH RUN. Everything above witnesses
+// WHICH CALLEE IS REACHED WITH WHAT, and that turns out to say very
+// little about the walk: sixteen deliberate breakages passed it,
+// including the row threshold off by one in either direction, the row
+// read unsigned, the slot-count gate removed, the settle test removed,
+// mode 5 dropped, the respawn position unshifted or swapped, the tile
+// cells cleared rather than set, the timer paying four instead of five,
+// and the game-over test losing its second tally. These arms assert the
+// state the walk leaves and the calls it does NOT make.
+
+// Did a run reach `stop` before it reached the trap? The trap is where
+// a finished walk lands, so a pc of `stop` means the call happened and
+// a pc of $400160 means it did not.
+//
+// $253EC IS STEPPED OVER ON THE WAY, and it has to be: it divides by
+// something in the slot and a fixture slot of mostly zeros takes a
+// zero-divide trap inside it. The arms below stage status 1, which is
+// the one status that reaches it and then carries on.
+fn reached(m, stop) {
+    loop {
+        m.run_until(0, [stop, 0x253EC, 0x400160], 200000);
+        let at = m.pc(0);
+        if at == stop { return true; }
+        if at == 0x400160 { return false; }
+        pop_here(m);
+    }
+}
+
+// J8: THE DEADMAN THRESHOLD IS AN INEQUALITY. $190 exactly does not
+// take it and $191 does, which J6 above cannot tell apart.
+stage(m, 1, 0, 1, 0, 2, 1, 0);
+h::poke16(m, P0 + 0x6A, 0x190);
+if reached(m, 0x2822E) {
+    throw "j8: a clock of exactly $190 took the deadman";
+}
+stage(m, 1, 0, 1, 0, 2, 1, 0);
+h::poke16(m, P0 + 0x6A, 0x191);
+m.run_until(0, [0x2822E, 0x253EC, 0x400160], 200000);
+if m.pc(0) != 0x2822E {
+    throw "j8: a clock of $191 did not take the deadman first";
+}
+vectors += 2;
+print("j8 ok");
+
+// J9: AN IDLE SLOT IS NOT HANDED TO $253EC AT ALL. J0 runs two of them
+// to the end without looking, so a walk that called it for every slot
+// passed.
+stage(m, 0, 0, 0, 0, 2, 1, 0);
+if reached(m, 0x253EC) {
+    throw "j9: an idle slot was handed to $253EC";
+}
+vectors += 1;
+print("j9 ok");
+
+// J10: THE RESPAWN NEEDS EXACTLY TWO SLOTS. One player with a fallen
+// marble is left where it is.
+stage(m, 1, 0x100, 0, 0, 1, 1, 0);
+if reached(m, SYM_PICK) {
+    throw "j10: a single player's fall respawned";
+}
+vectors += 1;
+print("j10 ok");
+
+// J11: THE ROW THRESHOLD, ON BOTH SIDES OF ITSELF. $EC is skipped and
+// $ED is taken, off level 4.
+stage(m, 1, 0xEC, 3, 0, 2, 1, 0);
+if reached(m, SYM_PICK) {
+    throw "j11: a row of exactly $EC respawned";
+}
+stage(m, 1, 0xED, 3, 0, 2, 1, 0);
+if !reached(m, SYM_PICK) {
+    throw "j11: a row of $ED did not respawn";
+}
+vectors += 2;
+print("j11 ok");
+
+// J12: the same on level 4's own side. -8 is skipped and -9 is taken.
+stage(m, 1, 0xFFF8, 3, 0, 2, 4, 0);
+if reached(m, SYM_PICK) {
+    throw "j12: a row of exactly -8 respawned at level 4";
+}
+stage(m, 1, 0xFFF7, 3, 0, 2, 4, 0);
+if !reached(m, SYM_PICK) {
+    throw "j12: a row of -9 did not respawn at level 4";
+}
+vectors += 2;
+print("j12 ok");
+
+// J13: AND THE ROW IS SIGNED. $FFF0 off level 4 is -16, which is not
+// past $EC; read as an unsigned 65520 it would respawn every frame.
+stage(m, 1, 0xFFF0, 3, 0, 2, 1, 0);
+if reached(m, SYM_PICK) {
+    throw "j13: a negative row respawned off level 4";
+}
+vectors += 1;
+print("j13 ok");
+
+// J14: a settled slot stays put however far it has fallen, and mode 5
+// is one of the three that do not.
+stage(m, 1, 0x100, 3, 0, 2, 1, 0);
+h::poke8(m, P0 + 0x36, 2);
+if reached(m, SYM_PICK) {
+    throw "j14: a settled slot respawned";
+}
+stage(m, 1, 0x100, 3, 0, 2, 1, 0);
+h::poke8(m, P0 + 0x1A, 5);
+if !reached(m, SYM_PICK) {
+    throw "j14: a slot in mode 5 did not respawn";
+}
+stage(m, 1, 0x100, 3, 0, 2, 1, 0);
+h::poke8(m, P0 + 0x1A, 3);
+if reached(m, SYM_PICK) {
+    throw "j14: a slot in mode 3 respawned";
+}
+vectors += 3;
+print("j14 ok");
+
+// J15: WHAT THE RESPAWN WRITES INTO THE SLOT. The two search cells go
+// in shifted left sixteen and in their own order, the tile pair is set
+// to $FFFF rather than cleared, the region comes from the search, the
+// three velocity longs and the two trail entries are cleared, and the
+// loss is counted. Every callee is stepped over so none of them can be
+// what wrote these.
+stage(m, 1, 0x100, 3, 0, 2, 1, 0);
+h::poke32(m, 0x400462, 0x11);
+h::poke32(m, 0x400466, 0x22);
+h::poke8(m, 0x400472, 0x33);
+h::poke16(m, 0x400696, 0);
+h::poke16(m, 0x400698, 0);
+h::poke32(m, P0 + 0x00, 0x5A5A5A5A);
+h::poke32(m, P0 + 0x04, 0x5A5A5A5A);
+h::poke32(m, P0 + 0x08, 0x5A5A5A5A);
+h::poke32(m, P0 + 0x22, 0x5A5A5A5A);
+h::poke32(m, P0 + 0x26, 0x5A5A5A5A);
+h::poke16(m, P0 + 0xD2, 7);
+h::poke16(m, P0 + 0x6A, 20);
+pop_over(m, 0x253EC, 1);
+pop_over(m, SYM_PICK, 1);
+pop_over(m, SYM_QUERY, 1);
+pop_over(m, SYM_GROUND, 1);
+pop_over(m, SYM_TRACK, 2);
+pop_over(m, SYM_SOUND, 1);
+pop_over(m, SYM_AWARD, 2);
+pop_over(m, 0x253EC, 1);
+m.run_until(0, [0x400160], 200000);
+h::check_clean(m, "j15");
+want(h::rd32(m, P0 + 0x0C), 0x110000, "j15 the respawn x shifts up a word");
+want(h::rd32(m, P0 + 0x10), 0x220000, "j15 and the y with it");
+want(h::rd16(m, P0 + 0x1B) / 0x100, 0x33, "j15 the region comes from the search");
+want(h::rd16(m, 0x400696), 0xFFFF, "j15 the tile x is set, not cleared");
+want(h::rd16(m, 0x400698), 0xFFFF, "j15 and the tile y with it");
+want(h::rd32(m, P0 + 0x00), 0, "j15 the first velocity long is cleared");
+want(h::rd32(m, P0 + 0x04), 0, "j15 the second");
+want(h::rd32(m, P0 + 0x08), 0, "j15 the third");
+want(h::rd32(m, P0 + 0x22), 0, "j15 the second trail entry");
+want(h::rd32(m, P0 + 0x26), 0, "j15 the third");
+want(h::rd16(m, P0 + 0xD2), 8, "j15 the loss is counted");
+want(h::rd16(m, P0 + 0x6A), 15, "j15 and the clock pays five");
+vectors += 12;
+print("j15 ok");
+
+// J16: the clock floor fires BELOW zero and not at it. Five exactly
+// leaves zero standing.
+stage(m, 1, 0x100, 3, 0, 2, 1, 0);
+h::poke16(m, P0 + 0x6A, 5);
+pop_over(m, 0x253EC, 1);
+pop_over(m, SYM_PICK, 1);
+pop_over(m, SYM_QUERY, 1);
+pop_over(m, SYM_GROUND, 1);
+pop_over(m, SYM_TRACK, 2);
+pop_over(m, SYM_SOUND, 1);
+pop_over(m, SYM_AWARD, 2);
+pop_over(m, 0x253EC, 1);
+m.run_until(0, [0x400160], 200000);
+want(h::rd16(m, P0 + 0x6A), 0, "j16 a clock of five lands on zero");
+vectors += 1;
+print("j16 ok");
+
+// J17: THE GAME-OVER WORD NEEDS BOTH TALLIES. One idle slot and one
+// that falls through every test leaves the idle tally at one, which is
+// the slot count less one - and the word stays put, because the
+// finished tally is zero.
+stage(m, 0, 0, 1, 0, 2, 1, 0);
+pop_over(m, 0x253EC, 1);
+m.run_until(0, [0x400160], 200000);
+h::check_clean(m, "j17");
+want(h::rd16(m, STATE), 0,
+     "j17 an idle tally of count less one cannot end it alone");
+vectors += 1;
+print("j17 ok");
 
 print("diff_251de: " + vectors + " vectors ok");

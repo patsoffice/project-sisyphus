@@ -1002,6 +1002,27 @@ let rows = [
         "density": "ab_sub declares only +$00 and +$04",
     },
     #{
+        // $251DE, the player supervisor, once a frame from $10FD4.
+        // ATTRACT HAS NO PLAYERS, so the walk there runs over a slot
+        // count of zero and this row is a recorded game.
+        "name": "251DE",
+        "at": 0x251DE,
+        "port": "sis_players_watch",
+        "nargs": 0,
+        "movie": "all_levels",
+        "from": 200,
+        // TWO, AND ASKING FOR MORE WOULD NOT GET THEM. The routine runs
+        // once a frame and costs 42,000 cycles with Atari's $253EC
+        // inside it, so most calls hold a vblank and are dropped as
+        // crossed; the scan stops at the first 300-frame run that does
+        // not reach the entry. Asking for 20 reported "ok: 2 probes"
+        // and would have gone on doing so, which is the silent-coverage
+        // shape this file exists to avoid. The two that survive carry
+        // the walk and the tallies.
+        "probes": 2,
+        "density": "once a frame; most calls hold a vblank and are dropped",
+    },
+    #{
         // $15E24, the chase's mode chooser. ATTRACT NEVER ENTERS IT:
         // $15DB6 reaches it only once a marble is chasing a player,
         // which the demo has no player for, so this row is a recorded

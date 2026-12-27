@@ -879,6 +879,14 @@ __attribute__((section(".rom3_shim"))) void rom3_28db8(int32_t frames)
     sis_frame_hold(frames);
 }
 
+/* $251DE: no arguments. */
+void rom3_251de(void);
+
+__attribute__((section(".rom3_shim"))) void rom3_251de(void)
+{
+    sis_players_watch();
+}
+
 /* $15E24: a record long at $4(SP) and a flag long at $8(SP), of which
  * the routine reads only the last byte. */
 void rom3_15e24(int32_t rec, int32_t force);
