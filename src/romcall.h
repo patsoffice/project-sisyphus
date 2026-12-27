@@ -208,12 +208,13 @@ static inline void sis_rom_1a41e(void)
  * `at_u16(0x80080u + (n << 5))` in our own image would be an identical
  * bus cycle, but the $2FFxx family is the one place where Atari's own
  * code is the specification of a ritual, and it stays whole. */
-/* $15DB6, which $182BA runs before either of its arms and whatever
- * they do. One record long. 1136 bytes and nineteen entries of its
- * own, so it stays Atari's for now. */
-static inline void sis_rom_15db6(int32_t rec)
+/* $15D10, THE ARM $15DB6 TAKES WHEN A MODE OF $23 DID NOT MATCH, and
+ * the only one of its two callees still Atari's: $15E24 is
+ * sis_chase_mode. One record long and its answer is discarded at the
+ * call site. */
+static inline void sis_rom_15d10(struct sis_marble_rec *rec)
 {
-    SIS_ROM_FN(0x15DB6u, void (*)(int32_t))(rec);
+    SIS_ROM_FN(0x15D10u, void (*)(struct sis_marble_rec *))(rec);
 }
 
 /* $1AD54, which $1A444 calls once per strip record per band: the
@@ -495,7 +496,7 @@ void sis_rom_28972(void);
 void sis_rom_2822e(void);
 void sis_rom_253ec(int32_t rec);
 void sis_rom_1605c(int32_t rec);
-void sis_rom_15db6(int32_t rec);
+void sis_rom_15d10(struct sis_marble_rec *rec);
 void sis_rom_1464a(void);
 void sis_rom_11452(void);
 void sis_rom_1101e(void);

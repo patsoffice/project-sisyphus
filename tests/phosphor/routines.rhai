@@ -2567,10 +2567,14 @@ fn routines(AT, LEN) {
         // takes the slot and so does the ROM, and on a board the
         // pointer's value IS the address.
         // $182BA, THE VELOCITY MOVER, whose own callee $26196 has the
-        // row below. Both legs enter Atari's $15DB6 first, so the two
-        // records arrive at the steering holding whatever the chase
-        // put there and this row compares the arms the game takes
-        // rather than the ones diff_182ba stages.
+        // row below. $15DB6 runs first on both legs and decides what
+        // the chase leaves behind, so the two records arrive at the
+        // steering holding real state and this row compares the arms
+        // the game takes rather than the ones diff_182ba stages. IT
+        // USED TO BE ATARI'S $15DB6 ON BOTH LEGS, which is no longer
+        // true: ours runs under the patch, and what keeps the records
+        // paired is diff_15db6's 20 vectors rather than one shared
+        // implementation.
         //
         // THE WINDOW IS THE VELOCITY PAIR AND THE SPEED, which is
         // every long the routine writes except vel_z. ab_sub folds a

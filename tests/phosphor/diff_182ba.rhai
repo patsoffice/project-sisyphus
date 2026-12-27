@@ -352,12 +352,27 @@ c.vx = 0x00020000;
 cases.push(#{ "name": "mode24-drag-30", "c": c });
 
 // Run every case on one leg and hand back the records it produced.
-fn leg(set, cases) {
+fn leg(set, cases, ported) {
     let m = open_lenient("marblemadness", set);
+    if ported {
+        m.load_elf("build/rom3.elf");
+    }
     h::arm_trap(m);
     // $15DB6 out of the way on both legs alike. See the head comment.
-    m.poke(0, 0x15DB6, 0x4E);
-    m.poke(0, 0x15DB7, 0x75);
+    //
+    // WHICH ADDRESS THAT IS DEPENDS ON THE LEG, since $15DB6 was
+    // ported. $182BA is a port too and calls sis_path_arrive directly
+    // rather than through the entry patch, so an rts written at $15DB6
+    // stops Atari's copy and leaves ours running: the two legs then
+    // compare one leg that ran the match against one that skipped it,
+    // and the chase's speed write shows up as a divergence at +$68.
+    // The rts goes at whichever address the leg will actually enter.
+    let gate = 0x15DB6;
+    if ported {
+        gate = m.address(0, "sis_path_arrive");
+    }
+    m.poke(0, gate, 0x4E);
+    m.poke(0, gate + 1, 0x75);
     let out = [];
     for one in cases {
         stage(m, one.c);
@@ -367,8 +382,8 @@ fn leg(set, cases) {
     return out;
 }
 
-let rom = leg(STOCK_SET, cases);
-let ours = leg(SUB_SET, cases);
+let rom = leg(STOCK_SET, cases, false);
+let ours = leg(SUB_SET, cases, true);
 
 let vectors = 0;
 

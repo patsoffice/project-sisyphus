@@ -1,5 +1,5 @@
 // diff_15db6.rhai - ROM-vs-C differential for the $15DB6 match
-// dispatcher, ported as sis_match. Stages a slot and a record,
+// dispatcher, ported as sis_path_arrive. Stages a slot and a record,
 // calls the entry, then asserts the mode byte and WHICH callee
 // ran. Throws on mismatch.
 //
@@ -39,7 +39,17 @@
 // callees happen to agree is rejected as undiscriminating rather
 // than passing for free.
 
+// IT OPENS build/romset-mod. While this row was dormant it ran on the
+// stock machine --machine binds, so every vector below compared Atari's
+// $15DB6 with itself and would have passed whatever a port did. The two
+// direct callee runs then enter whichever of $15D10 and $15E24 the
+// patched image holds, which is the point: $15E24 is sis_chase_mode
+// already, so the equivalence is against the code that actually runs.
+
 import "mach" as h;
+
+let m = open_lenient("marblemadness", "build/romset-mod");
+m.load_elf("build/rom3.elf");
 
 const SLOT = 0x400900;
 const REC = 0x400A00;

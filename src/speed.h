@@ -47,6 +47,11 @@ void sis_roll_accel(struct sis_player_rec *rec);
 /* $182BA. One record long, and the only call site is $15984 in
  * $158F6's tail, which passes a marble record. */
 struct sis_marble_rec;
+/* $15DB6: has the marble reached its path stop, and dispatch on the
+ * mode the match may have rewritten. See src/speed.c for why the mode
+ * is read twice. */
+void sis_path_arrive(struct sis_marble_rec *rec);
+
 void sis_roll_steer(struct sis_marble_rec *rec);
 
 /* $15E24. The marble and a flag, of which only the low byte is read:

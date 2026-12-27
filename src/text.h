@@ -14,6 +14,8 @@
 #ifndef SISYPHUS_TEXT_H
 #define SISYPHUS_TEXT_H
 
+#include <stdint.h>
+
 /* $28580. No arguments and no answer: clear the alpha layer through the
  * BIOS, then write each of the four descriptors' text pointers. Four
  * call sites. */

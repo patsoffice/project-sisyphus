@@ -668,6 +668,14 @@ __attribute__((section(".rom3_shim"))) void rom3_1c676(void)
  * is what `candidates` means by PARTIAL on this routine, and it is
  * also why the port has to be right for a player slot and not only
  * for the two marble records. */
+/* $15DB6: one record long at $4(SP). */
+void rom3_15db6(int32_t rec);
+
+__attribute__((section(".rom3_shim"))) void rom3_15db6(int32_t rec)
+{
+    sis_path_arrive(SIS_AS(struct sis_marble_rec, rec));
+}
+
 /* $286B0, the string printer. */
 void rom3_286b0(uint32_t table, int32_t col, int32_t row, int32_t mode);
 

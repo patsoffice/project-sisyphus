@@ -375,6 +375,44 @@ void sis_roll_accel(struct sis_player_rec *rec)
     sis_speed_step(rec);
 }
 
+/* $15DB6, tagged for tools/audit.py (FUN_00015db6).
+ *
+ * HAS THE MARBLE REACHED ITS PATH STOP, AND WHO HANDLES WHAT FOLLOWS.
+ * path points at the stop, whose first two bytes are its tile
+ * coordinates, SIGNED: $15DC0 and $15DD2 read them with `ext.w`/`ext.l`
+ * before comparing, so a stop of $FF is tile -1 and not tile 255.
+ *
+ * THE POSITION NARROWS THE SAME WAY $253BC NARROWS IT, `asr.l` by $13,
+ * so the low 19 bits of each axis are invisible here. Both axes must
+ * agree: $15DD0 and $15DE4 each leave for the miss arm.
+ *
+ * THE MODE IS READ TWICE AND THE REWRITE SITS BETWEEN THE TWO READS,
+ * which is the whole of the dispatch. $15DE6 turns a mode of $23 into
+ * $20 on a match, and $15DFA then tests the mode AGAIN: a matching $23
+ * has already become $20, so it goes to the chase with a flag of 1 and
+ * CANNOT reach $15D10. Mode $23 with no match is the only route there.
+ * A port that read the mode once, or read it before the rewrite, would
+ * send that case to the wrong callee. */
+void sis_path_arrive(struct sis_marble_rec *rec)
+{
+    const int8_t *const stop = SIS_AS_CONST(int8_t, rec->path);
+    int32_t matched = 0;
+
+    if ((int32_t)stop[0] == ((int32_t)rec->pos_x.all >> 19)
+        && (int32_t)stop[1] == ((int32_t)rec->pos_y.all >> 19)) {
+        if (rec->mode == 0x23u) {
+            rec->mode = 0x20u;
+        }
+        matched = 1;
+    }
+
+    if (rec->mode == 0x23u) {
+        sis_rom_15d10(rec);
+    } else {
+        sis_chase_mode(rec, matched);
+    }
+}
+
 /* $182BA, tagged for tools/audit.py (FUN_000182ba).
  *
  * STEER A MARBLE TOWARDS ITS TARGET, or let it fall. $15DB6 runs first
@@ -434,7 +472,7 @@ void sis_roll_accel(struct sis_player_rec *rec)
  * which is where a teeth run found it. */
 void sis_roll_steer(struct sis_marble_rec *rec)
 {
-    sis_rom_15db6((int32_t)SIS_OFF(rec));
+    sis_path_arrive(rec);
 
     if (rec->support_state == 2u) {
         int32_t z = (int32_t)rec->vel_z.all - 0x6000;

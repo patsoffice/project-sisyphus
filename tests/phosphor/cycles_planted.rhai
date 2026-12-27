@@ -189,6 +189,16 @@ let rows = [
         "from": 400, "args": [],
     },
     #{
+        // $15DB6, the path-stop match that chooses between $15D10 and
+        // $15E24. PLANTED FOR THE SAME REASON ITS CALLEE IS: its one
+        // call site is sis_roll_steer, a port, so the shim is entered
+        // by nothing and ab_cycles has no pair to make. Marble 0 at
+        // frame 1700, the same record and frame the $15E24 row uses,
+        // so the two figures are of the same marble.
+        "name": "15DB6", "at": 0x15DB6, "shim": "rom3_15db6",
+        "from": 1700, "args": [0x4009A4],
+    },
+    #{
         // $15E24, the chase's mode chooser. PLANTED BECAUSE ATTRACT
         // NEVER ENTERS IT: $15DB6 reaches it only once a marble has a
         // player to chase, so ab_cycles has no pair of calls to put
