@@ -118,7 +118,12 @@ def report_sub(expect, logs):
         )
     if retired:
         tail += (
-            f"; {len(retired)} retired as not ab-testable under drift "
+            # NOT "under drift" ANY MORE. Drift was every retirement's
+            # cause until $11AD8, whose two machines agree and whose
+            # table has no fixed address to put in a window. The cause
+            # is in each row; this line counts them.
+            f"; {len(retired)} retired as not ab-testable, each row "
+            "saying why "
             f"({shown(retired)}), checked by their host differentials "
             "and, where a live window was found, by make check-effects"
         )

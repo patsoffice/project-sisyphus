@@ -300,8 +300,15 @@ for r in ROUTINES {
     // correctness oracle, and the host differential is what carries
     // that routine instead. Retiring is not silencing: the reason
     // belongs in the row, and `make check-sub` prints the name.
+    //
+    // DRIFT IS NOT THE ONLY CAUSE, though it was every row's until
+    // $11AD8. That routine's two machines agree; what it has not got
+    // is an address to watch, the table it fills being reached through
+    // a pointer in RAM. A row that names no window the routine writes
+    // passes with the port's body deleted, so it is retired here
+    // rather than left to report green.
     if r.abtest == false {
-        print("  $" + r.name + " retired: not ab-testable under drift");
+        print("  $" + r.name + " retired: not ab-testable, see the row");
         checked.push("$" + r.name);
         continue;
     }

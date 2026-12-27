@@ -378,6 +378,37 @@ fn routines(AT, LEN) {
         "answer": false
     },
     #{
+        "name": "11AD8",
+        "control": 0x11AD8,
+        "port": "sis_scores_default",
+        "nargs": 1,
+        "inputs": [],
+        "outputs": [],
+        // RETIRED FROM ab_sub FOR WANT OF A WITNESS, which is not the
+        // drift the other `abtest: false` rows carry. THE TABLE IS NOT
+        // AT A FIXED ADDRESS: $428E reads a pointer from $401FFC and
+        // works $1E past it, so no window can name the fifty bytes the
+        // call rewrites, and every address this row could name is one
+        // the routine never touches.
+        //
+        // A ROW WITH SUCH A WINDOW PASSES WITH THE BODY DELETED, which
+        // is how this entry was found out. It first carried a window on
+        // $401FFC and a comment claiming the read comparison reached
+        // what the differential could not; `while (0)` in place of the
+        // loop, a stride of 4, and a rank hardcoded to 0 ALL PASSED it.
+        // The window was vacuous and the claim was wrong.
+        //
+        // diff_11ad8.rhai is the oracle instead: it boots, follows the
+        // pointer, and checks all fifty bytes against a recomputed
+        // packing of sis_defscores. ab_cycles still costs the routine,
+        // which is what this row is kept for.
+        "after": [],
+        "abtest": false,
+        // First fire is frame 307, found with a breakpoint.
+        "warmup": 300,
+        "answer": false
+    },
+    #{
         "name": "28C7E",
         "control": 0x28C7E,
         "port": "sis_alpha_clear",

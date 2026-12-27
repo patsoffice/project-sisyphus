@@ -13,6 +13,7 @@
 #include "players.h"
 #include "recmap.h"
 #include "bios.h"    /* for the three stubs' prototypes */
+#include "romcall.h" /* for sis_rom_1b4's */
 #include "romdata.h"
 #include "score.h"
 
@@ -59,6 +60,26 @@ static uint32_t blit_desc[MAX_PRINTS];
 #define FIELD_AT 0x80
 static uint8_t image[IMAGE_LEN];
 extern uint8_t *sis_host_image;
+
+/* THE HIGH SCORE INSERT, STUBBED, and the one place the extra-turn
+ * mutation is visible at all: the board differential cannot see it
+ * because $428E tests the rank and writes nothing above 9, and the ab
+ * row has no window to see it in. Recording the pairs here means the
+ * COUNT of calls is an assertion, so a loop stopping at 11 fails. */
+/* ITS OWN BOUND, AND NOT MAX_PRINTS: a rank of -1 takes eleven turns,
+ * which is the case that found the 8 these arrays first borrowed. */
+#define MAX_INSERTS 16
+static int n_insert;
+static int32_t ins_rank[MAX_INSERTS];
+static uint32_t ins_rec[MAX_INSERTS];
+
+void sis_rom_1b4(int32_t rank, uint32_t rec)
+{
+    assert(n_insert < MAX_INSERTS);
+    ins_rank[n_insert] = rank;
+    ins_rec[n_insert] = rec;
+    n_insert++;
+}
 
 void bios_fmt_dec(uint32_t buf, int32_t value, uint8_t flags, uint8_t width)
 {
@@ -678,6 +699,61 @@ int main(void)
         reset();
         sis_glyph_print(0x00123456, 0, 3, 2, 7, 0x3400);
         assert(e3c_value[0] == 0x00123456);
+    }
+
+    /* ---- N: $11AD8, the rank and record each insert is handed ------ */
+    {
+        /* N1: FROM RANK 0 THE WHOLE TABLE GOES BACK, ten calls, each
+         * rank paired with its own record eight bytes on. The count is
+         * half the assertion: nothing else in the tree can fail on an
+         * eleventh call, $1B4 writing nothing for a rank above 9. */
+        int k;
+
+        n_insert = 0;
+        sis_scores_default(0);
+        assert(n_insert == 10);
+        for (k = 0; k < 10; k++) {
+            assert(ins_rank[k] == k);
+            assert(ins_rec[k] == SIS_DEFSCORES_ADDR + (uint32_t)k * 8u);
+        }
+
+        /* N2: from rank 4, the argument the second call site passes,
+         * six calls starting at the fifth record. A port that started
+         * the pointer at the table's base and the rank at 4 keeps the
+         * count and fails here. */
+        n_insert = 0;
+        sis_scores_default(4);
+        assert(n_insert == 6);
+        assert(ins_rank[0] == 4);
+        assert(ins_rec[0] == SIS_DEFSCORES_ADDR + 32u);
+        assert(ins_rank[5] == 9);
+        assert(ins_rec[5] == SIS_DEFSCORES_ADDR + 72u);
+
+        /* N3: rank 9 is one call and rank 10 is none, $11AF2 branching
+         * to the test before the body. */
+        n_insert = 0;
+        sis_scores_default(9);
+        assert(n_insert == 1);
+        assert(ins_rank[0] == 9);
+
+        n_insert = 0;
+        sis_scores_default(10);
+        assert(n_insert == 0);
+
+        /* N4: THE RANK IS A SIGNED BYTE. $11ADC reads the argument's
+         * low byte and $11AE2 sign-extends it, so 0x104 is rank 4 and
+         * -1 starts one record BELOW the table and takes eleven turns.
+         * A port keeping the argument as a long gets neither. */
+        n_insert = 0;
+        sis_scores_default(0x104);
+        assert(n_insert == 6);
+        assert(ins_rank[0] == 4);
+
+        n_insert = 0;
+        sis_scores_default(-1);
+        assert(n_insert == 11);
+        assert(ins_rank[0] == -1);
+        assert(ins_rec[0] == SIS_DEFSCORES_ADDR - 8u);
     }
 
     printf("test_score: ok\n");

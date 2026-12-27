@@ -300,6 +300,17 @@ void sis_sound_request(int32_t id)
     n_cue++;
 }
 
+/* LINKED IN ONLY BECAUSE score.c IS. Nothing in test_mini reaches
+ * $11AD8; this satisfies the reference and asserts if anything here
+ * does reach it, which would mean the squash took a path to the high
+ * score table and the groups below are testing something else. */
+void sis_rom_1b4(int32_t rank, uint32_t rec)
+{
+    (void)rank;
+    (void)rec;
+    assert(0);
+}
+
 /* Level 5, the right band, one live creature of the given kind at the
  * published point plus the offsets. Every other record is left dead, so
  * a squash that walked past its own index would show as a second call.

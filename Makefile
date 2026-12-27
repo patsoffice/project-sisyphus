@@ -665,7 +665,7 @@ PHOSPHOR_CHECKS = boot_600f level_vectors sight_1800f diff_prox \
 	diff_29cce diff_1881c diff_175c8 diff_25e7c diff_25df6 diff_121b8 \
 	diff_1bb08 diff_1bbaa diff_17934 diff_132e0 diff_13068 \
 	diff_150d0 diff_19e42 diff_19a40 diff_19baa diff_bab2 diff_160f6 \
-	diff_10456 diff_11ac2 diff_121a6 diff_12174 diff_18fd0 diff_1a9cc diff_28580 diff_28c7e diff_26e14 diff_12d6e diff_12d46 diff_12fd0 diff_26b10 diff_26b2a diff_28f28 diff_1a668 diff_1a41e diff_190ee diff_13a98 diff_12f44 diff_12dfa diff_199d6 diff_1599a diff_15a12 diff_14bce diff_14c46 diff_172c2 diff_1778e diff_1d242 diff_1d1ec diff_12dae diff_193d8 diff_159d8 diff_18ffa diff_17346 diff_144e4 diff_1bb50 diff_182ba diff_1cc62 diff_158f6 diff_18cd2 \
+	diff_10456 diff_11ac2 diff_121a6 diff_12174 diff_18fd0 diff_1a9cc diff_28580 diff_28c7e diff_11ad8 diff_26e14 diff_12d6e diff_12d46 diff_12fd0 diff_26b10 diff_26b2a diff_28f28 diff_1a668 diff_1a41e diff_190ee diff_13a98 diff_12f44 diff_12dfa diff_199d6 diff_1599a diff_15a12 diff_14bce diff_14c46 diff_172c2 diff_1778e diff_1d242 diff_1d1ec diff_12dae diff_193d8 diff_159d8 diff_18ffa diff_17346 diff_144e4 diff_1bb50 diff_182ba diff_1cc62 diff_158f6 diff_18cd2 \
 	diff_bios_3874 diff_28f62 diff_28e3c diff_286b0 diff_286ee \
 	diff_28624 diff_bios_3784 diff_283c2 diff_16e8e diff_16f6c diff_1a7a8 \
 	diff_12886 diff_13334 diff_1344c diff_14c0c diff_15884 diff_158ac diff_15c46 diff_15fe6 diff_1605c diff_160ae diff_160d4 diff_1730c diff_18f46 diff_19460 diff_194ba diff_19976 diff_1a80a diff_1b12a diff_1b5a6 diff_1b5b4 diff_1b5c2 diff_1bb28 diff_1d06a diff_253bc diff_26b66 diff_285b0 \

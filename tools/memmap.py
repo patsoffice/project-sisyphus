@@ -3056,6 +3056,26 @@ CELLS = [
         "four entries; the two abut and are not one table.",
     ),
     (
+        "sis_defscores",
+        0x1EEA0,
+        80,
+        ROM,
+        "The ten default high score entries $11AD8 installs, eight "
+        "bytes each: a long score then three initials and a pad byte. "
+        "14500 for 'C R' down to 10000 for 'DAR', 500 apart, and the "
+        "initials are Atari's own.\n"
+        "EIGHTY BYTES EXACTLY, and both ends are read rather than "
+        "assumed. $11AE6 shifts the rank left three for the stride and "
+        "$11B0C stops the loop at ten, which is where the table ends; "
+        "the eight bytes above it, at $1EEF0, are two longs that look "
+        "like addresses ($22E9A and $22E9E) and belong to something "
+        "else.\n"
+        "THE PORT NEVER READS IT. $11AD8 passes an address per entry "
+        "to the BIOS at $1B4, which is what packs the score into three "
+        "bytes and the initials into a base-40 word, so this cell is "
+        "here to name the pointer rather than to be transcribed.",
+    ),
+    (
         "sis_printdesc",
         0x400410,
         7,

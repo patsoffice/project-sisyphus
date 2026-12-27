@@ -112,6 +112,22 @@ static inline void sis_rom_23c(int32_t sound)
     SIS_ROM_FN(0x23Cu, void (*)(int32_t))(sound);
 }
 
+/* $1B4, the BIOS high score insert, which $11AD8 calls once per entry.
+ * It lands at $428E: for a rank under ten it packs the record's long
+ * score into three bytes, folds its three initials into a base-40 word
+ * (upper-cased, with a space going to zero and anything past 'Z' taken
+ * down by $15), shifts the table down five bytes from rank times five,
+ * and stores the five there. It asks $5236 to commit at ranks under 4
+ * and again under 2.
+ *
+ * IT ANSWERS, AND $11AD8 IGNORES THE ANSWER: -1 for a rank of ten or
+ * more, -2 when the packed score was nonzero, 0 otherwise. Void here,
+ * like the call site treats it. */
+static inline void sis_rom_1b4(int32_t rank, uint32_t rec)
+{
+    SIS_ROM_FN(0x1B4u, void (*)(int32_t, uint32_t))(rank, rec);
+}
+
 /* $21E, the BIOS entry $28C7E calls once per alpha cell. It lands at
  * $383A, which reads a LONG index at +4 and a WORD value at +$A - the
  * low half of a long slot - and stores the word at $A03000 plus twice
@@ -248,6 +264,7 @@ struct sis_player_rec;
 void sis_rom_23c(int32_t sound);
 void sis_rom_14e(void);
 void sis_rom_21e(int32_t index, int32_t value);
+void sis_rom_1b4(int32_t rank, uint32_t rec);
 void sis_rom_160d4(int32_t rec);
 void sis_rom_180be(void);
 void sis_rom_17346(int32_t from, int32_t to);

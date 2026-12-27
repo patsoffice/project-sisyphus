@@ -10,6 +10,7 @@
 #include "memmap.h"
 #include "players.h"
 #include "recmap.h"
+#include "romcall.h" /* sis_rom_1b4, the BIOS high score insert */
 #include "romdata.h" /* sis_awarddelta and sis_awardanim */
 
 /* THE BLIT WITNESS, which is why this is a variable and not a local:
@@ -308,4 +309,44 @@ void sis_num_print(int32_t value, int32_t flags, int32_t col, int32_t row,
     }
 
     sis_num_place(col, row, mode);
+}
+
+/* $11AD8, tagged for tools/audit.py (FUN_00011AD8).
+ *
+ * PUT THE DEFAULT HIGH SCORES BACK, from a rank to the end of the
+ * table. $11AE6 shifts the rank left three into a stride over
+ * sis_defscores and $11AE8 adds the table's base, so the pointer and
+ * the rank walk up together: $11AF6 adds eight to one and $11B0A adds
+ * one to the other, and $11B0C stops both at ten.
+ *
+ * ITS CALLERS ARE THE EEPROM CHECK AT COLD START. $148F6 passes 0 when
+ * the BIOS reports a blank score at rank 0, and $14914 passes 4 when
+ * rank 4 is blank, so the shift is exercised by the ROM at two values
+ * and not at one. Both are inside $1464A, which runs once at power-up.
+ *
+ * THE RANK IS A SIGNED BYTE and the comparison is for inequality, the
+ * same shape as $28C7E's. A rank above ten walks to 255, wraps to zero
+ * and climbs back to ten, and a negative one starts below the table:
+ * $1B4 answers -1 and writes nothing for any rank of ten or more, so
+ * the extra turns are wasted rather than destructive, but they happen.
+ * Kept as the ROM has it.
+ *
+ * AN EXTRA TURN IS INVISIBLE ON THE BOARD, which is why this routine
+ * has a host group. A loop stopping at 11 or 12 passes diff_11ad8.rhai,
+ * because $428E tests the rank before it touches the record and writes
+ * nothing, and it passes ab_sub for the reason that row's note gives.
+ * Group N of tests/test_score.c counts the calls instead, which catches
+ * it, along with a long rank where the ROM reads a byte and a pointer
+ * that does not start at the rank's own record. */
+void sis_scores_default(int32_t rank)
+{
+    int8_t i = (int8_t)rank;
+    uint32_t rec = SIS_DEFSCORES_ADDR + (uint32_t)((int32_t)i * 8);
+
+    while (i != 10) {
+        /* $11AFC sign-extends the byte before pushing it. */
+        sis_rom_1b4((int32_t)i, rec);
+        rec += 8u;
+        i = (int8_t)(i + 1);
+    }
 }

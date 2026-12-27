@@ -1,4 +1,5 @@
-/* The score: $28608 adds to it, $285B0 awards it, $28624 draws it.
+/* The score: $28608 adds to it, $285B0 awards it, $28624 draws it,
+ * and $11AD8 puts the ten defaults back in the high score table.
  * Copyright (C) 2026.
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
@@ -58,5 +59,10 @@ extern struct bios_blit sis_score_blit;
  * two routines stage DIFFERENT blitter entries, so one record would
  * answer for whichever ran last and its `n` would count both. */
 extern struct bios_blit sis_glyph_blit;
+
+/* $11AD8. The rank to start from, which Atari's callers push as a long
+ * and the routine reads as its low byte. Two call sites, passing 0 and
+ * 4. */
+void sis_scores_default(int32_t rank);
 
 #endif /* SISYPHUS_SCORE_H */

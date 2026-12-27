@@ -877,6 +877,14 @@ __attribute__((section(".rom3_shim"))) void rom3_28db8(int32_t frames)
     sis_frame_hold(frames);
 }
 
+/* $11AD8: one long argument, the rank to start from. */
+void rom3_11ad8(int32_t rank);
+
+__attribute__((section(".rom3_shim"))) void rom3_11ad8(int32_t rank)
+{
+    sis_scores_default(rank);
+}
+
 /* $28C7E: one long argument, the row to clear from. */
 void rom3_28c7e(int32_t row);
 
