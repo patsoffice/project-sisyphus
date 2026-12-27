@@ -72,4 +72,10 @@ void sis_round_reset(void);
  * $1052A and $1476E. */
 void sis_records_free(void);
 
+/* $16EC6. No arguments and no answer: the level's header pointer, its
+ * two bank requests, the terrain search's near end and the camera
+ * total all published from the level word, with $18FD0 and $1A444 run
+ * in between. One call site, in $10504. */
+void sis_level_enter(void);
+
 #endif /* SISYPHUS_SETUP_H */

@@ -87,6 +87,18 @@ const WARMUP = 300;
 // interrupt landing inside a call adds its handler to the count.
 const CEILING = 400000;
 
+// BOTH ARE PER-ROW OVERRIDABLE, with `ceiling` and `calls` in the row.
+// A routine whose closure spans frames rather than instructions fits
+// neither default: $16EC6 takes about 7.1 million cycles a call, sixty
+// frames, because $1A444 builds the whole level inside it. Twelve such
+// calls stepped twice over is minutes of wall clock for a figure whose
+// last three digits are ours, so that row asks for one call and a
+// ceiling that fits it.
+//
+// THE OVERRIDE DOES NOT WEAKEN THE MEASUREMENT, it is what makes one
+// possible at all: without a ceiling the row throws, and the gate
+// reports nothing rather than a number.
+
 import "../../build/memmap" as mm;
 import "routines" as rt;
 
@@ -395,8 +407,11 @@ for r in ROUTINES {
         }
     }
 
-    let a = measure(CONTROL_SET, r, (), ROM3_ELF, CALLS, warm, CEILING)[0];
-    let sub = measure(SUB_SET, r, shim, ROM3_ELF, CALLS, warm, CEILING);
+    let ceil = if r.ceiling == () { CEILING } else { r.ceiling };
+    let ncalls = if r.calls == () { CALLS } else { r.calls };
+
+    let a = measure(CONTROL_SET, r, (), ROM3_ELF, ncalls, warm, ceil)[0];
+    let sub = measure(SUB_SET, r, shim, ROM3_ELF, ncalls, warm, ceil);
     let b = sub[0];
     let wr = sub[1];
 

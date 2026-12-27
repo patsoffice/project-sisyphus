@@ -409,7 +409,7 @@ static void reset(uint16_t level, uint16_t nslots)
      * projection depend on whichever vector had run last. */
     sis_pub_x = 0;
     sis_pub_y = 0;
-    sis_h97e = 0;
+    sis_camtotal = 0;
 
     /* AN EMPTY LIST IS A TERMINATOR AT INDEX 0, not a zeroed list.
      * $18E9E reads $FF as the end, so a dlist of zeros would send the
@@ -1122,7 +1122,7 @@ static void group_l_screen_track(void)
     reset(1, 1);
     sis_pub_x = 100;
     sis_pub_y = 300;
-    sis_h97e = 7;
+    sis_camtotal = 7;
     r->cls = 0;
     r->ground.w.whole = 9;
     r->trail[0].all = 0;
@@ -1141,7 +1141,7 @@ static void group_l_screen_track(void)
     reset(1, 1);
     sis_pub_x = 0;
     sis_pub_y = 0;
-    sis_h97e = 0;
+    sis_camtotal = 0;
     r->cls = 0;
     r->ground.w.whole = 0;
     sis_tile_x = 0x1234;
@@ -1163,7 +1163,7 @@ static void group_l_screen_track(void)
     reset(1, 1);
     sis_pub_x = 0;
     sis_pub_y = 0;
-    sis_h97e = 0;
+    sis_camtotal = 0;
     r->cls = 0;
     r->ground.w.whole = 0;
     sis_tile_x = 0x1234;
@@ -1210,7 +1210,7 @@ static void group_l_screen_track(void)
     reset(1, 1);
     sis_pub_x = 100;              /* EVEN */
     sis_pub_y = 302;              /* same sum, so the row is comparable */
-    sis_h97e = 0;
+    sis_camtotal = 0;
     r->cls = 0x30;
     r->ground.w.whole = 0;
     r->vel_x.all = 0x4001;
@@ -1223,7 +1223,7 @@ static void group_l_screen_track(void)
     reset(1, 1);
     sis_pub_x = 101;
     sis_pub_y = 301;
-    sis_h97e = 0;
+    sis_camtotal = 0;
     r->cls = 0x30;
     r->ground.w.whole = 0;
     r->vel_x.all = 0x4000;        /* EQUAL, and $1BA2A takes `ble` out */
@@ -1239,7 +1239,7 @@ static void group_l_screen_track(void)
     reset(1, 1);
     sis_pub_x = 101;
     sis_pub_y = 301;
-    sis_h97e = 0;
+    sis_camtotal = 0;
     r->cls = 0x30;
     r->ground.w.whole = 0;
     r->vel_x.all = (uint32_t)(-0x4001);
@@ -1268,7 +1268,7 @@ static void group_l_screen_track(void)
      * as it was; a loop running forward would copy the new front into
      * all three. */
     reset(1, 1);
-    sis_h97e = 0;
+    sis_camtotal = 0;
     r->cls = 0;
     r->ground.w.whole = 0;
     r->trail[0].all = 0;
@@ -1653,7 +1653,7 @@ static void group_n_respawn_slot(void)
      * projection below is arithmetic and not an observation. */
     sis_pub_x = 100;
     sis_pub_y = 300;
-    sis_h97e = 7;
+    sis_camtotal = 7;
 
     /* THE CACHE STARTS VALID so that $FFFF afterwards means something.
      * reset() leaves both at zero, which $FFFF would differ from anyway;
@@ -2502,6 +2502,47 @@ void sis_rom_1a41e(void)
     rr_n++;
 }
 
+/* $16EC6's three ROM calls and its one ported callee, recorded the
+ * same way and into the same list. THE TWO BANK REQUESTS KEEP THEIR
+ * ARGUMENTS, which is the whole point of the pair: $16F0A hands
+ * $2FF28 the value from the PREVIOUS entry and $16F24 overwrites it
+ * only afterwards, so an argument read back here is the one check
+ * that a reordered port fails. */
+static int32_t rr_bank_idx = -1;
+static int32_t rr_bank_fixed = -1;
+
+void sis_refs_expand(void);
+
+void sis_rom_2ffb8(int32_t bank)
+{
+    if (rr_n < 8)
+        rr_order[rr_n] = 5;
+    rr_n++;
+    rr_bank_idx = bank;
+}
+
+void sis_rom_2ff28(int32_t bank)
+{
+    if (rr_n < 8)
+        rr_order[rr_n] = 6;
+    rr_n++;
+    rr_bank_fixed = bank;
+}
+
+void sis_rom_1a444(void)
+{
+    if (rr_n < 8)
+        rr_order[rr_n] = 7;
+    rr_n++;
+}
+
+void sis_refs_expand(void)
+{
+    if (rr_n < 8)
+        rr_order[rr_n] = 8;
+    rr_n++;
+}
+
 int main(void)
 {
     group_a_one_live_slot();
@@ -2631,6 +2672,69 @@ int main(void)
         check(sis_level == 0, "DD and the level is left at 0");
     }
 
+
+    /* ---- $16EC6, sis_level_enter -----------------------------------
+     * THE ORDER AND THE TWO ARGUMENTS. diff_16ec6.rhai reads both off
+     * the image; this reads them off the port, where staging a level
+     * and a header costs four lines rather than a fixture. */
+    {
+        struct sis_level_header *lvl =
+            (struct sis_level_header *)&image[0x0002BE40u];
+
+        put_ptr(SIS_LEVEL_DIR_ADDR, 3, 0x0002BE40u);
+        at_put16(SIS_ACCESSTAB_IDX_ADDR + 3u * 2u, 0x0011u);
+        at_put16(SIS_ACCESSTAB_FIXED_ADDR + 3u * 2u, 0x0022u);
+
+        memset(lvl, 0, 0x40u);
+        at_put16(0x0002BE40u + 0x10u, 0xFFFBu);   /* origin, negative */
+        at_put16(0x0002BE40u + 0x12u, 7u);        /* the level-4 extra */
+        at_put32(0x0002BE40u + 0x26u, 0x00123456u);
+
+        sis_level = 3;
+        sis_access_idx_arg = 0x5A5A;
+        sis_access_fixed_arg = 0x0099;            /* the OLD value */
+        sis_camtotal = 0x5A5A5A5A;
+        sis_tsearch_bounds[0] = NULL;
+        rr_n = 0;
+        rr_bank_idx = -1;
+        rr_bank_fixed = -1;
+
+        sis_level_enter();
+
+        /* EE: THE FIVE CELLS. */
+        check(sis_lvlrec == lvl, "EE sis_lvlrec takes the level's entry");
+        check(sis_access_idx_arg == 0x0011u, "EE the idx argument");
+        check(sis_access_fixed_arg == 0x0022u, "EE the fixed argument");
+        check(sis_camtotal == -5, "EE the camera total sign-extends +$10");
+        check(sis_tsearch_bounds[0] ==
+              (const uint16_t *)&image[0x00123456u],
+              "EE the search base comes from +$26");
+
+        /* FF: THE TWO ARGUMENTS, AND THE FIXED ONE IS A CALL BEHIND. */
+        check(rr_bank_idx == 0x0011, "FF the arm takes the NEW idx word");
+        check(rr_bank_fixed == 0x0099,
+              "FF and the switch takes the OLD fixed word");
+
+        /* GG: THE ORDER. Four calls: arm, switch, expand, build. */
+        check(rr_n == 4, "GG four calls and no more");
+        check(rr_order[0] == 5, "GG the arm comes first");
+        check(rr_order[1] == 6, "GG then the switch");
+        check(rr_order[2] == 8, "GG then the reference expansion");
+        check(rr_order[3] == 7, "GG then the terrain build");
+
+        /* HH: THE LEVEL-4 EXTRA, which level 3 above did not take. */
+        put_ptr(SIS_LEVEL_DIR_ADDR, 4, 0x0002BE40u);
+        at_put16(SIS_ACCESSTAB_IDX_ADDR + 4u * 2u, 0x0033u);
+        at_put16(SIS_ACCESSTAB_FIXED_ADDR + 4u * 2u, 0x0044u);
+        sis_level = 4;
+        sis_camtotal = 0;
+        rr_n = 0;
+
+        sis_level_enter();
+
+        check(sis_camtotal == 2, "HH level 4 adds the +$12 extra");
+        check(sis_access_idx_arg == 0x0033u, "HH off level 4's own slot");
+    }
 
     if (fails != 0) {
         printf("test_setup: %d failure(s)\n", fails);

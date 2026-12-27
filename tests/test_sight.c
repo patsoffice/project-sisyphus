@@ -114,7 +114,7 @@ static void stage_level(uint16_t level)
     image[IMAGE_LEN - 1] = 0x80u;
     sis_lvlrec = &header;
     sis_level = level;
-    sis_h97e = 0;
+    sis_camtotal = 0;
     sis_ram_45c = 0;
     sis_probebias = 0;
     n_probe = 0;
@@ -604,7 +604,7 @@ int main(void)
         a->pos_x.w.whole = 100;
         a->pos_y.w.whole = 160;
         a->ground.w.whole = 7;
-        sis_h97e = 30;
+        sis_camtotal = 30;
         sis_pub_x = 0x5A5A;
         sis_pub_y = 0x5A5A;
 
@@ -638,7 +638,7 @@ int main(void)
         memset(a, 0, sizeof *a);
         a->pos_x.w.whole = 100;
         a->pos_y.w.whole = 160;
-        sis_h97e = 0;
+        sis_camtotal = 0;
         sis_actor_sight(a);
         row0 = a->screen.w.row;
         col0 = a->screen.w.col;
@@ -648,7 +648,7 @@ int main(void)
         a->pos_x.w.whole = 100;
         a->pos_y.w.whole = 160;
         a->ground.w.whole = 11;
-        sis_h97e = 0;
+        sis_camtotal = 0;
         sis_actor_sight(a);
         assert(a->screen.w.row == (int16_t)(row0 + 11));  /* P4 the height moves the row */
         assert(a->screen.w.col == col0);  /* P4 and leaves the column alone */
@@ -672,7 +672,7 @@ int main(void)
         memset(a, 0, sizeof *a);
         a->pos_x.w.whole = 20000;
         a->pos_y.w.whole = 20000;
-        sis_h97e = 0;
+        sis_camtotal = 0;
         sis_actor_sight(a);
         assert(a->screen.w.row == (int16_t)(0x54 - 20000));  /* P5 the mean is summed as a long */
     }

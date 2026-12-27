@@ -235,7 +235,7 @@ void sis_sight(struct sis_mob_head *rec, int16_t mode)
      * byte array once +$0C was named too, and -Warray-bounds caught it
      * in the host build; it was reaching the right word by arithmetic
      * on the wrong field the whole time. */
-    base = (int16_t)(sis_h97e - (int16_t)rd_be16(sis_lvlrec->origin));
+    base = (int16_t)((int16_t)sis_camtotal - (int16_t)rd_be16(sis_lvlrec->origin));
     found = 0;
     /* SIS_RAM_45C SHIFTS THE WHOLE TABLE, in bytes and not in columns:
      * $266E2 sign-extends the word and $266F4 adds it to the pointer
@@ -348,7 +348,7 @@ void sis_sight(struct sis_mob_head *rec, int16_t mode)
         /* THE PARITY THE HEIGHT PROBE READS, which is why the two calls
          * below cannot be reordered or hoisted. */
         sis_probebias = (uint32_t)((int32_t)(row ^ c) & 1);
-        adj = (int16_t)((int16_t)(row * 4) - sis_h97e);
+        adj = (int16_t)((int16_t)(row * 4) - (int16_t)sis_camtotal);
         h = (int16_t)(sis_height(row, c, 0) - adj);
 
         if ((int32_t)ybound + 0x10 < (int32_t)h) {
@@ -465,7 +465,7 @@ void sis_actor_sight(struct sis_actor_rec *rec)
 
     /* $150F8-$15116. The row starts at the scroll plus the actor's
      * ground height, then the mean of the two axes comes off it. */
-    row = (int16_t)(sis_h97e + rec->ground.w.whole);
+    row = (int16_t)((int16_t)sis_camtotal + rec->ground.w.whole);
     row = (int16_t)(row + 0x54);
     row = (int16_t)(row
                     - (int16_t)(((int32_t)sis_pub_y + (int32_t)sis_pub_x) >> 1));

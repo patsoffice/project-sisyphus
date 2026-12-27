@@ -242,12 +242,23 @@ CELLS = [
         "before sis_draw_rec, which the ROM's order makes plain.",
     ),
     (
-        "sis_h97e",
-        0x40097E,
-        2,
+        "sis_camtotal",
+        0x40097C,
+        4,
         RAM,
-        "The height bias $13334 adds at $133B2 when it packs the slot's "
-        "+$4E pair. board.c reached it as H97E in four contexts.",
+        "The camera total, and A LONG: $16F4A writes `move.l D0,($40097C)` "
+        "from the level header's +$10 sign-extended, and $16F60 adds the "
+        "+$12 word to the same long on level 4. $10504, $1344C and $13EE6 "
+        "read all four bytes and $14470 writes them. "
+        "IT WAS sis_h97e AT $40097E, TWO BYTES UP, which is this long's "
+        "LOW HALF and the view four of our ports take of it: $13334 adds "
+        "that word at $133B2 when it packs a slot's +$4E pair, and a "
+        "reader wanting the bias casts to int16_t rather than reading a "
+        "cell of its own. The halves could not both be cells, the map "
+        "refusing the overlap, and the long is the one Atari's own write "
+        "settles; the word readers lose nothing, since the origin word is "
+        "negative at both of the two values it takes and the high half is "
+        "its sign.",
     ),
     (
         "sis_slots",
@@ -275,6 +286,31 @@ CELLS = [
         "next one, and three more bits blend between them. Seventeen "
         "words, because the index reaches 15 and the routine reads "
         "index+1 - the length is that indexing, not a measured extent.",
+    ),
+    (
+        "sis_accesstab_idx",
+        0x239A0,
+        12,
+        ROM,
+        "SIX WORDS, ONE PER LEVEL, and the first of the two tables $16EC6 "
+        "indexes with the level word doubled: $16EF2 reads this one into "
+        "sis_access_idx_arg and hands it straight to $2FFB8, which reads "
+        "the word at $80080 + (n << 5) and so selects a bank. The entries "
+        "are 0 for level 0 and 1 for the other five.",
+    ),
+    (
+        "sis_accesstab_fixed",
+        0x239AC,
+        12,
+        ROM,
+        "SIX WORDS, ONE PER LEVEL, the second table $16EC6 indexes, read "
+        "at $16F24 into sis_access_fixed_arg. The entries are 1, 1, 2, 2, "
+        "3, 3, so the six levels fall into three pairs. "
+        "WHAT READS IT IS ONE CALL BEHIND: $16F0A pushes the value this "
+        "table left in sis_access_fixed_arg on the PREVIOUS entry and "
+        "only then does $16F24 overwrite it, which diff_16ec6.rhai pins "
+        "as a vector. $2FF28 ignores the argument anyway, copying $87A28 "
+        "to $87A48 whatever it is handed.",
     ),
     (
         "sis_level_dir",
@@ -4205,7 +4241,7 @@ CELL_VARS = {
     # loaded with `move.w` and sign-extended.
     #
     # UNSIGNED IS THE RECORDED CHOICE AND NOT A FORCED ONE, the same way
-    # sis_h97e's is. Nothing on either side does arithmetic a sign would
+    # sis_camtotal's is. Nothing on either side does arithmetic a sign would
     # change: a 16-bit left shift is blind to it, and the value is a tile
     # index times 8 plus 4, so it is non-negative by construction. A
     # writer that sign-extended, or a reader that compared it against
@@ -4236,7 +4272,7 @@ CELL_VARS = {
     # sign-extends it alone. It is called a bias on heights and heights
     # here are signed, so i16 is the reading that composes; a reader that
     # sign-extends it would be the evidence either way.
-    "sis_h97e": ("i16",),
+    "sis_camtotal": ("i32",),
     # A LONG, which the cell note above already argued: $26978 is
     # `eor.l #1,(A5)` on it and $177F8 reads the whole long to index
     # one table and its low word to nudge a row.

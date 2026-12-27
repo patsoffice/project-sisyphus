@@ -84,7 +84,14 @@ struct sis_level_header {
      * because this struct carries no scalar_storage_order, as the note
      * on `start` below says. */
     uint8_t origin[2];      /* +$10 */
-    uint8_t res_12[2];      /* +$12..$13 */
+    /* +$12, THE LEVEL-4 EXTRA, signed, and read by exactly two
+     * routines, both gated on level 4. $16F5A adds it to the camera
+     * total the +$10 origin set, and $16F76 shifts it right by three
+     * and subtracts one to get the column the painter starts at. A
+     * pixel span, then, since dividing by eight turns it into tiles,
+     * and it is the one field that makes level 4 open partway along
+     * its course rather than at the origin. */
+    uint8_t extra[2];       /* +$12..$13 */
     /* +$14, AND ONE WORD PER PLAYER RATHER THAN TWO BYTES. $259F2
      * reads `move.w (0x0,A0,D0*0x1),D1w` with A0 at +$14 and D0 the
      * slot index doubled, then takes the axes out of that one word:
@@ -99,8 +106,16 @@ struct sis_level_header {
      * shift, rather than two byte reads we invented. */
     uint8_t start[2][2];    /* +$14  X in the high byte, Y in the low */
     uint8_t rows[2];        /* +$18  the row bound $1CB1A compares */
-    uint8_t res_1A[0x14];   /* +$1A..$2D  five pointers and two words,
-                             * none of them reached from here */
+    uint8_t res_1A[0x0C];   /* +$1A..$25 */
+    /* +$26, THE TERRAIN CLASS TABLE'S FIRST ENTRY. $16F34 copies this
+     * long whole into sis_tsearch_bounds[0], where $1A470 computes the
+     * far end from the entry count and $1ABD4 binary-searches between
+     * them. A byte pair run rather than a pointer for the reason every
+     * other field here is one: the struct carries no
+     * scalar_storage_order. */
+    uint8_t classtab_ptr[4];/* +$26 */
+    uint8_t res_2A[4];      /* +$2A..$2D  a pointer $16F76 walks a byte
+                             * at a time, one per painted column */
     /* +$2E, THE PER-COLUMN ROW BITS, and a field rather than `+ 0x2e`
      * because $266EE reaches it off this same base: `movea.l
      * ($400474),A0` then `lea ($2e,A0),A0` then `adda.w D1w,A0` with
@@ -124,6 +139,12 @@ SIS_CT_ASSERT(offsetof(struct sis_level_header, keytab_ptr) == 0x00);
 SIS_CT_ASSERT(offsetof(struct sis_level_header, refs_ptr) == 0x0C);
 SIS_CT_ASSERT(offsetof(struct sis_level_header, start) == 0x14);
 SIS_CT_ASSERT(offsetof(struct sis_level_header, rows) == 0x18);
+/* THE TWO FIELDS $16EC6 READS, and each sits where a miscounted filler
+ * would move it: `extra` is two bytes past `origin` and classtab_ptr
+ * twelve past `rows`, so an res_1A of $0B or $0D puts the pointer where
+ * nothing else asserts and the struct's size still agrees. */
+SIS_CT_ASSERT(offsetof(struct sis_level_header, extra) == 0x12);
+SIS_CT_ASSERT(offsetof(struct sis_level_header, classtab_ptr) == 0x26);
 SIS_CT_ASSERT(offsetof(struct sis_level_header, colbits) == 0x2E);
 
 /* THE STRIP RECORDS the header's +$1C used to point at are gone with

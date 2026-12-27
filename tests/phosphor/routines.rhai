@@ -353,6 +353,12 @@ fn routines(AT, LEN) {
         // pointer is the real comparison.
         "name": "18FD0",
         "control": 0x18FD0,
+        /* AND IT WENT STALE A SECOND TIME, when $16EC6 was
+           substituted: our sis_level_enter calls sis_refs_expand
+           directly, so nothing enters rom3_18fd0 any more and both
+           gates reported this routine as never reached. The watch is
+           the port symbol for the same reason the $28C7E row's is. */
+        "watch": "sis_refs_expand",
         // IT WOKE UP STALE, as $121A6's did and as the $158AC note
         // records: the row named `sis_18fd0` from the port that left
         // with the others, so rewriting the routine put a rom3_18fd0
@@ -1857,7 +1863,7 @@ fn routines(AT, LEN) {
         "nargs": 1,
         "inputs": [[AT.sis_pub_x, 2],
                    [AT.sis_pub_y, 2],
-                   [AT.sis_h97e, 2]],
+                   [AT.sis_camtotal + 2, 2]],
         /* the slot bytes that decide the path, and the longs it packs
            from: +$0C through +$1F, then +$3E through +$51 */
         "before": [[0, 20, 0x0C], [0, 20, 0x3E]],
@@ -2670,7 +2676,7 @@ fn routines(AT, LEN) {
         // where a drift-retired row is still costed.
         "unreachable": true,
         "nargs": 1,
-        "inputs": [[AT.sis_h97e, 2]],
+        "inputs": [[AT.sis_camtotal + 2, 2]],
         "outputs": [[0, 4, 0x06]],
         "after": [[AT.sis_pub_x, 4]],
         // First fire is frame 378, measured in attract.
@@ -2932,7 +2938,7 @@ fn routines(AT, LEN) {
         "control": 0x189E2,
         "watch": "sis_189e2",
         "nargs": 0,
-        "inputs": [[AT.sis_h97e, 2], [AT.sis_nslots, 2]],
+        "inputs": [[AT.sis_camtotal + 2, 2], [AT.sis_nslots, 2]],
         "outputs": [],
         "after": [[AT.sis_pub_x, 4]],
         "warmup": 370,
@@ -3301,6 +3307,45 @@ fn routines(AT, LEN) {
         // demonstrates - 25 records of $56 land exactly on it. The
         // other three bases are bare literals in src/ and a row
         // cannot spell them.
+        "name": "16EC6",
+        "control": 0x16EC6,
+        "port": "sis_level_enter",
+        "nargs": 0,
+        "inputs": [[AT.sis_level, 2]],
+        "outputs": [],
+        /* FIVE FIELDS AND NOT THE TERRAIN. $1A444 and $18FD0 both run
+           inside this routine and between them rewrite the reference
+           array and the whole cell block, so the windows here are the
+           five cells $16EC6 publishes ITSELF. The pair of bank
+           requests is covered by diff_16ec6.rhai, which can read the
+           pushed argument where an A/B row cannot. */
+        "after": [[AT.sis_lvlrec, 4],
+                  [AT.sis_access_idx_arg, 2],
+                  [AT.sis_access_fixed_arg, 2],
+                  [AT.sis_camtotal, 4],
+                  [AT.sis_tsearch_bounds, 4]],
+        // First fire is frame 311, from the census.
+        "warmup": 300,
+        /* SIXTY FRAMES A CALL, so the gate's defaults do not fit: the
+           call does not return within 400,000 cycles and twelve of
+           them stepped on both sides is minutes of wall clock. Nearly
+           all of it is $1A444 and $18FD0, which both legs enter the
+           same way, so what this row costs is the level build and our
+           own few hundred cycles are inside its last digits. It is a
+           tripwire on the chain rather than a reading of this port.
+           MEASURED: 7,067,519 cycles against 7,138,588, which is
+           1.01x. The 71,069 between them is PHASE AND NOT COST: the
+           call spans sixty frames because what it reaches waits for
+           them, so the total depends on where in a frame the call
+           began, and the shim moves that by a few cycles. $18FD0,
+           the one callee of this routine that is also ported, reads
+           0.99x on 5,367 cycles of its own, so it is not where the
+           difference is. */
+        "calls": 1,
+        "ceiling": 8000000,
+        "answer": false
+    },
+    #{
         "name": "10392",
         "control": 0x10392,
         // IT WOKE UP STALE, naming the port that left with the others.

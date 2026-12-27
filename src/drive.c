@@ -152,7 +152,7 @@ void sis_drive_project(struct sis_drive_rec *rec)
     py = sis_pub_y;
 
     col = (int16_t)((int16_t)(py - px) + 0x88);
-    row = (int16_t)((int16_t)((int16_t)(rec->ground.w.whole + sis_h97e)
+    row = (int16_t)((int16_t)((int16_t)(rec->ground.w.whole + (int16_t)sis_camtotal)
                               + 0x54)
                     - (int16_t)(((int32_t)py + (int32_t)px) >> 1));
 

@@ -833,3 +833,65 @@ void sis_records_free(void)
         sis_driverec[i].index = i;
     }
 }
+
+/* $16EC6, tagged for tools/audit.py (FUN_00016EC6).
+ *
+ * THE LEVEL ENTRY. From the level word it publishes the header
+ * pointer, asks the bank window for the level's two banks, expands the
+ * reference-word stream, publishes the terrain search's near end and
+ * the camera total, and hands off to the terrain build.
+ *
+ * TWO CELLS ARE READ ON THE WAY PAST BEFORE THEY ARE REWRITTEN, and
+ * that is the shape of the routine rather than an accident:
+ *
+ *   sis_access_idx_arg   is written, then handed to $2FFB8
+ *   sis_access_fixed_arg is handed to $2FF28, then written
+ *
+ * So the fixed request runs ONE ENTRY BEHIND, carrying whatever the
+ * previous level left there. $2FF28 ignores its argument, which is
+ * why nothing has ever noticed; diff_16ec6.rhai pins it anyway,
+ * because a port that reordered the pair would look right.
+ *
+ * THE CAMERA TOTAL IS PUBLISHED LAST, after $1A444 has run, and the
+ * level-4 extra is added on top of it rather than to the origin word
+ * before the store: $16F4A writes the long and $16F60 adds to it.
+ *
+ * ONE PUSHED LONG EACH FOR THE TWO REQUESTS AND BOTH POPPED TOGETHER.
+ * $16F54's `addq.l #8,SP` runs after $18FD0 and $1A444, so on the
+ * board those two see eight bytes of dead stack below them. Nothing
+ * reads it and the port does not reproduce it. */
+void sis_level_enter(void)
+{
+    const sis_level_dir *dir = SIS_AS_CONST(sis_level_dir,
+                                            SIS_LEVEL_DIR_ADDR);
+    const uint8_t *idxtab = SIS_AT(SIS_ACCESSTAB_IDX_ADDR);
+    const uint8_t *fixedtab = SIS_AT(SIS_ACCESSTAB_FIXED_ADDR);
+    int16_t level = (int16_t)sis_level;
+    const struct sis_level_header *hdr;
+    int32_t total;
+
+    sis_lvlrec = SIS_AS(struct sis_level_header,
+                        rd_be32((*dir)[level]));
+
+    sis_access_idx_arg = rd_be16(idxtab + (int16_t)(level * 2));
+    sis_rom_2ffb8((int32_t)(int16_t)sis_access_idx_arg);
+
+    /* THE OLD VALUE, read before the store below replaces it. */
+    sis_rom_2ff28((int32_t)(int16_t)sis_access_fixed_arg);
+    sis_access_fixed_arg = rd_be16(fixedtab + (int16_t)(level * 2));
+
+    sis_refs_expand();
+
+    hdr = sis_lvlrec;
+    sis_tsearch_bounds[0] =
+        SIS_AS_CONST(uint16_t, rd_be32(hdr->classtab_ptr));
+
+    sis_rom_1a444();
+
+    hdr = sis_lvlrec;
+    total = (int16_t)rd_be16(hdr->origin);
+    sis_camtotal = total;
+
+    if (level == 4)
+        sis_camtotal += (int16_t)rd_be16(hdr->extra);
+}

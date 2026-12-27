@@ -163,6 +163,37 @@ static inline void sis_rom_1a41e(void)
     SIS_ROM_FN(0x1A41Eu, void (*)(void))();
 }
 
+/* $1A444, THE TERRAIN BUILD $16EC6 HANDS OFF TO, and the whole reason
+ * $16EC6 publishes sis_tsearch_bounds[0] first: $1A470 reads that cell
+ * to compute the far end of the search. 548 bytes and on the frontier.
+ *
+ * $2FFB8 AND $2FF28 ARE THE BANK WINDOW, and neither is a routine in
+ * any ordinary sense. $2FFB8 reads the word at $80080 + (n << 5), which
+ * is a slapstic address rather than data, and $2FF28 copies $87A28 to
+ * $87A48 whatever it is handed - it RETURNS its argument untouched, so
+ * the value $16F0A takes the trouble to push one call behind reaches
+ * nothing that reads it. Both answers are discarded at the call site.
+ *
+ * THEY ARE DECLARED HERE RATHER THAN PORTED because a read in that
+ * window is the hardware's interface and not arithmetic: writing
+ * `at_u16(0x80080u + (n << 5))` in our own image would be an identical
+ * bus cycle, but the $2FFxx family is the one place where Atari's own
+ * code is the specification of a ritual, and it stays whole. */
+static inline void sis_rom_1a444(void)
+{
+    SIS_ROM_FN(0x1A444u, void (*)(void))();
+}
+
+static inline void sis_rom_2ffb8(int32_t bank)
+{
+    SIS_ROM_FN(0x2FFB8u, void (*)(int32_t))(bank);
+}
+
+static inline void sis_rom_2ff28(int32_t bank)
+{
+    SIS_ROM_FN(0x2FF28u, void (*)(int32_t))(bank);
+}
+
 /* $21E, the BIOS entry $28C7E calls once per alpha cell. It lands at
  * $383A, which reads a LONG index at +4 and a WORD value at +$A - the
  * low half of a long slot - and stores the word at $A03000 plus twice
@@ -301,6 +332,9 @@ void sis_rom_14e(void);
 void sis_rom_21e(int32_t index, int32_t value);
 void sis_rom_1b4(int32_t rank, uint32_t rec);
 void sis_rom_16f6c(void);
+void sis_rom_1a444(void);
+void sis_rom_2ffb8(int32_t bank);
+void sis_rom_2ff28(int32_t bank);
 void sis_rom_1a41e(void);
 void sis_rom_11ac2(void);
 void sis_rom_13068(uint32_t rec);

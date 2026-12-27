@@ -130,7 +130,7 @@ static void stage(uint16_t level, uint8_t index, uint8_t mate_region,
     sis_host_image = image;
 
     sis_level = level;
-    sis_h97e = 0;
+    sis_camtotal = 0;
     n_ground = 0;
     n_quantize = 0;
     n_prox = 0;
@@ -814,25 +814,25 @@ int main(void)
 
     /* ---- N: the row itself ------------------------------------------- */
     {
-        /* N1: sis_h97e is part of the row, so moving it moves every
+        /* N1: sis_camtotal is part of the row, so moving it moves every
          * candidate at once: the staging that was inside the band with a
          * bias of zero falls out of it with a bias of $200. */
         one_candidate(0, 0x200, 0x200);
-        sis_h97e = 0x200;
+        sis_camtotal = 0x200;
         sis_respawn_pick(slot());
         assert(sis_respawn_x == 0);
 
         /* N2: AND IT IS SIGNED. A bias of -$200 is as far out the other
          * way, where an unsigned reading would be $FE00 and wrap. */
         one_candidate(0, 0x200, 0x200);
-        sis_h97e = -0x200;
+        sis_camtotal = -0x200;
         sis_respawn_pick(slot());
         assert(sis_respawn_x == 0);
 
         /* N3: and a bias that moves a candidate INTO the band is what
          * says the two are added rather than compared. */
         one_candidate(0, 0x200, 0x200 - 0x40);
-        sis_h97e = 0x30;
+        sis_camtotal = 0x30;
         sis_respawn_pick(slot());
         assert(sis_respawn_x == 4);
 

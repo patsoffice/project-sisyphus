@@ -285,7 +285,7 @@ void sis_enemy_project(struct sis_enemy_rec *rec)
     sis_pub_y = (int16_t)(rec->tile_y * 8);
 
     col = (int16_t)((int16_t)(sis_pub_y - sis_pub_x) + 0x88);
-    row = (int16_t)((int16_t)(rec->height + sis_h97e + 0x54)
+    row = (int16_t)((int16_t)(rec->height + (int16_t)sis_camtotal + 0x54)
                     - (int16_t)(((int32_t)sis_pub_x + (int32_t)sis_pub_y) >> 1));
 
     rec->screen.all = ((uint32_t)(uint16_t)col << 16) | (uint32_t)(uint16_t)row;

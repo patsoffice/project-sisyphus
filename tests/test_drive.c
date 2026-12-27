@@ -169,7 +169,7 @@ static struct sis_drive_rec *stage(uint32_t off, uint8_t flavor,
      * run is reading its own staging and not the row before it. */
     sis_pub_x = 0;
     sis_pub_y = 0;
-    sis_h97e = 0;
+    sis_camtotal = 0;
     /* AND THE TWO TAIL COUNTS, per row rather than per file: each row
      * below says whether ITS flavor reached a tail. n_26f3e and n_wait
      * stay cumulative on purpose, being asserted once at the end. */
@@ -197,7 +197,7 @@ static struct sis_drive_rec *stage(uint32_t off, uint8_t flavor,
 
 /* THE PROJECTION'S OWN ANSWER, worked out from the position rather than
  * from the routine: the column is y less x biased by $88 and the row is
- * the height plus sis_h97e biased by $54, less half the sum of the two
+ * the height plus sis_camtotal biased by $54, less half the sum of the two
  * axes. The halving is on the sign-extended longs, which is why this
  * takes int32_t and not int16_t. */
 static int16_t want_col(int16_t px, int16_t py)
@@ -209,7 +209,7 @@ static int16_t want_row(int16_t px, int16_t py, int16_t ground)
 {
     int32_t half = ((int32_t)py + (int32_t)px) >> 1;
 
-    return (int16_t)((int16_t)((int16_t)(ground + sis_h97e) + 0x54)
+    return (int16_t)((int16_t)((int16_t)(ground + sis_camtotal) + 0x54)
                      - (int16_t)half);
 }
 
@@ -427,7 +427,7 @@ int main(void)
             assert(n_26b66 == 0);
         }
 
-        /* O2: sis_h97e MOVES THE ROW AND NOT THE COLUMN. The cell is the
+        /* O2: sis_camtotal MOVES THE ROW AND NOT THE COLUMN. The cell is the
          * scroll the whole frame shares; a port reading it into the
          * wrong half of the pair passes O1 entirely, since every case
          * there leaves it at zero. */
@@ -435,11 +435,11 @@ int main(void)
             struct sis_drive_rec *r = stage(REC_AT, 9, 3);
 
             put_world(r, 64, 96, 32);
-            sis_h97e = 0x40;
+            sis_camtotal = 0x40;
             sis_drive_project(r);
             assert(r->screen.w.col == want_col(64, 96));
             assert(r->screen.w.row == want_row(64, 96, 32));
-            sis_h97e = 0;
+            sis_camtotal = 0;
         }
 
         /* THE FRAME CURSOR IS DEREFERENCED FROM HERE DOWN, which is

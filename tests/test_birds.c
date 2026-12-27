@@ -179,7 +179,7 @@ static void reset(void)
      * asks for it: the burst arm needs this ABOVE the record's own
      * stored height. */
     stub_ground = 0;
-    sis_h97e = 0;
+    sis_camtotal = 0;
     sis_level = 4;
     sis_planter_gate[0] = 0;
     sis_ram_010 = 1;
@@ -525,12 +525,12 @@ int main(void)
         struct sis_bird_rec *rec = &sis_birdrec[0];
 
         /* J1: THE PAIR IS $1B9CC'S ARITHMETIC. x $100, y $180 and a
-         * height of $20 with sis_h97e at $10 gives a column of
+         * height of $20 with sis_camtotal at $10 gives a column of
          * $180 - $100 + $88 and a row of $10 + $20 + $54 - $140. Both
          * halves are asserted, so swapping them fails, and so does
          * dropping either constant. */
         reset();
-        sis_h97e = 0x10;
+        sis_camtotal = 0x10;
         rec->pos_x.w.whole = 0x100;
         rec->pos_y.w.whole = 0x180;
         rec->ground.w.whole = 0x20;
@@ -548,7 +548,7 @@ int main(void)
          * truncated word would subtract $F400 and move the row UP by
          * three thousand pixels instead of down. */
         reset();
-        sis_h97e = 0;
+        sis_camtotal = 0;
         rec->pos_x.w.whole = 0x7000;
         rec->pos_y.w.whole = 0x7800;
         sis_bird_project(rec);

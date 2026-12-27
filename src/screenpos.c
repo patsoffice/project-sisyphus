@@ -18,7 +18,7 @@
 #include "heightfield.h" /* sis_query_point, which is $1BAB2 */
 #include "players.h"
 #include "recmap.h" /* the typed cells: sis_pub_x, sis_pub_y, sis_tile_x,
-                       sis_tile_y, sis_h97e */
+                       sis_tile_y, sis_camtotal */
 
 /* $1B9CC, tagged for tools/audit.py (FUN_0001b9cc).
  *
@@ -29,7 +29,7 @@
  * THE PROJECTION IS ISOMETRIC and the two halves are built differently.
  * $1BA34 makes the column as `sis_pub_y - sis_pub_x + $88`, a
  * DIFFERENCE of the two world axes; $1BA40 and $1BA5C make the row as
- * `sis_h97e + ground + $54` less HALF THEIR SUM. A difference against
+ * `sis_camtotal + ground + $54` less HALF THEIR SUM. A difference against
  * half a sum is the standard pair, and it is what says which half of the
  * packed long is which, with $12824's signed bracket of +$20 against
  * -$10 and $100 confirming the row from the other side.
@@ -95,7 +95,7 @@ void sis_screen_track(struct sis_player_rec *rec, int32_t refresh)
     }
 
     now.w.col = (int16_t)(sis_pub_y - sis_pub_x + 0x88);
-    row = (int16_t)(sis_h97e + bump + 0x54);
+    row = (int16_t)((int16_t)sis_camtotal + bump + 0x54);
     now.w.row = (int16_t)(row - (int16_t)((sis_pub_x + sis_pub_y) >> 1));
 
     /* DROP A REPEAT, against the two most recent and not just the last.

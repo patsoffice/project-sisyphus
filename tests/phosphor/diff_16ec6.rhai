@@ -5,6 +5,11 @@
 //   phosphor-script run tests/phosphor/diff_16ec6.rhai \
 //     --machine marblemadness <roms>
 //
+// IT OPENS build/romset-mod ITSELF rather than taking the machine
+// --machine binds, which is the stock set: $16EC6 is substituted, so
+// the image under test has to be the patched one or the whole script
+// compares Atari's code with itself.
+//
 // Short and almost entirely about sequence. From the level word at
 // $400394 it picks a record out of a table, publishes three RAM
 // cells, arms the bank window twice, expands the per-row reference
@@ -35,16 +40,36 @@
 // window while still exercising the routine's own arithmetic; the
 // addresses are parameters in the port for the same reason.
 //
-// $18FD0 and $1A444 are stubbed to an rts. Both are ported and
-// carry their own differentials - diff_1a444.rhai runs 30 vectors
-// over the second one - and letting $1A444 run here would clear
-// the cell block out from under the staging, since the block
-// covers $400A9C through $401C47.
+// $1A444 IS STUBBED TO AN RTS, and $18FD0 CANNOT BE. $1A444 is a
+// reverse entry, so our port reaches it through a jsr to the ROM
+// and an rts written over its first word turns the call into
+// nothing; letting it run would clear the cell block out from
+// under the staging, the block covering $400A9C through $401C47.
+//
+// $18FD0 is a PORT, and sis_level_enter calls sis_refs_expand
+// directly: patching the ROM at $18FD0 would change an entry
+// nothing executes. It is tamed from the fixture instead, by
+// pointing the header's +$0C stream at a zeroed word, which is the
+// expansion's own stop condition. Breaking at it means breaking on
+// the ELF symbol, which is what SYM_REFS below is for.
 
 import "mach" as h;
 
+let m = open_lenient("marblemadness", "build/romset-mod");
+m.load_elf("build/rom3.elf");
+
+// $18FD0's port, which our C calls directly.
+let SYM_REFS = m.address(0, "sis_refs_expand");
+
 const SP = 0x401F80;
 const REC = 0x401C80;
+// A SECOND RECORD FOR THE FIVE LEVELS THIS CALL IS NOT, staged with
+// values none of the vectors expect. Without it the directory keeps
+// whatever an earlier stage() poked into its other slots, and after
+// the first call that is REC itself in slot 0: reading entry 0 for
+// every level then passes every vector here, which is what the teeth
+// test caught. Both records are inside sis_work_free.
+const DECOY = 0x401D80;
 const RECTAB = 0x2BE00;
 const T662 = 0x239A0;
 const T664 = 0x239AC;
@@ -75,26 +100,42 @@ fn want(got, exp, what) {
 // a record in work RAM, and enter. `prev664` is what $400664 holds
 // going in, which is what the fixed switch should be handed.
 fn stage(m, level, w662, w664, prev664, f10, f12, f26) {
+    // A function does not see the file's consts in Rhai, so the two
+    // record addresses are spelled again here and the pairs must agree.
+    let rec = 0x401C80;
+    let decoy = 0x401D80;
+
     h::budget(m, 1);
     h::arm_trap(m);
 
-    // $18FD0 and $1A444 both stand in for themselves here.
-    m.poke(0, 0x18FD0, 0x4E);
-    m.poke(0, 0x18FD0 + 1, 0x75);
+    // $1A444 stands in for itself; see the note at the top for why
+    // $18FD0 cannot and does not need to.
     m.poke(0, 0x1A444, 0x4E);
     m.poke(0, 0x1A444 + 1, 0x75);
 
-    // the record pointer table, and the two word tables
-    rpoke32(m, 0x2BE00 + level * 4, 0x401C80);
+    // ALL SIX SLOTS OF THE RECORD TABLE, so that reading the wrong
+    // one is visible, and both word tables at this level's slot.
+    for k in 0..6 {
+        rpoke32(m, 0x2BE00 + k * 4, if k == level { rec } else { decoy });
+    }
     rpoke16(m, 0x239A0 + level * 2, w662);
     rpoke16(m, 0x239AC + level * 2, w664);
 
     for j in 0..0x30 {
-        h::poke16(m, 0x401C80 + j * 2, 0);
+        h::poke16(m, decoy + j * 2, 0x5A5A);
     }
-    h::poke16(m, 0x401C80 + 0x10, f10);
-    h::poke16(m, 0x401C80 + 0x12, f12);
-    h::poke32(m, 0x401C80 + 0x26, f26);
+    h::poke32(m, decoy + 0x0C, 0x401CD0);
+    h::poke32(m, decoy + 0x26, 0x5A5A5A5A);
+
+    for j in 0..0x30 {
+        h::poke16(m, rec + j * 2, 0);
+    }
+    // +$0C, the reference stream, at a zeroed word: one read and
+    // the expansion stops, whichever image is running it.
+    h::poke32(m, rec + 0x0C, 0x401CD0);
+    h::poke16(m, rec + 0x10, f10);
+    h::poke16(m, rec + 0x12, f12);
+    h::poke32(m, rec + 0x26, f26);
 
     h::poke16(m, 0x400394, level);
     h::poke32(m, 0x400474, 0);
@@ -113,7 +154,7 @@ fn stage(m, level, w662, w664, prev664, f10, f12, f26) {
 
 stage(m, 0, 0x0011, 0x0022, 0x00FF, 7, 0, 0x00123456);
 m.run_until(0, 0x400160, 60);
-want(h::rd32(m, 0x400474), 0x401C80, "16ec6 publishes the record pointer");
+want(h::rd32(m, 0x400474), REC, "16ec6 publishes the record pointer");
 want(h::rd16(m, 0x400662), 0x0011, "16ec6 publishes 400662 from its table");
 want(h::rd16(m, 0x400664), 0x0022, "16ec6 publishes 400664 from its table");
 want(h::rd32(m, 0x40065A), 0x00123456, "16ec6 sets the search base from +26");
@@ -123,7 +164,7 @@ vectors += 4;
 // takes a different slot.
 stage(m, 3, 0x0033, 0x0044, 0x00FF, 7, 0, 0x00654321);
 m.run_until(0, 0x400160, 60);
-want(h::rd32(m, 0x400474), 0x401C80, "16ec6 the level indexes the record table");
+want(h::rd32(m, 0x400474), REC, "16ec6 the level indexes the record table");
 want(h::rd16(m, 0x400662), 0x0033, "16ec6 and the 662 table");
 want(h::rd16(m, 0x400664), 0x0044, "16ec6 and the 664 table");
 want(h::rd32(m, 0x40065A), 0x00654321, "16ec6 and the record it reaches");
@@ -158,7 +199,7 @@ vectors += 2;
 
 // $18FD0 runs BEFORE the search base is published.
 stage(m, 0, 0x0011, 0x0022, 0x00FF, 7, 0, 0x00ABCDEF);
-m.run_until(0, 0x18FD0, 60);
+m.run_until(0, SYM_REFS, 60);
 want(h::rd32(m, 0x40065A), 0, "16ec6 18FD0 runs before the search base");
 want(h::rd16(m, 0x400664), 0x0022, "16ec6 but after 400664 is rewritten");
 vectors += 2;
@@ -168,7 +209,7 @@ stage(m, 0, 0x0011, 0x0022, 0x00FF, 7, 0, 0x00ABCDEF);
 m.run_until(0, 0x1A444, 60);
 want(h::rd32(m, 0x40065A), 0x00ABCDEF,
      "16ec6 the search base is set before 1A444");
-want(h::rd32(m, 0x400474), 0x401C80, "16ec6 and so is the record pointer");
+want(h::rd32(m, 0x400474), REC, "16ec6 and so is the record pointer");
 vectors += 2;
 
 // $40097C is published AFTER $1A444, not before.
@@ -210,6 +251,14 @@ vectors += 1;
 stage(m, 4, 0x0011, 0x0022, 0x00FF, 100, 0xFFF9, 0);
 m.run_until(0, 0x400160, 60);
 want(h::rd32(m, 0x40097C), 93, "16ec6 and the +12 add is signed");
+vectors += 1;
+
+// The symbol resolved, which is what makes the sequence vector
+// above a check rather than a breakpoint nothing ever reaches.
+if SYM_REFS == () || SYM_REFS == 0 {
+    throw "16ec6: sis_refs_expand did not resolve, so the breakpoint " +
+        "on it proved nothing";
+}
 vectors += 1;
 
 print("diff_16ec6 ok: " + vectors + " vectors");

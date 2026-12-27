@@ -277,7 +277,7 @@ void sis_bird_project(struct sis_bird_rec *rec)
     sis_pub_y = rec->pos_y.w.whole;
 
     col = (int16_t)(sis_pub_y - sis_pub_x + 0x88);
-    row = (int16_t)(sis_h97e + rec->ground.w.whole + 0x54);
+    row = (int16_t)((int16_t)sis_camtotal + rec->ground.w.whole + 0x54);
     row = (int16_t)(row - (int16_t)(((int32_t)sis_pub_x
                                      + (int32_t)sis_pub_y) >> 1));
 

@@ -42,7 +42,7 @@ static int16_t sis_spawn_row(const uint8_t *entry)
     sis_pub_x = (int16_t)((entry[0] * 8) + 4);
     sis_pub_y = (int16_t)((entry[1] * 8) + 4);
     sis_quantize();
-    row = (int16_t)(sis_h97e + (int16_t)(uint16_t)(sis_ground(1) >> 16)
+    row = (int16_t)((int16_t)sis_camtotal + (int16_t)(uint16_t)(sis_ground(1) >> 16)
                     + 0x54);
     half = ((int32_t)sis_pub_y + (int32_t)sis_pub_x) >> 1;
 
@@ -113,7 +113,7 @@ static int sis_spawn_listed(const uint8_t *list, uint8_t attr)
  *
  * FOUR BREAKS HERE CANNOT FAIL AND WERE WRITTEN TO CHECK THAT:
  *
- *   - Reading sis_h97e unsigned, or the ground's high word unsigned,
+ *   - Reading sis_camtotal's low half unsigned, or the ground's high word unsigned,
  *     changes nothing. THE WHOLE SUM IS A WORD, so a piece read as
  *     65024 and a piece read as -512 leave the same sixteen bits once
  *     the result is narrowed. What carries the sign is the width of the
