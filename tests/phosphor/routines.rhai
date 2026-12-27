@@ -378,6 +378,30 @@ fn routines(AT, LEN) {
         "answer": false
     },
     #{
+        "name": "28C7E",
+        "control": 0x28C7E,
+        "port": "sis_alpha_clear",
+        // ONE LONG, AND THE GAME ONLY EVER PASSES ZERO: all five call
+        // sites are a `clr.l -(SP)` and the `jsr`. So this row pairs
+        // calls that are identical to each other, and what it checks
+        // is not the shift at $28C84 but the 1920 BIOS calls that come
+        // out of it. diff_28c7e.rhai plants the other rows.
+        "nargs": 1,
+        "inputs": [],
+        "outputs": [],
+        // Three samples of the cleared range and the two cells past
+        // its end, which is the bound a sweep this long can get wrong.
+        "after": [[AT.sis_alpharam, 4],
+                  [AT.sis_alpharam + 0x780, 4],
+                  [AT.sis_alpharam + 0xEFC, 4],
+                  [AT.sis_alpharam + 0xF00, 4]],
+        // First fire is frame 309, found with a breakpoint rather than
+        // from the census: 230 put the window ahead of it and the row
+        // reported nought calls at frame 290.
+        "warmup": 300,
+        "answer": false
+    },
+    #{
         "name": "28580",
         "control": 0x28580,
         // THE BODY IS BYTE-IDENTICAL TO ATARI'S: a `jsr $14E` and four

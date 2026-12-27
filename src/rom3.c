@@ -45,6 +45,7 @@
 #include "marble.h"
 #include "display_list.h"
 #include "display_mob.h"
+#include "display_alpha.h"
 #include "display_tiles.h"
 #include "text.h"
 #include "orient.h"
@@ -874,6 +875,14 @@ void rom3_28db8(int32_t frames);
 __attribute__((section(".rom3_shim"))) void rom3_28db8(int32_t frames)
 {
     sis_frame_hold(frames);
+}
+
+/* $28C7E: one long argument, the row to clear from. */
+void rom3_28c7e(int32_t row);
+
+__attribute__((section(".rom3_shim"))) void rom3_28c7e(int32_t row)
+{
+    sis_alpha_clear(row);
 }
 
 /* $28580: no arguments. */

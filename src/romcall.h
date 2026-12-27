@@ -112,6 +112,19 @@ static inline void sis_rom_23c(int32_t sound)
     SIS_ROM_FN(0x23Cu, void (*)(int32_t))(sound);
 }
 
+/* $21E, the BIOS entry $28C7E calls once per alpha cell. It lands at
+ * $383A, which reads a LONG index at +4 and a WORD value at +$A - the
+ * low half of a long slot - and stores the word at $A03000 plus twice
+ * the index. Four instructions and no bound of any kind.
+ *
+ * BOTH ARGUMENTS ARE PUSHED AS LONGS, which is what the call site does
+ * ($28C8A's `clr.l` and $28C90's `move.l`) and what $383A's two offsets
+ * agree with. The value's high word is pushed and never read. */
+static inline void sis_rom_21e(int32_t index, int32_t value)
+{
+    SIS_ROM_FN(0x21Eu, void (*)(int32_t, int32_t))(index, value);
+}
+
 /* $14E, the BIOS entry $28580 calls before it writes its four
  * descriptor pointers. It lands at $31D0, which zeroes the blitter's
  * workspace from $401F00 to $401F42 and then every word of the alpha
@@ -234,6 +247,7 @@ struct sis_player_rec;
  * callees with identical state. */
 void sis_rom_23c(int32_t sound);
 void sis_rom_14e(void);
+void sis_rom_21e(int32_t index, int32_t value);
 void sis_rom_160d4(int32_t rec);
 void sis_rom_180be(void);
 void sis_rom_17346(int32_t from, int32_t to);

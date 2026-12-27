@@ -829,29 +829,6 @@ CELLS = [
         "either one as private.",
     ),
     (
-        "sis_printbuf",
-        0x4006AC,
-        36,
-        RAM,
-        "sis_printdesc's string buffer, the first of the four "
-        "$28580 points its descriptors at ($28586). $286C6 copies a "
-        "NUL-terminated string here a byte at a time and nothing "
-        "bounds the copy, so THE LENGTH IS THE NEXT POINTER'S: "
-        "sis_effortpair ends at $4006AB below and $28590's $4006D0 "
-        "begins above, which makes 36 bytes the room a string has "
-        "before it reaches the next buffer.",
-    ),
-    (
-        "sis_textbuf",
-        0x4006D0,
-        18,
-        RAM,
-        "sis_textdesc's string buffer, the second of $28580's four "
-        "($28590). Eighteen bytes, bounded by sis_coinstr beginning at "
-        "$4006E2 - the same 18 that cell has, the two being adjacent "
-        "entries in one group.",
-    ),
-    (
         "sis_coinstr",
         0x4006E2,
         18,
@@ -927,20 +904,6 @@ CELLS = [
         "Read off the running ROM, and bounded by sis_cornermask above "
         "agreeing with every pair. $2419E, just past the end, is "
         "unrelated data - $12 $12 - rather than a fifth entry.",
-    ),
-    (
-        "sis_blitbuf",
-        0x4006F4,
-        18,
-        RAM,
-        "sis_blitdesc's string buffer, the last of $28580's four "
-        "($285A4). THE LENGTH IS THE STRIDE AND NOT A MEASUREMENT: "
-        "sis_coinstr ends at $4006F3 just below, and the next named "
-        "address above is sis_sightcur at $40074E, 90 bytes up. The 18 "
-        "here is what its two neighbors in the group are, so a longer "
-        "string would have room the map does not know is taken. Widen "
-        "it from a measurement if one turns up, as sis_refs's note "
-        "says of its own.",
     ),
     (
         "sis_sightcur",
@@ -3056,22 +3019,6 @@ CELLS = [
         "four entries; the two abut and are not one table.",
     ),
     (
-        "sis_printdesc",
-        0x400410,
-        7,
-        RAM,
-        "The FIRST of $28580's four BIOS descriptors, and the one "
-        "$286B0 prints a string through: $286BE loads this address, "
-        "$286C6 reads the text pointer at +2 and copies a "
-        "NUL-terminated string to it, $286CE and $286D0 set the column "
-        "and row from the arguments, $286D4 clears the link byte, and "
-        "$286E0 blits it through the BIOS at $142.\n"
-        "BOUNDED ON BOTH SIDES. sis_dispq ends at $40040F and "
-        "sis_textdesc begins at $40041C, so the twelve bytes here are "
-        "exactly one descriptor stride; the record is 7 of them, as "
-        "every other descriptor in this group is.",
-    ),
-    (
         "sis_textdesc",
         0x40041C,
         7,
@@ -3963,16 +3910,6 @@ CELL_VARS = {
     # record: the five are a space, three glyphs and a terminator, built
     # one `move.b` at a time through the pointer at sis_coindesc + 2.
     "sis_coinstr": ("arr", "uint8_t", 18),
-    "sis_printdesc": ("rec", "struct bios_desc_rec"),
-    # THE LAST OF THE FOUR TO BECOME A RECORD. sis_coindesc and
-    # sis_textdesc were typed when their routines were ported and this
-    # one stayed a byte array, which $28580 made conspicuous: it writes
-    # the same field of all four, and three of the writes were a field
-    # name while the fourth was an offset. No C read the array form.
-    "sis_blitdesc": ("rec", "struct bios_desc_rec"),
-    "sis_printbuf": ("arr", "uint8_t", 36),
-    "sis_textbuf": ("arr", "uint8_t", 18),
-    "sis_blitbuf": ("arr", "uint8_t", 18),
     # Both words are compared with signed branches; see their cells.
     "sis_attract_page": ("i16",),
     "sis_coinmode": ("i16",),
