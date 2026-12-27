@@ -667,6 +667,17 @@ __attribute__((section(".rom3_shim"))) void rom3_1c676(void)
  * is what `candidates` means by PARTIAL on this routine, and it is
  * also why the port has to be right for a player slot and not only
  * for the two marble records. */
+/* $253BC, the footing record that heads the same chain. FOUR OF ITS
+ * FIVE CALL SITES ARE IN $253EC, which is ROM still, so this shim is
+ * what those four reach; the fifth is sis_marble_dispatch and calls
+ * the port directly. */
+void rom3_253bc(int32_t rec);
+
+__attribute__((section(".rom3_shim"))) void rom3_253bc(int32_t rec)
+{
+    sis_mark_footing((struct sis_player_rec *)(void *)SIS_AT(rec));
+}
+
 void rom3_121b8(int32_t rec);
 
 __attribute__((section(".rom3_shim"))) void rom3_121b8(int32_t rec)

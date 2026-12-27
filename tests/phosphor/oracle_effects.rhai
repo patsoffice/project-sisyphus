@@ -1121,7 +1121,7 @@ let rows = [
     #{
         "name": "253BC",
         "at": 0x253BC,
-        "port": "sis_syncpos",
+        "port": "sis_mark_footing",
         "nargs": 1,
         "from": 370,
         "probes": 40,

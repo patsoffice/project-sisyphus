@@ -141,7 +141,11 @@ static void disp_note(int tag, int32_t rec)
 }
 
 void sis_rom_160d4(int32_t rec) { disp_note(D_RETARGET, rec); }
-void sis_rom_253bc(int32_t rec) { disp_note(D_HEAD, rec); }
+/* cppcheck-suppress constParameterPointer */
+void sis_mark_footing(struct sis_player_rec *rec)
+{
+    disp_note(D_HEAD, (int32_t)SIS_OFF(rec));
+}
 /* cppcheck-suppress constParameterPointer */
 void sis_roll_steer(struct sis_marble_rec *rec)
 {

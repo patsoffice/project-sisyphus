@@ -1,4 +1,9 @@
-/* $121B8, THE PER-FRAME ROLLING SHELL.
+/* THE PER-FRAME ROLLING CHAIN: $253BC, which records the footing, and
+ * $121B8, the shell that moves the marble off it. sis_marble_dispatch
+ * calls them in that order and lives in marble.c; see below for why
+ * these two do not.
+ *
+ * $121B8, THE PER-FRAME ROLLING SHELL.
  *
  * It lives apart from sis_marble_dispatch, which calls it, for the
  * same reason sis_roll_steer lives in speed.c: tests/test_marble.c
@@ -353,4 +358,37 @@ void sis_roll_frame(struct sis_player_rec *rec)
 
     if (primary != 0u && sis_master != 1)
         sis_slope_push(rec);
+}
+
+
+/* $253BC, tagged for tools/audit.py (FUN_000253bc).
+ *
+ * WHERE THE MARBLE IS STANDING, RECORDED WHILE IT STILL IS. The
+ * dispatch calls this before the shell moves anything, so these four
+ * fields describe the footing the move is about to leave: the tile it
+ * is over, the height a fall from here is measured against, and the
+ * region a respawn puts it back in. $121B8 reads all four back.
+ *
+ * THE GATE IS +$36 AND IT TESTS FOR ZERO. A marble already off the
+ * ground has no footing to record, and a port that recorded anyway
+ * would overwrite the height it fell FROM with the air it is in, which
+ * is the fall distance $121B8 then measures.
+ *
+ * `asr.l` AND A WORD STORE, which is the whole of the arithmetic: a
+ * negative position gives a negative tile index rather than a large
+ * positive one, and 19 rather than 16 or 20 is what puts the index on
+ * a tile. The differential pins both.
+ *
+ * +$1B IS THE REGION, NOT THE MODE. It goes to +$1D, which players.h
+ * names respawn_group for the reason this copy exists.
+ */
+void sis_mark_footing(struct sis_player_rec *rec)
+{
+    if (rec->support_state != 0u)
+        return;
+
+    rec->last_tile_x = (int16_t)((int32_t)rec->pos_x.all >> 19);
+    rec->last_tile_y = (int16_t)((int32_t)rec->pos_y.all >> 19);
+    rec->fall_from.all = rec->ground.all;
+    rec->respawn_group = (int8_t)rec->region;
 }

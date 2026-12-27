@@ -1039,7 +1039,7 @@ fn routines(AT, LEN) {
         // inside that span are deliberate: they catch a stray write.
         "name": "253BC",
         "control": 0x253BC,
-        "port": "sis_syncpos",
+        "port": "sis_mark_footing",
         "nargs": 1,
         "inputs": [],
         "before": [[0, 16, 0x0C], [0, 1, 0x36]],

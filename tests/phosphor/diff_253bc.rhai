@@ -18,7 +18,14 @@
 // position gives a negative tile index rather than a large
 // positive one. Y2 and Y3 pin that.
 
+// IT OPENS build/romset-mod. While this row was dormant it ran on the
+// stock machine --machine binds, so every vector below compared Atari's
+// $253BC with itself and would have passed whatever a port did.
+
 import "mach" as h;
+
+let m = open_lenient("marblemadness", "build/romset-mod");
+m.load_elf("build/rom3.elf");
 
 const SLOT = 0x400900;
 const SENT16 = 0x5A5A;

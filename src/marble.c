@@ -333,7 +333,7 @@ void sis_marble_dispatch(struct sis_marble_rec *rec)
         return;
     }
 
-    sis_rom_253bc((int32_t)SIS_OFF(rec));
+    sis_mark_footing((struct sis_player_rec *)(void *)rec);
     sis_roll_steer(rec);
     sis_roll_frame((struct sis_player_rec *)(void *)rec);
 }
