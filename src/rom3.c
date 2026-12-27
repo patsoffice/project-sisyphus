@@ -872,6 +872,16 @@ __attribute__((section(".rom3_shim"))) void rom3_28db8(int32_t frames)
     sis_frame_hold(frames);
 }
 
+/* $12DFA: two long arguments, both read as their low bytes only. Its
+ * one call site is $14572 inside $144E4, which is still Atari's. */
+void rom3_12dfa(int32_t from, int32_t to);
+
+__attribute__((section(".rom3_shim"))) void rom3_12dfa(int32_t from,
+                                                       int32_t to)
+{
+    sis_drive_scroll(from, to);
+}
+
 /* $12DAE: one long argument, the spawn record. Its one call site is
  * $12E22 inside $12DFA, which is still Atari's, so this entry is
  * live. */

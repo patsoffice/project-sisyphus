@@ -14,6 +14,7 @@
 #include "memmap.h"
 #include "mobrec.h"
 #include "recmap.h"
+#include "rng.h"
 #include "palette.h"
 #include "rlink.h"
 #include "romcall.h"
@@ -247,4 +248,176 @@ int32_t sis_drive_holds(const struct sis_spawn_rec *spawn)
         }
     }
     return 0;
+}
+
+/* THE FOUR SCRIPTS A NULL SPAWN RECORD ROLLS FOR. $12E5A and $12E5C
+ * scale $13A98's answer twice, `asl.l #2` then `asl.w #2` on the low
+ * word, so a roll of 0 through 3 selects one of four 16-byte groups.
+ * The second shift is on the WORD, which costs nothing here because the
+ * first leaves at most 12. */
+#define SIS_SPAWNROLL_GROUP 4
+
+/* The work both spawn arms share: stamp the band onto the record and
+ * arm it with a script.
+ *
+ * THE BAND IS SIGN-EXTENDED FROM A BYTE TO A WORD. $12E7E does
+ * `move.b (A2),D0b; ext.w D0w; move.w D0w,(0x52,A0)` and $12E86 the
+ * same for the second, so a band byte of $F0 would reach the record as
+ * -16 and not as 240.
+ *
+ * WHICH NO DATA IN THIS ROM EXERCISES. All six spawn lists were read
+ * end to end, $1DF26 through the $FF at $1E0D0, and every band byte in
+ * them is between $00 and $40; a teeth run found zero-extending the
+ * stamp indistinguishable, and the mutation was dropped as unreachable
+ * rather than left looking uncaught. The extension is kept because it
+ * is the instruction Atari wrote, and because the OTHER two bytes in
+ * these comparisons, the positions the caller passes, genuinely do go
+ * negative: $14500's `asr.l #4` on a position below the camera's +$10
+ * is what makes `blt` and `ble` the right branches to transcribe.
+ *
+ * THE RECORD ARRIVES AS A LONG because that is what the free-record
+ * scan answers with: an address or -1 in the same register. The
+ * caller has already ruled out the -1. */
+static void scroll_plant_one(int32_t rec, const struct sis_spawn_rec *spawn,
+                             sis_ptr script)
+{
+    struct sis_drive_rec *const r = SIS_AS(struct sis_drive_rec,
+                                           (uint32_t)rec);
+
+    r->unk_52 = (int16_t)spawn->band_lo;
+    r->unk_54 = (int16_t)spawn->band_hi;
+    sis_drive_op(r, 0, (int32_t)script);
+}
+
+/* Phase one of $12DFA: walk the level's spawn list and plant what the
+ * new position has brought into range.
+ *
+ * IT RETURNS EARLY WHEN THE TABLE IS FULL rather than skipping that
+ * record. $12E7A and $12EB8 both branch to $12EE6, which is the sweep,
+ * so a -1 from the free-record scan abandons the rest of the list and
+ * goes straight on to retiring. Splitting the two phases into two
+ * functions is how that branch is spelled without a goto.
+ *
+ * AND NOTHING CAN SEE THE DIFFERENCE, which is worth saying rather than
+ * implying. A `continue` here would walk the rest of the list asking
+ * for a free record that is not coming, plant nothing, and reach the
+ * same sweep: the scan has no side effect, so the two spellings differ
+ * only in how many times it is called. A teeth run confirmed it and the
+ * mutation was dropped as equivalent. The ROM's branch is kept because
+ * it is the ROM's and costs nothing. */
+static void scroll_plant(int8_t was, int8_t now)
+{
+    const struct sis_spawn_rec *spawn = SIS_AS_CONST(
+        struct sis_spawn_rec,
+        at_u32(SIS_SPAWNDIR_ADDR + (uint32_t)sis_level * 4u));
+
+    for (; spawn->band_lo != -1; spawn++) {
+        if (sis_drive_holds(spawn) != 0) {
+            continue;
+        }
+
+        /* THE NEW POSITION MUST BE ON A BOUNDARY, not merely inside.
+         * $12E30 and $12E34 compare it against each end and nothing
+         * between, so a band entered by a jump of more than one lands
+         * on neither and plants nothing. */
+        if (now != spawn->band_lo && now != spawn->band_hi) {
+            continue;
+        }
+
+        /* AND THE OLD POSITION MUST BE OUTSIDE IT. $12E3E is a `blt` on
+         * the low end and $12E46 a `ble` on the high one, so the band is
+         * closed: a record already in range is left alone. */
+        if (was >= spawn->band_lo && was <= spawn->band_hi) {
+            continue;
+        }
+
+        if (spawn->script != 0) {
+            const int32_t rec = sis_rom_12d6e();
+
+            if (rec == -1) {
+                return;
+            }
+            scroll_plant_one(rec, spawn, spawn->script);
+            continue;
+        }
+
+        /* THE ROLL PLANTS FOUR, AND THE GROUP IS CHOSEN ONCE. $12E5E
+         * computes A3 before the loop and $12E90 reads through it with
+         * a post-increment, so the four records take four consecutive
+         * scripts out of one group rather than four rolls. */
+        {
+            const uint32_t group =
+                (uint32_t)(uint16_t)sis_rand(SIS_SPAWNROLL_GROUP);
+            const uint32_t base = SIS_SPAWNROLL_ADDR + group * 16u;
+            int k;
+
+            for (k = 0; k != 4; k++) {
+                const int32_t rec = sis_rom_12d6e();
+
+                if (rec == -1) {
+                    return;
+                }
+                scroll_plant_one(rec, spawn,
+                                 at_u32(base + (uint32_t)k * 4u));
+            }
+        }
+    }
+}
+
+/* Phase two of $12DFA: retire the live records the scroll has left.
+ *
+ * IT WALKS THE CONTIGUOUS ARRAY, like $12DAE and unlike $12D6E, and it
+ * reads +$52 and +$54 of EVERY live record without asking its flavor.
+ * See the note on those two fields in mobrec.h for what that means for
+ * a flavor-6 record. */
+static void scroll_retire(int8_t was, int8_t now)
+{
+    int k;
+
+    for (k = 0; k != SIS_DRIVEREC_COUNT; k++) {
+        struct sis_drive_rec *const rec = &sis_driverec[k];
+
+        if (rec->status == 0) {
+            continue;
+        }
+
+        /* THE TWO TESTS ARE AN OR, AND THE FIRST FALLS INTO THE SECOND.
+         * $12EFE branches to the high-end test when the old position is
+         * not the low end, and $12F08 falls through to it as well when
+         * the old position IS the low end but the new one has not gone
+         * below it. So a record is retired when the scroll left either
+         * end outward, and a band whose two ends are equal is tested
+         * twice rather than once. */
+        if ((was == rec->unk_52 && now < rec->unk_52) ||
+            (was == rec->unk_54 && now > rec->unk_54)) {
+            sis_drive_op(rec, 1, 0);
+        }
+    }
+}
+
+/* $12DFA, tagged for tools/audit.py (FUN_00012dfa).
+ *
+ * THE SCROLL CROSSED A BAND. Plant the records whose band the course
+ * has just come into, then retire the live ones whose band it has just
+ * left. $144E4 calls it with the position before and after the move,
+ * each already reduced to a signed byte.
+ *
+ * BOTH ARGUMENTS ARRIVE AS LONGS AND ONLY THEIR LOW BYTES ARE READ.
+ * $12DFE and $12E02 are `move.b` at $1B(SP) and $1F(SP), the fourth
+ * byte of each pushed long, and every later use sign-extends from
+ * there: phase one compares them with `cmp.b` against the spawn
+ * record's two bytes, phase two with `ext.w` then `cmp.w` against the
+ * drive record's two words. A port reading words would agree on every
+ * call the game makes, because $14502 and $14518 narrow to a byte
+ * before pushing.
+ *
+ * THE LEVEL IS READ ONCE, at the top, where the ROM reads it once at
+ * $12E06. Nothing in either phase writes it. */
+void sis_drive_scroll(int32_t from, int32_t to)
+{
+    const int8_t was = (int8_t)from;
+    const int8_t now = (int8_t)to;
+
+    scroll_plant(was, now);
+    scroll_retire(was, now);
 }

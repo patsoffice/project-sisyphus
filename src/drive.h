@@ -56,6 +56,16 @@ void sis_drive_op(struct sis_drive_rec *rec, int32_t op, int32_t arg);
  * record, and the answer is 1 or 0 in D0. Its one call site is $12E22
  * inside $12DFA, which skips a record this says yes to. */
 int32_t sis_drive_holds(const struct sis_spawn_rec *spawn);
+
+/* $12DFA. THE SCROLL CROSSED A BAND: plant what has come into range and
+ * retire what has gone out of it. Two longs read as their low BYTES,
+ * the position before the move and the position after, in units of 16
+ * pixels off the camera's +$10.
+ *
+ * Its one call site is $14572 inside $144E4, which is still Atari's and
+ * which computes both bytes as `(pos - cam->+$10) >> 4` and returns
+ * early when they are equal, so this is never entered with from == to. */
+void sis_drive_scroll(int32_t from, int32_t to);
 /* $12D46. ARM THE FIRST FREE DRIVE RECORD with a script, and do nothing
  * at all when none is free. Two calls and a sentinel test: $12D6E finds
  * the record, and unless it answers -1 the record is handed to

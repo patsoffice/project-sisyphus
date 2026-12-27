@@ -482,9 +482,25 @@ struct sis_drive_rec {
      * high word and the row in the low. Opcode 0 seeds a flavor-3
      * record's with -$200, which is off screen in both halves. */
     union sis_screenpos screen; /* +$4E */
-    /* +$52 AND +$54, BOTH WRITTEN ONLY FOR FLAVOR 6 and both by opcode
-     * 0: $129C6 clears the first and $129CA puts $500 in the second.
-     * What reads them is not established here. */
+    /* +$52 AND +$54 CARRY TWO UNRELATED THINGS, which is why they keep
+     * these names instead of being named for either.
+     *
+     * OPCODE 0 WRITES THEM ONLY FOR FLAVOR 6: $129BC tests +$1F against
+     * 6, then $129C6 clears the first and $129CA puts $500 in the
+     * second. $500 is not a position in any units the other writer uses.
+     *
+     * $12DFA WRITES THEM AS A BAND for whatever it spawns, copying the
+     * two signed bytes of the struct sis_spawn_rec it planted from, and
+     * its retire sweep reads them back to decide which records the
+     * scroll has left behind. That is what reads them, which this
+     * comment used to say was unestablished.
+     *
+     * AND THE SWEEP DOES NOT CHECK THE FLAVOR, so a flavor-6 record's
+     * (0, $500) is read as a band like any other. It survives the
+     * $500 test, which no sign-extended byte can equal, and is retired
+     * only when the old position is 0 and the new one is negative. That
+     * is Atari's behavior and the port reproduces it by reading the
+     * same two fields the same way. */
     int16_t unk_52 SIS_BE;   /* +$52 */
     int16_t unk_54 SIS_BE;   /* +$54 */
 } SIS_BE_STRUCT;

@@ -293,6 +293,34 @@ CELLS = [
         "instruction literal.",
     ),
     (
+        "sis_spawndir",
+        0x1DEC0,
+        24,
+        ROM,
+        "THE SIX-LONG SPAWN DIRECTORY, one list per level, read by "
+        "$12E0E as `movea.l #$1DEC0,A0` then `movea.l (0,A0,D0w*1),A2` "
+        "with the level word scaled by 4. The six targets are $1DF26, "
+        "$1DF7A, $1DFB6, $1DFD4, $1E022 and $1E046, each a run of "
+        "six-byte struct sis_spawn_rec ended by a $FF in its first "
+        "byte. SIX AND NOT MORE, because $1DED8 below starts 24 bytes "
+        "in and the level word never exceeds 5.",
+    ),
+    (
+        "sis_spawnroll",
+        0x1DED8,
+        64,
+        ROM,
+        "FOUR GROUPS OF FOUR SCRIPT POINTERS, which $12DFA picks between "
+        "when a spawn record's own script is null: $13A98 answers in "
+        "[0,4), $12E5A and $12E5C scale it by 16, and $12E90 then reads "
+        "four longs with `move.l (A3)+` as the loop runs its four "
+        "passes. "
+        "THE 64 IS MEASURED, not a reach. The 16 longs run $1D40C to "
+        "$1D70E on a $32 stride and the table ends exactly where "
+        "sis_awardmap begins at $1DF18, with sis_spawndir immediately "
+        "below it, so both ends are pinned by a neighbor.",
+    ),
+    (
         "sis_awardmap",
         0x1DF18,
         0x20,

@@ -3523,27 +3523,28 @@ fn routines(AT, LEN) {
         //
         // What the fixed arm does witness is exact: the three
         // records come back with script_src $1DE9E, $1DA22 and
-        // $1DA3A and span $00..$0D, which is level 1's list read
-        // straight out of the ROM at $1DF26.
-        // THE PORT IS sis_transplant_from, and the two-argument
-        // sis_transplant it replaced is gone. The tables are parameters
-        // now: the substituted build casts the ROM's own $1DEC0 and
-        // $1DED8 in place, so this row still reads level 1's list
-        // straight out of the cartridge. `nargs` stays 2 because
-        // rom3_12dfa is what the patched call sites enter, and the two
-        // ints it is handed are unchanged.
+        // $1DA3A and band $00..$0D, which is the FIRST list read
+        // straight out of the ROM at $1DF26. The level word is zero
+        // based and this is directory entry 0, which earlier wording
+        // here called level 1.
         //
-        // 1.06x, AND IT WAS 1.02x, which is the module split and not a
-        // regression in the code. sis_freescan and sis_unqueue stayed in
-        // slots.c when the spawners moved to src/spawn.c, so they are
-        // cross-TU calls now and GCC no longer inlines them: ROM 17,023
-        // cycles against our 18,147 on 12 of 12, and rom3.elf grew 44
-        // bytes. Accepted deliberately - this runs at a level
-        // transition, not per frame - so a later reading of 1.02x means
-        // somebody undid the split, not that it got faster.
+        // THE PORT IS sis_drive_scroll, written from the ROM in
+        // src/drive.c. The tables are not parameters and not a context
+        // field: $1DEC0 and $1DED8 are map cells, sis_spawndir and
+        // sis_spawnroll, read at their own addresses. `nargs` stays 2
+        // because rom3_12dfa is what the patched call sites enter and
+        // the two longs it is handed are unchanged.
+        //
+        // 0.83x: ROM 17,023 cycles against 14,203 on 12 of 12. The
+        // figure this comment carried before was 1.06x against 18,147,
+        // measured on a port that is gone, and the warning it carried
+        // with it named two files that went to old-ports/ with it. What
+        // replaced them calls sis_drive_holds and sis_drive_op in the
+        // same translation unit, so the cross-TU calls that cost the
+        // old reading are not there to undo.
         "name": "12DFA",
         "control": 0x12DFA,
-        "port": "sis_transplant_from",
+        "port": "sis_drive_scroll",
         "nargs": 2,
         "inputs": [[AT.sis_level, 2]],
         "outputs": [],

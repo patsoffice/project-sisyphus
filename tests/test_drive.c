@@ -23,6 +23,7 @@
 #include <string.h>
 
 #include "drive.h"
+#include "rng.h"
 #include "romdata.h"
 
 #include "display_list.h"
@@ -47,6 +48,23 @@ static int n_wait;
 void sis_display_build(void)
 {
     n_26f3e++;
+}
+
+/* $13A98, THE GAME'S ONLY RANDOM, stubbed because sis_drive_scroll's
+ * roll arm calls it. No group here drives that arm: it reads the spawn
+ * lists through $1DEC0, which is cartridge ROM well past the end of
+ * this file's image, so the board differential is its oracle and this
+ * exists to link. The bound is recorded rather than ignored, so a
+ * caller asking for the wrong range would be visible if a group ever
+ * does reach it. */
+static int32_t rand_bound;
+static int rand_n;
+
+int16_t sis_rand(int32_t bound)
+{
+    rand_bound = bound;
+    rand_n++;
+    return 0;
 }
 
 /* $12D6E, THE FREE-RECORD SCAN, stubbed so this file can drive
