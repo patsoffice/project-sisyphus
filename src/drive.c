@@ -421,3 +421,59 @@ void sis_drive_scroll(int32_t from, int32_t to)
     scroll_plant(was, now);
     scroll_retire(was, now);
 }
+
+/* $12FD0, tagged for tools/audit.py (FUN_00012FD0).
+ *
+ * THE DRIVE TICK: three unrelated pieces of per-frame work in one
+ * routine, which is how Atari wrote it.
+ *
+ * FIRST, ON LEVEL 2 ONLY, a scan of the live player slots for one whose
+ * region is 9 or 10 ($12FFA and $13004), with sis_ram_75e set. The
+ * first that matches gets sis_script_plant through $12D46 and the scan
+ * STOPS: $1301A branches past the rest of the loop, so a second
+ * qualifying slot in the same frame is not planted. Level 2 is the
+ * level word at $400394, zero based, so this is the third course.
+ *
+ * SECOND, if sis_reccount is nonzero, $11AC2, which this port does not
+ * own: it is a reverse entry.
+ *
+ * THIRD AND UNCONDITIONALLY, $13068 over all 25 drive records. The
+ * count is a literal byte in the ROM ($1305C compares 25) and not the
+ * array's length, which is why it is written as a comparison against
+ * the array's count here: they agree, and the map is the authority.
+ *
+ * THE TWO COUNTERS ARE BYTES and the slot one is compared as a WORD
+ * against sis_nslots ($13028's `ext.w` before $1302C's `cmp.w`). With
+ * two slots that is academic; with the count a byte it would not be. */
+void sis_drive_tick(void)
+{
+    int8_t i;
+
+    if ((int16_t)sis_level == 2) {
+        struct sis_player_rec *rec = &sis_slots[0];
+
+        for (i = 0; (int16_t)i != (int16_t)sis_nslots; i++, rec++) {
+            if (rec->status == 1u && sis_ram_75e[0] != 0u
+                && (rec->region == 10u || rec->region == 9u)) {
+                /* ATARI'S ADDRESS AND NOT OUR COPY'S. sis_script_plant
+                 * from scriptdata.h is a pointer into the ROM3
+                 * transcription, which is what to read the opcodes
+                 * through and not what to store: planting it put
+                 * $3AA40 in the record where the ROM puts $1D854, and
+                 * diff_12fd0.rhai caught it. Same bytes either way, so
+                 * nothing would have shown until a pointer comparison.
+                 */
+                sis_drive_plant((int32_t)SIS_SCRIPT_PLANT_AT_ADDR);
+                break;
+            }
+        }
+    }
+
+    if (sis_reccount[0] != 0u) {
+        sis_rom_11ac2();
+    }
+
+    for (i = 0; i != (int8_t)SIS_DRIVEREC_COUNT; i++) {
+        sis_rom_13068(SIS_OFF(&sis_driverec[i]));
+    }
+}

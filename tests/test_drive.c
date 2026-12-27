@@ -50,6 +50,29 @@ void sis_display_build(void)
     n_26f3e++;
 }
 
+/* THE TWO ENTRIES $12FD0 CALLS, stubbed to RECORD rather than to
+ * count, because the walk's length is what nothing else can see: its
+ * A/B row passes with the drive loop one record short AND one record
+ * long, attract's records past the first few being dead so that
+ * $13068 writes nothing for them. Keeping every address lets group P
+ * below assert the count and the order at once. */
+#define MAX_STEPS 32
+static int n_13068;
+static uint32_t step_at[MAX_STEPS];
+static int n_11ac2;
+
+void sis_rom_13068(uint32_t rec)
+{
+    assert(n_13068 < MAX_STEPS);
+    step_at[n_13068] = rec;
+    n_13068++;
+}
+
+void sis_rom_11ac2(void)
+{
+    n_11ac2++;
+}
+
 /* $13A98, THE GAME'S ONLY RANDOM, stubbed because sis_drive_scroll's
  * roll arm calls it. No group here drives that arm: it reads the spawn
  * lists through $1DEC0, which is cartridge ROM well past the end of
@@ -648,6 +671,46 @@ int main(void)
         assert(r->status == 1);
         assert(r->mode == 3);
         assert(r->script_park == 0x1D854u);
+    }
+
+    /* ---- P: $12FD0, the 25 drive steps and the record pass -------- */
+    {
+        int k;
+
+        /* P1: TWENTY-FIVE STEPS, IN ORDER, ONE RECORD APART. The count
+         * and the stride are the whole of the third piece of this
+         * routine, and its A/B row sees neither: a loop that stops at
+         * 24 or runs to 26 passes that row. */
+        n_13068 = 0;
+        n_11ac2 = 0;
+        sis_level = 0;
+        sis_reccount[0] = 0;
+        sis_drive_tick();
+        assert(n_13068 == 25);
+        assert(n_11ac2 == 0);
+        for (k = 0; k < 25; k++) {
+            assert(step_at[k] == SIS_OFF(&sis_driverec[k]));
+        }
+
+        /* P2: the record pass runs when the count is set, and the
+         * steps still run after it. */
+        n_13068 = 0;
+        n_11ac2 = 0;
+        sis_reccount[0] = 1;
+        sis_drive_tick();
+        assert(n_11ac2 == 1);
+        assert(n_13068 == 25);
+
+        /* P3: and the level gate keeps the plant scan out with the
+         * level at anything but 2, which is what P1 and P2 ran at.
+         * sis_nslots is left alone here: a scan that ran would read
+         * the slots, and nothing in this group stages them. */
+        n_13068 = 0;
+        sis_reccount[0] = 0;
+        sis_level = 2;
+        sis_nslots = 0;
+        sis_drive_tick();
+        assert(n_13068 == 25);
     }
 
     printf("test_drive: ok\n");

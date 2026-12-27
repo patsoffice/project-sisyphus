@@ -1,4 +1,5 @@
-/* $12F44: the drive records' start and stop.
+/* $12F44: the drive records' start and stop, and $12FD0, the tick
+ * that walks them.
  * Copyright (C) 2026.
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
@@ -88,5 +89,9 @@ void sis_drive_plant(int32_t script);
  * Flavor 6 hands its progress count to $1D06A at the tail and flavor 3
  * turns its frame cursor into a $26B66 cue through sis_projcue. */
 void sis_drive_project(struct sis_drive_rec *rec);
+
+/* $12FD0. No arguments and no answer: the level 2 plant scan, the
+ * record pass, and $13068 over all 25 drive records. Two call sites. */
+void sis_drive_tick(void);
 
 #endif /* SISYPHUS_DRIVE_H */

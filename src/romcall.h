@@ -112,6 +112,21 @@ static inline void sis_rom_23c(int32_t sound)
     SIS_ROM_FN(0x23Cu, void (*)(int32_t))(sound);
 }
 
+/* $11AC2, which $12FD0 calls when sis_reccount is nonzero. No
+ * arguments: $1303C is a bare `jsr` between a `tst.b` and a `move.l` of
+ * a literal, so nothing is pushed and nothing is read back. */
+static inline void sis_rom_11ac2(void)
+{
+    SIS_ROM_FN(0x11AC2u, void (*)(void))();
+}
+
+/* $13068, the per-record drive step, which $12FD0 calls 25 times. One
+ * long argument, the record's address, pushed at $13050. */
+static inline void sis_rom_13068(uint32_t rec)
+{
+    SIS_ROM_FN(0x13068u, void (*)(uint32_t))(rec);
+}
+
 /* $1B4, the BIOS high score insert, which $11AD8 calls once per entry.
  * It lands at $428E: for a rank under ten it packs the record's long
  * score into three bytes, folds its three initials into a base-40 word
@@ -265,6 +280,8 @@ void sis_rom_23c(int32_t sound);
 void sis_rom_14e(void);
 void sis_rom_21e(int32_t index, int32_t value);
 void sis_rom_1b4(int32_t rank, uint32_t rec);
+void sis_rom_11ac2(void);
+void sis_rom_13068(uint32_t rec);
 void sis_rom_160d4(int32_t rec);
 void sis_rom_180be(void);
 void sis_rom_17346(int32_t from, int32_t to);

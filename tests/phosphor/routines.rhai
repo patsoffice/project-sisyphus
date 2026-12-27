@@ -3362,12 +3362,40 @@ fn routines(AT, LEN) {
         // and the copy, not to re-prove the callee.
         "name": "12FD0",
         "control": 0x12FD0,
-        "port": "sis_12fd0",
+        // IT WOKE UP STALE, naming the port that left with the others.
+        "port": "sis_drive_tick",
         "nargs": 0,
         "inputs": [[AT.sis_level, 2]],
         "outputs": [],
-        "after": [[AT.sis_rlinks, 4], [AT.sis_rlinks + 4, 4]],
-        // First fire is frame 371, from the census.
+        // THE DRIVE RECORDS WERE ADDED TO THE DORMANT ROW'S WINDOWS,
+        // which were sis_rlinks alone. In attract the routine has no
+        // writes of its own at all: the plant needs level 2 and a
+        // region of 9 or 10, and the sis_rlinks copy needs sis_reccount
+        // set. What it does here is hand 25 records to $13068, Atari's
+        // code on both sides, so the records are where a wrong walk
+        // shows - the first, the last, and the four bytes past the end.
+        //
+        // IT CATCHES THE DIRECTION AND NOT THE LENGTH, measured rather
+        // than assumed: handing every step record 0 fails this row,
+        // while stopping one record short and running one too long BOTH
+        // PASS IT. Attract's drive records past the first few are dead,
+        // so $13068 returns at once for each and writes nothing, and
+        // the last record's window never varies. diff_12fd0.rhai stages
+        // live records and catches both lengths.
+        //
+        // EIGHT BYTES IS THE MOST A WINDOW MAY BE. ab_sub's `rd` folds
+        // a window into one integer a byte at a time, so a whole $56
+        // record overflows the multiply and the gate dies in the
+        // reader rather than reporting anything. The fields are the
+        // ones $13068 writes: the status, the mode and the countdown
+        // the differential watches.
+        "after": [[AT.sis_rlinks, 4], [AT.sis_rlinks + 4, 4],
+                  [AT.sis_driverec + 0x18, 4],
+                  [AT.sis_driverec + 0x1C, 4],
+                  [AT.sis_driverec + 24 * 0x56 + 0x18, 4],
+                  [AT.sis_driverec + 24 * 0x56 + 0x1C, 4],
+                  [AT.sis_driverec + 25 * 0x56, 4]],
+        // First fire is frame 371 by the census, 372 by a breakpoint.
         "warmup": 365,
         "answer": false
     },
