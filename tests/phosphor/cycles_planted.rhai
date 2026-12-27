@@ -1731,6 +1731,13 @@ let rows = [
         "name": "12174", "at": 0x12174, "shim": "rom3_12174",
         "from": 307, "args": [],
     },
+    /* $18FD0 HAS NO ROW HERE ON PURPOSE. A planted one was written and
+     * then taken out: ab_cycles reaches the expander in attract and
+     * costs it at 0.99x, the same figure the plant gave, and this table
+     * is for what ab_cycles CANNOT reach. Two rows measuring one
+     * routine by two mechanisms agree by construction and fail
+     * together, so the second buys nothing but gate time. The clears
+     * above are here because their ab rows are retired and gone. */
     #{
         /* The spawn planter, costed on SUB-OP 4 - the full level-entry
          * setup, which is the only one of the three that does work

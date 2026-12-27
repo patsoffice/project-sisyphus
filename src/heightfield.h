@@ -72,4 +72,10 @@ int16_t sis_height(int32_t row, int32_t col, int32_t dir);
  * into `ground.all`. */
 uint32_t sis_ground(int32_t rebuild);
 
+/* $18FD0. No arguments and no answer: expand the level header's +$0C
+ * run-length stream of word pairs into sis_refs, one reference word per
+ * terrain row, stopping on a count of zero. heightfield.c has the
+ * detail, including what a negative count does. */
+void sis_refs_expand(void);
+
 #endif /* SIS_HEIGHTFIELD_H */

@@ -349,7 +349,15 @@ fn routines(AT, LEN) {
         // pointer is the real comparison.
         "name": "18FD0",
         "control": 0x18FD0,
-        "port": "sis_18fd0",
+        // IT WOKE UP STALE, as $121A6's did and as the $158AC note
+        // records: the row named `sis_18fd0` from the port that left
+        // with the others, so rewriting the routine put a rom3_18fd0
+        // back and check-cycles failed on the missing symbol rather
+        // than on anything about the expansion. The windows below are
+        // the dormant row's own and they stand: unlike a clear, an
+        // expansion writes VARYING words, so the 320 bytes are a real
+        // comparison and the long past them a real bound.
+        "port": "sis_refs_expand",
         "nargs": 0,
         "inputs": [[AT.sis_lvlrec, 4]],
         "outputs": [],

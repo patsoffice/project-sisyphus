@@ -67,7 +67,14 @@ typedef uint8_t sis_level_dir[6][4];
 /* The header a directory entry points at. */
 struct sis_level_header {
     uint8_t keytab_ptr[4];  /* +$00 -> a long -> the tile-class table  */
-    uint8_t res_04[12];     /* +$04..$0F */
+    uint8_t res_04[8];      /* +$04..$0B */
+    /* +$0C, THE RUN-LENGTH STREAM OF REFERENCE WORDS, which $18FD0
+     * expands into sis_refs: `movea.l (0xC,A0),A0` off this same base,
+     * then word pairs of a count and a value until a count of zero. A
+     * byte pair quartet rather than a sis_ptr, like keytab_ptr above
+     * and for the same reason: no scalar_storage_order on this
+     * struct. */
+    uint8_t refs_ptr[4];    /* +$0C -> the reference-word stream */
     /* +$10, THE LEVEL'S ORIGIN, signed, and the field $144E4 subtracts
      * from a scroll position before dividing by 16 to get a band. The
      * level entry sign-extends it into the long at $40097C and the
@@ -114,6 +121,7 @@ struct sis_level_header {
 };
 
 SIS_CT_ASSERT(offsetof(struct sis_level_header, keytab_ptr) == 0x00);
+SIS_CT_ASSERT(offsetof(struct sis_level_header, refs_ptr) == 0x0C);
 SIS_CT_ASSERT(offsetof(struct sis_level_header, start) == 0x14);
 SIS_CT_ASSERT(offsetof(struct sis_level_header, rows) == 0x18);
 SIS_CT_ASSERT(offsetof(struct sis_level_header, colbits) == 0x2E);

@@ -226,8 +226,16 @@ void sis_sight(struct sis_mob_head *rec, int16_t mode)
     }
 
     /* THE SCROLL BASE the two height answers are measured against, and
-     * the one place the level header's +$10 word is read. */
-    base = (int16_t)(sis_h97e - (int16_t)rd_be16(&sis_lvlrec->res_04[0x0C]));
+     * the one place this file reads the level header's origin.
+     *
+     * THROUGH THE FIELD, NOT PAST THE RESERVED ARRAY. This read was
+     * `rd_be16(&sis_lvlrec->res_04[0x0C])` - res_04 begins at +$04, so
+     * index $0C is +$10, which is `origin` and has been named since
+     * $144E4 was ported. The subscript was twelve bytes into an eight
+     * byte array once +$0C was named too, and -Warray-bounds caught it
+     * in the host build; it was reaching the right word by arithmetic
+     * on the wrong field the whole time. */
+    base = (int16_t)(sis_h97e - (int16_t)rd_be16(sis_lvlrec->origin));
     found = 0;
     /* SIS_RAM_45C SHIFTS THE WHOLE TABLE, in bytes and not in columns:
      * $266E2 sign-extends the word and $266F4 adds it to the pointer

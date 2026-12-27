@@ -1272,3 +1272,53 @@ void sis_support_scan(void)
     sis_height6 = (int16_t)(sis_height6 - sis_norm);
     sis_height7 = (int16_t)(sis_height7 - sis_norm);
 }
+
+/* $18FD0, tagged for tools/audit.py (FUN_00018fd0).
+ *
+ * EXPAND THE REFERENCE WORDS. The level header's +$0C points at a
+ * run-length stream of word pairs, a count then a value, and this walks
+ * it into sis_refs: count copies of value, then the next pair, until a
+ * count of zero ends it. One reference word per terrain row, which is
+ * what $1CABA above indexes by row.
+ *
+ * A COUNT OF ZERO ENDS THE STREAM AND A NEGATIVE ONE DOES NOT. $18FE4
+ * is `beq` on the count alone, so only zero stops the walk; a negative
+ * count falls through, has its value read and consumed, and then writes
+ * nothing, because $18FF0 compares a store counter starting at 0
+ * against it with `bge` and leaves at once. A stream with a negative
+ * count is therefore a pair of words skipped rather than a terminator
+ * or a backward write, and nothing in the data has one.
+ *
+ * THE DESTINATION IS NOT BOUNDED BY THIS ROUTINE. The stream says how
+ * far it writes and sis_refs is 160 words because the attract level's
+ * stream sums to 160, measured at this entry without letting it run.
+ * The map's note on the cell says so and says to widen it from another
+ * measurement rather than a guess. */
+void sis_refs_expand(void)
+{
+    const uint8_t *src = SIS_AT(rd_be32(sis_lvlrec->refs_ptr));
+    int16_t *dst = sis_refs;
+
+    for (;;) {
+        const int16_t count = (int16_t)rd_be16(src);
+        int16_t value;
+
+        src += 2;
+        if (count == 0) {
+            return;
+        }
+
+        value = (int16_t)rd_be16(src);
+        src += 2;
+
+        if (count > 0) {
+            int16_t n = count;
+
+            do {
+                *dst = value;
+                dst++;
+                n--;
+            } while (n != 0);
+        }
+    }
+}

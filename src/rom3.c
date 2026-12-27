@@ -875,6 +875,14 @@ __attribute__((section(".rom3_shim"))) void rom3_28db8(int32_t frames)
     sis_frame_hold(frames);
 }
 
+/* $18FD0: no arguments. */
+void rom3_18fd0(void);
+
+__attribute__((section(".rom3_shim"))) void rom3_18fd0(void)
+{
+    sis_refs_expand();
+}
+
 /* $12174: no arguments. */
 void rom3_12174(void);
 
