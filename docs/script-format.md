@@ -220,8 +220,11 @@ construction.
 
 19 of the 22 distinct long operands point outside the region, at frame lists.
 Those stay literal addresses in the emitted C: the frame data has not been
-decomposed, because `sis_build` in `src/display.c` is not in the ROM3 closure
-and nothing yet reads those lists as C. The three that point back into the
+decomposed, because nothing yet reads those lists as C. (This cited
+`sis_build` in `src/display.c` as what was outside the ROM3 closure;
+both that function and that file went with the abandoned port, and the
+builder at `$26F3E` is substituted now as `sis_display_build` in
+`src/display_list.c`. The frame lists are still literal addresses.) The three that point back into the
 region are the relocations above.
 
 ## Checking it

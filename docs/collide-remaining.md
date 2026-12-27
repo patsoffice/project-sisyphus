@@ -20,9 +20,16 @@ behavior they drove.
 
 | routine | returns unless | where it is now |
 |---|---|---|
-| `$175C8`, the acid overlap test | the level word is 2 or 5 | `src/acid.c:72`, from `$175D4` and `$175DE` |
-| `$1881C`, what the marble stands on | the level word is 3 AND `sis_ram_760` is set | `src/enemy.c:201` |
-| `$1844A`, the type `$29` ticker | the same two | `src/enemy.c:355` |
+| `$175C8`, the acid overlap test | the level word is 2 or 5 | `sis_acid_touch` in `src/acid.c`, from `$175D4` and `$175DE` |
+| `$1881C`, what the marble stands on | the level word is 3 AND `sis_ram_760` is set | `sis_enemy_land` in `src/enemy.c` |
+| `$1844A`, the type `$29` ticker | the same two | `sis_enemy_tick` in `src/enemy.c` |
+
+Named rather than given as `file.c:line`, which is how all three read
+until 2026-12-27 and how all three were wrong by then: the ports had
+moved 7 to 10 lines without changing, and a reader checking one would
+have landed in a neighbor. `make audit` binds the function name to the
+address in its doc comment, so that pair is maintained by a gate and a
+line number is maintained by nothing.
 
 The last two share their gates because **both are the arm's**: `$186AC`
 owns the latch and the level test, and an unarmed level answers without
@@ -70,5 +77,10 @@ a broken one.
 `test_machine`'s "1464a the drain registers the second descriptor"
 failed once and did not reproduce: the same gate set passed immediately
 afterward, and stashing the change under test left the failure gone and
-the pass unchanged. `J_DESC1` is `$10720`. If it appears again, that is
-the second data point and worth the bisect.
+the pass unchanged. `J_DESC1` is `$10720`.
+
+**`test_machine.c` is no longer in `tests/`**, so there is nothing left
+to watch for a second data point; the flake went with the port it
+tested. Kept because the cell address is still good and a one-off
+failure that was never explained is worth knowing about if the drain is
+rebuilt.

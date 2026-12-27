@@ -1,9 +1,19 @@
 # Side-by-side work RAM diff
 
-> `make check-ab` answers *whether* we differ. `make check-writers`
-> answers *which routine* - see "Targeted: who writes it" at the end.
-> `make check-calls` answers *which routine was called*, and where the
-> two call sequences first part.
+> **NONE OF THE THREE TARGETS THIS FILE IS BUILT ON STILL EXIST.**
+> `check-ab`, `check-writers` and `check-calls` were removed with the
+> cartridge build they booted, so every command below dies on "No rule
+> to make target", which reads like a broken checkout rather than a
+> retired gate. `build/romset` is gone the same way; the sets today are
+> `build/romset-stock` and `build/romset-mod`. Checked 2026-12-27.
+>
+> What is kept is the RAM findings: the cells, the writers and the
+> attract-state chains were read off the board and do not depend on
+> which target read them. `tests/phosphor/ab_ram.rhai` is still here.
+> The port names cited throughout (`sis_hitbox`, `sis_freescan`,
+> `sis_ghoststep` and the rest) belong to the port now in `old-ports/`
+> and are not in `src/`; two of them name things this game does not
+> have.
 
 `make check-ab` runs our cartridge beside the real one and compares
 work RAM. It is the only check that drives two machines: `--machine`
@@ -20,8 +30,9 @@ name-to-address map that did not exist.
 
 Only about half our ports carry their ROM address in the symbol name.
 `sis_13ee6` does; `sis_hitbox`, `sis_freescan` and `sis_ghoststep` do
-not. A symbol scan finds 105 address-named ports against 217 ported
-routines, and `tools/coverage.py` cannot supply the remainder: it
+not. A symbol scan found 105 address-named ports against 217 ported
+routines, both figures the abandoned port's, and `tools/coverage.py`
+cannot supply the remainder: it
 scans whole files for cited `$XXXXX` addresses, so it knows THAT an
 address is ported, not which C function is its subject.
 
@@ -32,8 +43,11 @@ That is why it came first.
 **The map now exists.** `tools/callmap.py` reads each port's address
 out of its own documentation - see the README's "ELF symbols" section
 for the four shapes and the three self-checks - and `make check-calls`
-runs the call trace it unblocks: 216 of 221 cartridge routines mapped,
-the three unattributed being the three unported ones. The two reports
+ran the call trace it unblocked: 216 of 221 cartridge routines mapped,
+the three unattributed being the three unported ones. `make callmap`
+still builds the map and now reports 172 tagged functions with 50
+cartridge entries unattributed, this port being an earlier way along
+the same road. The two reports
 answer different questions and both are worth running:
 
 | check | question |
@@ -188,13 +202,16 @@ written once by `$1815A`, which our side never does. From there:
             -> $11452 runs repeatedly, its count passes 7
             -> $400392 reaches 3 and attract advances
 
-`sis_17f66` and `sis_1815a` are both ported. `sis_17f66` is called
-from nowhere in `src/`, because its only ROM caller is **`$253EC`,
-which is not ported** - one of the four left, at 360 instructions. It
-is also the routine `$251DE`'s harvest kept running into.
+`$17F66` and `$1815A` are both substituted. `$17F66`'s only ROM caller
+is `$253EC`, which was **not** ported when this was written and still
+is not: it sits on the frontier, and at net +6 with 10 boundaries closed
+it is one of the better picks left, barred from an `ab_sub` row only
+because attract never enters it.
 
-So the single thing holding attract at state 1 is one unported
-routine, reached by following writers rather than by reading flow.
+So the single thing holding attract at state 1 was one unported
+routine, reached by following writers rather than by reading flow. That
+is still where it stands, which makes this the one chain in this file
+whose conclusion outlived the port that found it.
 
 ### $16EC6's two contexts, as far as they are mapped
 

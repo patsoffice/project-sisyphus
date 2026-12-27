@@ -335,7 +335,9 @@ The closure is what `--gc-sections` had to keep. Equal to the shim
 count means every substituted routine is still a true leaf; the two
 numbers diverge once a substituted routine calls a ported one, which
 is the normal state now that the frontier has moved inward. That
-example is from when there were two shims -- there are 97.
+example is from when there were two shims. There are 146 now, with
+156 in the closure: the gap is the ported routines a substituted one
+calls, which is the normal state once the frontier has moved inward.
 
 No assembly is needed for the hand-off: the ROM passes arguments as
 longs on the stack, which is already the m68k C convention, and the
@@ -381,6 +383,12 @@ substituted routine plus those fixups, and compares every call:
 ab_sub ok: 2 routines, 120 calls, agreeing on arguments, reads, writes
 and answer
 ```
+
+That block is a two-routine run kept for its shape. The current summary
+reads 34 routines and 1,284 calls, plus three tallies the example
+predates: rows whose port is still in `old-ports/`, rows retired as not
+ab-testable with the reason in the row, and rows whose routine stopped
+being reachable once its caller landed.
 
 What counts as the answer depends on the routine. `$1ABD4` returns a
 value, so `D0` is compared. `$1A9CC` returns nothing and writes 54
@@ -475,14 +483,24 @@ address must agree with its own tag. That last one is the strong
 check - 108 of 108 agree.
 
 ```
-callmap: 216 ported functions tagged, 216 distinct ROM addresses,
-         2 shared entries
-callmap: self-named cross-check 108 agree, 0 differ
-callmap: 3 cartridge entries unattributed
+callmap: 172 ported functions tagged, 172 distinct ROM addresses,
+         0 shared entries
+callmap: 192 dropped - a second name for the same routine
+callmap: 60 dropped - the tagged address is not a ROM function entry
+callmap: self-named cross-check 2 agree, 0 differ
+callmap: 50 cartridge entries unattributed
 ```
 
-The three left over are the three unported routines, which matches
-`coverage`'s 218/221 exactly.
+It scans `src/*.[ch]` only, so the tally is this port's and not the
+abandoned one's: 172 tagged functions across 146 substituted routines,
+the surplus being helpers that carry a `FUN_` tag of their own. The 50
+unattributed are cartridge entries nothing in `src/` claims yet.
+
+**This block used to read 216 tagged with 3 unattributed, and said the
+three matched `coverage`'s 218/221 exactly.** Both halves are stale and
+the second is worse than stale: `coverage` is one of the legacy targets
+that fails by design, named as corroboration a hundred lines before this
+file explains it cannot be run.
 
 `check-calls` used it: both machines run, every mapped port is
 a breakpoint, each side's sequence reduces to ROM addresses, and the
@@ -510,8 +528,11 @@ much they are worth here:
   and stepped over. This is what `probe_boot.rhai` uses to answer
   a question the static call graph cannot: the cartridge reaches
   `$1101E` and `$1464A` through a `jsr (a4)`, so a static closure
-  puts them nowhere, but the board knows. 54 of 76 unported
-  routines execute before attract, in four clear phases.
+  puts them nowhere, but the board knows. The figure this bullet
+  carried, 54 of 76 unported routines executing before attract in
+  four clear phases, was measured against the abandoned port's
+  inventory and is not today's; the technique is what the bullet is
+  here for.
 - **Break, read the stack, and return by hand.** Stop at a
   callee's entry, read its arguments at `(a7)+4` upward, then set
   `a7 += 4` and `pc` to the long at `(a7)`. The callee never runs.
@@ -661,14 +682,17 @@ and warms each to its own frame, which is why the table was always a
 set of independent jobs that happened to run end to end.
 
 ```sh
-make check-sub MAME_ROMS=/path/to/roms     # 25s, not 2m26
+make check-sub MAME_ROMS=/path/to/roms
 make check-cycles MAME_ROMS=/path/to/roms
 ```
 
-The whole gate set in one invocation is about 54 seconds, which is
-the point: a pre-commit set nobody will wait for is a pre-commit set
-nobody runs. Pass `-j1` to serialize when a parallel failure needs
-reading in order.
+A pre-commit set nobody will wait for is a pre-commit set nobody
+runs, which is what the parallelism is for. No figure is quoted here
+either, and this paragraph used to quote 54 seconds while the rule
+eighty lines above said not to: the set gets slower with every routine
+substituted, so the two disagreed by more than an order of magnitude
+before anybody noticed they were both in the same file. Pass `-j1` to
+serialize when a parallel failure needs reading in order.
 
 Each routine's own output stays in `build/sub/<NAME>.log` and
 `build/cycles/<NAME>.log`; the summary prints the table and a
@@ -715,9 +739,16 @@ move then is UP the call graph, ranked by **boundary reduction**:
 Converting `X` turns the first group into ordinary C calls and the
 second into new `sis_rom_*` entries. A routine with three owned
 callees and no unowned ones closes three boundaries for free; one
-with one owned and nine unowned expands the frontier by eight. In
-this ROM the metric is sharply discriminating: a handful of
-candidates sit at +1, then it falls away to -23.
+with one owned and nine unowned expands the frontier by eight.
+
+**The metric has flattened as the frontier moved inward**, and that is
+worth knowing before leaning on it. It used to run from a handful at +1
+down to -23, which made it sharply discriminating. Of the 72 candidates
+left it now runs from +17 to -2, with 13 above zero, 36 at exactly zero
+and 23 below: most of what remains neither closes boundaries nor opens
+them, so the ranking separates the top few and then says little. The
+ordering is by reachability FIRST and net second, so the best number in
+the list is not the first row printed.
 
 Three things then decide whether the pick is worth the next
 commit, and only one is visible in the source: whether a direct
@@ -730,10 +761,18 @@ nothing in the disassembly says so. `tests/phosphor/census.rhai`
 answers it by stopping on whichever candidate comes next, and
 reports the first-fire frame a row's `warmup` needs as well.
 
-It bites immediately and not as a hypothetical. Of the three
-routines currently at net +1, `$1BB08` is entered from frame 7245
-and `$17934` and `$1BB28` are entered by nothing, so two of the
-three best structural picks are unusable today.
+It bites immediately and not as a hypothetical. The best structural
+pick in the list is `$121B8` at net +17, closing 22 boundaries and
+opening 5, and **attract never enters it**: only the recorded game
+does, which bars an `ab_sub` row and leaves `check-effects`. The same
+holds for the four behind it, `$29CCE`, `$253EC`, `$1101E` and `$16A20`.
+The best pick attract DOES enter is `$11452` at +3, and ten of the
+seventy-two are entered by neither attract nor any recording on hand.
+
+This paragraph named `$1BB08`, `$17934` and `$1BB28` as the three at
+net +1, two of them unreachable. All three have since been substituted,
+which is the argument for citing the command rather than its output: the
+lesson survived, every example in it did not.
 
 The candidate ranking is **over the ROM, not over our source
 tree**, and that is a correction rather than a widening. It used
@@ -743,7 +782,7 @@ every routine was pre-converted and waiting to be wired in. Both
 sets emptied when the ports moved to `old-ports/`, so the tool
 reported "0 substitutable candidates" for a whole session: not
 "nothing is worth doing" but "this is measuring the wrong thing
-now". It reports 200 today, 3 of them closing more boundaries
+now". It reports 72 today, 13 of them closing more boundaries
 than they open.
 
 A row also retires once its CALLER is substituted, and that is
@@ -751,8 +790,12 @@ by design rather than a loss. `ab_sub` pairs at the ROM entry,
 so when a caller lands it reaches its callees as C calls inside
 ROM3 and the callee's entry stops being entered -- the control
 still enters it, we do not. Coverage migrates to the caller.
-`docs/board-instruments.md` works the mechanism through with
-`$15D10` retiring when `$160D4` landed.
+`docs/board-instruments.md` works the mechanism through at length.
+Its worked example names `$160D4` as what took `$15D10`'s entries, and
+that is the abandoned port's history: `$160D4` is not substituted here
+and sits on the frontier today. In this port `$15D10` retired when
+`$158F6` landed, which reaches the same search as a C call on two
+paths.
 
 ### What a passing differential does not prove
 
@@ -848,23 +891,37 @@ a source file.
 
 ## Status
 
-**The game runs on Atari's ROM with 93 routines replaced by ours, and
-plays through to the final level.** Every number below is printed by a
-command, named beside it, because a count written into a document is
-wrong by the next commit.
+**The game runs on Atari's ROM with 146 routines replaced by ours.**
+Every number below is printed by a command, named beside it, because a
+count written into a document is wrong by the next commit. These were
+read on 2026-12-27.
 
 | what | now | command |
 |---|---|---|
-| cartridge routines | 222, of which 93 substituted | `make frontier` |
-| ROM3 closure | 97 routines | the same |
-| frontier | 6 on the boundary: 2 cartridge, 4 motherboard | the same |
-| substitutable, not done | 120 | `make candidates MAME_ROMS=...` |
-| ROM3 image | 36,808 bytes of text, 14 of bss | `m68k-none-elf-size build/rom3.elf` |
-| host tests | 23 binaries | `make check` |
-| ROM differentials | 202 | `make check-phosphor MAME_ROMS=...` |
-| snapshot-call oracle | 75 routines, 1,718 probes | `make check-effects MAME_ROMS=...` |
-| paired live calls | 12 routines, 613 calls | `make check-sub MAME_ROMS=...` |
-| planted cost rows | 85 routines | `make check-cycles-planted MAME_ROMS=...` |
+| cartridge routines | 222, of which 146 substituted | `make frontier` |
+| ROM3 closure | 156 routines | `make rom3` |
+| frontier | 31 cartridge routines our C still enters, plus 15 motherboard entries | `make frontier` |
+| substitutable, not done | 72 | `make candidates MAME_ROMS=...` |
+| ROM3 image | 52,230 bytes of text, 84 of bss | `m68k-none-elf-size build/rom3.elf` |
+| host tests | 28 binaries | `make check` |
+| ROM differentials | 224 scripts, 217 of them differentials | `make check-phosphor MAME_ROMS=...` |
+| snapshot-call oracle | 84 routines, 1,944 probes | `make check-effects MAME_ROMS=...` |
+| paired live calls | 34 routines, 1,284 calls | `make check-sub MAME_ROMS=...` |
+| planted cost rows | 106 routines | `make check-cycles-planted MAME_ROMS=...` |
+
+The frontier row is the one that moved in a direction worth reading.
+It was 6 routines when 93 were substituted and is 31 at 146, because
+substituting a routine inherits its callees: closing a boundary and
+opening several at once is the normal shape of a commit here, and a
+growing frontier alongside a growing substituted count is the metric
+working rather than failing.
+
+**"Plays through to the final level" was claimed here and has been
+dropped rather than restated.** Nothing in the gate set establishes it:
+the suite boots the machine, replays recordings and compares routines,
+and no target plays the game to the end. It may well still be true. It
+is not something this file can cite a command for, which is the
+standard the rest of the table is held to.
 
 **THIS REPLACED A COUNT OF "219 of 221 ROM routines ported (99.1%)".**
 That was true of a different port, the one now in `old-ports/`, which
@@ -886,7 +943,7 @@ holds 341 functions, but 119 of them are the motherboard BIOS below
 `$10000`, which the cartridge does not owe: `src/bios.h` declares the 22
 the port calls and the rest are the board's. (This file said "fifteen"
 until 2026-12-26; `grep -c 'bios_[a-z_]*(' src/bios.h` says otherwise.) `make frontier`
-reported "341 entries, 93 substituted" until 2026-12-26, dividing by 119
+reported "341 entries, N substituted" until 2026-12-26, dividing by 119
 routines nobody will ever substitute, and now prints the split. The one
 count still unreconciled is small and recorded in
 `docs/decomp-inventory.md`: Ghidra's MCP reports 344 functions against
@@ -894,10 +951,10 @@ that file's 348, and nobody has found which pass differs.
 
 | Area | State | Next |
 |---|---|---|
-| Runs on the board's ROM | Yes, to the final level | Keep green |
-| Substitution | 93 of the inventory | The 120 candidates |
-| Board oracles | Three gates, all armed | Rows for new routines |
-| Display pipeline | `$26F3E` still Atari's | It is 4,818 bytes |
+| Runs on the board's ROM | Yes, through the gate set | Keep green |
+| Substitution | 146 of the inventory | The 72 candidates |
+| Board oracles | Four gates, all armed | Rows for new routines |
+| Display pipeline | `$26F3E` is ours | `$26D8A` and `$18DCA` still Atari's |
 | Sound | Triggers only | Real driver delivery |
 | Hardware | Open | Nothing has run on a board |
 

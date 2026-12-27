@@ -9,6 +9,20 @@ Phosphor (68010 execution on the real set) or against the
 staged image disassembly. No TypeScript was read or ported;
 browser fixtures and third-party CPU JSONs were not opened.
 
+**THE COVERING TEST COLUMN NAMES SIX HOST TESTS THAT NO LONGER EXIST**:
+`test_t6g.c`, `test_slots.c`, `test_tile.c`, `test_respawn.c`,
+`test_display.c` and `test_build.c` went to `old-ports/tests/` with the
+port they checked. A "covered" in a row resting on one of those is a
+claim about a test nobody can run, which is the shape of coverage that
+reports green and proves nothing, so read the column as a 2026-12-08
+survey rather than as today's coverage. The 28 tests in `tests/` are
+what `make check` builds. Checked 2026-12-27.
+
+Also gone: `reference/marble-love` was a pinned submodule and is not
+vendored any more, so the tap paths this file maps FROM cannot be
+listed either. The mapping is kept as the record of what was asked and
+answered; see the README's "Relationship to marble-love".
+
 ## Routine taps
 
 | Tap | Target | Covering test | Status |

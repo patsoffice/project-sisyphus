@@ -183,13 +183,18 @@ not, and neither is anything about chasing.
 
 ## The 11 nothing reaches
 
-Every one is already ported, so this is a WITNESS problem rather than a
-porting one:
+Every one was already ported when this was written, so it read as a
+WITNESS problem rather than a porting one. **That was the port now in
+`old-ports/`.** Of the eleven, two are substituted here, `$15FE6` and
+`$26CFA`, and the other nine are not, so for those it is both problems
+at once. The list itself is unaffected: it says what the RECORDINGS
+reach, which no change to our C can alter.
 
     $1286E $13D38 $15FE6 $176D2 $18A88
     $2648C $26CFA $2822E $28D02 $28E00 $28FDE
 
-That is the whole list, over six sessions and 210 of 221 routines. The
+That is the whole list, over six sessions and 210 of 221 routines as
+the inventory stood then. The
 $19xxx sight block, $1D06A, $1D1EC, $1D242, $1CD00 and $1216A were all
 on it before the high-score pass was run properly.
 

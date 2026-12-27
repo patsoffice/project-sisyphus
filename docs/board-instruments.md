@@ -5,7 +5,13 @@ hardware, and they fail in different directions. This records what each
 compares, where each is blind, and one technique that is deliberately
 NOT a gate.
 
-Date: 2026-12-20.
+Date: 2026-12-20, with the counts and the worked example brought
+forward on 2026-12-27. **Every routine this file names as substituted
+was substituted in the port that now lives in `old-ports/`**, which was
+abandoned three days after it was written: the mechanisms below are the
+lasting part and the examples are not. Where one is wrong today it is
+corrected in place rather than deleted, because the wrong version is
+how the mechanism was learned.
 
 ## The instruments
 
@@ -28,13 +34,24 @@ second timeline to diverge from.
 
 `ab_sub` pairs calls **by index** across two machines. Our cycle costs
 differ, so the two runs separate and call N in one stops being call N in
-the other. Nine of fifty-seven rows have gone this way.
+the other.
 
-`$15D10` is the clearest example, retired when `$160D4` was substituted:
-the control run had 24 calls at frame 2420 and the substituted run 22,
-and the READINGS WERE IDENTICAL ONE CALL APART - substituted call 1 read
-what control call 2 read, and so on down the window. The values agreed;
-only the phase differed.
+Of 73 rows today, 34 pair and agree, 17 have no port in `src/` yet, 15
+are retired as not ab-testable with the reason written into the row, and
+7 stopped being reachable once a caller landed. `make check-sub` prints
+that split, which is the number to read rather than this sentence.
+
+`$15D10` is the clearest example: the control run had 24 calls at frame
+2420 and the substituted run 22, and the READINGS WERE IDENTICAL ONE
+CALL APART - substituted call 1 read what control call 2 read, and so on
+down the window. The values agreed; only the phase differed.
+
+**This file said that happened when `$160D4` was substituted, and in
+this port it never was.** `$160D4` sits on the frontier today, called
+from three of our routines and still Atari's. What retired `$15D10` here
+is `$158F6`, which reaches the same search as a C call on two paths. The
+mechanism is identical and the caller is not, which is exactly the trap
+a worked example sets when the port underneath it is replaced.
 
 Two distinct causes, worth telling apart:
 
@@ -70,8 +87,10 @@ including `sis_nearest`'s `def_cur` store. A callee's row is redundant
 once its caller has one. The thing to guard is that the CALLER gets a
 row, not that the callee keeps its old one.
 
-Of the seven rows retired to drift, six have a `check-effects` row. The
-seventh, `$1A80A`, cannot have one and does not need one: see below.
+Most rows retired to drift have a `check-effects` row; `$1A80A` cannot
+have one and does not need one, for the reason below. The current
+tallies are in `make check-sub`'s summary, which names each bucket's
+routines, rather than counted here where the count goes stale.
 
 ## $1A80A, the routine no board gate can reach
 
@@ -139,7 +158,9 @@ which will not replay on the stock set at all.
   the rot the automatic version was meant to avoid.
 - **The numbers did not justify it.** 36 of 88 routines probed, 18 of
   those silent, 52 never called in any window, 5m08s - against
-  `check-effects`' 25 routines and 937 probes in 90s.
+  `check-effects` at the time, 25 routines and 937 probes. That gate
+  now covers 84 routines and 1,944 probes, so the gap the comparison
+  turned on has widened rather than closed.
 
 Keep it as a debugging recipe. Reach for it when a routine's state is
 only reachable on our own build, or when a planted argument is in doubt.
