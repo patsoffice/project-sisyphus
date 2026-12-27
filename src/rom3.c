@@ -659,6 +659,18 @@ __attribute__((section(".rom3_shim"))) void rom3_1c676(void)
     sis_support_scan();
 }
 
+/* $158CC: no arguments at all, the base, the stride and the count all
+ * being literals in the routine. ONE CALL SITE, $10FCE's fourth, which
+ * is sis_frame_drive in C now, so the patch exists for the entry rather
+ * than for a caller: $158F6's own entry patch stops being the path into
+ * our dispatcher once this one is in. */
+void rom3_158cc(void);
+
+__attribute__((section(".rom3_shim"))) void rom3_158cc(void)
+{
+    sis_marble_walk();
+}
+
 /* $1CD00: two records and a list index, at $8(A6), $C(A6) and the last
  * byte of $10(A6) in the ROM, which builds a frame; a shim entered by
  * the patch sees them at $4(SP), $8(SP) and $C(SP). EIGHT CALL SITES,

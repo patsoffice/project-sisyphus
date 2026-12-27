@@ -336,3 +336,26 @@ void sis_marble_dispatch(struct sis_marble_rec *rec)
     sis_roll_steer(rec);
     sis_rom_121b8((int32_t)SIS_OFF(rec));
 }
+
+/* $158CC, tagged for tools/audit.py (FUN_000158cc).
+ *
+ * THE MARBLE WALK, and it is fourteen instructions: hand each of the
+ * two records at sis_marbrec to the dispatcher above. $158D0 holds the
+ * base as a literal, $158DA the $7C stride and $158EA the count of two,
+ * so it takes NO ARGUMENTS and the array it walks is the typed one
+ * recmap.h declares. Nothing else in the routine.
+ *
+ * A DO-WHILE, BECAUSE THE ROM'S IS ONE. $158EA tests the counter after
+ * the call and $158EE branches back, so the first record is dispatched
+ * before anything is compared. The count is fixed and both forms visit
+ * the same two records, so this is the loop's SHAPE rather than its
+ * reach: a `for` emits the test first and costs the entry compare. */
+void sis_marble_walk(void)
+{
+    uint8_t i = 0;
+
+    do {
+        sis_marble_dispatch(&sis_marbrec[i]);
+        i++;
+    } while (i != SIS_MARBREC_COUNT);
+}

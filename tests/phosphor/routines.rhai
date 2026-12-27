@@ -1931,18 +1931,35 @@ fn routines(AT, LEN) {
         // check-effects, which plants the call from the ROM's own
         // snapshot so both runs see identical input by construction.
         //
-        // THE DECLINED SHELL IS STILL AN OPEN QUESTION and the effects
-        // row is what will answer it. board_158cc declines `.shell`,
-        // and a live record on the fall-through path reaches $01598C,
-        // the `jsr $121B8` inside $158F6 - a breakpoint there stops in
-        // frame 2621 with A2 at $4009A4. If that row diverges on the
-        // deep record fields it is the declined shell and not a port
-        // bug, and project-sisyphus-7jin is where the thirty-three
-        // fields get wired. Do NOT widen a window to make it pass.
+        // THE DECLINED SHELL WAS AN OPEN QUESTION AND THE EFFECTS ROW
+        // ANSWERED IT. board_158cc declined `.shell`, and a live record
+        // on the fall-through path reaches $01598C, the `jsr $121B8`
+        // inside $158F6 - a breakpoint there stops in frame 2621 with
+        // A2 at $4009A4. The worry was that the deep record fields
+        // would diverge for that reason rather than a port bug, and
+        // this row said not to widen a window to make it pass. It did
+        // not need widening: with the routine substituted the
+        // oracle_effects row reports 60 probes agreeing on every write
+        // below the stack floor. project-sisyphus-7jin stays open on
+        // its own merits, the thirty-three fields still being unwired,
+        // but nothing here is waiting on it.
         "abtest": false,
         "name": "158CC",
         "control": 0x158CC,
-        "port": "sis_158cc",
+        // THE NAME WOKE UP STALE. sis_158cc was the old transcription
+        // and left with it; the routine is written from the ROM now and
+        // the port is sis_marble_walk. A dormant row keeps whichever
+        // name it was written against, and a wrong one reports nothing
+        // rather than failing until the routine is substituted again.
+        //
+        // AND IT IS A `watch`, FOR THE REASON THE $158F6 ROW BELOW
+        // GIVES ABOUT ITSELF. This routine's only call site is $10FCE's
+        // fourth, which is sis_frame_drive in C, so the caller reaches
+        // sis_marble_walk directly and the entry patch at $158CC is
+        // never taken. A `port` row watches that patch and reported
+        // "not reached" at this warmup, which is what a dead shim
+        // wrapper looks like rather than a warmup that is too early.
+        "watch": "sis_marble_walk",
         "nargs": 0,
         "inputs": [[AT.sis_marbrec, 4], [AT.sis_marbrec + 0x04, 4],
                    [AT.sis_marbrec + 0x0C, 4], [AT.sis_marbrec + 0x10, 4],

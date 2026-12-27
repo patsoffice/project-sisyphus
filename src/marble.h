@@ -23,6 +23,7 @@ void sis_marble_spawn(int32_t from, int32_t to);
  * either the status-2 chain or the common tail of three. $158CC is the
  * only call site and hands it each record in turn. */
 void sis_marble_dispatch(struct sis_marble_rec *rec);
+void sis_marble_walk(void);
 
 /* $1599A. No arguments. The address of a marble record not in play, or
  * $FFFFFFFF when both are: an address rather than a pointer because the

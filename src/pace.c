@@ -14,8 +14,9 @@
 #include "birds.h"      /* $19BAA */
 #include "drive.h"      /* $12FD0 */
 #include "enemy.h"      /* $1844A */
+#include "marble.h"     /* $158CC */
 #include "mini.h"       /* $1912C */
-#include "romcall.h"    /* $13EE6, $189E2, $158CC and $17230 */
+#include "romcall.h"    /* $13EE6, $189E2 and $17230 */
 #include "score.h"      /* $28624 */
 #include "spawnpoint.h" /* $251DE */
 
@@ -144,7 +145,7 @@ void sis_frame_drive(void)
     sis_rom_13ee6();
     sis_players_watch();
     sis_rom_189e2();
-    sis_rom_158cc();
+    sis_marble_walk();
     sis_actor_tick_all();
     sis_heartbeat[0]++;
     sis_rom_17230();

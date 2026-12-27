@@ -91,7 +91,7 @@ let SEQ = [
     #{ "sym": "", "at": 0x13EE6, "tag": "13EE6", "beat": 0x10 },
     #{ "sym": "sis_players_watch", "at": 0, "tag": "251DE", "beat": 0x10 },
     #{ "sym": "", "at": 0x189E2, "tag": "189E2", "beat": 0x10 },
-    #{ "sym": "", "at": 0x158CC, "tag": "158CC", "beat": 0x10 },
+    #{ "sym": "sis_marble_walk", "at": 0, "tag": "158CC", "beat": 0x10 },
     #{ "sym": "sis_actor_tick_all", "at": 0, "tag": "1493C", "beat": 0x10 },
     #{ "sym": "", "at": 0x17230, "tag": "17230", "beat": 0x11 },
     #{ "sym": "sis_mini_tick", "at": 0, "tag": "1912C", "beat": 0x11 },

@@ -719,7 +719,20 @@ let rows = [
         // WHAT SETTLED IT WAS pcs_in, in one run: the writing PC.
         // Reach for it before reasoning about a set of addresses,
         // however well the addresses seem to name something.
-        "name": "158CC", "at": 0x158CC, "port": "sis_158cc",
+        // THE NAME WOKE UP STALE, sis_158cc having left with the old
+        // transcription; the port written from the ROM is
+        // sis_marble_walk. The row kept passing on the wrong name
+        // because this gate plants the SHIM rather than the port, so
+        // the field only decides whether the row is skipped as not
+        // substituted. That is why a stale one is worth fixing rather
+        // than leaving: it reads as a claim about live code.
+        //
+        // AND THE OPEN QUESTION IN routines.rhai IS ANSWERED. That row
+        // said the declined shell on the old board port would show up
+        // here if anywhere, and told whoever read it not to widen a
+        // window to make it pass. It did not need widening: 60 probes
+        // agree on every write below the stack floor.
+        "name": "158CC", "at": 0x158CC, "port": "sis_marble_walk",
         "nargs": 0, "movie": "all_levels", "from": 1500, "probes": 60,
         "density": "level word 1, the SECOND course: both records live 1492-2628, measured on the stock set",
     },

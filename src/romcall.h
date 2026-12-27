@@ -213,13 +213,6 @@ static inline void sis_rom_17230(void)
     SIS_ROM_FN(0x17230u, void (*)(void))();
 }
 
-/* $158CC, the marble walk, which is $10FCE's fourth call and hands
- * each record to $158F6. No arguments. */
-static inline void sis_rom_158cc(void)
-{
-    SIS_ROM_FN(0x158CCu, void (*)(void))();
-}
-
 /* $1BBAA, which $251DE runs before its walk. 222 bytes, no
  * arguments. */
 static inline void sis_rom_1bbaa(void)
@@ -516,7 +509,6 @@ void sis_rom_1ad54(int32_t rec, int32_t row, int32_t col, int32_t height,
 void sis_rom_13ee6(void);
 void sis_rom_189e2(void);
 void sis_rom_17230(void);
-void sis_rom_158cc(void);
 void sis_rom_1bbaa(void);
 void sis_rom_2822e(void);
 void sis_rom_253ec(int32_t rec);
