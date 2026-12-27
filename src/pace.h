@@ -30,6 +30,10 @@
  * all, which was wrong about that gate. */
 void sis_frame_wait(void);
 
+/* $10FCE. The game's frame: eleven calls in order with two heartbeat
+ * bumps among them. $1101E runs it twice, once per field. */
+void sis_frame_drive(void);
+
 /* $28DB8. HOLD FOR N FRAMES, AND GIVE UP IF THE MACHINE CHANGES STATE.
  * Sixteen instructions: save the low byte of sis_master, then call
  * sis_frame_wait up to N times, ending early the first time the saved

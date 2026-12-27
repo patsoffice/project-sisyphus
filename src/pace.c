@@ -9,6 +9,16 @@
 #include "memmap.h"
 #include "recmap.h"
 
+/* $10FCE's eleven calls, in the order it makes them. */
+#include "actor.h"      /* $1493C */
+#include "birds.h"      /* $19BAA */
+#include "drive.h"      /* $12FD0 */
+#include "enemy.h"      /* $1844A */
+#include "mini.h"       /* $1912C */
+#include "romcall.h"    /* $13EE6, $189E2, $158CC and $17230 */
+#include "score.h"      /* $28624 */
+#include "spawnpoint.h" /* $251DE */
+
 /* $28DEA, tagged for tools/audit.py (FUN_00028dea).
  *
  * THE GAME'S FRAME PACING, four instructions long: clear the vblank
@@ -98,4 +108,50 @@ void sis_frame_hold(int32_t frames)
         }
         left--;
     }
+}
+
+/* $10FCE, tagged for tools/audit.py (FUN_00010fce).
+ *
+ * THE GAME'S FRAME, AS A LIST. Eleven calls in a straight line with two
+ * heartbeat bumps among them and no branches at all, which makes the
+ * ORDER the whole of what this routine is and the only thing a port of
+ * it can get wrong. $1101E calls it twice, once per field.
+ *
+ * THE BUMPS ARE LIVENESS AND NOT BOOKKEEPING. $4003F0 is what $28788's
+ * deadman watches against its copy at +$2, rebooting the board after
+ * twenty-one frames without a change, so a bump dropped or moved
+ * outside the sequence is a reboot twenty-one frames later rather than
+ * anything visible at the time. One lands after the actors and one
+ * after the drives.
+ *
+ * SEVEN OF THE ELEVEN ARE OURS and four are Atari's still: $13EE6,
+ * $189E2, $158CC and $17230 go through reverse entries. The order is
+ * the same either way, which is what diff_10fce.rhai pins by breaking
+ * on all eleven entries at once, eleven times over.
+ *
+ * NO BOARD ROW OF ANY KIND, AND THE REASON IS WHAT THE ROUTINE IS.
+ * check-sub needs a witness window that both sides write and that
+ * varies; this writes whatever a frame of the game writes, which is
+ * most of cart RAM. check-effects drops any probe whose window crosses
+ * a frame, and this routine IS the frame. check-cycles would report
+ * the eleven callees rather than these thirteen statements. So the
+ * differential above is the whole of the coverage, and it is enough
+ * for the same reason: order is all there is to get wrong, and twenty
+ * deliberate reorderings, drops, doublings and misplaced bumps all
+ * fail it. */
+void sis_frame_drive(void)
+{
+    sis_rom_13ee6();
+    sis_players_watch();
+    sis_rom_189e2();
+    sis_rom_158cc();
+    sis_actor_tick_all();
+    sis_heartbeat[0]++;
+    sis_rom_17230();
+    sis_mini_tick();
+    sis_bird_tick();
+    sis_enemy_tick();
+    sis_drive_tick();
+    sis_heartbeat[0]++;
+    sis_score_upload();
 }

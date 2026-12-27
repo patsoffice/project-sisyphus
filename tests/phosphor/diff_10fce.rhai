@@ -31,14 +31,29 @@
 // pacer $28DEA bumps the same cell once per wait, which is where
 // the rest of the cadence comes from.
 //
-// FOUR OF THE ELEVEN ARE PORTED - $158CC, $19BAA, $12FD0 and
-// $28624 - and seven are not: $13EE6, $251DE, $189E2, $1493C,
-// $17230, $1912C and $1844A. The port calls the four and records
-// the seven through sis_pending, so this script's job is to pin the
-// order they would run in, which is what makes that record
-// checkable.
+// SEVEN OF THE ELEVEN ARE OURS and four are Atari's: $13EE6, $189E2,
+// $158CC and $17230 go through reverse entries, the rest are called
+// by name. Both kinds break the same way, which is the point of
+// breaking at the ENTRY rather than at the call.
+//
+// WHAT CHANGED WHEN THE PORT LANDED. These vectors used to assert the
+// return address each jsr pushed, which named the call site exactly
+// and so proved the order. Our call sites are in ROM3, so those
+// addresses are gone and the witness had to be rebuilt: the run now
+// breaks on ALL ELEVEN ENTRIES AT ONCE and asserts which one it
+// arrived at, eleven times over. A swapped pair, a dropped call or an
+// extra one lands on the wrong entry and fails on the spot, which the
+// old form could not see either - it waited for each callee by name,
+// so a call made twice or out of turn simply satisfied the next wait.
+//
+// The heartbeat is read at every stop rather than at two of them, so
+// the two bumps are pinned to the gaps they sit in rather than to
+// "somewhere before $17230".
 
 import "mach" as h;
+
+let m = open_lenient("marblemadness", "build/romset-mod");
+m.load_elf("build/rom3.elf");
 
 let vectors = 0;
 
@@ -68,54 +83,86 @@ fn step_over(m) {
     ret
 }
 
-// Break at a callee, assert the return address the jsr pushed, step
-// out. The return address IS the proof: it is the instruction after
-// that particular jsr and no other.
-fn through(m, callee, ret_exp, what) {
-    m.run_until(0, [callee], 8);
-    let ret = step_over(m);
-    if ret != ret_exp {
-        throw what + ": returned to $" + ret.to_hex() +
-              " want $" + ret_exp.to_hex();
+// THE ELEVEN, IN ORDER, WITH THE HEARTBEAT EACH ONE SHOULD SEE. The
+// first bump is between $1493C and $17230 and the second between
+// $12FD0 and $28624, so the byte reads $10 for the first five, $11
+// for the next five and $12 at the last.
+let SEQ = [
+    #{ "sym": "", "at": 0x13EE6, "tag": "13EE6", "beat": 0x10 },
+    #{ "sym": "sis_players_watch", "at": 0, "tag": "251DE", "beat": 0x10 },
+    #{ "sym": "", "at": 0x189E2, "tag": "189E2", "beat": 0x10 },
+    #{ "sym": "", "at": 0x158CC, "tag": "158CC", "beat": 0x10 },
+    #{ "sym": "sis_actor_tick_all", "at": 0, "tag": "1493C", "beat": 0x10 },
+    #{ "sym": "", "at": 0x17230, "tag": "17230", "beat": 0x11 },
+    #{ "sym": "sis_mini_tick", "at": 0, "tag": "1912C", "beat": 0x11 },
+    #{ "sym": "sis_bird_tick", "at": 0, "tag": "19BAA", "beat": 0x11 },
+    #{ "sym": "sis_enemy_tick", "at": 0, "tag": "1844A", "beat": 0x11 },
+    #{ "sym": "sis_drive_tick", "at": 0, "tag": "12FD0", "beat": 0x11 },
+    #{ "sym": "sis_score_upload", "at": 0, "tag": "28624", "beat": 0x12 },
+];
+
+// Resolve the seven ports to their ROM3 addresses. A symbol that does
+// not resolve would make its row unreachable and the whole order
+// unprovable, so an unresolved one throws rather than being skipped.
+let stops = [];
+for i in 0..SEQ.len() {
+    let row = SEQ[i];
+    if row.sym != "" {
+        let a = m.address(0, row.sym);
+        if a == () || a == 0 {
+            throw "10fce: " + row.sym + " did not resolve in rom3.elf";
+        }
+        SEQ[i].at = a;
     }
+    stops.push(SEQ[i].at);
 }
 
 stage(m);
 
-// The first five, then the first heartbeat bump.
-through(m, 0x13EE6, 0x10FD4, "10fce call 1 is 13EE6");
-through(m, 0x251DE, 0x10FDA, "10fce call 2 is 251DE");
-through(m, 0x189E2, 0x10FE0, "10fce call 3 is 189E2");
-through(m, 0x158CC, 0x10FE6, "10fce call 4 is 158CC");
-through(m, 0x1493C, 0x10FEC, "10fce call 5 is 1493C");
-vectors += 5;
+// ELEVEN STOPS, EACH ONE CHECKED AGAINST THE WHOLE SET. Landing on
+// the wrong entry is what a reordered, dropped or doubled call looks
+// like from here.
+for i in 0..SEQ.len() {
+    let row = SEQ[i];
 
-// $10FEC is the first addq.b, so the bump has not happened yet -
-// the pc is sitting on it.
-want(m.read(0, 0x4003F0), 0x10, "10fce heartbeat untouched before 10FEC");
-vectors += 1;
+    m.run_until(0, stops, 2000);
+    let at = m.pc(0);
+    if at != row.at {
+        let saw = "$" + at.to_hex();
+        for j in 0..SEQ.len() {
+            if SEQ[j].at == at {
+                saw = "$" + SEQ[j].tag;
+            }
+        }
+        throw "10fce call " + (i + 1) + " is " + saw + ", want $" + row.tag;
+    }
+    want(m.read(0, 0x4003F0), row.beat,
+         "10fce the heartbeat at call " + (i + 1) + " ($" + row.tag + ")");
+    step_over(m);
+    vectors += 2;
+}
 
-through(m, 0x17230, 0x10FF8, "10fce call 6 is 17230");
-want(m.read(0, 0x4003F0), 0x11, "10fce bumps the heartbeat at 10FEC");
+// AND NO TWELFTH. Stepping over the eleventh puts the pc on the
+// plant's own return address, because the last call is a tail jump and
+// pops nothing of its own; where it does not, the run continues against
+// the same eleven stops plus the trap, and arriving at any of them
+// again is a call this routine does not make.
+let at = m.pc(0);
+if at != 0x400160 {
+    let after = stops;
+    after.push(0x400160);
+    m.run_until(0, after, 4000);
+    at = m.pc(0);
+}
+want(at, 0x400160, "10fce returns after eleven calls and makes no twelfth");
+want(m.read(0, 0x4003F0), 0x12, "10fce bumps the heartbeat twice and no more");
 vectors += 2;
 
-through(m, 0x1912C, 0x10FFE, "10fce call 7 is 1912C");
-through(m, 0x19BAA, 0x11004, "10fce call 8 is 19BAA");
-through(m, 0x1844A, 0x1100A, "10fce call 9 is 1844A");
-through(m, 0x12FD0, 0x11010, "10fce call 10 is 12FD0");
-vectors += 4;
-
-// $11010 is the second addq.b, again not yet taken.
-want(m.read(0, 0x4003F0), 0x11, "10fce heartbeat still 11 before 11010");
-vectors += 1;
-
-through(m, 0x28624, 0x1101C, "10fce call 11 is 28624");
-want(m.read(0, 0x4003F0), 0x12, "10fce bumps the heartbeat at 11010");
-vectors += 2;
-
-// $1101C is the rts, so the routine is done and the stack is back
-// where staging put it.
-want(m.regs(0)["A7"], 0x401280, "10fce leaves the stack balanced");
-vectors += 1;
+// THE STACK BALANCE IS NOT ASSERTED HERE and was, before the port.
+// Atari's body ends in an rts, so the stack pointer coming back to the
+// plant's frame meant something; ours ends in a jmp to $28624, and
+// stepping over that pops the plant's return rather than a frame of
+// its own. An assertion on $401284 would be restating the pop this
+// script just made.
 
 print("diff_10fce ok: " + vectors + " vectors");
