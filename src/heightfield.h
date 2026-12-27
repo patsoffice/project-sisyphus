@@ -41,6 +41,13 @@ void sis_refill_grid(void);
  * tile a record stands on, from the sixteen grid words. No arguments
  * and no answer; it writes the four direction codes, the support mask
  * and all eight heights, and $160F6 then picks the support from them. */
+/* $1B5C2. The wall bounce: eight arms force the sign of each velocity
+ * component away from the wall sis_support_scan ranked, and a component
+ * that moved sends its position back to sis_save_x or sis_save_y. ONE
+ * LONG, the record, at (0x24,SP); four fields are touched, the two
+ * velocity longs and the two position longs. */
+void sis_bounce(struct sis_marble_rec *rec);
+
 void sis_support_scan(void);
 
 /* $25DF6. The slope push: the two gradients applied to a record's

@@ -659,6 +659,18 @@ __attribute__((section(".rom3_shim"))) void rom3_1c676(void)
     sis_support_scan();
 }
 
+/* $1B5C2: one record at $24(SP) in the ROM, which pushes eight
+ * registers; a shim entered by the patch sees it at $4(SP). ONE CALL
+ * SITE, $12338 inside $121B8, which is still Atari's, so this patch is
+ * what gets the bounce into C at all. */
+void rom3_1b5c2(struct sis_marble_rec *rec);
+
+__attribute__((section(".rom3_shim"))) void
+rom3_1b5c2(struct sis_marble_rec *rec)
+{
+    sis_bounce(rec);
+}
+
 /* $25DF6: one record at $8(SP), nothing returned. */
 void rom3_25df6(struct sis_player_rec *rec);
 

@@ -975,8 +975,14 @@ let rows = [
         // unless the slot is actually supported, so the probe count is
         // what the window can supply rather than what would be nice.
         "name": "1B5C2", "at": 0x1B5C2, "port": "sis_bounce",
-        "nargs": 1, "from": 555, "probes": 60,
-        "density": "7 of 300 calls write from frame 562",
+        // SEVEN AND NOT SIXTY, because seven is what the window has.
+        // `probes` is a ceiling and a row that gets fewer still
+        // reports ok, so the dormant 60 would have hidden a window
+        // that went quiet: 333 of the 340 calls in it write nothing
+        // at all, the marble spending most of attract clear of every
+        // wall. Raising this asks for probes that are not there.
+        "nargs": 1, "from": 555, "probes": 7,
+        "density": "7 of 340 calls write, from frame 562",
     },
 
     // ---- rows ab_sub still carries, asked a STRICTER question ----

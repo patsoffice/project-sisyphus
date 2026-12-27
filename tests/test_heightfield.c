@@ -35,7 +35,34 @@
 #include "mobrec.h"   /* struct sis_enemy_rec, the type $29 tile pair */
 #include "players.h"
 #include "recmap.h"   /* the typed cells: sis_pub_x, sis_heightgrid */
+#include "romcall.h" /* sis_rom_1b5a6 and sis_rom_1b5b4, stubbed below */
+#include "sndcue.h"  /* sis_sound_request, stubbed below */
 #include "romdata.h"
+
+/* THE TWO SIGN FORCES sis_bounce CALLS, which close the link and do
+ * nothing more. They are four instructions each in the ROM and the
+ * arithmetic is written out here rather than returned as a constant,
+ * because a stub that answered wrongly would be a trap for whatever
+ * host vector calls the bounce next; nothing in this file does today.
+ * The bounce's own sixteen conditions are on the board, in
+ * tests/phosphor/diff_1b5c2.rhai. */
+int32_t sis_rom_1b5a6(int32_t v)
+{
+    return v < 0 ? -v : v;
+}
+
+int32_t sis_rom_1b5b4(int32_t v)
+{
+    return v > 0 ? -v : v;
+}
+
+/* And the cue the bounce ends with, which has its own differential and
+ * whose answer the bounce does not read. */
+int32_t sis_sound_request(int32_t cue)
+{
+    (void)cue;
+    return 0;
+}
 
 static int failures;
 

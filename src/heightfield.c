@@ -47,6 +47,7 @@
 #include "recmap.h"   /* the typed cells: sis_pub_x, sis_tile_x, sis_slots */
 #include "romcall.h"
 #include "romdata.h"
+#include "sndcue.h"  /* sis_sound_request, $1B5C2's cue */
 
 /* $1CABA, tagged for tools/audit.py (FUN_0001caba).
  *
@@ -1166,6 +1167,166 @@ static void edge_pair(uint8_t *code, int16_t *height, int lower,
     }
     *code = c;
     *height = h;
+}
+
+/* $1B5C2, tagged for tools/audit.py (FUN_0001b5c2).
+ *
+ * THE WALL BOUNCE. sis_support_scan has already ranked the eight heights
+ * around the tile a record stands on and lit the mask; this reads that
+ * answer back and FORCES THE SIGN of each velocity component away from
+ * whatever wall it found. Eight arms, one per direction, and each ends
+ * in one or two calls to $1B5A6 or $1B5B4: an absolute value and a
+ * negative absolute value, which is how a component is pushed one way
+ * without being given a magnitude.
+ *
+ * ONE LONG ARGUMENT, the record, at (0x24,SP) past the eight longs
+ * `movem.l {A4 A3 A2 D6 D5 D4 D3 D2}` saves. Four fields are touched:
+ * the two velocity longs at +$00 and +$04, and on a bounce the two
+ * position longs at +$0C and +$10.
+ *
+ * THE MARBLE RECORD, BECAUSE $121B8 IS THE ONLY CALLER AND TAKES TWO.
+ * sis_marble_dispatch hands it a struct sis_marble_rec and Atari's
+ * $253EC hands it a struct sis_player_rec; both name those four fields
+ * at those four offsets, so the routine reads the same thing either
+ * way. The marble record is the one our own C puts on this path, which
+ * is why it is the declaration. struct sis_mob_head would be the
+ * honest type for a routine handed a record its caller chose, but that
+ * overlay RESERVES +$00 through +$0B, the acid, bird and enemy records
+ * having something other than a velocity there; naming a second
+ * overlay for the five records that do carry one is its own change and
+ * project-sisyphus-ntjx has it.
+ *
+ * A DIRECTION CODE OF 1 OR 2 IS THE LOWER SIDE AND 3 OR 4 THE HIGHER.
+ * sis_support_scan's edge_pair writes 1 when the edge falls away and 3
+ * when it rises, plus one on a tie, so each arm's two conditions are the
+ * same edge read from its two sides: the primary wants this axis's own
+ * code low and the sub-cell position on the near half, the alternate
+ * wants the OTHER axis's code high and the tile to have just changed by
+ * one in the matching direction.
+ *
+ * EVERY HEIGHT TEST IS `>= 4` AND EVERY BOUND IS SIGNED. $1B630 and its
+ * fifteen siblings put 4 in D0 and compare the cell AGAINST it, so the
+ * branch senses read backwards from the source: `cmp.w (height),D0w`
+ * then `ble` takes the arm when 4 - height <= 0. The direction codes are
+ * compared with `cmpi.b` and signed branches too, and sis_sub_x and
+ * sis_sub_y are words in the map but compared signed here.
+ *
+ * THE FOUR ARMS WITH A MASK BIT TAKE TWO BITS EACH, and the pairs are
+ * not adjacent: bit 0 with bit 6, bit 1 with bit 7, bit 2 with bit 4,
+ * bit 3 with bit 5. The second bit of each pair is the diagonal read
+ * from the far side, and its height cell is the OTHER arm's: bit 0's
+ * alternate reads sis_height6 where its primary reads sis_height4.
+ * Getting those crossed is the mistake this routine invites, which is
+ * why the differential fires each of the sixteen conditions on its own.
+ *
+ * THE ARMS WORK ON COPIES AND THE RECORD IS WRITTEN ONCE. $1B8B2 and
+ * $1B8C8 compare each copy against the field it came from, so a record
+ * whose velocity the arms left alone is not written at all, and the
+ * position is restored from sis_save_x only on the axis that moved.
+ *
+ * THE FLAGS LATCH. $1B8B6 and $1B8CE only ever store 1, and the cue at
+ * the end goes out on either being set rather than on this call having
+ * set it, so a bounce flagged earlier in the frame cues again.
+ *
+ * FOUR DEAD LOADS OPEN IT. $1B5DC through $1B5EE put $401C28, $401C30,
+ * $401C38 and $401C40 in D0 one after another, each overwriting the
+ * last, and D0 is reloaded before it is read. They are the four grid
+ * groups sis_support_scan walks, left behind by whatever this routine
+ * was before, and nothing here stands in for them. */
+void sis_bounce(struct sis_marble_rec *rec)
+{
+    /* The tile the record was on less the tile it is on: a one-step
+     * change in either axis is what the alternate conditions look for,
+     * and a zero means the record has not left its tile. */
+    const int16_t dx = (int16_t)(sis_prev_tile_x - (int16_t)sis_tile_x);
+    const int16_t dy = (int16_t)(sis_prev_tile_y - (int16_t)sis_tile_y);
+    const int16_t sub_x = (int16_t)sis_sub_x;
+    const int16_t sub_y = (int16_t)sis_sub_y;
+    const uint8_t mask = sis_supmask;
+    int32_t vx = (int32_t)rec->vel_x.all;
+    int32_t vy = (int32_t)rec->vel_y.all;
+
+    /* 1: the wall to one side of x. */
+    if (((int8_t)sis_dir0 != 0 && (int8_t)sis_dir0 < 3 && sub_x < 4
+         && sis_height0 >= 4)
+        || ((int8_t)sis_dir2 > 2 && dx == 1 && sis_height2 >= 4)) {
+        vx = sis_rom_1b5a6(vx);
+    }
+
+    /* 2: and to one side of y. */
+    if (((int8_t)sis_dir1 != 0 && (int8_t)sis_dir1 < 3 && sub_y > 4
+         && sis_height1 >= 4)
+        || ((int8_t)sis_dir3 > 2 && dy == -1 && sis_height3 >= 4)) {
+        vy = sis_rom_1b5b4(vy);
+    }
+
+    /* 3: the other side of x, which reads dir2 where arm 1 read dir0
+     * and wants the sub-cell position on the far half. */
+    if (((int8_t)sis_dir2 != 0 && (int8_t)sis_dir2 < 3 && sub_x > 4
+         && sis_height2 >= 4)
+        || ((int8_t)sis_dir0 > 2 && dx == -1 && sis_height0 >= 4)) {
+        vx = sis_rom_1b5b4(vx);
+    }
+
+    /* 4: and the other side of y. */
+    if (((int8_t)sis_dir3 != 0 && (int8_t)sis_dir3 < 3 && sub_y < 4
+         && sis_height3 >= 4)
+        || ((int8_t)sis_dir1 > 2 && dy == 1 && sis_height1 >= 4)) {
+        vy = sis_rom_1b5a6(vy);
+    }
+
+    /* 5: the first diagonal. The primary wants the record still inside
+     * its tile on both axes and on one particular quarter of it; the
+     * alternate wants both tiles to have changed, in any direction. */
+    if ((((mask & 1u) != 0u) && dx != -1 && dy != 1 && sub_x < 4
+         && sub_y > 4 && sis_height4 >= 4)
+        || (((mask & 0x40u) != 0u) && dx != 0 && dy != 0
+            && sis_height6 >= 4)) {
+        vy = sis_rom_1b5b4(vy);
+        vx = sis_rom_1b5a6(vx);
+    }
+
+    /* 6: the second, pushing both components negative. */
+    if ((((mask & 2u) != 0u) && dx != 1 && dy != 1 && sub_x > 4
+         && sub_y > 4 && sis_height5 >= 4)
+        || (((mask & 0x80u) != 0u) && dx != 0 && dy != 0
+            && sis_height7 >= 4)) {
+        vy = sis_rom_1b5b4(vy);
+        vx = sis_rom_1b5b4(vx);
+    }
+
+    /* 7: the third. Its alternate bit is 4, not 3, and the height it
+     * reads is arm 5's. */
+    if ((((mask & 4u) != 0u) && dx != 1 && dy != -1 && sub_x > 4
+         && sub_y < 4 && sis_height6 >= 4)
+        || (((mask & 0x10u) != 0u) && dx != 0 && dy != 0
+            && sis_height4 >= 4)) {
+        vy = sis_rom_1b5a6(vy);
+        vx = sis_rom_1b5b4(vx);
+    }
+
+    /* 8: the fourth, pushing both components positive. */
+    if ((((mask & 8u) != 0u) && dx != -1 && dy != -1 && sub_x < 4
+         && sub_y < 4 && sis_height7 >= 4)
+        || (((mask & 0x20u) != 0u) && dx != 0 && dy != 0
+            && sis_height5 >= 4)) {
+        vy = sis_rom_1b5a6(vy);
+        vx = sis_rom_1b5a6(vx);
+    }
+
+    if ((uint32_t)vx != rec->vel_x.all) {
+        sis_bounce_x[0] = 1;
+        rec->pos_x.all = sis_save_x;
+        rec->vel_x.all = (uint32_t)vx;
+    }
+    if ((uint32_t)vy != rec->vel_y.all) {
+        sis_bounce_y[0] = 1;
+        rec->pos_y.all = sis_save_y;
+        rec->vel_y.all = (uint32_t)vy;
+    }
+    if (sis_bounce_x[0] != 0u || sis_bounce_y[0] != 0u) {
+        sis_sound_request(0x34);
+    }
 }
 
 /* $1C676, tagged for tools/audit.py (FUN_0001c676).
