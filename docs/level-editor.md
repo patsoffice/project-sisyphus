@@ -29,7 +29,15 @@ constraint below.
 **A level carries a height field, not pixels.** The cartridge holds
 rows, strips, spans and corner heights; the graphics ROMs hold the
 tile art; neither holds the other. So the authored product is integer
-corner heights on a lattice.
+corner heights on a lattice: eight bytes a cell, four `int16_t` words,
+which the painter writes and the editor now stores the same way.
+
+**A cell owns its four corners.** It does not share them with the
+cells beside it, even though they name the same points. That is how
+the ROM writes a wall, by letting the two cells along an edge disagree
+about it, and how it leaves a half painted cell on a course boundary.
+Race 1 disagrees across 596 east/west edges, and 494 of its 2009
+painted cells carry only some of their four words.
 
 **The lattice is 22 wide and parity-narrowed**, 21 columns on an odd
 row, which makes it a quincunx rather than a square grid. A band is 24
@@ -154,9 +162,11 @@ reading Atari's own six levels.
 
 ## What the model has to respect
 
-- **Heightfield only.** One Z per lattice vertex, no overhangs, no
-  undercuts. Vertical walls are fine as adjacent vertices at different
-  heights.
+- **Heightfield only.** No overhangs, no undercuts. Not one Z per
+  lattice vertex, though: a vertex carries one Z PER CELL THAT TOUCHES
+  IT, up to four, and a vertical wall is two of those copies
+  disagreeing rather than two adjacent vertices at different heights.
+  A model that samples one Z per vertex cannot export a wall.
 - **Integer Z on the lattice.** Corner heights are bytes. Sculpting
   smooth and quantizing afterward renders the smooth surface while the
   physics uses the stair-stepped one, so the marble will not go where
