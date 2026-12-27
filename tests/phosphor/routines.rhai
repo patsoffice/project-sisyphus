@@ -164,34 +164,27 @@ fn routines(AT, LEN) {
      * enabled arm, and tests/test_sndcue.c's group E holds the
      * suppressed arm, which no board window can supply because a
      * suppressed cue writes nothing. */
-    #{
-        // The colour-RAM clear: no arguments at all, so the shim is a
-        // bare jmp and the whole input is a HARD cell.
-        //
-        // WHAT THIS CANNOT VERIFY, and it is most of what matters: the
-        // EXTENT. Clearing one long short still passes, because the
-        // colour RAM is ALREADY ZERO when the game calls this - a
-        // clear-to-zero over zeroed memory is unobservable, whatever is
-        // read back. Tested, not assumed.
-        //
-        // So this entry proves the routine runs, returns, and leaves
-        // the region and its neighbour matching the ROM. Whether it
-        // cleared 512 longs or 511 is covered by the HOST test, which
-        // stages a pattern and guards both ends first. A clearing
-        // routine is a weak substitution candidate for exactly this
-        // reason, which is worth knowing before picking the next one.
-        "name": "121A6",
-        "control": 0x121A6,
-        "port": "sis_palclear",
-        "nargs": 0,
-        "inputs": [],
-        "outputs": [],
-        /* first long, last long, and the long just past the end */
-        "after": [[AT.sis_palette, 4],
-                  [AT.sis_palette + LEN.sis_palette - 4, 4],
-                  [AT.sis_palette + LEN.sis_palette, 4]],
-        "answer": false
-    },
+    /* $121A6 HAD A ROW HERE AND IT IS RETIRED, for the reason the
+     * $158AC note above gives and by the same reading. A clear to zero
+     * over memory that is ALREADY ZERO is unobservable whatever window
+     * is declared, and color RAM is zero by the time the game calls
+     * this: the row's own comment said clearing one long short still
+     * passed, tested rather than assumed, and then sent the extent to a
+     * HOST test that left with the ports. It also named `sis_palclear`,
+     * so when the rewrite put a rom3_121a6 back the row woke and failed
+     * on the missing symbol rather than on anything about the clear.
+     *
+     * THE THIRD `after` ENTRY COULD NOT FAIL EITHER. It read the long
+     * just past the region as a neighbor, and $B00800 is not backed
+     * memory on this board - phosphor refuses a write there - so both
+     * legs read the same nothing however far the clear ran.
+     *
+     * WHAT COVERS IT NOW: diff_121a6.rhai stages a distinct value in
+     * every one of the 512 longs before calling, which is the staging
+     * no ab row can do, and catches six of seven mutations including
+     * the base, the step, the element width and the count in both
+     * short directions. cycles_planted costs it at 1.18x and names the
+     * one instruction the gap is. */
     #{
         // THE PAINTER. This entry WAS an experiment rather than a
         // regression guard: the port carried a reported bug whose

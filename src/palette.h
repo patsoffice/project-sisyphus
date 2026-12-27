@@ -18,6 +18,10 @@
  * word in the ROM and only its low byte is stored. */
 void sis_palette_push(int16_t set);
 
+/* $121A6. No arguments and no answer: zero all $200 longs of color RAM.
+ * Five call sites, all of them level or attract entry. */
+void sis_palette_clear(void);
+
 /* $26D4E. STEP THE PALETTE CYCLE, which is a prescaler and a phase: six
  * calls out of every seven do nothing, and the seventh advances the
  * phase through the six sets 12 to 17 and pushes it. A negative

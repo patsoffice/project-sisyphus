@@ -5,6 +5,7 @@
 
 #include <stdint.h>
 
+#include "cpuops.h"  /* SIS_REG, to keep the clear's counter in a register */
 #include "memmap.h"
 #include "membus.h"
 #include "palette.h"
@@ -342,4 +343,31 @@ void sis_pulse_fast_step(void)
         rec++;
         i = (int8_t)(i + 1);
     }
+}
+
+/* $121A6, tagged for tools/audit.py (FUN_000121a6).
+ *
+ * CLEAR COLOR RAM. Five call sites and one loop: $200 longs from
+ * $B00000, which is the whole 1024-entry palette the board reads a
+ * 10-bit index into.
+ *
+ * THE BOUND IS SIS_PALETTE_LEN AND NOT A LITERAL $1FF, because the
+ * count is a fact about the hardware rather than about this routine.
+ * The map's note on the cell says exactly that, so a board whose color
+ * RAM were some other size would move this loop by moving the cell.
+ *
+ * LONGS AND NOT BYTES. $121B0 is `clr.l (A0)+`, so the clear reaches
+ * color RAM four bytes at a time. A byte or word loop writes the same
+ * zeros in twice or four times the bus cycles, and a memset writes
+ * them in whatever order the library likes. */
+void sis_palette_clear(void)
+{
+    SIS_REG(uint32_t, a, "a0") = SIS_PALETTE_ADDR;
+    SIS_REG(uint16_t, n, "d0") = (uint16_t)(SIS_PALETTE_LEN / 4u);
+
+    do {
+        at_put32(a, 0);
+        a += 4u;
+        n--;
+    } while (n != 0u);
 }

@@ -1698,6 +1698,25 @@ let rows = [
         "from": 2000, "args": [0x400018],
     },
     #{
+        /* The color RAM clear, which is one loop of $200 longs and
+         * therefore the same work from any frame: nothing it reads can
+         * change what it writes. 306 is where the census first sees it,
+         * and the plant from that frame is the whole routine.
+         *
+         * A SHAPE GAP AND NOT A WORK GAP. Both bodies are one `clr.l
+         * (A0)+`; the difference is the 512 loop ends around it. The
+         * ROM closes with `dbf`, and the first version of this port
+         * closed with the `cmpa.l #$B00800,A0` GCC reaches for once it
+         * has eliminated the counter in favor of the end address: 1.63x,
+         * 36 cycles an iteration against the ROM's 22. SIS_REG pinning
+         * the counter to D0 gets `subq.w #1,D0` and `bne` instead,
+         * which is 1.18x. GCC does not emit `dbf` from any shape tried,
+         * so the last four cycles an iteration are not reachable from
+         * C and the gap is this instruction and nothing else. */
+        "name": "121A6", "at": 0x121A6, "shim": "rom3_121a6",
+        "from": 306, "args": [],
+    },
+    #{
         /* The spawn planter, costed on SUB-OP 4 - the full level-entry
          * setup, which is the only one of the three that does work
          * worth timing. Sub-ops 2 and 9 are six stores each.
