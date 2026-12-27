@@ -38,7 +38,9 @@
  *
  * Six arrays rather than one of structs, to match how the arguments
  * arrive. */
-#define MAX_PRINTS 8
+/* EIGHT WAS ENOUGH UNTIL $11FF8, which asks for ten lines and makes
+ * twenty-one requests of the recorders below in one call. */
+#define MAX_PRINTS 32
 static int n_print;
 static int n_desc;
 static int n_blit;
@@ -50,13 +52,17 @@ static int32_t e3c_width[MAX_PRINTS];
 static int32_t e3c_mode[MAX_PRINTS];
 static uint32_t e3c_buf[MAX_PRINTS];
 static uint32_t desc_at[MAX_PRINTS];
+static char desc_line[MAX_PRINTS][12];
 static uint32_t blit_entry[MAX_PRINTS];
 static uint32_t blit_desc[MAX_PRINTS];
 
 /* The field the descriptor points at, and the image SIS_AT reads it
  * through. $28F28 walks real bytes, so the groups that reach it need
  * real storage rather than an address nothing backs. */
-#define IMAGE_LEN 0x200
+/* FAR ENOUGH UP TO COVER sis_defscores at $1EEA0, which $11FF8 reads
+ * through SIS_AT like any other address: on a host that is an index
+ * into this array, so the table has to be inside it. */
+#define IMAGE_LEN 0x1F000
 #define FIELD_AT 0x80
 static uint8_t image[IMAGE_LEN];
 extern uint8_t *sis_host_image;
@@ -97,6 +103,12 @@ void bios_desc(uint32_t desc, uint8_t x, uint8_t y)
     e3c_col[n_desc] = x;
     e3c_row[n_desc] = y;
     desc_at[n_desc] = desc;
+    /* THE BUFFER AS IT STANDS AT THE PLACEMENT, which is the only
+     * moment a line exists: the next pass writes over it, and a group
+     * that read it afterwards would see the tenth line ten times. That
+     * is not hypothetical - it let a zero-based rank through, because
+     * rank ten's "10" is two literals and carries no `i`. */
+    memcpy(desc_line[n_desc], &image[FIELD_AT], sizeof desc_line[0]);
     n_desc++;
 }
 
@@ -109,6 +121,53 @@ void bios_stage_blit(struct bios_blit *stage, uint32_t entry, uint32_t desc,
     blit_desc[n_blit] = desc;
     n_blit++;
     ++stage->n;
+}
+
+/* $11FF8'S TWO REMAINING CALLS, both recorders. bios_hiscore answers a
+ * record this file stages rather than unpacking one: the groups below
+ * are about what sis_scores_show does with the entries, and the
+ * unpacking has its own coverage in tests/test_bios.c.
+ *
+ * THE RECORD IS ONE BUFFER AND IT IS OVERWRITTEN, as the BIOS's is:
+ * handing back a different address per index would let a port keep ten
+ * pointers and read them all at the end, which on the board would read
+ * the tenth entry ten times. */
+#define HI_ENTRIES 10
+static struct sis_hiscore_rec hi_table[HI_ENTRIES];
+static int32_t hi_asked[MAX_PRINTS];
+static int n_hi;
+static uint32_t hi_ctl;
+static uint32_t hi_rec;
+
+uint32_t bios_hiscore(uint32_t ctl, uint32_t rec, int32_t index)
+{
+    assert(n_hi < MAX_PRINTS);
+    hi_asked[n_hi] = index;
+    n_hi++;
+    hi_ctl = ctl;
+    hi_rec = rec;
+    if ((uint32_t)index > 9u)
+        return 0;
+    /* INTO THE CELL, as $4220 and $426C do: one buffer, overwritten by
+     * every call, which is why the routine has to read each entry out
+     * before asking for the next. */
+    sis_bios_hirec = hi_table[index];
+    return rec;
+}
+
+static int32_t p286_col;
+static int32_t p286_row;
+static int32_t p286_mode;
+static uint32_t p286_table;
+static int n_286;
+
+void sis_rom_286b0(uint32_t table, int32_t col, int32_t row, int32_t mode)
+{
+    p286_table = table;
+    p286_col = col;
+    p286_row = row;
+    p286_mode = mode;
+    n_286++;
 }
 
 static void reset(void)
@@ -124,6 +183,38 @@ static void reset(void)
     n_print = 0;
     n_desc = 0;
     n_blit = 0;
+    n_hi = 0;
+    n_286 = 0;
+    p286_row = -1;
+    memset(hi_asked, 0, sizeof hi_asked);
+    memset(&sis_bios_hirec, 0, sizeof sis_bios_hirec);
+}
+
+/* Ten entries in BOTH tables, which is what "the table is still
+ * Atari's" means to the routine.
+ *
+ * THE VALUES ARE THIS FIXTURE'S AND THE SHAPE IS THE ROM'S. A host has
+ * no ROM behind SIS_AT, so sis_defscores is whatever is staged here,
+ * and a group that compared the two tables' real contents would be
+ * comparing what one memcpy wrote. What these groups are about is the
+ * comparison itself - which bytes it reads, when it stops - and every
+ * one of them perturbs ONE side afterwards. The real table's contents
+ * are tests/phosphor/diff_11ff8.rhai's business, which reads them off
+ * the ROM. */
+static void stage_defaults(void)
+{
+    struct sis_hiscore_rec *defs =
+        SIS_AS(struct sis_hiscore_rec, SIS_DEFSCORES_ADDR);
+    int i;
+
+    for (i = 0; i < HI_ENTRIES; i++) {
+        defs[i].score = (uint32_t)(14500 - i * 500);
+        defs[i].initials[0] = (char)('A' + i);
+        defs[i].initials[1] = 'T';
+        defs[i].initials[2] = 'I';
+        defs[i].pad = 0;
+        hi_table[i] = defs[i];
+    }
 }
 
 int main(void)
@@ -754,6 +845,176 @@ int main(void)
         assert(n_insert == 11);
         assert(ins_rank[0] == -1);
         assert(ins_rec[0] == SIS_DEFSCORES_ADDR - 8u);
+    }
+
+    /* ---- O: $11FF8's comparison against the defaults -------------- */
+    {
+        /* O1: A MATCH AT ENTRY 0 ENDS THE WALK. The flag is set before
+         * the loop and only ever cleared, so $12052 leaves on the first
+         * entry: one read for the comparison and ten for the table. */
+        reset();
+        stage_defaults();
+        sis_scores_show(-1);
+        assert(n_hi == 11);
+        assert(hi_asked[0] == 0);
+        assert(n_286 == 0);             /* the ROM descriptor instead */
+        /* THE HEADING AND TWO BLITS A LINE: sis_num_place asks for one
+         * and sis_num_print asks for its own after formatting. */
+        assert(n_blit == 21);
+        assert(n_desc == 20);
+        assert(n_print == 10);
+        assert(blit_desc[0] == SIS_TROUBLEMAKERS_ADDR);
+        assert(e3c_mode[0] == 0x1400);
+
+        /* O2: AND A DIFFERENCE PAST ENTRY 0 IS NEVER SEEN. Somebody's
+         * real score at rank 10 still gets Atari's heading. */
+        reset();
+        stage_defaults();
+        hi_table[9].score = 0x123456;
+        sis_scores_show(-1);
+        assert(n_hi == 11);
+        assert(n_286 == 0);
+        assert(blit_desc[0] == SIS_TROUBLEMAKERS_ADDR);
+
+        /* O3: ENTRY 0'S SCORE BY ONE IS A DIFFERENCE, and then all ten
+         * entries are compared before the answer is settled. */
+        reset();
+        stage_defaults();
+        hi_table[0].score++;
+        sis_scores_show(-1);
+        assert(n_hi == 20);
+        assert(n_286 == 1);
+        assert(p286_table == SIS_HIROLLER_ADDR);
+        assert(p286_col == 0x0F);
+        assert(p286_row == 9);
+        assert(p286_mode == 0x1400);
+
+        /* O4: SO IS ONE INITIAL, which is the comparison's other half. */
+        reset();
+        stage_defaults();
+        hi_table[0].initials[2] = 'Q';
+        sis_scores_show(-1);
+        assert(n_286 == 1);
+
+        /* O5: OPERATOR MODE TAKES THE PRINTED HEADING whatever the
+         * table holds, at a row of its own. */
+        reset();
+        stage_defaults();
+        sis_master = 2;
+        sis_scores_show(-1);
+        assert(n_286 == 1);
+        assert(p286_row == 3);
+        sis_master = 1;
+    }
+
+    /* ---- P: the lines, the ranks and the shift --------------------- */
+    {
+        int i;
+
+        reset();
+        for (i = 0; i < HI_ENTRIES; i++) {
+            hi_table[i].score = (uint32_t)(i + 1) * 100u;
+            hi_table[i].initials[0] = (char)('A' + i);
+            hi_table[i].initials[1] = 'A';
+            hi_table[i].initials[2] = 'A';
+            hi_table[i].pad = 0;
+        }
+        sis_scores_show(-1);
+
+        /* P1: TEN LINES, each asking for its own index. */
+        assert(n_hi == 20);
+        for (i = 0; i < 10; i++)
+            assert(hi_asked[10 + i] == i);
+
+        /* P2: THE ROWS WALK DOWN FROM $B, with the text at column $D
+         * and the score at $14. bios_desc is reached twice a line and
+         * not at all by the heading, which hands a whole descriptor
+         * over, so the pairs start at zero. */
+        assert(n_desc == 20);
+        for (i = 0; i < 10; i++) {
+            const size_t place = (size_t)i * 2u;
+
+            assert(e3c_col[place] == 0x0D);
+            assert(e3c_row[place] == (uint8_t)(0x0B + i));
+            assert(e3c_col[place + 1u] == 0x14);
+            assert(e3c_row[place + 1u] == (uint8_t)(0x0B + i));
+        }
+
+        /* P3: AND THE SCORE OF EACH LINE IS THE ENTRY'S OWN. */
+        for (i = 0; i < 10; i++) {
+            assert(e3c_value[i] == (int32_t)(i + 1) * 100);
+            assert(e3c_width[i] == 7);
+            assert(e3c_flags[i] == 0);
+        }
+    }
+    {
+        /* P4: THE RANK TEXT. Nine lines carry a leading space and the
+         * tenth spends it on the second digit. */
+        int i;
+
+        reset();
+        for (i = 0; i < HI_ENTRIES; i++) {
+            hi_table[i].score = 0;
+            hi_table[i].initials[0] = 'X';
+            hi_table[i].initials[1] = 'Y';
+            hi_table[i].initials[2] = 'Z';
+            hi_table[i].pad = 0;
+        }
+        memset(&image[FIELD_AT], 0x7F, 16);
+        sis_scores_show(-1);
+        /* EVERY LINE, snapshotted at its placement. Nine carry a
+         * leading space and a single digit; the tenth spends the space
+         * on a second digit. Each ends in a terminator of its own,
+         * which the BIOS does not write. */
+        assert(memcmp(desc_line[0], " #1 XYZ", 8) == 0);
+        assert(memcmp(desc_line[2], " #2 XYZ", 8) == 0);
+        assert(memcmp(desc_line[4], " #3 XYZ", 8) == 0);
+        assert(memcmp(desc_line[16], " #9 XYZ", 8) == 0);
+        assert(memcmp(desc_line[18], "#10 XYZ", 8) == 0);
+        /* And the buffer still holds the last of them. */
+        assert(memcmp(&image[FIELD_AT], "#10 XYZ", 8) == 0);
+    }
+
+    /* ---- Q: the shift past the insert ------------------------------ */
+    {
+        int i;
+
+        reset();
+        for (i = 0; i < HI_ENTRIES; i++) {
+            hi_table[i].score = (uint32_t)(i + 1) * 100u;
+            hi_table[i].initials[0] = (char)('A' + i);
+            hi_table[i].initials[1] = 'A';
+            hi_table[i].initials[2] = 'A';
+            hi_table[i].pad = 0;
+        }
+
+        /* Q1: A SLOT OF 3 REPEATS ENTRY 3 and drops entry 9: ranks
+         * below the insert come from one index earlier, because the new
+         * score is not in the stored table yet. */
+        sis_scores_show(3);
+        assert(hi_asked[10 + 3] == 3);
+        assert(hi_asked[10 + 4] == 3);
+        assert(hi_asked[10 + 9] == 8);
+
+        /* Q2: AND -1 SHIFTS NOTHING. */
+        reset();
+        sis_scores_show(-1);
+        for (i = 0; i < 10; i++)
+            assert(hi_asked[10 + i] == i);
+
+        /* Q3: A SLOT OF 0 DRAWS ENTRY 0 TWICE, since the comparison is
+         * strictly greater. */
+        reset();
+        sis_scores_show(0);
+        assert(hi_asked[10 + 0] == 0);
+        assert(hi_asked[10 + 1] == 0);
+
+        /* Q4: ONLY THE LAST BYTE OF THE ARGUMENT IS READ: $11FFC is a
+         * byte move, so the high half of a long is not part of it. */
+        reset();
+        sis_scores_show(0x12340003);
+        assert(hi_asked[10 + 4] == 3);
+        assert(hi_asked[10 + 9] == 8);
     }
 
     printf("test_score: ok\n");

@@ -38,6 +38,7 @@
 #define BIOS_THUNK_4CA0 0x015Au /* and its second, the video apply */
 #define BIOS_THUNK_3874 0x0112u /* the formatter */
 #define BIOS_THUNK_2B50 0x012Au /* the sound request */
+#define BIOS_THUNK_41C8 0x01AEu /* the high score unpack */
 
 #ifdef __m68k__
 

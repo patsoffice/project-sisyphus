@@ -879,6 +879,15 @@ __attribute__((section(".rom3_shim"))) void rom3_28db8(int32_t frames)
     sis_frame_hold(frames);
 }
 
+/* $11FF8: one long at $4(SP), of which the routine reads the last
+ * byte. */
+void rom3_11ff8(int32_t inserted);
+
+__attribute__((section(".rom3_shim"))) void rom3_11ff8(int32_t inserted)
+{
+    sis_scores_show(inserted);
+}
+
 /* $117B2: no arguments, and NO RETURN. The shim tail-calls a routine
  * that loops forever, which is correct: on the board $117B2 is entered
  * once from $10044 and the game runs inside it. */

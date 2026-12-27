@@ -347,6 +347,29 @@ static struct sis_player_rec *stage(uint8_t kind, int16_t dx, int16_t dy)
     return p;
 }
 
+static int n_hiscore;
+static int n_286b0;
+
+/* $11FF8's two calls, which score.c reaches and this file does not
+ * test: a recorder each, so the link closes and a call that arrived
+ * here by accident would be visible. */
+uint32_t bios_hiscore(uint32_t ctl, uint32_t rec, int32_t index)
+{
+    (void)ctl;
+    (void)index;
+    n_hiscore++;
+    return rec;
+}
+
+void sis_rom_286b0(uint32_t table, int32_t col, int32_t row, int32_t mode)
+{
+    (void)table;
+    (void)col;
+    (void)row;
+    (void)mode;
+    n_286b0++;
+}
+
 int main(void)
 {
     /* ---- O: the two gates ------------------------------------------ */

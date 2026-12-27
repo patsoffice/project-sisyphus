@@ -821,6 +821,31 @@ CELLS = [
         "lets a compiler lift the spin's read out of the loop hangs.",
     ),
     (
+        "sis_bios_hirec",
+        0x401F7A,
+        8,
+        RAM,
+        "THE ONE HIGH SCORE THE BIOS UNPACKS INTO, and the buffer every "
+        "reader of the table sees: $41D0 loads this address, $4220 writes "
+        "the score there as a long and $426C the three initials at +$4, "
+        "and $4286 answers the address itself. It writes no terminator, "
+        "so the pad at +$7 has to be zero already; the BIOS owns the "
+        "block and leaves it so. One record, overwritten by every call, "
+        "which is why $11FF8 reads each entry out before asking for the "
+        "next.",
+    ),
+    (
+        "sis_bios_hictl",
+        0x401FFC,
+        4,
+        RAM,
+        "THE LONG THE BIOS CHASES FOR THE OPERATOR BLOCK, and the only "
+        "way to the stored high scores: $41D6 reads it and $41DE adds "
+        "$1E, so the table is thirty bytes in and five bytes an entry. "
+        "The audit counters and the play-time histogram hang off the "
+        "same long.",
+    ),
+    (
         "sis_deadman_stall",
         0x4003F4,
         1,
@@ -3147,6 +3172,32 @@ CELLS = [
         "stores.",
     ),
     (
+        "sis_troublemakers",
+        0x228FA,
+        7,
+        ROM,
+        "A WHOLE BLIT DESCRIPTOR IN ROM, on the same seven-byte shape as "
+        "sis_printdesc: a column of $F at +$0, a row of 9 at +$1, a "
+        'pointer at +$2 to "TROUBLEMAKERS" at $235A8, and a zero link '
+        "at +$6. $12074 hands it straight to the word blitter rather "
+        "than staging anything, which is what makes it a descriptor and "
+        "not a string: it is the heading $11FF8 shows while the high "
+        "score table still holds Atari's own defaults, whose initials "
+        "are the development team's.",
+    ),
+    (
+        "sis_hiroller",
+        0x22EA2,
+        4,
+        ROM,
+        'A POINTER TO "HIGH ROLLERS" at $2379A, and the ordinary '
+        "heading of the high score table. $1209A passes THIS ADDRESS to "
+        "$286B0, which dereferences it, so the cell holds a pointer and "
+        "the argument is a pointer to one. The longs above and below it "
+        "are more of the same table, which nothing substituted reads "
+        "yet; only this entry is mapped.",
+    ),
+    (
         "sis_defscores",
         0x1EEA0,
         80,
@@ -3529,6 +3580,24 @@ RECORDS = [
         "THE RECORD AND NOT IN THE FOLD, named as what they are: the "
         "three reads are byte moves at word-aligned addresses, so a "
         "wider field would claim bytes no instruction touches.",
+    ),
+    (
+        None,
+        "sis_bios_hirec",
+        "sis_hiscore_rec",
+        1,
+        None,
+        "The BIOS's unpack buffer, ONE record and not an array: $41D0 "
+        "loads this address as a literal and every call overwrites it, "
+        "which is why $11FF8 reads each entry out before asking for the "
+        "next. SAME LAYOUT AS sis_defscores, and that is a claim the "
+        "ROM makes rather than this table: $12048 compares the long at "
+        "+$0 of one against the other and $1202C their initials, so a "
+        "layout that differed would make that comparison meaningless. "
+        "sis_defscores holds ten of these and has no row of its own: a "
+        "ROM cell cannot be a record array here, so its ten entries are "
+        "pinned by $11B0C and $1205A both stopping at ten against the "
+        "cell's eighty bytes.",
     ),
 ]
 
@@ -4312,6 +4381,12 @@ CELL_VARS = {
     # reads back: signed for the deadman's stall, which $28852 compares
     # against $14 with a signed `cmpi.b`, and unsigned for the other two,
     # which are only tested against zero and one.
+    # THE BIOS'S UNPACK BUFFER. sis_defscores carries the same layout
+    # and takes no form of its own: it is a ROM cell, which the map
+    # will not emit as a record array, so it is read through
+    # SIS_AS_CONST at SIS_DEFSCORES_ADDR. Same for sis_troublemakers,
+    # which is a whole descriptor in ROM.
+    "sis_bios_hirec": ("rec", "struct sis_hiscore_rec"),
     "sis_deadman_stall": ("i8",),
     "sis_slip": ("u8",),
     "sis_ram_3e4": ("u8",),
@@ -5592,6 +5667,9 @@ def emit_recmap(path):
         '#include "../src/input.h"',
         # countdown.h for struct sis_timer, which sis_countdown is.
         '#include "../src/countdown.h"',
+        # score.h for struct sis_hiscore_rec, which sis_bios_hirec is
+        # and sis_defscores holds ten of.
+        '#include "../src/score.h"',
         "",
     ]
     cells = {name: (addr, length) for name, addr, length, _, _ in CELLS}

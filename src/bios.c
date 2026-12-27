@@ -497,6 +497,18 @@ SIS_PLACE(".text.setup")
 uint32_t bios_hiscore(uint32_t ctl, uint32_t rec,
                       int32_t index)
 {
+#ifdef __m68k__
+    /* IT REPLACES THE MODEL, as $112's does: $41C8 does the whole job
+     * and holds both addresses itself, so the two parameters are the
+     * host arm's alone - a fixture places the block where it likes and
+     * the board cannot. $4286 answers `rec`, or 0 for an index past 9,
+     * and bios_perform hands D0 back untouched. */
+    const uint32_t args[1] = { (uint32_t)index };
+
+    (void)ctl;
+    (void)rec;
+    return bios_perform(BIOS_THUNK_41C8, 1u, args);
+#else
     uint32_t base;
     uint32_t e;
     uint16_t packed;
@@ -527,6 +539,7 @@ uint32_t bios_hiscore(uint32_t ctl, uint32_t rec,
         packed = (uint16_t)(packed / 40u);
     }
     return rec;
+#endif
 }
 
 int32_t bios_popev(const struct bios_slice *s)

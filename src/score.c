@@ -350,3 +350,119 @@ void sis_scores_default(int32_t rank)
         i = (int8_t)(i + 1);
     }
 }
+
+/* $11FF8, tagged for tools/audit.py (FUN_00011ff8).
+ *
+ * DRAW THE HIGH SCORE TABLE, ten entries under a heading. The argument
+ * is the rank a score was just inserted at, or -1 for none: entries
+ * BELOW that rank come from one slot earlier, because the insert has
+ * not been written to the stored table yet and the display has to show
+ * where everything moved to.
+ *
+ * THE HEADING SAYS WHETHER ANYBODY HAS PLAYED. $12010 walks the stored
+ * table against sis_defscores and the board shows "TROUBLEMAKERS",
+ * Atari's own initials, while the two still agree; a table with a real
+ * score in it gets "HIGH ROLLERS" instead.
+ *
+ * AND THAT WALK IS A SINGLE COMPARISON WEARING A LOOP. D4 starts set
+ * and is only ever cleared, so $12052's `bne` leaves after the first
+ * entry when entry 0 matches, and the nine turns that follow a
+ * mismatch cannot change the answer. Kept as the ROM has it, because
+ * the ten calls to the BIOS happen either way and $11FF8 is not the
+ * place to decide they should not.
+ *
+ * TWO PLACES READ A ROW AND THEY DISAGREE BY TWO. The heading's row is
+ * 3 in operator mode and 9 otherwise, and the first entry's row is $D
+ * and $B, so the table sits two rows below its heading in operator
+ * mode and six below it in attract.
+ *
+ * THE INITIALS ARE COPIED ON THEIR TERMINATOR, which the BIOS does not
+ * write: $1211C copies until the byte it just moved is zero, so the
+ * pad at +$7 of sis_bios_hirec has to be zero already. See the cell's
+ * note.
+ *
+ * NO EFFECTS ROW, AND THE REASON IS THE ROUTINE'S LENGTH. Twenty-one
+ * blits and ten formatted numbers do not fit between two vblanks, so
+ * every probe's window holds a write from the interrupt handler and
+ * the oracle drops it - correctly, since those writes are not this
+ * routine's. Attract's call rate of one in 1460 frames is a second
+ * wall for the same table. Both are written up at the head of
+ * tests/phosphor/oracle_effects.rhai. The board check is
+ * tests/phosphor/diff_11ff8.rhai and the arithmetic is in groups O to
+ * Q of tests/test_score.c. */
+void sis_scores_show(int32_t inserted)
+{
+    const struct sis_hiscore_rec *defs =
+        SIS_AS_CONST(struct sis_hiscore_rec, SIS_DEFSCORES_ADDR);
+    /* $11FFC reads the last byte of the pushed long. */
+    const int8_t slot = (int8_t)inserted;
+    int8_t pristine = 1;
+    int8_t i;
+    int8_t row;
+
+    for (i = 0; i != 10; i = (int8_t)(i + 1)) {
+        int8_t k;
+
+        /* THE ANSWER IS THE CELL'S OWN ADDRESS for every index this
+         * routine passes, so the record is read as the cell it is
+         * rather than through the returned long. $4286 answers A1,
+         * which $41D0 loaded as a literal, and only an index past 9
+         * answers 0 instead - which neither loop here can produce. A
+         * host has no memory behind a cart RAM address, so reading the
+         * answer would work on the board alone. */
+        bios_hiscore(SIS_BIOS_HICTL_ADDR, SIS_BIOS_HIREC_ADDR,
+                     (int32_t)i);
+
+        for (k = 0; k != 3; k = (int8_t)(k + 1)) {
+            if (sis_bios_hirec.initials[k] != defs[i].initials[k])
+                pristine = 0;
+        }
+        if (sis_bios_hirec.score != defs[i].score)
+            pristine = 0;
+        if (pristine != 0)
+            break;
+    }
+
+    if (pristine != 0 && sis_master != 2) {
+        bios_stage_blit(&sis_score_blit, BIOS_BLIT_WORDS,
+                        SIS_TROUBLEMAKERS_ADDR, 0x1400u);
+    } else {
+        sis_rom_286b0(SIS_HIROLLER_ADDR, 0x0F,
+                      (sis_master == 2) ? 3 : 9, 0x1400);
+    }
+
+    row = (sis_master == 2) ? 0x0D : 0x0B;
+
+    for (i = 0; i != 10; i = (int8_t)(i + 1)) {
+        /* $120B4's `cmp.b` with a `ble`: the shift applies to the
+         * entries past the insert, and -1 turns it off entirely. */
+        const int32_t which = (i > slot && slot != -1)
+                                  ? (int32_t)i - 1
+                                  : (int32_t)i;
+        uint8_t *out;
+        const char *from = sis_bios_hirec.initials;
+
+        bios_hiscore(SIS_BIOS_HICTL_ADDR, SIS_BIOS_HIREC_ADDR, which);
+        out = SIS_AT(sis_textdesc.text);
+
+        /* $120EC: rank ten takes the space the "10" needs. */
+        if (i != 9)
+            *out++ = ' ';
+        *out++ = '#';
+        if (i == 9) {
+            *out++ = '1';
+            *out++ = '0';
+        } else {
+            *out++ = (uint8_t)('1' + i);
+        }
+        *out++ = ' ';
+        do {
+            *out = (uint8_t)*from++;
+        } while (*out++ != 0);
+
+        sis_num_place(0x0D, (int32_t)row, 0x1000);
+        sis_num_print((int32_t)sis_bios_hirec.score, 0, 0x14, (int32_t)row,
+                      7, 0x1000);
+        row = (int8_t)(row + 1);
+    }
+}

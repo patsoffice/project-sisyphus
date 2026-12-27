@@ -230,6 +230,22 @@ fn comparable(addr, also) {
 const IRQ_LO = 0x10116;
 const IRQ_HI = 0x10146;
 
+// A ROUTINE LONGER THAN A FRAME CANNOT HAVE A ROW HERE, whatever its
+// window, and $11FF8 is the case that established it. The interrupt
+// guard below drops any probe whose window holds a write from the
+// handler, which is correct - those writes are not the routine's - but
+// the high score table asks for twenty-one blits and ten formatted
+// numbers, and that does not fit between two vblanks. Every probe is
+// dropped and the row reports no witness at all.
+//
+// THE SCAN RATE IS THE SECOND WALL. The loop stops at the first
+// 300-frame run that does not reach the routine, so a call attract
+// makes every 1460 frames is out of reach even without the guard.
+// Both are properties of this oracle rather than of the port: $11FF8's
+// board check is tests/phosphor/diff_11ff8.rhai, which enters the port
+// directly, and its arithmetic is in groups O to Q of
+// tests/test_score.c.
+//
 // A RECORDED GAME, for the state attract cannot reach. Some routines
 // only do anything on a level attract never plays: the seven acid pools
 // at $401482 are dead in every frame of attract, read at 400 and again

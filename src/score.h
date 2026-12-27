@@ -7,9 +7,34 @@
 #ifndef SISYPHUS_SCORE_H
 #define SISYPHUS_SCORE_H
 
+#include <stddef.h>
 #include <stdint.h>
 
+#include "romabi.h"
+
 struct sis_player_rec;
+
+/* ONE HIGH SCORE ENTRY, as BOTH tables pack it. $41C8 writes a score
+ * as a long at +$0 and three characters at +$4 into the BIOS record at
+ * sis_bios_hirec, and sis_defscores holds ten of the same eight bytes
+ * in ROM: $12048 compares the longs of one against the other and
+ * $1202C compares their initials byte by byte, which is what says the
+ * two layouts are one layout.
+ *
+ * THE PAD IS A TERMINATOR AND THE BIOS DOES NOT WRITE IT. $41C8 stops
+ * after the third character, so a caller that copies the initials out
+ * on a NUL - $1211C is one - depends on the byte already being zero.
+ * On the board the BIOS owns that buffer and leaves it so; in ROM the
+ * defaults carry their own. */
+struct sis_hiscore_rec {
+    uint32_t score;    /* +$0 */
+    char initials[3];  /* +$4 */
+    uint8_t pad;       /* +$7, the NUL a copy loop stops on */
+} __attribute__((packed)) SIS_BE_STRUCT;
+
+SIS_CT_ASSERT(sizeof(struct sis_hiscore_rec) == 8);
+SIS_CT_ASSERT(offsetof(struct sis_hiscore_rec, initials) == 4);
+SIS_CT_ASSERT(offsetof(struct sis_hiscore_rec, pad) == 7);
 
 /* $28608. The slot to credit and the amount, which Atari's callers
  * push as a long. Five call sites, every one a bare `jsr`. */
@@ -43,6 +68,11 @@ void sis_num_trim(uint32_t buf, int32_t limit);
 /* $28F62. Three longs read as words. Three call sites, one per call
  * site of the printer. */
 void sis_num_place(int32_t col, int32_t row, int32_t mode);
+
+/* $11FF8. One long, of which the last byte is read: the rank a score
+ * was just inserted at, or -1 for none. Three call sites, all direct:
+ * $11B86 and $11FE6 in the attract sequencer and $115C4 in $11452. */
+void sis_scores_show(int32_t inserted);
 
 /* $28FA0. The same three longs read as words, and the same descriptor:
  * this is $28F62's twin with the GLYPH blitter in place of the word
