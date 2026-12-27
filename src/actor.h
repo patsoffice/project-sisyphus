@@ -12,12 +12,18 @@
 #include <stdint.h>
 
 struct sis_actor_rec;
+struct sis_player_rec;
 
 /* $14966. One record, no answer: one frame of one actor. It paces the
  * animation sequence, steers toward the record it chases, and publishes
  * the result. actor.c has the detail, and diff_14966.rhai asked the
  * board for the arithmetic. */
 void sis_actor_tick(struct sis_actor_rec *rec);
+
+/* $14E92. One long, the marble record, and an answer the caller acts on:
+ * 1 for a catch, 5 for a level the scan does not run on, and otherwise
+ * the last live record's ground byte. actor.c has the detail. */
+int32_t sis_caught(struct sis_player_rec *marble);
 
 /* $14DEC. THE NEAREST STOP ON THE PATH: walk the chain at +$4E, measure
  * each stop against the cell the actor stands in with the octagonal

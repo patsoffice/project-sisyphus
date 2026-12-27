@@ -1055,3 +1055,179 @@ void sis_actor_state(struct sis_actor_rec *rec)
         break;
     }
 }
+
+/* Does either end of the marble's span fall inside the record's? The ROM
+ * asks it that way round three times over, and the asymmetry matters: a
+ * record's span is 17 units wide against the marble's 7, so a marble
+ * entirely inside a record counts and a record entirely inside a marble
+ * would not. $14F54, $14F76 and $14F90 are the three. */
+static int span_hit(int16_t m_lo, int16_t m_hi, int16_t r_lo, int16_t r_hi)
+{
+    return (r_lo <= m_lo && m_lo <= r_hi) || (r_lo <= m_hi && m_hi <= r_hi);
+}
+
+/* $14E92, tagged for tools/audit.py (FUN_00014e92).
+ *
+ * HAS AN ACTOR CAUGHT THE MARBLE? Four records at sis_actorrec, each
+ * boxed against the marble's published position, and the first overlap
+ * ends the scan. A catch knocks the actor into mode 2 carrying the
+ * marble's velocity, sends the marble back to sis_save_x and sis_save_y
+ * with no velocity at all, and plants a death animation.
+ *
+ * THE LEVEL GATE RETURNS 5 AND THAT IS NOT A MISTAKE OF THIS PORT.
+ * $14EB4 branches past the whole body on a level that is not 1, 2 or 5,
+ * and the branch leaves D0 holding the 5 that $14EB0 loaded for the
+ * comparison. D0 is not in the movem list, so the 5 is the answer, and
+ * the caller at $123C6 acts on any nonzero. Reproduced, not corrected.
+ *
+ * THE BOX COMES FROM THE CURRENT ANIMATION FRAME, through the pointer
+ * to a pointer at the record's +$58: four signed bytes, an offset pair
+ * added to the position and an extent pair added to that. A record whose
+ * frame pointer reads -1 is boxed at -4 for 8 instead, which is the one
+ * place this routine makes a box up rather than reading one.
+ *
+ * THE MISS ANSWER IS THE LAST LIVE RECORD'S GROUND BYTE, which is what
+ * D2 is left holding: $14F4C loads the ground word for the box test and
+ * $150C2 sign-extends its low byte as the answer. A scan where no record
+ * is live writes D2 at all, and the ROM then answers with whatever the
+ * CALLER left there. That is not expressible and the zero below stands
+ * in for it; every call in the oracle's window has a live record. */
+int32_t sis_caught(struct sis_player_rec *marble)
+{
+    const int16_t level = (int16_t)sis_level;
+    struct sis_actor_rec *rec = &sis_actorrec[0];
+    const int16_t mx_lo = (int16_t)(sis_pub_x - 3);
+    const int16_t mx_hi = (int16_t)(mx_lo + 6);
+    const int16_t my_lo = (int16_t)(sis_pub_y - 3);
+    const int16_t my_hi = (int16_t)(my_lo + 6);
+    const int16_t mz_lo = sis_norm;
+    const int16_t mz_hi = (int16_t)(mz_lo + 0xE);
+    int16_t answer = 0;
+    int8_t i;
+
+    if (level != 1 && level != 2 && level != 5) {
+        return 5;
+    }
+
+    for (i = 0; i != 4; i++, rec++) {
+        int16_t off_x;
+        int16_t off_y;
+        int16_t ext_x;
+        int16_t ext_y;
+        int16_t x_lo;
+        int16_t y_lo;
+        int16_t z_lo;
+        int aimed;
+
+        if (rec->status == 0u) {
+            continue;
+        }
+
+        {
+            const uint32_t frame = rd_be32(SIS_AT(rec->anim));
+
+            if (frame == 0xFFFFFFFFu) {
+                off_x = -4;
+                off_y = -4;
+                ext_x = 8;
+                ext_y = 8;
+            } else {
+                const struct sis_frame *f = SIS_AS_CONST(struct sis_frame,
+                                                         frame);
+
+                /* WRITTEN OUT, as sis_acid_pools and sis_publish_enemy
+                 * write them and for the same reason: clang-tidy's
+                 * bugprone-signed-char-misuse asks for an `unsigned
+                 * char` cast first, and that is the one edit that
+                 * breaks this. The ROM widens all four with `ext.w`,
+                 * at $14F12, $14F18, $14F1E and $14F24, so a box
+                 * hanging left of its anchor would hang 252 units
+                 * right instead. The teeth test's "the frame bytes
+                 * are read unsigned" mutation is that edit. */
+                off_x = (int16_t)f->off_x;
+                off_y = (int16_t)f->off_y;
+                ext_x = (int16_t)f->ext_x;
+                ext_y = (int16_t)f->ext_y;
+            }
+        }
+
+        x_lo = (int16_t)(rec->pos_x.w.whole + off_x);
+        y_lo = (int16_t)(rec->pos_y.w.whole + off_y);
+        z_lo = rec->ground.w.whole;
+        answer = (int16_t)(int8_t)z_lo;
+
+        /* THE Z TEST COMES FIRST AND IS THE CHEAP ONE: the record's own
+         * extent is a constant $10 there, where x and y take theirs from
+         * the frame. */
+        if (!span_hit(mz_lo, mz_hi, z_lo, (int16_t)(z_lo + 0x10))
+            || !span_hit(mx_lo, mx_hi, x_lo, (int16_t)(x_lo + ext_x))
+            || !span_hit(my_lo, my_hi, y_lo, (int16_t)(y_lo + ext_y))) {
+            continue;
+        }
+
+        answer = 1;
+
+        /* $14FAE: a record that was idle starts its knocked sequence and
+         * takes a copy of the velocity that hit it, in both the live
+         * field and the backup mobrec.h describes. */
+        if (rec->mode == 0u || rec->mode == 3u) {
+            rec->mode = 2;
+            sis_actor_sequence(rec);
+            rec->vel_x.all = marble->vel_x.all;
+            rec->catch_vel_x.all = marble->vel_x.all;
+            rec->vel_y.all = marble->vel_y.all;
+            rec->catch_vel_y.all = marble->vel_y.all;
+        }
+
+        /* $14FE2 to $1501C, which is four compares and two exits for one
+         * question: a record already AIMED at this marble and in mode 1
+         * or 6 does not take it. Every other overlap does.
+         *
+         * AND $14FEC's MODE 5 CANNOT CHANGE THE ANSWER. Follow both
+         * ways through: a mode 5 record whose target matches falls to
+         * $1500C, which exits on mode 1 and mode 6 only, so it takes
+         * the marble; one whose target differs is sent straight to the
+         * kill. Deleting the compare sends every mode 5 record to
+         * $1500C, where it takes the marble just the same. The branch
+         * is kept because the ROM has it, and the teeth test for this
+         * routine records it as the one mutation that is EQUIVALENT
+         * rather than uncaught: no vector can tell the two apart,
+         * because no behavior differs. */
+        aimed = 1;
+        if (rec->mode == 1u || rec->mode == 5u || rec->mode == 6u) {
+            aimed = ((int16_t)(int8_t)marble->index == rec->target);
+        }
+        if (aimed && (rec->mode == 1u || rec->mode == 6u)) {
+            break;
+        }
+
+        if (marble->mode != 5u && rec->mode != 5u) {
+            rec->target = (int16_t)(int8_t)marble->index;
+        }
+
+        marble->pos_x.all = sis_save_x;
+        marble->pos_y.all = sis_save_y;
+        marble->vel_y.all = 0;
+        marble->vel_x.all = 0;
+
+        if (marble->mode == 1u) {
+            marble->anim_tick = 0;
+            marble->anim_rate = 2;
+            marble->script_5A = SIS_ANIM_LONG_ADDR;
+        } else if (marble->mode != 5u) {
+            sis_sound_request(0x39);
+            marble->anim_tick = 0;
+            marble->anim_rate = 2;
+            marble->script_5A = SIS_ANIM_CAUGHT_ADDR;
+        }
+
+        if (marble->mode != 5u && marble->mode != 7u) {
+            marble->mode = 5;
+            marble->drag = 0x32;
+        }
+
+        break;
+    }
+
+    return (int32_t)answer;
+}

@@ -433,6 +433,24 @@ CELLS = [
         "is the four bytes being compared and nothing more.",
     ),
     (
+        "sis_anim_caught",
+        0x20FAA,
+        12,
+        ROM,
+        "Two frame pointers and a terminator, $021386 and $021392 then "
+        "$FFFFFFFF, which $15064 plants in a caught marble's +$5A.\n"
+        "THE CELL ABOVE PREDICTED IT. sis_kind6_rowbias's note already "
+        "read $20FA9 as a pad byte and said THE THREE LONGS AFTER IT ARE "
+        "A SCRIPT OF THEIR OWN; this is that script, and its twelve "
+        "bytes run from the pad to where sis_anim_long begins. Both ends "
+        "were pinned before anything read it.\n"
+        "IT IS THE SHORTER OF TWO DEATHS. $14E92 plants sis_anim_long "
+        "when the marble's mode is 1 and this when it is anything but 1 "
+        "or 5, with a sound request of $39 alongside, so a mode 1 marble "
+        "gets six frames in silence and every other one gets two frames "
+        "and a noise.",
+    ),
+    (
         "sis_anim_long",
         0x20FB6,
         0x1C,

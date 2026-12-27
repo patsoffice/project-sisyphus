@@ -19,15 +19,15 @@
 // disp+12, +14 and +16 are $400690, $400692 and $400694, and the
 // port's offsets agree.
 //
-// PORT BUG THIS SCRIPT PINS, fixed in src/slots.c: $14E9E loads
-// A0 with $400394 and compares the WORD against 1, 2 and 5. The
-// port read mem[t->lvl] as a byte. On the real layout that byte
-// is the HIGH half of a big-endian word, which is 0 for every
-// level the game has, so the gate would have been permanently
-// shut on the board and the marble could never be caught. This
-// is the same bug diff_19d94.rhai found in sis_holes, and the
-// third sighting of it overall - sis_diesound already carried a
-// comment about it.
+// PORT BUG THIS SCRIPT ONCE PINNED, in a port that is now gone:
+// $14E9E loads A0 with $400394 and compares the WORD against 1, 2
+// and 5, and that port read the cell as a byte. On the real
+// layout that byte is the HIGH half of a big-endian word, which
+// is 0 for every level the game has, so the gate would have been
+// permanently shut on the board and the marble could never be
+// caught. It was the third sighting of that shape. The port here
+// reads sis_level, which recmap.h declares as an int16_t, so the
+// mistake is no longer expressible.
 //
 // What the entry does. On levels 1, 2 and 5, test the marble's
 // 6-by-6 box - position less 3 to position plus 3, with the
@@ -60,6 +60,10 @@
 
 import "mach" as h;
 
+// OUR IMAGE AND NOT THE STOCK ONE. $14E92 is substituted, so the
+// entry patch has to be in the image under test.
+let m = open_lenient("marblemadness", "build/romset-mod");
+
 const LVL = 0x400394;
 const REC = 0x401302;
 const DISP = 0x400684;
@@ -90,7 +94,14 @@ fn s16(v) {
 // whose bytes at +4 to +7 - that is $400A00 onward - are the
 // descriptor.
 fn stage(m, lvl, recs, pos, sl, box) {
-    h::budget(m, 5);
+    // A RESET PER VECTOR AND NOT A BUDGET, because the sound latch is
+    // stateful. $4C6E tests the sound processor's busy bit before it
+    // writes $FE0000 and gives up after 255 tries, so the FIRST vector
+    // that asks for a sound gets one and the next does not - which is
+    // README.md's third limit, and which showed up here as 14e92-lvl1
+    // passing and 14e92-lvl2 failing on the same assertion. Resetting
+    // clears the bit, and every vector then meets the same machine.
+    m.reset();
     h::poke16(m, 0x400394, lvl);
     h::poke32(m, 0x400684, pos[0]);
     h::poke32(m, 0x400688, pos[1]);
@@ -127,6 +138,15 @@ fn stage(m, lvl, recs, pos, sl, box) {
     h::poke8(m, 0x400900 + 0x19, sl[1]);
     h::poke32(m, 0x400900, sl[2]);
     h::poke32(m, 0x400900 + 4, sl[3]);
+    // +$5F IS STAGED NONZERO BECAUSE THE ENTRY CLEARS IT. Zeroing the
+    // slot and then asserting a zero back would agree with a port that
+    // never wrote the field at all, which is the one shape of check
+    // that cannot fail. $AA here makes $1505A and $15082 visible.
+    h::poke8(m, 0x400900 + 0x5F, 0xAA);
+    // The sound id reaches write-only hardware, so a write-watch is
+    // the only way to see it. README.md's first recurring limit.
+    m.clear_watchpoints();
+    m.watch(0xFE0000, "write");
     h::arm_trap(m);
 }
 
@@ -244,13 +264,116 @@ fn check(m, label, lvl, recs, pos, sl, box) {
                 "the gate was shut";
         }
     }
+    // THE DEATH BLOCK, $15020 to $150B2. The dormant script asserted
+    // the parking and stopped there, which left the marble's mode,
+    // drag, animation script and pacing bytes unread - five writes
+    // and three branches that no vector could reach.
+    let md = sl[0] & 0xFF;
+    let rm = recs[hit][1] & 0xFF;
+    let hits = m.hits();
+    if want[3] {
+        // $15020: the record takes aim at this marble unless either
+        // side is in mode 5.
+        let wt = recs[hit][6] & 0xFFFF;
+        if md != 5 && rm != 5 {
+            wt = s16(s8(sl[1])) & 0xFFFF;
+        }
+        if h::rd16(m, at + 0x56) != wt {
+            throw label + ": record " + hit + " +$56 want " + wt +
+                " got " + h::rd16(m, at + 0x56);
+        }
+        // $15052: which of the two death scripts, and the sound that
+        // goes with the shorter one. A mode 5 marble gets neither.
+        let ws = 0;
+        let wsnd = 0;
+        if md == 1 {
+            ws = 0x20FB6;
+        } else if md != 5 {
+            ws = 0x20FAA;
+            wsnd = 1;
+        }
+        if h::rd32(m, 0x400900 + 0x5A) != ws {
+            throw label + ": +$5A want " + ws + " got " +
+                h::rd32(m, 0x400900 + 0x5A);
+        }
+        if ws != 0 {
+            if h::rd8(m, 0x400900 + 0x5F) != 0 {
+                throw label + ": +$5F was not cleared, got " +
+                    h::rd8(m, 0x400900 + 0x5F);
+            }
+            if h::rd8(m, 0x400900 + 0x60) != 2 {
+                throw label + ": +$60 want 2 got " +
+                    h::rd8(m, 0x400900 + 0x60);
+            }
+        } else if h::rd8(m, 0x400900 + 0x5F) != 0xAA {
+            throw label + ": +$5F was cleared with no death script";
+        }
+        if wsnd == 1 {
+            if hits.len() < 1 {
+                throw label + ": no sound reached the latch";
+            }
+            if hits[0]["value"] != 0x39 {
+                throw label + ": sound id want 57 got " +
+                    hits[0]["value"];
+            }
+        } else if hits.len() != 0 {
+            throw label + ": " + hits.len() + " sounds on a death " +
+                "that asks for none";
+        }
+        // $15096: mode 5 and a drag of $32, but a marble already in
+        // mode 5 or 7 keeps both.
+        if md != 5 && md != 7 {
+            if h::rd8(m, 0x400900 + 0x1A) != 5 {
+                throw label + ": +$1A want 5 got " +
+                    h::rd8(m, 0x400900 + 0x1A);
+            }
+            if h::rd8(m, 0x400900 + 0x56) != 0x32 {
+                throw label + ": +$56 want 50 got " +
+                    h::rd8(m, 0x400900 + 0x56);
+            }
+        } else {
+            if h::rd8(m, 0x400900 + 0x1A) != md {
+                throw label + ": mode " + md + " was overwritten with " +
+                    h::rd8(m, 0x400900 + 0x1A);
+            }
+            if h::rd8(m, 0x400900 + 0x56) != 0 {
+                throw label + ": mode " + md + " took a drag of " +
+                    h::rd8(m, 0x400900 + 0x56);
+            }
+        }
+    } else {
+        if h::rd32(m, 0x400900 + 0x5A) != 0 {
+            throw label + ": a death script was planted with the " +
+                "gate shut";
+        }
+        if h::rd8(m, 0x400900 + 0x56) != 0 {
+            throw label + ": a drag was written with the gate shut";
+        }
+        if hits.len() != 0 {
+            throw label + ": a sound was asked for with the gate shut";
+        }
+    }
+
     // Records after the catch must be untouched, since the scan
-    // stops.
+    // stops. THE MODE IS PART OF THAT and the velocity pair is not
+    // enough on its own: a second catch under a marble this one has
+    // already parked copies a velocity of zero over a zero, which is
+    // the staging, so only the record's own mode moving to 2 says the
+    // scan went on. The teeth test missed the missing `break` until
+    // this line and the mode 0 group below went in together.
     for i in (hit + 1)..4 {
         let a2 = 0x401302 + i * 0x60;
         if h::rd32(m, a2) != 0 || h::rd32(m, a2 + 0x1C) != 0 {
             throw label + ": record " + i + " was written after " +
                 "the catch at " + hit;
+        }
+        if h::rd8(m, a2 + 0x1A) != (recs[i][1] & 0xFF) {
+            throw label + ": record " + i + " changed mode after " +
+                "the catch at " + hit;
+        }
+        if h::rd16(m, a2 + 0x56) != (recs[i][6] & 0xFFFF) {
+            throw label + ": record " + i + " took aim after the " +
+                "catch at " + hit;
         }
     }
     want
@@ -363,7 +486,8 @@ for zp in [0x40, 0x4F, 0x50, 0x51, 0x32, 0x31, 0x30, 0x20] {
 
 // C4: the x and y edges on both the near and far corner, since
 // each axis tests BOTH ends of the marble box.
-for d in [-12, -11, -10, -5, 0, 5, 10, 11, 12] {
+for d in [-12, -11, -10, -9, -8, -7, -6, -5, 0, 5, 6, 7, 8, 9,
+          10, 11, 12] {
     check(m, "14e92-x" + d, 1,
           [[1, 2, 0x100 + d, 0x100, 0x40, false, 0],
            DEAD, DEAD, DEAD],
@@ -396,18 +520,83 @@ if r[0] != 1 {
 }
 vectors += 2;
 
+// C5b: THE SAME STOP, SEEN THROUGH THE MODE. The group above
+// stages mode 2 records, which take neither the sequence call nor
+// the velocity copy, so dropping the `break` wrote nothing any
+// assertion could reach: the marble is parked by the first catch
+// and every catch after it finds a marble with no velocity left to
+// copy and a mode of 5 that shuts the rest of the block. Mode 0
+// records move to 2, and that is the write that shows.
+r = check(m, "14e92-firstmode", 1,
+          [[1, 0, 0x100, 0x100, 0x40, false, 0],
+           [1, 0, 0x100, 0x100, 0x40, false, 0],
+           [1, 0, 0x100, 0x100, 0x40, false, 0],
+           [1, 0, 0x100, 0x100, 0x40, false, 0]],
+          [0x11112222, 0x33334444, 0x100, 0x100, 0x40],
+          [2, 3, 0x1234, 0x5678], ZBOX);
+if r[0] != 0 {
+    throw "the mode 0 scan did not stop at record 0";
+}
+vectors += 1;
+
+// C5c: AN ASYMMETRIC DESCRIPTOR BOX, which is what tells the two
+// axes apart. Every other box here is square - the default is
+// -4,-4,8,8 and ZBOX repeats it - so reading the frame's y offset
+// where its x belongs agreed with all of them. This one is two
+// units tall and eight wide, offset up rather than centered.
+for d in [-6, -5, -4, 0, 3, 4, 5, 6] {
+    check(m, "14e92-ax" + d, 1,
+          [[1, 2, 0x100 + d, 0x100, 0x40, true, 0], DEAD, DEAD, DEAD],
+          [0, 0, 0x100, 0x100, 0x40], [2, 3, 0x1234, 0x5678],
+          [0xFC, 0x00, 8, 2]);
+    check(m, "14e92-ay" + d, 1,
+          [[1, 2, 0x100, 0x100 + d, 0x40, true, 0], DEAD, DEAD, DEAD],
+          [0, 0, 0x100, 0x100, 0x40], [2, 3, 0x1234, 0x5678],
+          [0xFC, 0x00, 8, 2]);
+    vectors += 2;
+}
+
 // C6: every record mode, so the +$56 and mode branches are all
 // walked. Modes 0 and 3 take the $15460 call, which this script
 // deliberately does not model - check asserts only the velocity
 // copies and the scan's stopping point for them, as for the
 // rest.
+//
+// BOTH TARGET VALUES, AND THE SECOND ONE IS THE POINT. This group
+// used to stage the record's +$56 at 3 and the marble's index at 3
+// as well, which is the aimed case - and which meant the target
+// write at $15036 could only ever store a 3 over a 3. Both of its
+// guards were then unfalsifiable: dropping the marble-mode test,
+// dropping the record-mode test and dropping the whole `if` all
+// passed. $77 is a target this marble is not, so the write shows
+// and so does each mode that suppresses it.
 for mode in [0, 1, 2, 3, 4, 5, 6, 7] {
-    for smode in [1, 2, 5, 7] {
-        check(m, "14e92-m" + mode + "s" + smode, 1,
-              [[1, mode, 0x100, 0x100, 0x40, false, 3],
+    for tgt in [3, 0x77] {
+        for smode in [1, 2, 5, 7] {
+            check(m, "14e92-m" + mode + "t" + tgt + "s" + smode, 1,
+                  [[1, mode, 0x100, 0x100, 0x40, false, tgt],
+                   DEAD, DEAD, DEAD],
+                  [0x11112222, 0x33334444, 0x100, 0x100, 0x40],
+                  [smode, 3, 0x1234, 0x5678], ZBOX);
+            vectors += 1;
+        }
+    }
+}
+
+// C7: A MARBLE INDEX WITH ITS HIGH BIT SET, which is what makes
+// the sign extension visible. $14FFE and $15030 both read the
+// index with `move.b` and widen with `ext.w`, so an index of $FF
+// is the word $FFFF at both the compare and the store - and every
+// group above stages 3, where signed and unsigned agree. A target
+// of $FFFF is then AIMED at this marble and one of $00FF is not,
+// so the branch and the write are pinned together.
+for mode in [1, 2, 6] {
+    for tgt in [0xFFFF, 0x00FF] {
+        check(m, "14e92-neg" + mode + "t" + tgt, 1,
+              [[1, mode, 0x100, 0x100, 0x40, false, tgt],
                DEAD, DEAD, DEAD],
               [0x11112222, 0x33334444, 0x100, 0x100, 0x40],
-              [smode, 3, 0x1234, 0x5678], ZBOX);
+              [2, 0xFF, 0x1234, 0x5678], ZBOX);
         vectors += 1;
     }
 }

@@ -874,6 +874,16 @@ __attribute__((section(".rom3_shim"))) void rom3_28db8(int32_t frames)
     sis_frame_hold(frames);
 }
 
+/* $14E92: one long argument, the marble record. Its one call site is
+ * $123C6 inside $121B8, which is still Atari's. */
+int32_t rom3_14e92(struct sis_player_rec *marble);
+
+__attribute__((section(".rom3_shim"))) int32_t rom3_14e92(
+    struct sis_player_rec *marble)
+{
+    return sis_caught(marble);
+}
+
 /* $28A96: no arguments. Its one call site is $2881E inside $28788,
  * which is still Atari's. */
 void rom3_28a96(void);
