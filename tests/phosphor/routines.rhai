@@ -3074,6 +3074,45 @@ fn routines(AT, LEN) {
         // own offset. Comparing our writes against Atari's on the real
         // call is the only check that could have. Teeth-tested by
         // putting the bug back: the row fails on $400996 and $4009A2.
+        // $100E0: the cartridge entry's screen helper. One call in
+        // attract, at frame 245, which is the COLD BOOT rather than
+        // anywhere in the free-running part: the two machines are
+        // still in step there, so this row is the one place a
+        // boot-time routine can be paired without drift.
+        "name": "100E0",
+        "control": 0x100E0,
+        "port": "sis_boot_screen",
+        "nargs": 0,
+        // the page word it hands to the service
+        "inputs": [[AT.sis_pageword_live, 2]],
+        "outputs": [],
+        // the mode byte the service leaves, then the three cells the
+        // routine writes itself
+        "after": [[AT.sis_biosslice, 2],
+                  [AT.sis_ram_3b2, 1],
+                  [AT.sis_ram_3b6, 2],
+                  [AT.sis_snd_disable, 2]],
+        // 3.69x, AND IT IS THE TABLE'S WORST. The routine is 307
+        // cycles; ours is 1133. The gap is not in the four stores or
+        // the staged record, it is bios_perform, which saves
+        // %d2-%d7/%a2-%a5 around every BIOS call and recovers the
+        // stack through a linked frame. Ten longs out and ten back
+        // is most of the 826, and src/biosabi.S gives the three
+        // reasons that saving is there; it is a choice that belongs
+        // to every BIOS call site rather than to this routine, so it
+        // was measured and left alone rather than shaved here.
+        //
+        // WHAT IT COSTS THE GAME IS NOTHING. $100E0 runs twice per
+        // power-up, at $100CC from the cartridge entry and from
+        // $1464A, and never in a frame loop. A ratio is worth
+        // reading against how often the routine runs, which is why
+        // this one is written down rather than chased.
+        //
+        // First fire is frame 245, from make candidates.
+        "warmup": 240,
+        "answer": false
+    },
+    #{
         "name": "10456",
         "control": 0x10456,
         // IT WOKE UP STALE, naming the port that left with the others.

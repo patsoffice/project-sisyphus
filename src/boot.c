@@ -1,44 +1,46 @@
-/* Cartridge boot helpers: the entry init and the attract poller. */
+/* boot.c - the cartridge entry helper.
+ * Copyright (C) 2026.
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
 #include "boot.h"
 
-#include "membus.h"
+#include "memmap.h"
+#include "recmap.h"
 
-void sis_100e0(const struct sis_boot *b,
-               struct bios_vmode *stage)
+struct bios_vmode sis_boot_vmode;
+
+/* THE SLICE IS THE MOTHERBOARD'S, at a fixed address, so it is a map
+ * cell rather than something a caller hands down. On the cartridge
+ * bios_vmode does not read it at all: the real service writes the
+ * slice itself and `s` is only there for the host model, which has
+ * to write what the board's $4D98 would have. */
+static const struct bios_slice sis_boot_slice = { SIS_BIOSSLICE_ADDR };
+
+/* $100E0, tagged for tools/audit.py (FUN_000100E0).
+ *
+ * TWO CALL SITES AND THEY ARE THE TWO WAYS IN. $100CC is the
+ * cartridge entry itself, which seeds sis_ram_3b6 at -1 and the page
+ * word at $80 before calling, then jumps to $117B2; $1464A calls it
+ * on the way back to attract.
+ *
+ * THE PAGE WORD IS ZERO-EXTENDED, NOT SIGN-EXTENDED. $100E0 clears
+ * all of D0 with a moveq before the move.w, so a page word of $8000
+ * arrives at the service as $00008000 and not $FFFF8000. Only the low
+ * word reaches $4D98 either way, which is why bios_vmode takes it as
+ * a uint16_t; the extension matters for the long the ROM pushes and
+ * not for what the service reads.
+ *
+ * THE SERVICE RUNS BEFORE THE THREE CELLS, and the order is not
+ * cosmetic: $4D98 posts a 255 event into the slice's event ring, and
+ * that event is the only thing that clears sis_snd_disable. Arming
+ * the cell at 300 first and letting the service post afterwards is
+ * what the ROM does; src/bios.c records what went wrong when the
+ * service was modeled rather than performed. */
+void sis_boot_screen(void)
 {
-    uint16_t opt = at_u16(b->opt);
+    bios_vmode(&sis_boot_slice, &sis_boot_vmode, sis_pageword_live, 0);
 
-    /* $100E0 pushes a zero and then the option word, so $4D98 sees
-     * the option at sp+6 and the zero at sp+10. */
-    bios_vmode(&b->slice, stage, opt, 0);
-
-    at_put16(b->tick, (uint16_t)(at_u16(b->tick) + 1u));
-    *SIS_AT(b->flag) = 0;
-    at_put16(b->timer, 300);
-}
-
-void sis_10146(const struct sis_boot *b)
-{
-    int32_t ev = bios_popev(&b->slice);
-
-    /* $1014C compares the whole long, which only the empty answer
-     * matches: a popped byte leaves the upper bits zero. */
-    if (ev == -1)
-        return;
-
-    /* $10154 and $10160 are two separate falls-through, not a
-     * nested test: either one sends control to the flag arm. */
-    if (at_u16(b->timer) != 0 && (uint16_t)ev == 255u) {
-        at_put16(b->timer, 0);
-        return;
-    }
-
-    if (at_b(b->flag) != 0 && ((uint16_t)ev & 7u) == 0) {
-        *SIS_AT(b->flag) = 0;
-        *SIS_AT(b->count) = 0;
-        return;
-    }
-
-    /* $10186 is an addq.b, so this wraps at 255. */
-    *SIS_AT(b->count) = (uint8_t)(at_b(b->count) + 1u);
+    sis_ram_3b6 = (uint16_t)(sis_ram_3b6 + 1u);
+    sis_ram_3b2[0] = 0;
+    sis_snd_disable = 300;
 }

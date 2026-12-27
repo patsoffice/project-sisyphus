@@ -13,10 +13,10 @@
 //   $4D98  set the video mode word and seed the BIOS slice.
 //          Reached as $254. Takes two longs; only their low words
 //          are used.
-//   $100E0 the cartridge's own init helper: call $254 with the
-//          option word, bump a counter, clear a flag, arm a timer.
 //   $10146 the attract poller: pop an event and fold it into the
-//          three cells $100E0 just set up.
+//          three cells $100E0 sets up. $100E0 ITSELF IS NOT HERE:
+//          it is substituted, so its vectors are in
+//          tests/phosphor/diff_100e0.rhai against the patched image.
 //
 // The ring lives in the BIOS slice at the top of the shared 8 KB
 // work RAM: sixteen bytes at $401F46, a head at $401F56 and a tail
@@ -120,37 +120,20 @@ want(m.read(0, 0x401F56), 0, "4d68 wraps the head to 0");
 vectors += 2;
 
 // ---------------------------------------------------------------
-// $4D98 through $100E0, which is how the cartridge reaches it.
+// $4D98: ITS VECTORS LEFT WITH $100E0.
+//
+// The two blocks that were here planted $100E0 and read what $4D98
+// left behind, which is how the cartridge reaches the service. Once
+// $100E0 was substituted those plants would have entered ATARI'S
+// routine on this stock set and compared the ROM with the ROM, so
+// they moved to tests/phosphor/diff_100e0.rhai, which opens
+// build/romset-mod. Nothing is lost: the vectors are the same and
+// they still assert the mode byte with bit 7 set and the two cells
+// the service clears, only now through our port's call.
+//
+// $4D68 and $10146 below stay here, and on the stock set, because
+// neither is substituted.
 // ---------------------------------------------------------------
-
-h::budget(m, 1);
-clear_slice(m);
-h::poke16(m, 0x4003AE, 0x1234);
-h::poke16(m, 0x4003B6, 5);
-h::poke8(m, 0x4003B2, 7);
-h::poke16(m, 0x4003B8, 1);
-h::arm_trap(m);
-h::plant(m, 0x401280, 0x100E0, "100e0", 30, []);
-// bit 7 cleared for the register write, SET for the stored byte
-want(m.read(0, 0x401F44), 0xB4, "100e0 leaves the mode byte with bit 7 set");
-want(m.read(0, 0x401F45), 0, "100e0 clears 401F45");
-want(h::rd32(m, 0x401F5A), 0, "100e0 clears the long at 401F5A");
-want(h::rd16(m, 0x4003B6), 6, "100e0 bumps the tick word");
-want(m.read(0, 0x4003B2), 0, "100e0 clears the flag");
-want(h::rd16(m, 0x4003B8), 300, "100e0 arms the timer at 300");
-vectors += 6;
-
-// An option word whose low byte already has bit 7 set is unchanged
-// by the clear-then-set pair.
-h::budget(m, 1);
-clear_slice(m);
-h::poke16(m, 0x4003AE, 0x00FF);
-h::poke16(m, 0x4003B6, 0);
-h::arm_trap(m);
-h::plant(m, 0x401280, 0x100E0, "100e0 high", 30, []);
-want(m.read(0, 0x401F44), 0xFF, "100e0 mode byte for an option of FF");
-want(h::rd16(m, 0x4003B6), 1, "100e0 tick from 0 to 1");
-vectors += 2;
 
 // ---------------------------------------------------------------
 // $10146, the attract poller, one vector per path.

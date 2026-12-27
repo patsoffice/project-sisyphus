@@ -3155,6 +3155,58 @@ CELLS = [
         "storage in it. Anything past +6 is unestablished.",
     ),
     (
+        "sis_biosslice",
+        0x401F44,
+        26,
+        RAM,
+        "THE BIOS SLICE, which is the motherboard's and not the "
+        "cartridge's: it sits above sis_work_free's end at $401F00 "
+        "and no routine in the game allocates it. Laid out as the two "
+        "services that use it read it:\n"
+        "  +$00  the mode byte $4D98 leaves, always with bit 7 set\n"
+        "  +$01  cleared by $4D98\n"
+        "  +$02  sixteen bytes of event ring\n"
+        "  +$12  ring head\n"
+        "  +$13  ring tail\n"
+        "  +$16  a long $4D98 clears\n"
+        "THE 26 IS THE LAYOUT'S REACH AND NOT A BOUNDARY. Nothing is "
+        "mapped between $401E00 and $402000, so there is no next cell "
+        "to take the length from; it ends after the long at +$16 "
+        "because that is the last field either service touches. "
+        "diff_boot_entry.rhai stages the ring and the head at these "
+        "addresses, and src/bios.h documents the same six fields.",
+    ),
+    (
+        "sis_ram_3b2",
+        0x4003B2,
+        1,
+        RAM,
+        "THE BYTE $10146 CLEARS ON AN EVENT THAT IS A MULTIPLE OF 8, "
+        "and $100E0 clears at $100FA on the way into attract. Five "
+        "writers and two readers: $100E0, $10146, $28972, $1464A and "
+        "$117B2 write it, $10146 and $117B2 read it. A BYTE, from the "
+        "clr.b at $100FA and the byte tests at $1016A and $1183E. "
+        "ONE BYTE AND NOT TWO on purpose: $4003B3 has no reader or "
+        "writer in the ROM, and $4003B4 is the count byte the poller "
+        "bumps at $10186. Spelled .flag in src/boot.h's struct "
+        "sis_boot, which the $100E0 port replaced.",
+    ),
+    (
+        "sis_ram_3b6",
+        0x4003B6,
+        2,
+        RAM,
+        "THE PASS COUNT OF THE CARTRIDGE ENTRY. $100BC seeds it at -1 "
+        "and $100F4 bumps it by one, so it reads 0 on the first pass "
+        "through $100E0 and counts up from there. A WORD: both are "
+        ".w, and the span ends at $4003B8 where sis_snd_disable "
+        "begins.\n"
+        "NOTHING IN THE ROM READS IT. Those two writes are its only "
+        "references, which is why the cell is named for the ROM "
+        "address rather than for a use. Spelled .tick in src/boot.h's "
+        "struct sis_boot, which the $100E0 port replaced.",
+    ),
+    (
         "sis_snd_disable",
         0x4003B8,
         2,
@@ -4070,6 +4122,7 @@ CELL_VARS = {
     # A WORD, which its own row has said since before anything read it:
     # $158B0 is a `tst.w` and nothing more, so the cell is tested whole
     # and never arithmetic. Unsigned because the test is against zero.
+    "sis_ram_3b6": ("u16",),
     "sis_snd_disable": ("u16",),
     "sis_snd_once": ("u8",),
     "sis_frame_latch": ("u8",),

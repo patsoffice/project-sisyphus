@@ -710,7 +710,7 @@ PHOSPHOR_CHECKS = boot_600f level_vectors sight_1800f diff_prox \
 	diff_10504 \
 	diff_machine \
 	diff_41c8 \
-	diff_1a9cc diff_boot_entry diff_26bee diff_288f8 \
+	diff_1a9cc diff_boot_entry diff_100e0 diff_26bee diff_288f8 \
 	diff_26d4e diff_26b88 diff_1ac18 diff_18dca diff_28d02 \
 	diff_28a96 diff_bios_472a diff_28972 diff_28788 \
 	diff_10116 diff_1abd4 diff_1aa38 diff_1ad54 diff_1a444 \
@@ -792,7 +792,7 @@ ROM3_SRCS = src/rom3.c src/setup.c src/acid.c src/actor.c src/anim.c src/attract
 	src/mini.c src/script.c src/palette.c src/rlink.c src/sequence.c src/speed.c \
 	src/bump.c src/input.c src/countdown.c src/tsearch.c src/trackball.c \
 	src/scroll.c src/coinage.c src/display_tiles.c src/display_alpha.c src/text.c \
-	src/blank.c
+	src/blank.c src/boot.c
 # src/biosabi.S comes with it: bios.c's staged services call
 # bios_perform on m68k, and a blit nobody performs draws nothing.
 # --gc-sections keeps only what the shims reach, as above.
