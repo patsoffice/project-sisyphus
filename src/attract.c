@@ -8,7 +8,11 @@
 #include "display_mob.h"
 #include "memmap.h"
 #include "recmap.h"
+#include "boot.h"    /* sis_boot_screen, the loop's screen helper */
+#include "display_list.h"  /* sis_display_build */
+#include "pace.h"    /* sis_frame_wait, twice a pass */
 #include "rng.h"
+#include "sndcue.h"  /* sis_sound_request, whose answer it reads */
 #include "romcall.h"
 
 /* $18CD2, tagged for tools/audit.py (FUN_00018cd2).
@@ -140,4 +144,121 @@ void sis_attract_palettes(void)
             at_put16(at + 4u + (uint32_t)w * 2u, set[w]);
         }
     }
+}
+
+/* $117B2's two halves; sis_main_loop below carries the tag.
+ *
+ * THE CARTRIDGE'S TOP LEVEL, and it never returns. A prologue clears
+ * three bytes, runs the cold boot, arms two state words, and calls
+ * $11452; then a body runs forever.
+ *
+ * IT IS THREE FUNCTIONS HERE AND ONE ROUTINE ON THE BOARD, which is
+ * the only concession the port makes to its shape: a C function that
+ * never returns can be entered by a test but never left, so the
+ * prologue and one pass of the body are each callable on their own and
+ * sis_main_loop is what the entry patch reaches.
+ *
+ * AND NO ab_sub, ab_cycles OR EFFECTS ROW IS POSSIBLE. All three plant
+ * a call and wait for it to come back; this one does not come back, so
+ * there is no row to write and no ratio to measure. The board check is
+ * tests/phosphor/diff_117b2.rhai alone, which is why it carries eleven
+ * vectors rather than a window: both halves are entered by symbol and
+ * every branch is reached deliberately.
+ *
+ * THREE COUNTDOWNS AND NO TWO OF THEM THE SAME. The sound delay is a
+ * WORD tested before and after, so a value already negative is left
+ * alone and the step onto -1 is what raises cue $13. The attract byte
+ * is tested first and its arms are different code: zero runs the coin
+ * path, nonzero counts down and bumps the pass count on the step that
+ * lands it on zero. The suppression word calls the screen helper only
+ * on the step onto zero, not on every step.
+ *
+ * THE PASS COUNT IS COMPARED SIGNED AGAINST 8 WITH A `ble`, so 8 does
+ * not trip it and 9 does.
+ *
+ * THE FRAME WAIT RUNS TWICE WHEN THE TICK IS CLEAR and once when it is
+ * set, with sis_frame_latch written between the two either way. The
+ * body clears the tick itself at the top, so the only thing that can
+ * set it before the test is the VBLANK handler. */
+void sis_main_boot(void)
+{
+    sis_deadman_stall = 0;
+    sis_heartbeat[2] = 0;
+    sis_heartbeat[0] = 0;
+
+    sis_rom_1464a();
+
+    sis_master = 1;
+    sis_ram_3e4 = 0;
+    sis_level = 1;
+    sis_attract_page = 0;
+
+    sis_rom_11452();
+}
+
+void sis_main_frame(void)
+{
+    sis_heartbeat[0]++;
+    sis_tick[0] = 0;
+    sis_slip = 0;
+
+    sis_rom_1101e();
+
+    /* THE DELAY IS SIGNED AND TESTED TWICE. $1181E's `tst.w` and
+     * $11824's second one bracket the decrement, so -1 going in stays
+     * -1 and 0 going in is what raises the cue. */
+    if (sis_snd_delay >= 0) {
+        sis_snd_delay = (int16_t)(sis_snd_delay - 1);
+        if (sis_snd_delay < 0) {
+            sis_sound_request(0x13);
+            sis_snd_once = (uint8_t)(sis_snd_once | 4u);
+        }
+    }
+
+    if (sis_ram_3b2[0] == 0u) {
+        /* THE COIN PATH, gated on the low three bits of sis_ram_010
+         * as a LONG, and then on the cue's own answer: $158AC gives 0
+         * when sound is suppressed or the driver never freed up, and
+         * 1 when the latch took the word. */
+        if ((sis_ram_010 & 7u) == 0u) {
+            if (sis_sound_request(7) != 0)
+                sis_ram_3b2[0] = 4;
+            else
+                sis_ram_3b4[0]++;
+        }
+    } else {
+        sis_ram_3b2[0]--;
+        if (sis_ram_3b2[0] == 0u)
+            sis_ram_3b4[0]++;
+    }
+
+    if ((int8_t)sis_ram_3b4[0] > 8) {
+        sis_boot_screen();
+        sis_ram_3b2[0] = 0;
+        sis_ram_3b4[0] = 0;
+    }
+
+    if (sis_snd_disable != 0u) {
+        sis_snd_disable = (uint16_t)(sis_snd_disable - 1u);
+        if (sis_snd_disable == 0u)
+            sis_boot_screen();
+    }
+
+    sis_rand(0x100);
+    sis_display_build();
+
+    if (sis_tick[0] == 0u)
+        sis_frame_wait();
+
+    sis_frame_latch = 1;
+    sis_frame_wait();
+}
+
+/* $117B2, tagged for tools/audit.py (FUN_000117b2). */
+void sis_main_loop(void)
+{
+    sis_main_boot();
+
+    for (;;)
+        sis_main_frame();
 }

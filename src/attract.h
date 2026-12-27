@@ -111,4 +111,13 @@ SIS_CT_ASSERT(SIS_SCENEPAL_AT + (SIS_SCENEPAL_BANKS - 1) * SIS_SCENEPAL_STRIDE
  * table by address, and the random by call. */
 void sis_attract_palettes(void);
 
+/* $117B2, in three pieces because the routine never returns. The entry
+ * patch reaches sis_main_loop, which runs the prologue once and then
+ * the body forever; the other two are callable on their own so that a
+ * fixture can enter either. No arguments and no answer. One call site,
+ * in $1101E's own caller chain at $10044. */
+void sis_main_boot(void);
+void sis_main_frame(void);
+void sis_main_loop(void);
+
 #endif /* SISYPHUS_ATTRACT_H */

@@ -10,13 +10,17 @@
 #include <string.h>
 
 #include "attract.h"
+#include "boot.h"
+#include "display_list.h"
 #include "display_mob.h"
+#include "pace.h"
 #include "membus.h"
 #include "memmap.h"
 #include "recmap.h"
 #include "rng.h"
 #include "romcall.h"
 #include "romdata.h"
+#include "sndcue.h"
 
 /* AN IMAGE THAT REACHES THE COLOR RAM, which this file did not need
  * until $26CFA became ours: the palette is at $B00000, so the buffer
@@ -35,6 +39,34 @@ static uint8_t *image;
  *
  * Returning bound-1 by default also puts every field at the top of its
  * range, which is where an off-by-one in the shift or the bias shows. */
+/* $117B2'S CALLEES, in a log rather than one counter apiece. The
+ * routine's order is as much of its behavior as its arithmetic: the
+ * cold boot runs before the state words are armed, the random comes
+ * before the display build, and the frame latch is written between
+ * the two waits. A set of counters cannot say any of that. */
+enum {
+    L_BOOT = 1, L_ARM, L_MACHINE, L_CUE, L_SCREEN, L_RAND, L_BUILD,
+    L_WAIT,             /* the frame latch was clear when it was called */
+    L_WAIT_LATCHED      /* and set, which is the only way to place it */
+};
+
+#define LOG_LEN 128
+static int call_log[LOG_LEN];
+static int n_log;
+static int32_t cue_arg;
+static int32_t cue_answer;
+
+/* IT DROPS WHAT IT CANNOT HOLD rather than asserting. The spawn
+ * groups below reach sis_rand dozens of times and do not read the log
+ * at all, so a full log there is not a failure; every group that does
+ * read it compares the whole thing against a short list, which a
+ * truncation would fail. */
+static void logged(int tag)
+{
+    if (n_log < LOG_LEN)
+        call_log[n_log++] = tag;
+}
+
 #define MAX_CALLS 64
 static int32_t seen_bound[MAX_CALLS];
 static int n_rand;
@@ -48,6 +80,8 @@ static int n_forced;
 int16_t sis_rand(int32_t bound)
 {
     int16_t v;
+
+    logged(L_RAND);
 
     assert(n_rand < MAX_CALLS);
     seen_bound[n_rand] = bound;
@@ -99,7 +133,84 @@ static void reset(void)
     n_add = 0;
     memset(seen_bound, 0, sizeof seen_bound);
     memset(forced, 0, sizeof forced);
+    n_log = 0;
     memset(SIS_AT(SIS_PALETTE_ADDR), 0, SIS_PALETTE_LEN);
+}
+
+/* WHAT THE COLD BOOT SEES, which is the only way to say it ran
+ * before the state words were armed: the cells end up the same
+ * whichever order the two go in, so a group that reads them
+ * afterwards cannot tell. */
+static int16_t boot_saw_master;
+static uint16_t boot_saw_level;
+
+void sis_rom_1464a(void)
+{
+    logged(L_BOOT);
+    boot_saw_master = sis_master;
+    boot_saw_level = sis_level;
+}
+void sis_rom_11452(void) { logged(L_ARM); }
+/* THE STATE MACHINE IS WHERE A TICK CAN ARRIVE. The body clears the
+ * tick at its top and tests it at the bottom, so on the board only the
+ * VBLANK handler can set it in between; here the one callee that runs
+ * inside that span stands in for the handler. */
+static int machine_sets_tick;
+
+void sis_rom_1101e(void)
+{
+    logged(L_MACHINE);
+    if (machine_sets_tick)
+        sis_tick[0] = 1;
+}
+void sis_boot_screen(void) { logged(L_SCREEN); }
+void sis_display_build(void) { logged(L_BUILD); }
+void sis_frame_wait(void)
+{
+    logged(sis_frame_latch != 0u ? L_WAIT_LATCHED : L_WAIT);
+}
+
+int32_t sis_sound_request(int32_t cue)
+{
+    logged(L_CUE);
+    cue_arg = cue;
+    return cue_answer;
+}
+
+/* The state the body reads and writes, staged from one place so a
+ * group says only what it is about. */
+static void stage_frame(int16_t delay, uint8_t att, uint8_t cnt,
+                        uint16_t drain, uint32_t gate, uint8_t tick)
+{
+    n_log = 0;
+    cue_arg = -1;
+    cue_answer = 0;
+    machine_sets_tick = 0;
+    memset(call_log, 0, sizeof call_log);
+    sis_snd_delay = delay;
+    sis_snd_once = 0;
+    sis_ram_3b2[0] = att;
+    sis_ram_3b4[0] = cnt;
+    sis_snd_disable = drain;
+    sis_ram_010 = gate;
+    sis_tick[0] = tick;
+    sis_slip = 0x5A;
+    sis_heartbeat[0] = 0x10;
+    sis_frame_latch = 0;
+}
+
+/* The log, as a string of tags, so a group compares the whole order
+ * in one assert rather than indexing into it. */
+static int log_is(const int *want, int n)
+{
+    int i;
+
+    if (n_log != n)
+        return 0;
+    for (i = 0; i < n; i++)
+        if (call_log[i] != want[i])
+            return 0;
+    return 1;
 }
 
 static void force(const int16_t *vals, int n)
@@ -118,6 +229,172 @@ int main(void)
     image = calloc(1, IMAGE_LEN);
     assert(image != NULL);
     sis_host_image = image;
+
+    /* ---- AA: the prologue, and the cold boot before the arming ---- */
+    {
+        static const int want[] = { L_BOOT, L_ARM };
+
+        n_log = 0;
+        boot_saw_master = -1;
+        boot_saw_level = 0xFFFFu;
+        sis_deadman_stall = 7;
+        sis_heartbeat[0] = 0x11;
+        sis_heartbeat[2] = 0x22;
+        sis_master = 0;
+        sis_ram_3e4 = 0x33;
+        sis_level = 5;
+        sis_attract_page = 9;
+
+        sis_main_boot();
+
+        assert(sis_deadman_stall == 0);
+        assert(sis_heartbeat[0] == 0);
+        assert(sis_heartbeat[2] == 0);
+        assert(sis_master == 1);
+        assert(sis_ram_3e4 == 0);
+        assert(sis_level == 1);
+        assert(sis_attract_page == 0);
+        assert(log_is(want, 2));
+        /* IT RAN FIRST, with the old values still in place. */
+        assert(boot_saw_master == 0);
+        assert(boot_saw_level == 5u);
+    }
+
+    /* ---- BB: the sound delay, tested before and after ------------- */
+    {
+        stage_frame(-1, 2, 0, 0, 7, 1);
+        sis_main_frame();
+        assert(sis_snd_delay == -1);        /* already negative */
+        assert(sis_snd_once == 0);
+
+        stage_frame(1, 2, 0, 0, 7, 1);
+        sis_main_frame();
+        assert(sis_snd_delay == 0);         /* one short of the cue */
+        assert(sis_snd_once == 0);
+        assert(cue_arg == -1);
+
+        stage_frame(0, 2, 0, 0, 7, 1);
+        sis_main_frame();
+        assert(sis_snd_delay == -1);        /* the step onto -1 */
+        assert(cue_arg == 0x13);
+        assert(sis_snd_once == 4u);
+    }
+
+    /* ---- CC: the attract byte's own countdown --------------------- */
+    {
+        stage_frame(-1, 2, 0, 0, 7, 1);
+        sis_main_frame();
+        assert(sis_ram_3b2[0] == 1u);
+        assert(sis_ram_3b4[0] == 0u);       /* not yet */
+
+        stage_frame(-1, 1, 0, 0, 7, 1);
+        sis_main_frame();
+        assert(sis_ram_3b2[0] == 0u);
+        assert(sis_ram_3b4[0] == 1u);       /* the step onto zero */
+    }
+
+    /* ---- DD: the coin path, its gate and its answer ---------------- */
+    {
+        /* THE GATE IS THREE BITS OF A LONG. A gate of 8 has none of
+         * them set and must still reach the cue; $10008 does not. */
+        stage_frame(-1, 0, 0, 0, 8, 1);
+        sis_main_frame();
+        assert(cue_arg == 7);
+        assert(sis_ram_3b4[0] == 1u);       /* a zero answer bumps */
+        assert(sis_ram_3b2[0] == 0u);
+
+        /* A bit INSIDE the mask is what shuts it off. $10008 would
+         * not: its low three bits are clear, which is the trap on the
+         * other side of a byte read. */
+        stage_frame(-1, 0, 0, 0, 1, 1);
+        sis_main_frame();
+        assert(cue_arg == -1);              /* never asked */
+        assert(sis_ram_3b4[0] == 0u);
+        assert(sis_ram_3b2[0] == 0u);
+
+        stage_frame(-1, 0, 0, 0, 0, 1);
+        cue_answer = 1;
+        sis_main_frame();
+        assert(sis_ram_3b2[0] == 4u);       /* the latch took it */
+        assert(sis_ram_3b4[0] == 0u);
+    }
+
+    /* ---- EE: the pass count, compared SIGNED against 8 ------------- */
+    {
+        stage_frame(-1, 2, 8, 0, 7, 1);
+        sis_main_frame();
+        assert(sis_ram_3b4[0] == 8u);       /* `ble`, so 8 is left */
+        assert(call_log[1] != L_SCREEN);
+
+        stage_frame(-1, 2, 9, 0, 7, 1);
+        sis_main_frame();
+        assert(sis_ram_3b4[0] == 0u);       /* 9 trips and clears */
+        assert(sis_ram_3b2[0] == 0u);
+
+        stage_frame(-1, 2, 0x80, 0, 7, 1);
+        sis_main_frame();
+        assert(sis_ram_3b4[0] == 0x80u);    /* -128, not 128 */
+    }
+
+    /* ---- FF: the suppression word, on the step onto zero only ------ */
+    {
+        static const int quiet[] = {
+            L_MACHINE, L_RAND, L_BUILD, L_WAIT, L_WAIT_LATCHED
+        };
+        static const int fires[] = {
+            L_MACHINE, L_SCREEN, L_RAND, L_BUILD, L_WAIT, L_WAIT_LATCHED
+        };
+
+        stage_frame(-1, 2, 0, 2, 7, 1);
+        sis_main_frame();
+        assert(sis_snd_disable == 1u);
+        assert(log_is(quiet, 5));
+
+        stage_frame(-1, 2, 0, 1, 7, 1);
+        sis_main_frame();
+        assert(sis_snd_disable == 0u);
+        assert(log_is(fires, 6));
+    }
+
+    /* ---- GG: the heartbeat, the tick, and the two waits ------------ */
+    {
+        /* THE LATCH IS WRITTEN BETWEEN THE TWO, so the first wait sees
+         * it clear and the second set. Both tags being L_WAIT would
+         * pass with the write moved above the pair. */
+        static const int twice[] = {
+            L_MACHINE, L_RAND, L_BUILD, L_WAIT, L_WAIT_LATCHED
+        };
+        static const int once[] = {
+            L_MACHINE, L_RAND, L_BUILD, L_WAIT_LATCHED
+        };
+
+        stage_frame(-1, 2, 0, 0, 7, 0);
+        n_rand = 0;
+        sis_main_frame();
+        assert(n_rand == 1);
+        assert(seen_bound[0] == 0x100);     /* the bound, not $FF */
+        assert(sis_heartbeat[0] == 0x11);   /* bumped, not written */
+        assert(sis_slip == 0);
+        assert(sis_tick[0] == 0);
+        assert(sis_frame_latch == 1);
+        assert(log_is(twice, 5));
+
+        /* THE BODY CLEARS THE TICK ITSELF, so staging it on the way
+         * in proves nothing: the only thing that can leave it set at
+         * the test is a callee, which is the handler's part on the
+         * board. The tick staged below is cleared and the two waits
+         * still run. */
+        stage_frame(-1, 2, 0, 0, 7, 1);
+        sis_main_frame();
+        assert(log_is(twice, 5));
+
+        stage_frame(-1, 2, 0, 0, 7, 0);
+        machine_sets_tick = 1;
+        sis_main_frame();
+        assert(sis_tick[0] == 1u);          /* left set, not cleared */
+        assert(sis_frame_latch == 1);
+        assert(log_is(once, 4));
+    }
 
     /* ---- A: the fields, each at the top of its own bound ---------- */
     {

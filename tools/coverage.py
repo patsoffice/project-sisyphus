@@ -249,6 +249,13 @@ NAMED_RE = re.compile(r"^sis_([0-9a-f]{4,6})$")
 # count with a (FUN_000xxxxx) tag or a name that is its address; the
 # only thing that belongs below is code the ROM has no routine for.
 UNTAGGED_OK = {
+    # THE TWO HALVES OF $117B2, which sis_main_loop is tagged for. The
+    # routine never returns, so a fixture can enter it but never leave
+    # it: the prologue and one pass of the body are separate functions
+    # so that both can be entered, and tagging either would make the
+    # duplicate check report one routine with two ports.
+    "sis_main_boot",
+    "sis_main_frame",
     "sis_deadman",
     "sis_halt",
     "sis_irq_mask",

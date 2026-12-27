@@ -879,6 +879,16 @@ __attribute__((section(".rom3_shim"))) void rom3_28db8(int32_t frames)
     sis_frame_hold(frames);
 }
 
+/* $117B2: no arguments, and NO RETURN. The shim tail-calls a routine
+ * that loops forever, which is correct: on the board $117B2 is entered
+ * once from $10044 and the game runs inside it. */
+void rom3_117b2(void);
+
+__attribute__((section(".rom3_shim"))) void rom3_117b2(void)
+{
+    sis_main_loop();
+}
+
 /* $158F6: one record at $4(SP). ITS ENTRY IS NOT REACHED FROM THE
  * GAME, $158CC being its only caller and substituted, so this shim
  * exists for the oracle's planted call and for substitute.py's entry

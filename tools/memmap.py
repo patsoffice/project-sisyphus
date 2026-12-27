@@ -821,6 +821,41 @@ CELLS = [
         "lets a compiler lift the spin's read out of the loop hangs.",
     ),
     (
+        "sis_deadman_stall",
+        0x4003F4,
+        1,
+        RAM,
+        "THE THIRD FIELD OF THE DEADMAN, beside sis_heartbeat's two: "
+        "$28848 compares the counter at $4003F0 against the copy at "
+        "$4003F2 and, when they agree, bumps THIS byte and reboots the "
+        "board through $2822E once it passes $14. A frame that moved the "
+        "counter clears it instead. $117B2's prologue clears it at boot, "
+        "which is the only other writer. $4003F5 is unreferenced.",
+    ),
+    (
+        "sis_slip",
+        0x400014,
+        1,
+        RAM,
+        "FRAMES SINCE THE MAIN LOOP LAST LOOKED. $10126, the VBLANK "
+        "handler, bumps it; $11812 clears it once a pass; and $287DE "
+        "reads it as part of the deadman's one test of whether exactly "
+        "one frame has gone by. It is the count where sis_tick, two "
+        "bytes up, is the flag, and the loop clears both together. "
+        "$400015 is unreferenced.",
+    ),
+    (
+        "sis_ram_3e4",
+        0x4003E4,
+        1,
+        RAM,
+        "A STATE BYTE THREE ROUTINES SHARE and none of them settles: "
+        "$117EA clears it when the main loop arms the state machine, "
+        "$1130A writes it from inside the machine itself, and $114DA "
+        "reads it back and $11514 writes it again. What it selects is "
+        "not known from the loop, which only clears it.",
+    ),
+    (
         "sis_heartbeat",
         0x4003F0,
         4,
@@ -4273,6 +4308,13 @@ CELL_VARS = {
     # here are signed, so i16 is the reading that composes; a reader that
     # sign-extends it would be the evidence either way.
     "sis_camtotal": ("i32",),
+    # THE THREE BYTES $117B2 WRITES, each a counter or a flag the loop
+    # reads back: signed for the deadman's stall, which $28852 compares
+    # against $14 with a signed `cmpi.b`, and unsigned for the other two,
+    # which are only tested against zero and one.
+    "sis_deadman_stall": ("i8",),
+    "sis_slip": ("u8",),
+    "sis_ram_3e4": ("u8",),
     # A LONG, which the cell note above already argued: $26978 is
     # `eor.l #1,(A5)` on it and $177F8 reads the whole long to index
     # one table and its low word to nudge a row.

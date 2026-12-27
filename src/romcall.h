@@ -184,6 +184,30 @@ static inline void sis_rom_1a41e(void)
  * `at_u16(0x80080u + (n << 5))` in our own image would be an identical
  * bus cycle, but the $2FFxx family is the one place where Atari's own
  * code is the specification of a ritual, and it stays whole. */
+/* $117B2'S THREE REMAINING CALLEES. $1464A is the cold boot, 2158
+ * bytes and sixteen new entries of its own; $11452 arms the state
+ * machine; $1101E is the machine itself, the largest routine on this
+ * boundary. All three are called once a pass or once at boot and none
+ * takes an argument.
+ *
+ * THE OTHER FIVE ARE OURS ALREADY, which is what made the loop worth
+ * taking: $100E0, $13A98, $158AC, $26F3E and $28DEA are all ports, so
+ * the body reaches them as ordinary C calls. */
+static inline void sis_rom_1464a(void)
+{
+    SIS_ROM_FN(0x1464Au, void (*)(void))();
+}
+
+static inline void sis_rom_11452(void)
+{
+    SIS_ROM_FN(0x11452u, void (*)(void))();
+}
+
+static inline void sis_rom_1101e(void)
+{
+    SIS_ROM_FN(0x1101Eu, void (*)(void))();
+}
+
 static inline void sis_rom_1a444(void)
 {
     SIS_ROM_FN(0x1A444u, void (*)(void))();
@@ -368,6 +392,9 @@ void sis_rom_14e(void);
 void sis_rom_21e(int32_t index, int32_t value);
 void sis_rom_1b4(int32_t rank, uint32_t rec);
 void sis_rom_16f6c(void);
+void sis_rom_1464a(void);
+void sis_rom_11452(void);
+void sis_rom_1101e(void);
 void sis_rom_1a444(void);
 void sis_rom_2ffb8(int32_t bank);
 void sis_rom_2ff28(int32_t bank);
