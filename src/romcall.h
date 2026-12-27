@@ -220,6 +220,29 @@ static inline void sis_rom_1bbaa(void)
     SIS_ROM_FN(0x1BBAAu, void (*)(void))();
 }
 
+/* $26D8A, the scroll service, which $28788 reaches on one arm only:
+ * $287D8 needs sis_ram_006 + 2 nonzero, sis_ram_006 + 4 at 2 or more,
+ * and sis_slip at exactly 1. No arguments. */
+static inline void sis_rom_26d8a(void)
+{
+    SIS_ROM_FN(0x26D8Au, void (*)(void))();
+}
+
+/* $28972, the ninth of $28788's unconditional per-frame calls and the
+ * last before the watchdog kick. No arguments. */
+static inline void sis_rom_28972(void)
+{
+    SIS_ROM_FN(0x28972u, void (*)(void))();
+}
+
+/* $18DCA, the attract advance, which $28788 runs on the display-build
+ * arm just before $26F3E. Its own port is in old-ports/ until it is
+ * rewritten, so this entry is what keeps the arm whole. No arguments. */
+static inline void sis_rom_18dca(void)
+{
+    SIS_ROM_FN(0x18DCAu, void (*)(void))();
+}
+
 /* $2822E, which $251DE calls when a slot's clock has passed 400. No
  * arguments. */
 static inline void sis_rom_2822e(void)
@@ -510,6 +533,9 @@ void sis_rom_13ee6(void);
 void sis_rom_189e2(void);
 void sis_rom_17230(void);
 void sis_rom_1bbaa(void);
+void sis_rom_18dca(void);
+void sis_rom_26d8a(void);
+void sis_rom_28972(void);
 void sis_rom_2822e(void);
 void sis_rom_253ec(int32_t rec);
 void sis_rom_1605c(int32_t rec);

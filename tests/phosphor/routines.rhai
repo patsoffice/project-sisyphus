@@ -273,9 +273,16 @@ fn routines(AT, LEN) {
         // they live in, as WORDS because the store is a word. The last
         // one is outside the destination set, to catch a drain that
         // writes where the ROM does not.
+        // WATCHED RATHER THAN PATCH-ENTERED, because $28788 is
+        // substituted and it held this routine's only live call
+        // site: the operand now points at our own code and the
+        // entry patch is never taken, so a "port" row here reports
+        // that the set never reached the shim. The window and the
+        // comparison are unchanged; only the breakpoint moves, from
+        // the ROM entry to the symbol.
         "name": "26B88",
         "control": 0x26B88,
-        "port": "sis_palette_drain",
+        "watch": "sis_palette_drain",
         "nargs": 0,
         /* the cursor, then the four stack bytes it pops */
         "inputs": [[AT.sis_dispq, 4], [AT.sis_dispq + 4, 4]],
@@ -565,9 +572,16 @@ fn routines(AT, LEN) {
         // would be comparing somebody else's work most of the time.
         // diff_28a96 stages the write and reads it back directly, which
         // is where a hardware write belongs.
+        // WATCHED RATHER THAN PATCH-ENTERED, because $28788 is
+        // substituted and it held this routine's only live call
+        // site: the operand now points at our own code and the
+        // entry patch is never taken, so a "port" row here reports
+        // that the set never reached the shim. The window and the
+        // comparison are unchanged; only the breakpoint moves, from
+        // the ROM entry to the symbol.
         "name": "28A96",
         "control": 0x28A96,
-        "port": "sis_countdown_service",
+        "watch": "sis_countdown_service",
         "nargs": 0,
         "inputs": [[AT.sis_nslots, 2], [AT.sis_master, 2],
                    [AT.sis_countdown, 6]],
@@ -578,7 +592,17 @@ fn routines(AT, LEN) {
                   [AT.sis_slots + 226 + 0x6A, 6],
                   [AT.sis_slots + 226 + 0x71, 1],
                   [AT.sis_master, 2], [AT.sis_countdown, 6]],
-        "warmup": 370,
+        // WARMED AT 300 AND NOT 370, which is where it sat until $28788
+        // was substituted. The vblank service is the only live caller,
+        // and ours costs about 800 cycles more a frame than Atari's, so
+        // by frame 429 the two machines had decremented this countdown
+        // a different number of times: every call still agreed on its
+        // arguments, its reads and its answer, and the compared region
+        // differed by exactly one step, the substituted leg holding at
+        // call N what the control held at N-1. That is phase, not a
+        // wrong value. 300 pairs and so does 240; below about 180 the
+        // routine is not reached at all.
+        "warmup": 300,
         "answer": false
     },
     // $1B5A6 HAD A ROW AND IT IS GONE, removed when $1B5C2 was
@@ -1888,6 +1912,50 @@ fn routines(AT, LEN) {
         "answer": false
     },
     #{
+        // $28788: the vblank service, costed and not state-compared.
+        //
+        // NO ab_sub WITNESS IS POSSIBLE AND THE REASON IS WHAT THE
+        // ROUTINE IS. check-sub needs a window both sides write that
+        // VARIES, and this writes whatever a frame of the game writes:
+        // seventeen callees, four video registers and most of the cart
+        // RAM they touch. A window narrow enough to fold into ab_sub's
+        // integer would name a few cells out of that and claim the rest
+        // agreed. check-effects is barred for the matching reason, its
+        // scan dropping any probe whose window crosses a frame when
+        // this routine IS the frame boundary. The 63 vectors in
+        // diff_28788 are the state coverage, and they are plantable
+        // because a plant has no interrupt to cross.
+        //
+        // IT READS 1.16x AND THE WHOLE EXCESS IS bios_perform. Two of
+        // the nine calls are BIOS services that Atari reaches with a
+        // bare `jsr $148` and `jsr $15A`, where we go through the
+        // variadic shim in src/biosabi.S. Taking both calls out drops
+        // our leg from 6189 to 3859 while the ROM leg keeps doing the
+        // BIOS work, so the pair costs 2330 here against the ROM's
+        // 2330 - 804: about 440 cycles an invocation, nearly all of it
+        // the `movem.l` saving ten longs and reading them back. ON
+        // EVERYTHING ELSE THE PORT IS AT PARITY, which is why the C
+        // below was not reworked to chase this. The shim is harness
+        // and a narrower clobber list is filed rather than done here.
+        //
+        // THE COST PAIRS CLEANLY THOUGH, which is what this row is for.
+        // The vblank vector reaches it once a frame in both legs, so
+        // call N is frame N on each side and there is no phase to
+        // drift: the usual free-running hazard needs a routine whose
+        // ENTRY depends on state, and this one's entry is the
+        // interrupt.
+        "abtest": false,
+        "name": "28788",
+        "control": 0x28788,
+        "port": "sis_frame_service",
+        "nargs": 0,
+        "inputs": [[AT.sis_frame_latch, 1], [AT.sis_pageword, 2]],
+        "outputs": [],
+        "after": [[AT.sis_pageword_live, 2], [AT.sis_deadman_stall, 1]],
+        "warmup": 600,
+        "answer": false
+    },
+    #{
         // $158CC: walk the two marble records and dispatch each.
         //
         // NO ARGUMENTS AT ALL, which the ROM says outright: $158D0 is
@@ -3153,9 +3221,16 @@ fn routines(AT, LEN) {
         // routine in this batch, and they are not all the same call:
         // the ring is usually empty and sometimes is not, so the
         // early return and the arms below it both get taken.
+        // WATCHED RATHER THAN PATCH-ENTERED, because $28788 is
+        // substituted and it held this routine's only live call
+        // site: the operand now points at our own code and the
+        // entry patch is never taken, so a "port" row here reports
+        // that the set never reached the shim. The window and the
+        // comparison are unchanged; only the breakpoint moves, from
+        // the ROM entry to the symbol.
         "name": "10146",
         "control": 0x10146,
-        "port": "sis_boot_poll",
+        "watch": "sis_boot_poll",
         "nargs": 0,
         // the ring head and tail it pops through, and the three
         // cells it decides on

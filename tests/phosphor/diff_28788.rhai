@@ -32,10 +32,23 @@
 
 import "mach" as h;
 
+// IT OPENS build/romset-mod ITSELF rather than taking the machine
+// --machine binds, which is the stock set. While this row was dormant
+// it ran on that stock machine, so every vector below compared Atari's
+// $28788 with itself and passed whatever a port said. The routine is
+// substituted now and the plant has to reach the entry patch.
+let m = open_lenient("marblemadness", "build/romset-mod");
+m.load_elf("build/rom3.elf");
+
 const LATCH = 0x40039A;
 const FRAMES = 0x400010;
-const VSCROLL = 0x400000;
-const HSCROLL = 0x400002;
+// THE AXES ARE THE HARDWARE'S. These two were VSCROLL and HSCROLL,
+// taken from old-ports/board.c, which had the pair inverted: $400002
+// is published to $82_0000, which board.rs decodes as YSCROLL, and the
+// x register is the one $287CC clears every frame. The staging cell is
+// sis_yscroll and the published copy sis_yscroll_live.
+const YSTAGE = 0x400000;
+const YLIVE = 0x400002;
 const OPT = 0x4003AE;
 const FLIP = 0x4003B0;
 const SNDW = 0x4003EA;
@@ -81,13 +94,13 @@ fn run(m) {
 // With the latch byte clear none of the three writes happen.
 base(m);
 h::poke32(m, 0x400010, 7);
-h::poke16(m, 0x400000, 0x1234);
-h::poke16(m, 0x400002, 0);
+h::poke16(m, YSTAGE, 0x1234);
+h::poke16(m, YLIVE, 0);
 h::poke16(m, 0x4003B0, 0x0055);
 h::poke16(m, 0x4003AE, 0x00AA);
 run(m);
 want(h::rd32(m, 0x400010), 7, "28788 a clear latch leaves the frame count");
-want(h::rd16(m, 0x400002), 0, "28788 a clear latch leaves the scroll copy");
+want(h::rd16(m, YLIVE), 0, "28788 a clear latch leaves the scroll copy");
 want(h::rd16(m, 0x4003AE), 0x00AA, "28788 a clear latch leaves the option");
 vectors += 3;
 
@@ -96,13 +109,13 @@ vectors += 3;
 base(m);
 h::poke8(m, 0x40039A, 1);
 h::poke32(m, 0x400010, 7);
-h::poke16(m, 0x400000, 0x1234);
-h::poke16(m, 0x400002, 0);
+h::poke16(m, YSTAGE, 0x1234);
+h::poke16(m, YLIVE, 0);
 h::poke16(m, 0x4003B0, 0x0055);
 h::poke16(m, 0x4003AE, 0x00AA);
 run(m);
 want(h::rd32(m, 0x400010), 8, "28788 the latch bumps the frame count");
-want(h::rd16(m, 0x400002), 0x1234, "28788 the latch copies the scroll");
+want(h::rd16(m, YLIVE), 0x1234, "28788 the latch copies the scroll");
 want(h::rd16(m, 0x4003AE), 0x0055, "28788 the latch takes the flipped word");
 want(m.read(0, 0x40039A), 0, "28788 the latch clears itself");
 vectors += 4;
@@ -220,5 +233,410 @@ h::poke16(m, 0x4003AE, 0x00BB);
 run(m);
 want(h::rd16(m, 0x4003AE), 0x0066, "28788 a set E2 republishes the option");
 vectors += 1;
+
+// ---------------- the four register writes ----------------
+//
+// NOTHING ABOVE READS A HARDWARE REGISTER, and that is most of what
+// this routine does with its unconditional path. Dropping any of the
+// three video writes, sourcing one from the staging cell instead of
+// the published one, or never kicking the watchdog all passed every
+// vector before this group existed.
+//
+// The witness is a write watch on all four addresses at once, so the
+// ORDER is checked as well as the values: $287C2 publishes the scroll,
+// $287CC clears the x register, $287D2 forwards the page word and
+// $28830 kicks the watchdog, in that order and nowhere else on a quiet
+// path.
+
+const VREG_X = 0x800000;
+const VREG_Y = 0x820000;
+const VREG_BANK = 0x860000;
+const WDOG = 0x880000;
+
+fn regs(m, what) {
+    let hits = m.hits();
+    let seen = [];
+    for i in 0..hits.len() {
+        seen.push("$" + hits[i].addr.to_hex() + "=" + hits[i].value);
+    }
+    seen
+}
+
+// An `rts` performed here, so a callee's body costs nothing and
+// writes nothing: at its entry the return address is at 0(SP). Same
+// shape as diff_10fce's, which walks $10FCE's eleven the same way.
+fn step_over(m) {
+    let sp = m.regs(0)["A7"];
+    let ret = h::rd32(m, sp);
+    m.set_reg(0, "a7", sp + 4);
+    m.set_reg(0, "pc", ret);
+    ret
+}
+
+fn want_regs(m, what, addrs, values) {
+    let hits = m.hits();
+    if hits.len() != addrs.len() {
+        let seen = [];
+        for i in 0..hits.len() {
+            seen.push("$" + hits[i].addr.to_hex() + "=" + hits[i].value);
+        }
+        throw what + ": " + hits.len() + " register writes, want " +
+              addrs.len() + ": " + seen;
+    }
+    for i in 0..addrs.len() {
+        if hits[i].addr != addrs[i] {
+            throw what + " write " + i + ": at $" + hits[i].addr.to_hex() +
+                  ", want $" + addrs[i].to_hex();
+        }
+        if values[i] != -1 && hits[i].value != values[i] {
+            throw what + " write " + i + ": value " + hits[i].value +
+                  ", want " + values[i];
+        }
+        if hits[i].width != 2 {
+            throw what + " write " + i + ": width " + hits[i].width +
+                  ", want 2";
+        }
+    }
+}
+
+fn arm_regs(m) {
+    m.clear_watchpoints();
+    m.watch(0x800000, "write");
+    m.watch(0x820000, "write");
+    m.watch(0x860000, "write");
+    m.watch(0x880000, "write");
+}
+
+// With the latch CLEAR the published cells are forwarded as they
+// stand, so this also shows that the three video writes are outside
+// the latch arm: a port that put them inside writes nothing here.
+base(m);
+h::poke16(m, YSTAGE, 0x1111);
+h::poke16(m, YLIVE, 0x2222);
+h::poke16(m, FLIP, 0x3333);
+h::poke16(m, OPT, 0x4444);
+arm_regs(m);
+run(m);
+want_regs(m, "28788 quiet registers",
+          [VREG_Y, VREG_X, VREG_BANK, WDOG],
+          [0x2222, 0, 0x4444, -1]);
+m.clear_watchpoints();
+vectors += 1;
+
+// With the latch SET the same three writes carry the staged values,
+// the arm having copied them forward first. A port that published
+// before latching sends $2222 and $4444 instead.
+base(m);
+h::poke8(m, LATCH, 1);
+h::poke16(m, YSTAGE, 0x1111);
+h::poke16(m, YLIVE, 0x2222);
+h::poke16(m, FLIP, 0x3333);
+h::poke16(m, OPT, 0x4444);
+arm_regs(m);
+run(m);
+want_regs(m, "28788 latched registers",
+          [VREG_Y, VREG_X, VREG_BANK, WDOG],
+          [0x1111, 0, 0x3333, -1]);
+m.clear_watchpoints();
+vectors += 1;
+
+// AND THE DISPLAY ARM ADDS A SECOND BANK WRITE, from the staging cell
+// rather than the published one. Five writes, not four, and the fifth
+// is the page word the arm has just staged.
+base(m);
+h::poke8(m, BUILD, 1);
+h::poke16(m, YLIVE, 0x2222);
+h::poke16(m, FLIP, 0x3333);
+h::poke16(m, OPT, 0x4444);
+arm_regs(m);
+run(m);
+want_regs(m, "28788 the build arm republishes",
+          [VREG_Y, VREG_X, VREG_BANK, WDOG, VREG_BANK],
+          [0x2222, 0, 0x4444, -1, 0x3333]);
+m.clear_watchpoints();
+vectors += 1;
+
+// ---------------- the call order ----------------
+//
+// Nine unconditional calls, and swapping two of them or dropping one
+// was invisible to every vector above. Ten of the seventeen callees
+// are substituted, so most of the sequence can be watched at our own
+// symbols; the rest are stopped at their ROM entries, which the patch
+// leaves alone.
+//
+// THE BIOS PAIR IS WATCHED AT ITS TRAMPOLINES, $148 and $15A, because
+// that is where a wrong thunk constant would show: both reach the
+// motherboard ROM and a port that swapped them would still make two
+// BIOS calls.
+
+let SEQ = [
+    #{ "sym": "sis_pulse_slow_step", "at": 0, "tag": "26BEE" },
+    #{ "sym": "sis_pulse_fast_step", "at": 0, "tag": "26C78" },
+    #{ "sym": "sis_palette_cycle", "at": 0, "tag": "26D4E" },
+    #{ "sym": "sis_palette_drain", "at": 0, "tag": "26B88" },
+    #{ "sym": "", "at": 0x148, "tag": "BIOS 148" },
+    #{ "sym": "", "at": 0x15A, "tag": "BIOS 15A" },
+    #{ "sym": "sis_countdown_service", "at": 0, "tag": "28A96" },
+    #{ "sym": "sis_trackball_sample", "at": 0, "tag": "1AC18" },
+    #{ "sym": "", "at": 0x28972, "tag": "28972" },
+    #{ "sym": "sis_boot_poll", "at": 0, "tag": "10146" },
+];
+
+let stops = [];
+for i in 0..SEQ.len() {
+    let row = SEQ[i];
+    if row.sym != "" {
+        let a = m.address(0, row.sym);
+        if a == () || a == 0 {
+            throw "28788: " + row.sym + " did not resolve in rom3.elf";
+        }
+        SEQ[i].at = a;
+    }
+    stops.push(SEQ[i].at);
+}
+
+// The watchdog kick sits between the ninth call and the tenth, so it
+// is in the stop set too: landing on it early or late is a reordering
+// the values alone would not show.
+stops.push(0x880000);
+
+base(m);
+h::poke8(m, 0x400008, 0);   // the scroll arm stays shut
+h::poke32(m, 0x401280, 0x400160);
+m.set_reg(0, "sr", 0x2700);
+m.set_reg(0, "a7", 0x401280);
+m.set_reg(0, "pc", 0x28788);
+m.clear_watchpoints();
+m.watch(0x880000, "write");
+
+for i in 0..SEQ.len() {
+    let row = SEQ[i];
+    let r = m.run_until(0, stops, 20000);
+    if r == () {
+        throw "28788 call " + (i + 1) + ": never reached $" + row.tag;
+    }
+    let at = m.pc(0);
+    if at != row.at {
+        let saw = "$" + at.to_hex();
+        for j in 0..SEQ.len() {
+            if SEQ[j].at == at {
+                saw = "$" + SEQ[j].tag;
+            }
+        }
+        throw "28788 call " + (i + 1) + " is " + saw + ", want $" + row.tag;
+    }
+    // THE WATCHDOG'S PLACE IN THE SEQUENCE, read from the watch rather
+    // than from a stop: it must be unkicked through the first nine and
+    // kicked before the tenth.
+    let kicks = m.hits().len();
+    if i < 9 && kicks != 0 {
+        throw "28788: the watchdog was kicked before call " + (i + 1) +
+              " ($" + row.tag + ")";
+    }
+    if i == 9 && kicks != 1 {
+        throw "28788: " + kicks + " watchdog kicks before $10146, want 1";
+    }
+    step_over(m);
+    vectors += 2;
+}
+m.clear_watchpoints();
+
+// ---------------- the scroll arm ----------------
+//
+// Three conditions at once and no vector above set any of them. $26D8A
+// is still Atari's, so its ROM entry is the stop.
+
+fn scroll_arm(m, two, four, slip) {
+    base(m);
+    h::poke8(m, 0x400008, two);
+    h::poke8(m, 0x40000A, four);
+    h::poke8(m, 0x400014, slip);
+    h::poke32(m, 0x401280, 0x400160);
+    m.set_reg(0, "sr", 0x2700);
+    m.set_reg(0, "a7", 0x401280);
+    m.set_reg(0, "pc", 0x28788);
+    let r = m.run_until(0, [0x26D8A, 0x400160], 40000);
+    if r == () {
+        throw "28788 scroll arm: the call did not finish";
+    }
+    m.pc(0) == 0x26D8A
+}
+
+want(scroll_arm(m, 1, 2, 1), true, "28788 the scroll arm fires on 1, 2, 1");
+want(scroll_arm(m, 0, 2, 1), false, "28788 a clear +2 shuts the scroll arm");
+want(scroll_arm(m, 1, 1, 1), false, "28788 a +4 of 1 shuts the scroll arm");
+want(scroll_arm(m, 1, 2, 0), false, "28788 a slip of 0 shuts the scroll arm");
+want(scroll_arm(m, 1, 2, 2), false, "28788 a slip of 2 shuts it as well");
+// AND THE +4 TEST IS SIGNED. $FF is -1, which is below 2, where an
+// unsigned reading makes it 255 and opens the arm.
+want(scroll_arm(m, 1, 0xFF, 1), false, "28788 a +4 of $FF is negative");
+want(scroll_arm(m, 1, 0x7F, 1), true, "28788 and $7F is not");
+vectors += 7;
+
+// ---------------- the sound arm's three branches ----------------
+//
+// THE BIOS QUEUE QUERY ANSWERS ZERO IN THIS FIXTURE, measured rather
+// than assumed: with the cell staged at $7FFF the routine stores 0.
+// That is what picks the branch here, because the comparison is
+// against the CELL and the answer is fixed: $7FFF puts the answer
+// BELOW the cell, 0 puts it EQUAL, and a NEGATIVE cell puts it above.
+//
+// -2 AND NOT -1, the latter being the value that skips the arm whole.
+// Without a negative cell the third branch is unreachable from a
+// fixture and the cue, the master test and the chase arm are all
+// unprovable: four mutations survived every vector above for exactly
+// that reason.
+
+fn sound_run(m, cue_sym, tail_sym, cell, master, timer, page) {
+    base(m);
+    h::poke16(m, 0x4003EA, cell);
+    h::poke16(m, 0x400390, master);
+    h::poke16(m, 0x40075A, timer);
+    h::poke16(m, 0x400392, page);
+    h::poke32(m, 0x401280, 0x400160);
+    m.set_reg(0, "sr", 0x2700);
+    m.set_reg(0, "a7", 0x401280);
+    m.set_reg(0, "pc", 0x28788);
+    let out = #{ "cue": -1, "tail": false };
+    let guard = 0;
+    while guard < 8 {
+        guard += 1;
+        // THE PC IS TESTED BEFORE THE RUN, not after: $400160 holds
+        // arm_trap's illegal word as well as being a stop, so calling
+        // run_until with the pc already on it executes the word and
+        // faults rather than stopping there.
+        if m.pc(0) == 0x400160 {
+            return out;
+        }
+        let r = m.run_until(0, [cue_sym, tail_sym, 0x400160], 40000);
+        if r == () {
+            throw "28788 sound: the call did not finish";
+        }
+        let at = m.pc(0);
+        if at == 0x400160 {
+            return out;
+        }
+        if at == cue_sym {
+            out.cue = h::rd32(m, m.regs(0)["A7"] + 4);
+        } else {
+            out.tail = true;
+        }
+        step_over(m);
+    }
+    throw "28788 sound: too many stops";
+}
+
+let CUE = m.address(0, "sis_sound_request");
+let TAIL = m.address(0, "sis_288f8");
+if CUE == () || TAIL == () {
+    throw "28788: sis_sound_request or sis_288f8 is not in the image";
+}
+
+// THE ANSWER BELOW THE CELL: stored, no cue, and the state byte
+// cleared because the answer is zero.
+base(m);
+h::poke16(m, 0x4003EA, 0x7FFF);
+h::poke8(m, 0x4003EE, 0x5A);
+run(m);
+want(h::rd16(m, 0x4003EA), 0, "28788 a low answer is stored");
+want(m.read(0, 0x4003EE), 0, "28788 and a zero answer clears the state");
+vectors += 2;
+
+// THE ANSWER EQUAL TO THE CELL: neither branch, and the proof is that
+// the cell is NOT WRITTEN AT ALL rather than written with the value it
+// already held. A port whose first test admits equality stores the
+// same number and is otherwise invisible.
+base(m);
+h::poke16(m, 0x4003EA, 0);
+m.clear_watchpoints();
+m.watch(0x4003EA, "write");
+run(m);
+want(m.hits().len(), 0, "28788 an equal answer writes the cell not at all");
+m.clear_watchpoints();
+vectors += 1;
+
+// THE ANSWER ABOVE THE CELL: cue $41, then the cell takes the answer.
+let above = sound_run(m, CUE, TAIL, 0xFFFE, 0, 0, 0);
+want(above.cue, 0x41, "28788 an answer above the cell requests cue $41");
+want(h::rd16(m, 0x4003EA), 0, "28788 and then stores it");
+vectors += 2;
+
+// THE MASTER TEST IS FOR EXACTLY 1. A master of 0 and a master of 2
+// both leave the tail call alone, where a port testing for nonzero
+// runs it on the 2.
+want(sound_run(m, CUE, TAIL, 0xFFFE, 0, 0, 0).tail, false,
+     "28788 a master of 0 skips the tail");
+want(sound_run(m, CUE, TAIL, 0xFFFE, 2, 0, 0).tail, false,
+     "28788 a master of 2 skips it too");
+want(sound_run(m, CUE, TAIL, 0xFFFE, 1, 0, 0).tail, true,
+     "28788 a master of 1 reaches it");
+vectors += 3;
+
+// ---------------- the chase arm ----------------
+//
+// Armed from three directions and skipped from one, and $288CA runs
+// whichever way it went. The witness is the timer word: $FFFF when
+// armed, untouched otherwise.
+
+fn chase(m, cue_sym, tail_sym, timer, page) {
+    let out = sound_run(m, cue_sym, tail_sym, 0xFFFE, 1, timer, page);
+    if !out.tail {
+        throw "28788 chase: the tail call did not run at all";
+    }
+    h::rd16(m, 0x40075A)
+}
+
+// A timer above zero arms it whatever the page says.
+want(chase(m, CUE, TAIL, 5, 1), 0xFFFF, "28788 a live timer arms the chase");
+// A page of zero arms it.
+want(chase(m, CUE, TAIL, 0, 0), 0xFFFF, "28788 page 0 arms the chase");
+// A page of exactly 3 arms it, by FALLING THROUGH $288C0's branch.
+want(chase(m, CUE, TAIL, 0, 3), 0xFFFF, "28788 page 3 arms the chase");
+// Any other page does not, and the tail still runs - which the helper
+// above asserts on every one of these.
+want(chase(m, CUE, TAIL, 0, 1), 0, "28788 page 1 leaves the timer");
+want(chase(m, CUE, TAIL, 0, 2), 0, "28788 page 2 leaves it as well");
+want(chase(m, CUE, TAIL, 0, 4), 0, "28788 and page 4");
+vectors += 6;
+
+// ---------------- the display arm's own order ----------------
+//
+// The advance runs before the build. $18DCA is still Atari's, so its
+// ROM entry is the first stop and our symbol the second.
+let BUILD_SYM = m.address(0, "sis_display_build");
+if BUILD_SYM == () {
+    throw "28788: sis_display_build is not in the image";
+}
+base(m);
+h::poke8(m, BUILD, 1);
+h::poke32(m, 0x401280, 0x400160);
+m.set_reg(0, "sr", 0x2700);
+m.set_reg(0, "a7", 0x401280);
+m.set_reg(0, "pc", 0x28788);
+let order = [];
+let guard = 0;
+while guard < 6 {
+    guard += 1;
+    if m.pc(0) == 0x400160 {
+        break;
+    }
+    let r = m.run_until(0, [0x18DCA, BUILD_SYM, 0x400160], 60000);
+    if r == () {
+        throw "28788 display arm: the call did not finish";
+    }
+    if m.pc(0) == 0x400160 {
+        break;
+    }
+    if m.pc(0) == 0x18DCA {
+        order.push("18DCA");
+    } else {
+        order.push("26F3E");
+    }
+    step_over(m);
+}
+if order.len() != 2 || order[0] != "18DCA" || order[1] != "26F3E" {
+    throw "28788 display arm order: " + order + ", want [18DCA, 26F3E]";
+}
+vectors += 2;
 
 print("diff_28788 ok: " + vectors + " vectors");

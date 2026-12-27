@@ -659,6 +659,17 @@ __attribute__((section(".rom3_shim"))) void rom3_1c676(void)
     sis_support_scan();
 }
 
+/* $28788: no arguments. THE VBLANK VECTOR IS THE CALLER, so unlike
+ * every other shim here this one is not reached from a rewritten call
+ * operand at all - substitute.py finds no direct site and the 6-byte
+ * entry JMP is the whole of the patch. */
+void rom3_28788(void);
+
+__attribute__((section(".rom3_shim"))) void rom3_28788(void)
+{
+    sis_frame_service();
+}
+
 /* $158CC: no arguments at all, the base, the stride and the count all
  * being literals in the routine. ONE CALL SITE, $10FCE's fourth, which
  * is sis_frame_drive in C now, so the patch exists for the entry rather

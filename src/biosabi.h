@@ -36,6 +36,7 @@
 #define BIOS_THUNK_4D98 0x0254u /* the video mode set */
 #define BIOS_THUNK_2E18 0x0148u /* $28788's first per-frame service */
 #define BIOS_THUNK_4CA0 0x015Au /* and its second, the video apply */
+#define BIOS_THUNK_3F78 0x0160u /* and its third, the sound queue */
 #define BIOS_THUNK_3874 0x0112u /* the formatter */
 #define BIOS_THUNK_2B50 0x012Au /* the sound request */
 #define BIOS_THUNK_41C8 0x01AEu /* the high score unpack */

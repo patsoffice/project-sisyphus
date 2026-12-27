@@ -1,5 +1,7 @@
 /* The frame pacing: $28DEA, which waits for the next vblank, and
- * $28DB8, which waits for several and watches the state while it does.
+ * $28DB8, which waits for several and watches the state while it does,
+ * with the two per-frame sequencers either side of that wait: $10FCE,
+ * which the game runs, and $28788, which the interrupt runs.
  * Copyright (C) 2026.
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
@@ -46,5 +48,12 @@ void sis_frame_drive(void);
  * NINETEEN CALL SITES, which is what makes it worth its 50 bytes:
  * fifteen direct and four through the pointer $11664 loads. */
 void sis_frame_hold(int32_t frames);
+
+/* $28788. No arguments and no answer. NOTHING IN THE CARTRIDGE CALLS
+ * IT: the 68010 takes the vblank vector to this address, so the entry
+ * patch is the only path in and there is no call site to rewrite. See
+ * the body in pace.c for the order of its nine unconditional calls and
+ * its four arms. */
+void sis_frame_service(void);
 
 #endif /* SISYPHUS_PACE_H */

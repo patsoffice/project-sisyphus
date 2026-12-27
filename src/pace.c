@@ -1,4 +1,5 @@
-/* The frame pacing: $28DEA, which waits for the next vblank.
+/* The frame pacing: $28DEA, which waits for the next vblank, and the
+ * two per-frame sequencers: $10FCE and the $28788 vblank service.
  * Copyright (C) 2026.
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
@@ -14,10 +15,18 @@
 #include "birds.h"      /* $19BAA */
 #include "drive.h"      /* $12FD0 */
 #include "enemy.h"      /* $1844A */
+#include "biosabi.h"    /* $148, $15A and $160, $28788's BIOS services */
+#include "boot.h"       /* $10146 */
+#include "countdown.h"  /* $28A96 */
+#include "display_list.h" /* $26F3E */
 #include "marble.h"     /* $158CC */
 #include "mini.h"       /* $1912C */
 #include "romcall.h"    /* $13EE6, $189E2 and $17230 */
+#include "palette.h"    /* $26BEE, $26C78, $26D4E and $26B88 */
 #include "score.h"      /* $28624 */
+#include "sndcue.h"     /* $158AC and $288F8 */
+#include "sysctl.h"     /* the watchdog kick at $28830 */
+#include "trackball.h"  /* $1AC18 */
 #include "spawnpoint.h" /* $251DE */
 
 /* $28DEA, tagged for tools/audit.py (FUN_00028dea).
@@ -155,4 +164,161 @@ void sis_frame_drive(void)
     sis_drive_tick();
     sis_heartbeat[0]++;
     sis_score_upload();
+}
+
+/* $28788, tagged for tools/audit.py (FUN_00028788).
+ *
+ * THE VBLANK SERVICE, and the other half of this file: sis_frame_drive
+ * above is what the game runs per frame and this is what the INTERRUPT
+ * runs. Nothing in the cartridge calls it, so the entry patch is the
+ * only way in and there is no call site to rewrite.
+ *
+ * SEVENTEEN CALLS HANG OFF IT and each is pinned by its own
+ * differential, so what is written here is the routine's own logic: a
+ * latch, three register writes, one gated arm, nine unconditional
+ * calls, a watchdog kick, a deadman, a sound handshake and a display
+ * gate, in that order.
+ *
+ * THE LATCH IS A ONE-SHOT. sis_frame_latch nonzero bumps the frame
+ * count, copies sis_yscroll forward to sis_yscroll_live and
+ * sis_pageword to sis_pageword_live, and CLEARS ITSELF. The three
+ * register writes that follow are OUTSIDE the arm, so a frame without
+ * the latch republishes the same values rather than publishing
+ * nothing.
+ *
+ * THE HORIZONTAL REGISTER IS CLEARED EVERY FRAME. $287CC is a bare
+ * `clr.w` on the unconditional path: this game does not scroll
+ * sideways, and the register is held at zero to say so.
+ *
+ * THE SCROLL ARM WANTS THREE THINGS AT ONCE, and two of them are
+ * inside sis_ram_006: $287D8 needs +$2 nonzero, $287E0 needs +$4 at 2
+ * or more as a SIGNED byte, and $287EA needs sis_slip at exactly 1.
+ *
+ * THE DEADMAN IS NOT A CRASH. $28836 compares sis_heartbeat[2] against
+ * sis_heartbeat[0]. When they differ it copies one to the other and
+ * clears the stall counter; when they AGREE it bumps the counter, and
+ * once that passes 20 it calls $2822E, which is `addq.b #1,D0` and a
+ * branch to itself. Nothing pets the watchdog from in there, so the
+ * board resets: sis_heartbeat[0] is a byte somebody else is expected
+ * to move and twenty frames of it standing still reboots the machine.
+ * EXACTLY 20 IS STILL SAFE, $28854's `ble` taking the threshold itself
+ * to the exit, and the compare is SIGNED on a byte.
+ *
+ * THE SOUND HANDSHAKE READS THE CELL THREE TIMES AND BRANCHES THREE
+ * WAYS. A sis_snd_timer of -1 skips the arm whole. Otherwise the BIOS
+ * queue query answers a word, which clears sis_snd_state when it is
+ * zero; then an answer BELOW the cell is stored and the arm ends, an
+ * answer EQUAL to the cell does nothing at all, and only one STRICTLY
+ * ABOVE it requests cue $41 and stores. $2887E's `bge` and $28886's
+ * `ble` are what leave equality doing neither.
+ *
+ * AND `addq.l #4,SP` SITS BETWEEN THAT ARM'S COMPARE AND ITS BRANCH.
+ * $28898 compares sis_master against 1, $288A0 pops the pushed cue
+ * argument, and $288A2 branches on the compare. An `addq` to an
+ * ADDRESS register leaves the condition codes alone on the 68010, so
+ * the flags survive the pop; reading those three as a sequence would
+ * put the test on the wrong value.
+ *
+ * THE CHASE TIMER IS ARMED FROM THREE DIRECTIONS AND SKIPPED FROM ONE.
+ * Past that master test: a sis_chasetimer above zero arms it, a
+ * sis_attract_page of zero arms it, and a page of exactly 3 arms it by
+ * FALLING THROUGH $288C0's `bne`. Only a page that is neither 0 nor 3
+ * skips the arm, and $288CA runs either way. The fall-through is the
+ * easy half to inherit backwards, the branch being written as the
+ * skip.
+ *
+ * THE DISPLAY GATE REPUBLISHES THE PAGE WORD. sis_attract_count
+ * nonzero copies sis_pageword into sis_pageword_live AND into the bank
+ * register, then runs the attract advance and the display build. That
+ * is the second write to that register in one call and it is not
+ * redundant: the first forwarded what the latch left, this forwards
+ * what the arm has just staged. */
+void sis_frame_service(void)
+{
+    if (sis_frame_latch != 0u) {
+        sis_ram_010++;
+        sis_yscroll_live = sis_yscroll;
+        sis_pageword_live = sis_pageword;
+        sis_frame_latch = 0u;
+    }
+
+    at_put16(SIS_VREG_YSCROLL_ADDR, sis_yscroll_live);
+    at_put16(SIS_VREG_XSCROLL_ADDR, 0);
+    at_put16(SIS_VREG_BANK_ADDR, sis_pageword_live);
+
+    if (sis_ram_006[2] != 0u && (int8_t)sis_ram_006[4] >= 2
+        && sis_slip == 1u) {
+        sis_rom_26d8a();
+    }
+
+    sis_pulse_slow_step();
+    sis_pulse_fast_step();
+    sis_palette_cycle();
+    sis_palette_drain();
+#ifdef __m68k__
+    /* THE HOST HAS NO MODEL OF EITHER SERVICE, so these two are the
+     * cartridge's alone. $148 and $15A reach the motherboard ROM and
+     * what they do there is not transcribed anywhere in src/, which is
+     * why there is no #else staging a result: a host arm that quietly
+     * did nothing would let a host test built on it agree with a port
+     * that dropped the calls. diff_28788 stops at both trampolines on
+     * the real machine instead, which is where the question can be
+     * answered. */
+    (void)bios_perform(BIOS_THUNK_2E18, 0, NULL);
+    (void)bios_perform(BIOS_THUNK_4CA0, 0, NULL);
+#endif
+    sis_countdown_service();
+    sis_trackball_sample();
+    sis_rom_28972();
+
+    sis_watchdog_pet();
+
+    if (sis_heartbeat[2] != sis_heartbeat[0]) {
+        sis_heartbeat[2] = sis_heartbeat[0];
+        sis_deadman_stall = 0;
+    } else {
+        sis_deadman_stall++;
+        if (sis_deadman_stall > 0x14) {
+            sis_rom_2822e();
+        }
+    }
+
+    sis_boot_poll();
+
+#ifdef __m68k__
+    /* THE WHOLE ARM IS CARTRIDGE-ONLY BECAUSE ITS INPUT IS. Every
+     * branch below turns on the queue depth $160 answers, and nothing
+     * in src/ models that service, so there is no honest host value to
+     * stand in for it. A stub answering zero would be worse than the
+     * #ifdef: zero is what the real query answers in the fixture, so
+     * the equal branch would always be the one taken and a host test
+     * would agree with a port whose two edges were swapped. */
+    if (sis_snd_timer != -1) {
+        const int16_t depth = (int16_t)bios_perform(BIOS_THUNK_3F78, 0, NULL);
+
+        if (depth == 0) {
+            sis_snd_state = 0u;
+        }
+        if (depth < sis_snd_timer) {
+            sis_snd_timer = depth;
+        } else if (depth > sis_snd_timer) {
+            sis_sound_request(0x41);
+            sis_snd_timer = depth;
+            if (sis_master == 1) {
+                if (sis_chasetimer > 0u || sis_attract_page == 0
+                    || sis_attract_page == 3) {
+                    sis_chasetimer = 0xFFFFu;
+                }
+                sis_288f8();
+            }
+        }
+    }
+#endif
+
+    if (sis_attract_count[0] != 0u) {
+        sis_pageword_live = sis_pageword;
+        at_put16(SIS_VREG_BANK_ADDR, sis_pageword);
+        sis_rom_18dca();
+        sis_display_build();
+    }
 }

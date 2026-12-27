@@ -1070,6 +1070,51 @@ CELLS = [
         "blanks for every other remainder.",
     ),
     (
+        "sis_vreg_xscroll",
+        0x800000,
+        2,
+        HARD,
+        "THE HORIZONTAL SCROLL REGISTER, and $28788 CLEARS IT EVERY "
+        "FRAME: $287CC is `clr.w $800000` on the unconditional path, "
+        "outside the latch arm, so nothing in this game ever scrolls the "
+        "playfield sideways. The course scrolls vertically and the "
+        "register is held at zero to say so.\n"
+        "NAMED FROM THE HARDWARE, NOT FROM OUR OWN NOTES. "
+        "machines/src/atari/system1/board.rs in the emulator decodes "
+        "$80_0000 to xscroll and $82_0000 to yscroll; the transcription "
+        "in old-ports/board.c had the pair the other way round, carrying "
+        "$400002 as `.hscroll`, which is the staging cell for THIS "
+        "register's neighbor. Board-fixed either way.",
+    ),
+    (
+        "sis_vreg_yscroll",
+        0x820000,
+        2,
+        HARD,
+        "THE VERTICAL SCROLL REGISTER. $287C2 is `move.w $400002,"
+        "$820000`, so what reaches it is sis_yscroll_live and nothing "
+        "else: the write is unconditional and happens every frame "
+        "whether or not the latch arm refreshed the staging cell. See "
+        "sis_vreg_xscroll for why the axis is the hardware's word and "
+        "not the old transcription's.",
+    ),
+    (
+        "sis_vreg_bank",
+        0x860000,
+        2,
+        HARD,
+        "THE BANK SELECT REGISTER, which carries the playfield and motion "
+        "object bank fields. $28788 writes it TWICE from the same cell: "
+        "$287D2 forwards sis_pageword_live unconditionally, and $288E0 "
+        "forwards sis_pageword again on the display-build arm, the same "
+        "word the arm has just copied into sis_pageword_live. A port "
+        "that folded the pair into one write would publish the staged "
+        "value a frame early.\n"
+        "THE EMULATOR DECODES THE FIELDS, not us: board.rs reads the "
+        "bank as bits 3 to 5, eight banks, which is where our own note "
+        "on sis_pageword gets its shape from.",
+    ),
+    (
         "sis_watchdog",
         0x880000,
         2,
@@ -3002,6 +3047,51 @@ CELLS = [
         "the first two bytes as a (type, index) handle.",
     ),
     (
+        "sis_yscroll",
+        0x400000,
+        2,
+        RAM,
+        "THE VERTICAL SCROLL THE GAME STAGES, which the latch arm copies "
+        "forward to sis_yscroll_live for publishing. NINETEEN REFERENCES "
+        "and the writers are the course builders: $10504 twice, $1464A, "
+        "$11452 and $13EE6, with $13EE6, $1344C, $10504 and $28D02 "
+        "reading it back. $28788 only reads it, and only inside the "
+        "latch arm.\n"
+        "THE AXIS IS THE HARDWARE'S. See sis_vreg_xscroll: the value "
+        "ends up in $82_0000, which the emulator decodes as yscroll, and "
+        "old-ports/board.c had the pair inverted.",
+    ),
+    (
+        "sis_yscroll_live",
+        0x400002,
+        2,
+        RAM,
+        "THE PUBLISHED VERTICAL SCROLL, read by $287C2 every frame and "
+        "written to sis_vreg_yscroll. The latch arm at $287AC refreshes "
+        "it from sis_yscroll; without the latch the same value is "
+        "republished, which is what makes the register write "
+        "unconditional and the copy conditional.",
+    ),
+    (
+        "sis_snd_state",
+        0x4003EE,
+        1,
+        RAM,
+        "A THREE-STATE MARKER PAIRED WITH sis_snd_timer, and $1464A "
+        "writes BOTH FROM ONE VALUE: $14744 stores D0's byte here and "
+        "$1474C sign-extends the same D0 into the timer word. $11654 "
+        "writes 1 on one path and 2 on another, and $28878 clears it "
+        "when the BIOS queue query answers zero.\n"
+        "THE NAME IS FOR WHAT THE READER DOES, as sis_frame_latch's is: "
+        "$1101E holds both reads and pairs them with the timer. At "
+        "$110EA a value of exactly 1 with a timer of $18 or more prints "
+        "the one-player prompt; at $1112C a value of ZERO with a timer "
+        "of $C or more writes -1 through A4. A 2 does neither. $18 is "
+        "also what the BIOS routine behind $160 answers when its own "
+        "inner call reports nothing, so the states track the sound "
+        "board's handshake rather than anything on screen.",
+    ),
+    (
         "sis_frame_latch",
         0x40039A,
         1,
@@ -4426,6 +4516,12 @@ CELL_VARS = {
     # takes $288F8's last arm rather than its first, which is a
     # different answer than an unsigned read would give.
     "sis_snd_timer": ("i16",),
+    # The two scroll cells are words the routine only forwards, never
+    # tests, so neither has a sign to respect; the state byte beside the
+    # timer is compared against 0, 1 and 2.
+    "sis_yscroll": ("u16",),
+    "sis_yscroll_live": ("u16",),
+    "sis_snd_state": ("u8",),
     # A LONG, AND EVERY READER AGREES. $104CC clears it with `clr.l`,
     # $1411C masks it with 7 after a `move.l`, and $19BC2 does the same
     # thing again for the bird tick's every-eighth-frame gate. A byte
