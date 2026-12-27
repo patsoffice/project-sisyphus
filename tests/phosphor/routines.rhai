@@ -3511,13 +3511,17 @@ fn routines(AT, LEN) {
         // WATCHED AT OUR OWN SYMBOL, since $12FD0 landed right
         // after this did. Its 25-entry drive loop was the only
         // thing reaching this entry, so rom3_13068 runs zero times
-        // while sis_13068 still runs from inside our own $12FD0.
+        // while the port still runs from inside our own $12FD0.
         // The control still watches Atari's entry and the sequences
         // correspond call for call - the sixty calls below survived
         // the change intact, which is the point of `watch`.
+        //
+        // AND THE NAME WOKE UP STALE: sis_13068 left with the other
+        // ports, and the row named it for the whole time the routine
+        // was Atari's. It is sis_drive_step in src/drive.c now.
         "name": "13068",
         "control": 0x13068,
-        "watch": "sis_13068",
+        "watch": "sis_drive_step",
         "nargs": 1,
         "inputs": [],
         /* mode and the countdown on the way in, since the dispatch

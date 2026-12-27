@@ -92,6 +92,11 @@ void sis_drive_project(struct sis_drive_rec *rec);
 
 /* $12FD0. No arguments and no answer: the level 2 plant scan, the
  * record pass, and $13068 over all 25 drive records. Two call sites. */
+/* $13068. One drive record's frame: the mode dispatch, flavor 3's
+ * three cursor counters, and the projection at the tail. ONE LONG, the
+ * record, at (0x20,SP) past the seven longs $13068 saves. */
+void sis_drive_step(struct sis_drive_rec *rec);
+
 void sis_drive_tick(void);
 
 #endif /* SISYPHUS_DRIVE_H */

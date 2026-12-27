@@ -36,6 +36,7 @@
 #include "palette.h"
 #include "rlink.h"
 #include "romcall.h"
+#include "script.h"
 
 /* THE TWO CALLS display_mob.c MAKES AND THIS FILE DOES NOT WANT. Neither
  * is reachable from $12F44: the post and the frame wait belong to
@@ -50,27 +51,38 @@ void sis_display_build(void)
     n_26f3e++;
 }
 
-/* THE TWO ENTRIES $12FD0 CALLS, stubbed to RECORD rather than to
- * count, because the walk's length is what nothing else can see: its
- * A/B row passes with the drive loop one record short AND one record
- * long, attract's records past the first few being dead so that
- * $13068 writes nothing for them. Keeping every address lets group P
- * below assert the count and the order at once. */
-#define MAX_STEPS 32
-static int n_13068;
-static uint32_t step_at[MAX_STEPS];
+/* THE WALK'S LENGTH IS WHAT NOTHING ELSE CAN SEE: $12FD0's A/B row
+ * passes with the drive loop one record short AND one record long,
+ * attract's records past the first few being dead so that the step
+ * writes nothing for them. Group P below reads it off the step's own
+ * effects, which is what it had to become: $13068 was substituted, so
+ * sis_drive_step is real code in this binary and a counting stub for it
+ * would be a second definition. */
 static int n_11ac2;
-
-void sis_rom_13068(uint32_t rec)
-{
-    assert(n_13068 < MAX_STEPS);
-    step_at[n_13068] = rec;
-    n_13068++;
-}
 
 void sis_rom_11ac2(void)
 {
     n_11ac2++;
+}
+
+/* THE TWO CALLEES sis_drive_step REACHES THAT THIS FILE DOES NOT TEST.
+ * Both only close the link: the step's own arms are checked on the
+ * board by tests/phosphor/diff_13068.rhai, where they are the real
+ * routines, so counting calls here would prove less than that does.
+ * BOTH ASSERT INSTEAD OF RETURNING: group P stages its records into
+ * mode 4, which reaches neither, and a step that called one would be
+ * taking an arm this file cannot check. */
+void sis_script_run(struct sis_drive_rec *rec)
+{
+    (void)rec;
+    assert(0);
+}
+
+int32_t sis_rom_132e0(struct sis_drive_rec *rec)
+{
+    (void)rec;
+    assert(0);
+    return 0;
 }
 
 /* $13A98, THE GAME'S ONLY RANDOM, stubbed because sis_drive_scroll's
@@ -676,41 +688,76 @@ int main(void)
     /* ---- P: $12FD0, the 25 drive steps and the record pass -------- */
     {
         int k;
+        struct sis_drive_rec *over;
 
-        /* P1: TWENTY-FIVE STEPS, IN ORDER, ONE RECORD APART. The count
-         * and the stride are the whole of the third piece of this
-         * routine, and its A/B row sees neither: a loop that stops at
-         * 24 or runs to 26 passes that row. */
-        n_13068 = 0;
+        /* EVERY RECORD IN MODE 4, which is the one arm of
+         * sis_drive_step that writes a field and calls nothing: it
+         * points the sequence at sis_animempty and asks for a publish
+         * that a draw_as of 1 then declines. Flavor 0 keeps the three
+         * cursor counters out of it. The poison is per record, so a
+         * step that ran on the wrong one shows up as a record left
+         * holding its own number. */
+        for (k = 0; k < 25; k++) {
+            sis_driverec[k].status = 1;
+            sis_driverec[k].mode = 4;
+            sis_driverec[k].draw_as = 1;
+            sis_driverec[k].flavor = 0;
+            sis_driverec[k].anim = (sis_ptr)(0x00BEEF00u + (uint32_t)k);
+        }
+
+        /* THE RECORD AFTER THE LAST, staged the same way: sis_actorrec
+         * begins where sis_driverec ends, so a loop running to 26 steps
+         * these bytes as a drive record and the sentinel below moves.
+         * That is one of the two edits this group exists to catch; the
+         * other is a loop that stops at 24, which leaves record 24
+         * holding its poison. */
+        over = (struct sis_drive_rec *)(void *)&sis_actorrec[0];
+        over->status = 1;
+        over->mode = 4;
+        over->draw_as = 1;
+        over->flavor = 0;
+        over->anim = (sis_ptr)0x00BEEFFFu;
+
+        /* P1: TWENTY-FIVE STEPS, ONE RECORD APART. The count and the
+         * stride are the whole of the third piece of this routine. */
         n_11ac2 = 0;
         sis_level = 0;
         sis_reccount[0] = 0;
         sis_drive_tick();
-        assert(n_13068 == 25);
         assert(n_11ac2 == 0);
         for (k = 0; k < 25; k++) {
-            assert(step_at[k] == SIS_OFF(&sis_driverec[k]));
+            assert(sis_driverec[k].anim == SIS_ANIMEMPTY_ADDR);
         }
+        assert(over->anim == (sis_ptr)0x00BEEFFFu);
 
         /* P2: the record pass runs when the count is set, and the
          * steps still run after it. */
-        n_13068 = 0;
+        for (k = 0; k < 25; k++) {
+            sis_driverec[k].anim = (sis_ptr)(0x00BEEF00u + (uint32_t)k);
+        }
         n_11ac2 = 0;
         sis_reccount[0] = 1;
         sis_drive_tick();
         assert(n_11ac2 == 1);
-        assert(n_13068 == 25);
+        for (k = 0; k < 25; k++) {
+            assert(sis_driverec[k].anim == SIS_ANIMEMPTY_ADDR);
+        }
 
         /* P3: and the level gate keeps the plant scan out with the
          * level at anything but 2, which is what P1 and P2 ran at.
          * sis_nslots is left alone here: a scan that ran would read
          * the slots, and nothing in this group stages them. */
-        n_13068 = 0;
+        for (k = 0; k < 25; k++) {
+            sis_driverec[k].anim = (sis_ptr)(0x00BEEF00u + (uint32_t)k);
+        }
         sis_reccount[0] = 0;
         sis_level = 2;
         sis_nslots = 0;
         sis_drive_tick();
-        assert(n_13068 == 25);
+        for (k = 0; k < 25; k++) {
+            assert(sis_driverec[k].anim == SIS_ANIMEMPTY_ADDR);
+        }
+        assert(over->anim == (sis_ptr)0x00BEEFFFu);
     }
 
     printf("test_drive: ok\n");

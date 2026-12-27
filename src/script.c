@@ -19,13 +19,6 @@
 #include "romdata.h"
 #include "sndcue.h"
 
-/* WHERE A STOPPED RECORD'S SEQUENCE POINTS, the literal long $12954 and
- * $1299A both store and $13068's mode 3 arm writes into all three of the
- * sequence fields. Four bytes below $15148's own rest frame at $20C18,
- * which is the same table and a different entry rather than a coincidence
- * worth hiding behind one name. */
-#define SIS_SCRIPT_ANIM_REST 0x20C14u
-
 /* HOW CLOSE A SLOT HAS TO BE FOR OPCODE 8, in cells, and it is a BOX and
  * not a radius: $12B1C and $12B26 bound each axis against 3
  * independently, after $12B06 has taken the difference down by 19. */
@@ -139,7 +132,7 @@ void sis_script_run(struct sis_drive_rec *rec)
                 sis_script_word(rec) << 16;
             rec->draw_as = sis_script_byte(rec);
             rec->flavor = sis_script_byte(rec);
-            rec->anim_shown = SIS_SCRIPT_ANIM_REST;
+            rec->anim_shown = SIS_ANIMEMPTY_ADDR;
 
             if (rec->draw_as == 1u) {
                 /* $12964: A SINGLE-RECORD DRAW TAKES THREE MORE
@@ -152,7 +145,7 @@ void sis_script_run(struct sis_drive_rec *rec)
                 rec->anim = rec->anim_a;
                 sis_drive_project(rec);
             } else {
-                rec->anim = SIS_SCRIPT_ANIM_REST;
+                rec->anim = SIS_ANIMEMPTY_ADDR;
                 /* $129A2 PUSHES +$19 AND $129AC +$1F, and the last push
                  * lands first, so $18E6C is handed (flavor, index): the
                  * pair sis_mob_add takes. Both are sign-extended twice
@@ -179,11 +172,11 @@ void sis_script_run(struct sis_drive_rec *rec)
                  * one byte every two addresses, which is why these are
                  * indices 0, 2 and 4. */
                 rec->screen.all = 0xFFFFFE00u;
-                wr_be32(sis_drive_cursors, 0x211FEu);
+                wr_be32(sis_drive_cursors, SIS_DRIVEANIM1_ADDR);
                 sis_drive_counts[0] = 2;
-                wr_be32(sis_drive_cursors + 4, 0x2126Eu);
+                wr_be32(sis_drive_cursors + 4, SIS_DRIVEANIM2_ADDR);
                 sis_drive_counts[2] = 3;
-                wr_be32(sis_drive_cursors + 8, 0x212B2u);
+                wr_be32(sis_drive_cursors + 8, SIS_DRIVEANIM3_ADDR);
                 sis_drive_counts[4] = 3;
             }
             again = 1;

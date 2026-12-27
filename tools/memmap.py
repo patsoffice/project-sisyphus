@@ -651,6 +651,76 @@ CELLS = [
         "$22FE8.",
     ),
     (
+        "sis_animempty",
+        0x20C14,
+        4,
+        ROM,
+        "A BARE $FFFFFFFF, AND POINTING A CURSOR AT IT IS HOW A RECORD "
+        "IS GIVEN NOTHING TO DRAW. $12954, $1299A and $13068's mode 3 "
+        "and 4 arms all store this address into the sequence fields, "
+        "and every reader stops on the first long: $13362 gives up "
+        "before registering anything and $132E0 answers that the "
+        "sequence is spent.\n"
+        "IT IS NOT A FRAME and the four bytes are the whole of it. "
+        "$20C00 is sprite pixels and $20C18 begins the next cursor "
+        "list, so this terminator belongs to neither; src/script.c "
+        "called it a rest frame before the two neighbors were read.",
+    ),
+    (
+        "sis_driveframes",
+        0x211CE,
+        48,
+        ROM,
+        "FOUR struct sis_frame, THE FLAVOR-3 SWEEP'S, and the three "
+        "cursor lists below point at nothing else. Twelve bytes each, "
+        "which is the struct's own size and what makes the four a table: "
+        "$211CE, $211DA, $211E6 and $211F2.\n"
+        "THE LAST ONE IS ALSO A SENTINEL. $130B2 compares the entry a "
+        "wrapped cursor just consumed against $211F2 and restarts the "
+        "forward list or the backward one on the answer, so the fourth "
+        "frame's address is read as a value and not only followed.",
+    ),
+    (
+        "sis_driveanim1",
+        0x211FE,
+        64,
+        ROM,
+        "A PING-PONG PAIR OF CURSOR LISTS over sis_driveframes, and the "
+        "two halves are one cell because $13068 moves between them: "
+        "seven longs and a $FFFFFFFF at $211FE run $211CE up to $211F2, "
+        "seven and a terminator at $2121E run back down.\n"
+        "WHICH WAY NEXT IS DECIDED BY THE ENTRY JUST CONSUMED, not by a "
+        "direction flag: the forward half ends on $211F2 and restarts "
+        "the backward one, the backward half ends on $211CE and "
+        "restarts the forward one. Each restart also pauses, $130C6 "
+        "adding $F to the step counter and $130D2 adding $1E, which is "
+        "17 frames at the far end of the sweep and 32 at the near one.",
+    ),
+    (
+        "sis_driveanim2",
+        0x2126E,
+        20,
+        ROM,
+        "THE SECOND CURSOR LIST A FLAVOR-3 RECORD STEPS, four longs and "
+        "a terminator: $2123E, $2124A, $21256 and $21262. $12FD0 seeds "
+        "the cursor at sis_drive_cursors+4 with this address and "
+        "$13102 restarts it here, both as a literal, so the list has no "
+        "second reader and no table of its own.\n"
+        "A FLAT LOOP AND NOT A PING-PONG, unlike the cell above: it "
+        "restarts unconditionally and its step counter goes back to 3 "
+        "rather than being added to.",
+    ),
+    (
+        "sis_driveanim3",
+        0x212B2,
+        28,
+        ROM,
+        "THE THIRD CURSOR LIST, six longs and a terminator, and it walks "
+        "out and part way back within one list: $21282, $2128E, $2129A, "
+        "$212A6, $2129A, $2128E. $13138 restarts it the same flat way "
+        "sis_driveanim2 is restarted, counter back to 3.",
+    ),
+    (
         "sis_terrainbank",
         0x24994,
         6,

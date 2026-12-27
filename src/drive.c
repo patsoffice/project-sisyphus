@@ -9,6 +9,7 @@
 
 #include "drive.h"
 
+#include "cpuops.h"
 #include "display_mob.h"
 #include "membus.h"
 #include "memmap.h"
@@ -19,6 +20,7 @@
 #include "rlink.h"
 #include "romcall.h"
 #include "romdata.h"
+#include "script.h"
 
 /* $12F44, tagged for tools/audit.py (FUN_00012f44).
  *
@@ -422,6 +424,212 @@ void sis_drive_scroll(int32_t from, int32_t to)
     scroll_retire(was, now);
 }
 
+/* THE FORWARD LIST'S LAST ENTRY, and $130B2 reads it as a value: the
+ * fourth frame of sis_driveframes is what tells the ping-pong's two
+ * halves apart, so the address is spelled as that frame rather than as
+ * a literal. */
+#define SIS_DRIVE_SWEEP_FAR \
+    (SIS_DRIVEFRAMES_ADDR + 3u * sizeof(struct sis_frame))
+
+/* STEP ONE CURSOR OF THE FLAVOR-3 TRIPLE, the shape $130D6 and $1310C
+ * share: count down, and on reaching zero reload the count, advance the
+ * cursor by a long, and restart the list if the new entry is the
+ * terminator. The two flat lists restart unconditionally; the first one
+ * does not, which is why it is written out above instead. */
+static void sis_drive_cursor_step(uint8_t *count, uint8_t *cursor,
+                                  uint8_t reload, uint32_t restart)
+{
+    uint32_t at;
+
+    count[0]--;
+    if (count[0] != 0u) {
+        return;
+    }
+    count[0] = reload;
+    at = rd_be32(cursor) + 4u;
+    wr_be32(cursor, at);
+    if (rd_be32(SIS_AT(at)) == 0xFFFFFFFFu) {
+        wr_be32(cursor, restart);
+    }
+}
+
+/* $13068, tagged for tools/audit.py (FUN_00013068).
+ *
+ * ONE DRIVE RECORD'S FRAME. Five modes dispatch off +$1A through a jump
+ * table at $13176, and each either steps the record on or marks it for
+ * publication. A status of zero returns at once, which is what makes
+ * $12FD0's walk over all 25 records cheap.
+ *
+ * THE DISPATCH IS BOUNDED BOTH WAYS. $13154 and $13160 give up on a
+ * mode below 0 or above 4, falling through to the tail, so a sixth mode
+ * is a no-op rather than a jump through the table's end. The byte is
+ * read SIGNED, `move.b` then `ext.w`/`ext.l`, so a mode of $FF is
+ * negative and takes that exit.
+ *
+ * THE LOOP AT THE TAIL IS THE PART WORTH READING TWICE. $132A8 compares
+ * the mode against the one the arm started from and runs the dispatch
+ * AGAIN when it changed to 1 and the new mode's rate is zero. A move
+ * with no rate never matures on its own, so the record would sit there
+ * for a frame; this hands it straight back to the dispatch, where mode
+ * 1's arm matures immediately because tick and rate are both zero. Any
+ * other change, or a rate that is set, leaves the loop.
+ *
+ * FLAVOR 3 STEPS THREE CURSORS THAT ARE NOT IN THE RECORD. They live in
+ * sis_drive_counts and sis_drive_cursors, one byte and one long each,
+ * and $129E8 seeds all three when the script starts. The counters run
+ * whether or not the record's own mode does anything with them, so they
+ * are stepped before the dispatch and not inside an arm.
+ *
+ * THE PUBLISH AT THE END IS NOT THE ONLY ONE. Modes 1 and 2 call
+ * sis_drive_project themselves when their pacing pair matures, and the
+ * tail publishes only when an arm asked for it and draw_as is not 1.
+ * That is the field's own note: a 1 is drawn through the single-record
+ * pair, so publishing it here would be the second write of the frame. */
+void sis_drive_step(struct sis_drive_rec *rec)
+{
+    uint8_t was;
+    int32_t publish;
+
+    if (rec->status == 0u) {
+        return;
+    }
+
+    was = rec->mode;
+    publish = 0;
+
+    if (rec->flavor == 3u) {
+        /* The first cursor, the ping-pong. $130A4 advances before it
+         * looks, so the entry tested is the new one and the entry the
+         * restart is chosen from is the one just left behind. */
+        sis_drive_counts[0]--;
+        if (sis_drive_counts[0] == 0u) {
+            uint32_t at;
+
+            sis_drive_counts[0] = 2;
+            at = rd_be32(sis_drive_cursors) + 4u;
+            wr_be32(sis_drive_cursors, at);
+            if (rd_be32(SIS_AT(at)) == 0xFFFFFFFFu) {
+                if (rd_be32(SIS_AT(at - 4u)) == SIS_DRIVE_SWEEP_FAR) {
+                    wr_be32(sis_drive_cursors, SIS_DRIVEANIM1_ADDR + 0x20u);
+                    sis_drive_counts[0] = (uint8_t)(sis_drive_counts[0] + 0x0Fu);
+                } else {
+                    wr_be32(sis_drive_cursors, SIS_DRIVEANIM1_ADDR);
+                    sis_drive_counts[0] = (uint8_t)(sis_drive_counts[0] + 0x1Eu);
+                }
+            }
+        }
+        sis_drive_cursor_step(&sis_drive_counts[2], sis_drive_cursors + 4, 3,
+                              SIS_DRIVEANIM2_ADDR);
+        sis_drive_cursor_step(&sis_drive_counts[4], sis_drive_cursors + 8, 3,
+                              SIS_DRIVEANIM3_ADDR);
+    }
+
+    for (;;) {
+        switch ((int8_t)rec->mode) {
+        case 0:
+            /* $131A4: WAIT. The script's own delay, and it runs the
+             * script on only for a status of exactly 1. */
+            if (rec->delay != 0) {
+                rec->delay--;
+                if (rec->delay == 0 && rec->status == 1u) {
+                    sis_script_run(rec);
+                }
+            }
+            publish = 1;
+            break;
+
+        case 1:
+            /* $131D6: MOVE, paced by +$20 against +$21. On maturing it
+             * adds the velocity pair to the position, projects, and
+             * runs the script on if the sequence is spent. */
+            if (rec->move_rate != 0u) {
+                rec->move_tick++;
+            }
+            if (rec->move_rate == rec->move_tick) {
+                rec->move_tick = 0;
+                rec->pos_x.all = rec->pos_x.all + rec->vel_x.all;
+                rec->pos_y.all = rec->pos_y.all + rec->vel_y.all;
+                sis_drive_project(rec);
+                if (sis_rom_132e0(rec) != 0) {
+                    sis_script_run(rec);
+                }
+            } else {
+                publish = 1;
+            }
+            break;
+
+        case 2:
+            /* $13224: ANIMATE, paced by +$22 against +$23. The position
+             * is not touched; two flavors do something extra first. */
+            if (rec->anim_rate != 0u) {
+                rec->anim_tick++;
+            }
+            if (rec->anim_rate == rec->anim_tick) {
+                rec->anim_tick = 0;
+                if (rec->flavor == 6u) {
+                    /* $1323E: THE THIRTIETH STEP RAISES sis_ram_75e,
+                     * which is what $12FD0 reads before it plants. */
+                    rec->loop2_n++;
+                    if (rec->loop2_n == 0x1Eu) {
+                        sis_ram_75e[0] = 1;
+                    }
+                }
+                if (rec->flavor == 0x19u) {
+                    /* $13262: HOW FAR INTO SEQUENCE A THE CURSOR IS,
+                     * scaled by $90. The long difference is shifted
+                     * right twice and then once more, both LOGICAL, and
+                     * $13272 stores the result as a WORD before $1327E
+                     * multiplies, so the product is of a truncated
+                     * index and not of the long. */
+                    uint32_t step =
+                        (uint32_t)(rec->anim - rec->anim_a) >> 3;
+
+                    sis_ram_45c = (int16_t)muls_w((int16_t)step, 0x90);
+                }
+                sis_drive_project(rec);
+                if (sis_rom_132e0(rec) != 0) {
+                    sis_script_run(rec);
+                }
+            } else {
+                publish = 1;
+            }
+            break;
+
+        case 3:
+            /* $13180: RESUME A PARKED SCRIPT. The park address becomes
+             * the cursor and all three sequence fields are pointed at
+             * the rest frame, so nothing is drawn until the script
+             * loads a sequence of its own. */
+            rec->script_pc = rec->script_park;
+            rec->anim_b = SIS_ANIMEMPTY_ADDR;
+            rec->anim_a = SIS_ANIMEMPTY_ADDR;
+            rec->anim = SIS_ANIMEMPTY_ADDR;
+            sis_script_run(rec);
+            break;
+
+        case 4:
+            /* $131C8: REST. The sequence alone goes to the rest frame,
+             * and the record keeps waiting in this mode. */
+            rec->anim = SIS_ANIMEMPTY_ADDR;
+            publish = 1;
+            break;
+
+        default:
+            /* Outside 0 to 4: $13154 and $13160's exit. */
+            break;
+        }
+
+        if (was == rec->mode || rec->mode != 1u || rec->move_rate != 0u) {
+            break;
+        }
+        was = rec->mode;
+    }
+
+    if (rec->draw_as != 1u && publish != 0) {
+        sis_drive_project(rec);
+    }
+}
+
 /* $12FD0, tagged for tools/audit.py (FUN_00012FD0).
  *
  * THE DRIVE TICK: three unrelated pieces of per-frame work in one
@@ -474,6 +682,6 @@ void sis_drive_tick(void)
     }
 
     for (i = 0; i != (int8_t)SIS_DRIVEREC_COUNT; i++) {
-        sis_rom_13068(SIS_OFF(&sis_driverec[i]));
+        sis_drive_step(&sis_driverec[i]);
     }
 }
