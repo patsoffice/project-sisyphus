@@ -132,6 +132,7 @@ fn every_tool_registers() {
             "rim".to_string(),
             "ring".to_string(),
             "save".to_string(),
+            "set_cells".to_string(),
             "set_heights".to_string(),
             "undo".to_string(),
         ]
@@ -588,4 +589,57 @@ fn ring_frames_a_rectangle_and_mirror_is_idempotent() {
     assert_eq!(before["solid_cells"], after["solid_cells"]);
     assert_eq!(before["edge_cells"], after["edge_cells"]);
     assert_eq!(before["void_cells"], after["void_cells"]);
+}
+
+#[test]
+fn set_cells_writes_a_wall_that_set_heights_cannot() {
+    // The tool that matches the ROM's storage. Two neighboring cells
+    // hold their own height for the edge between them, so the edge is
+    // a wall; set_heights keeps the copies in step and would level it.
+    let mut s = Server::start();
+    s.call_ok("new_level", serde_json::json!({"rows": 12}));
+    s.call_ok(
+        "set_cells",
+        serde_json::json!({"cells": [
+            {"row": 4, "col": 8, "heights": [16384, 16384, 16384, 16384]},
+            {"row": 4, "col": 9, "heights": [16340, 16340, 16340, 16340]}
+        ]}),
+    );
+
+    let west = s.call_ok("cell_at", serde_json::json!({"row": 4, "col": 8}));
+    let east = s.call_ok("cell_at", serde_json::json!({"row": 4, "col": 9}));
+    // +$2 is east on the west cell, +$6 is west on the east cell, and
+    // they name the same corner.
+    assert_eq!(west["heights"][1], 16384);
+    assert_eq!(east["heights"][3], 16340);
+
+    // set_heights over that corner levels it, which is the difference.
+    let k = east["corners"][3]["k"].as_i64().unwrap();
+    let row = east["corners"][3]["row"].as_i64().unwrap();
+    s.call_ok(
+        "set_heights",
+        serde_json::json!({"corners": [{"row": row, "k": k, "height": 16300}]}),
+    );
+    let west = s.call_ok("cell_at", serde_json::json!({"row": 4, "col": 8}));
+    let east = s.call_ok("cell_at", serde_json::json!({"row": 4, "col": 9}));
+    assert_eq!(west["heights"][1], 16300);
+    assert_eq!(east["heights"][3], 16300);
+}
+
+#[test]
+fn set_cells_refuses_the_whole_call_for_one_bad_cell() {
+    let mut s = Server::start();
+    s.call_ok("new_level", serde_json::json!({"rows": 12}));
+    let bad = s.call(
+        "set_cells",
+        serde_json::json!({"cells": [
+            {"row": 4, "col": 8, "heights": [16384, 16384, 16384, 16384]},
+            {"row": 1, "col": 21, "heights": [16384, 16384, 16384, 16384]}
+        ]}),
+    );
+    assert!(bad.get("error").is_some(), "a narrowed odd row: {bad}");
+
+    // And the good cell in the same call was not written.
+    let cell = s.call_ok("cell_at", serde_json::json!({"row": 4, "col": 8}));
+    assert_eq!(cell["heights"][0], 0);
 }

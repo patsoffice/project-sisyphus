@@ -79,6 +79,21 @@ pub struct SetHeightsArgs {
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
+pub struct CellWords {
+    pub row: i32,
+    pub col: i32,
+    /// The cell's four words, `+$0 +$2 +$4 +$6`, north east south
+    /// west. Zero is void.
+    pub heights: [i16; 4],
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct SetCellsArgs {
+    /// Cells to write, each with its own four words.
+    pub cells: Vec<CellWords>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
 pub struct GetHeightsArgs {
     /// First corner row to report. The lowest is -1, since corner rows
     /// overhang the cells by one at each end.
@@ -277,7 +292,40 @@ impl LevelServer {
     }
 
     #[tool(
-        description = "Set corner heights, moving every cell that touches each corner so they stay in step. Zero is VOID. A CONVENIENCE OVER THE STORAGE, not a property of it: a cell owns its own four words, so this is the right tool for sculpting a continuous surface and the wrong one for a step. All or nothing: a corner outside the lattice fails the whole call and writes none of it."
+        description = "Set a cell's four words outright: +$0, +$2, +$4, +$6, which are its north, east, south and west corners. Zero is VOID. This is the setter that matches the ROM, where every cell holds its own four heights: give two neighboring cells different heights for the edge between them and that edge is a WALL. set_heights cannot express that, since it keeps the copies in step. All or nothing: a cell outside the lattice fails the whole call and writes none of it."
+    )]
+    async fn set_cells(
+        &self,
+        Parameters(a): Parameters<SetCellsArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        let mut level = self.level.lock().unwrap();
+
+        // CHECK BEFORE WRITING, as set_heights does: a partial write
+        // leaves the level in a state the caller did not ask for.
+        for c in &a.cells {
+            let cell = Cell {
+                row: c.row,
+                col: c.col,
+            };
+            level
+                .cell_heights(cell)
+                .map_err(|e| ErrorData::invalid_params(e.to_string(), None))?;
+        }
+        self.remember(&level);
+        for c in &a.cells {
+            let cell = Cell {
+                row: c.row,
+                col: c.col,
+            };
+            level
+                .set_cell_heights(cell, c.heights)
+                .map_err(|e| ErrorData::internal_error(e.to_string(), None))?;
+        }
+        Self::json(&self.info(&level))
+    }
+
+    #[tool(
+        description = "Set corner heights, moving every cell that touches each corner so they stay in step. Zero is VOID. A CONVENIENCE OVER THE STORAGE, not a property of it: a cell owns its own four words, so this is the right tool for sculpting a continuous surface and the wrong one for a step. Use set_cells for a wall. All or nothing: a corner outside the lattice fails the whole call and writes none of it."
     )]
     async fn set_heights(
         &self,
