@@ -1,7 +1,8 @@
 //! Checks for the authoring lattice.
 //!
-//! The geometry is derived from `paint_cell` in `src/terrain.c` rather
-//! than guessed, so these assert the derivation against what the
+//! The geometry is derived from `paint_cell` in the strip painter
+//! (`$1AD54`), transcribed in `old-ports/terrain.c`, rather than
+//! guessed, so these assert the derivation against what the
 //! painter does: the row widths it narrows, the cell count it walks,
 //! and above all that neighboring cells AGREE about the corner between
 //! them. That last one is the property overlapping strips depend on,

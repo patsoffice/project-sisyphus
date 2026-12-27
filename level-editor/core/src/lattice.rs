@@ -1,7 +1,9 @@
 //! The cell and corner lattice a level is authored on.
 //!
-//! Everything here is derived from `paint_cell` in `src/terrain.c`,
-//! which is the routine that decides where a height lands:
+//! Everything here is derived from `paint_cell` in the strip painter
+//! (`$1AD54`), which is the routine that decides where a height
+//! lands. Our transcription of it is `old-ports/terrain.c`, which
+//! `AGENTS.md` allows citing and warns may be wrong:
 //!
 //! ```text
 //! sum = x + y - origin
@@ -56,7 +58,7 @@
 
 use std::collections::HashMap;
 
-/// Cells in an even row. `src/terrain.c`'s `r < 22 - (sum & 1)`.
+/// Cells in an even row. `paint_cell`'s `r < 22 - (sum & 1)`.
 pub const COLUMNS: i32 = 22;
 
 /// The four words of a cell, in the order `old-ports/terrain.c` lays

@@ -1,9 +1,17 @@
 # A level editor: Blender models, Rust compiles
 
 The design for authoring new levels, and the reasoning behind each
-decision rather than just its conclusion. Nothing here is built yet.
-`docs/level-format.md` is the prerequisite: it says what a level IS in
-data, and this document says how one gets made.
+decision rather than just its conclusion. `docs/level-format.md` is
+the prerequisite: it says what a level IS in data, and this document
+says how one gets made.
+
+PART OF IT IS BUILT. `level-editor/` holds a Rust workspace: a `core`
+crate with the lattice, the level model, the text interchange format,
+a primitive library and a ray-cast preview, and an `mcp` crate that
+drives them as tools. What is NOT built is everything downstream of
+the authored height field: no Blender plugin, no classifier oracle, no
+compiler to strips and streams, no tile art. So the build order below
+is still the plan, and the crate is step 0 of it rather than step 1.
 
 The short version: Blender models the map and renders it, Rust turns
 the model into level data and the render into tile art, and the
@@ -255,18 +263,23 @@ strips got wrong.
   appearance, since we would control both ends, but not for physics:
   The height walker adds the per-row value to a per-cell delta in the
   height query, so it decides where the marble actually sits.
-- **How many 8x8 playfield tiles one terrain cell occupies**, and how
-  the isometric stagger aligns to the tile grid. Tiles are 8 pixels
-  (`docs/decomp-inventory.md:383`).
-  `sis_1a9cc` packs the 44 cells of a row pair into 54 bytes, which
-  reads like about ten bits and one playfield entry per cell, but that
-  is arithmetic and not a measurement. It is directly measurable:
-  screenshot a known level on the board, read the cell block at
-  `$400A9C`, correlate. The number sets the render resolution and the
-  slice origin, and everything downstream inherits it.
-- **Whether band codes collide.** They carry corner flags at `$1000`
-  through `$8000`, above a ten-bit field, so either the pack truncates
-  them or they are consumed before packing. A collision means two
+- ~~**How many 8x8 playfield tiles one terrain cell occupies.**~~
+  SETTLED, and `docs/level-format.md` carries it. A playfield entry is
+  TEN BITS, measured rather than inferred: the height walker
+  (`$1CABA`) reads one back through a precomputed byte offset and
+  shift per column, and the field's bit position relative to the row
+  base comes out 0, 10, 20, 30 and on. Verified live at frame 600.
+  So it is one entry per cell, the 54 bytes for 44 cells are not a
+  coincidence, and the class table it indexes has 1024 entries. What
+  remains open here is only how the isometric stagger aligns to the
+  tile grid.
+- **Whether band codes collide.** The dilemma this bullet used to
+  pose, that the `$1000` through `$8000` corner flags sit above a ten
+  bit field so either the pack truncates them or they are consumed
+  first, is answered: they are consumed. A search sits between the
+  classifier and the playfield, the wide code is its KEY and the
+  narrow index is what gets stored. What is still open is whether two
+  distinct codes can search to the same index. A collision means two
   different cell shapes drawing the same tile, so this has to be
   pinned before any art layout is committed.
 - **The GCS bank mapping**, which sizes the art budget and says

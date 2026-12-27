@@ -7,12 +7,18 @@
 //! disagreeing values for the same point, because there is only one.
 //!
 //! ZERO MEANS VOID, not ground, and that is read off the classifier
-//! rather than assumed. In `sis_1aa38`, four equal corners classify to
-//! code 0 when they are zero; the band test exempts a zero corner
-//! outright; `tclass_general` rebases only non-zero corners; and a
-//! cell mixing zero with a real height takes a dedicated path. Zero is
-//! a sentinel everywhere it appears, so a corner at 0 is absent rather
-//! than low.
+//! rather than assumed. In the cell classifier (`$1AA38`), four equal
+//! corners classify to code 0 when they are zero; the band test
+//! exempts a zero corner outright; `tclass_general` (`$1AB7C`)
+//! rebases only non-zero corners; and a cell mixing zero with a real
+//! height takes a dedicated path. Zero is a sentinel everywhere it
+//! appears, so a corner at 0 is absent rather than low.
+//!
+//! The ROM agrees from the painter's side: `sis_rcaba` applies a
+//! terrain byte as `base + byte` but sets the corner to a flat 0 when
+//! the byte is zero, skipping the base. `docs/level-format.md` has
+//! both, and notes that whether a zeroed CORNER is the same condition
+//! as a zeroed TILE has not been traced.
 //!
 //! `i16` because the ROM reads these words as `int16_t`. The authoring
 //! range within that is not settled: real heights sit far above the
