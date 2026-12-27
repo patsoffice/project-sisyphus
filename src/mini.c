@@ -404,7 +404,7 @@ void sis_mini_squash(struct sis_player_rec *rec)
             sis_sound_request(0x5A);
         }
 
-        rec->bonus_units = (uint16_t)(rec->bonus_units + 3u);
+        rec->timer.secs = (int16_t)(rec->timer.secs + 3);
         sis_award(rec, 0x0E);
         sis_score_add(rec, 500);
     }

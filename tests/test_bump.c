@@ -291,11 +291,11 @@ static void group_e(void)
 
     /* AND A PLAYER'S BYTE AT THE SAME OFFSET IS LEFT ALONE. */
     stage(0, &sis_slots[0], &sis_slots[1], 0x1F, 0x1F, 0x10, 0);
-    sis_slots[0].unk_6C = 0x5A;
-    sis_slots[1].unk_6C = 0x5B;
+    sis_slots[0].timer.tenths = 0x5A;
+    sis_slots[1].timer.tenths = 0x5B;
     (void)sis_marble_bump(&sis_slots[0]);
-    check("E4 who untouched", 0x5A, (int32_t)sis_slots[0].unk_6C);
-    check("E4 foe untouched", 0x5B, (int32_t)sis_slots[1].unk_6C);
+    check("E4 who untouched", 0x5A, (int32_t)sis_slots[0].timer.tenths);
+    check("E4 foe untouched", 0x5B, (int32_t)sis_slots[1].timer.tenths);
     check("E4 no stun", 0, stuns);
 }
 

@@ -39,6 +39,7 @@
 
 #include "membus.h"  /* sis_ptr, for the animation pointer at +$CC */
 #include "memmap.h"
+#include "countdown.h" /* struct sis_timer, the record's own at +$6A */
 #include "mobrec.h"  /* sis_mob_head, which this record shares */
 #include "romabi.h"
 
@@ -215,31 +216,33 @@ struct sis_player_rec {
      * IT ALSO GOES UP. $19348 adds three for every level 5 creature the
      * marble squashes, so the squash is worth three seconds and the
      * three thousand they become. Survives above level 2. */
-    uint16_t bonus_units SIS_BE; /* +$6A */
-    uint8_t unk_6C;          /* +$6C  $25AF4 stores 9 */
-    /* +$6D TAKES +$6E'S PREVIOUS VALUE. $137F2 copies one into the
-     * other and then plants $FF in +$6E, so the pair is a one-deep
-     * history of whatever +$6E means and $1365C is the only writer of
-     * this byte.
+    /* +$6A THROUGH +$6F ARE ONE TIMER, and countdown.h said so before
+     * this struct did: $28A96 hands $28C38 the global clock at $40039E
+     * and then this one, once per slot. These were five separate
+     * fields, four of them named for their offsets, and each of the four
+     * confirms the layout on its own:
      *
-     * WHAT EITHER ONE MEANS IS STILL UNKNOWN, and naming them would be
-     * guessing: all THREE writers of +$6E store $FF ($25AFA, $137F8 and
-     * $18212), so no other value has been seen in either byte and
-     * nothing has been found that reads them.
+     *   - the bonus above counts DOWN once a second, which is `secs`.
+     *   - $25AF4 stored 9 in +$6C, and 9 is what `tenths` reloads.
+     *   - all three writers of +$6E stored $FF, which in `sixths` is how
+     *     the clock STOPS rather than a count of 255. $18212 is the one
+     *     with a story attached: $1815A stops the clock when the chase
+     *     script runs out, in the same instruction run that sets
+     *     sis_chasetimer.
+     *   - +$6F was never touched, and is reserved in the timer too.
      *
-     * THE THIRD WRITER IS WHAT $1815A DOES WHEN THE CHASE SCRIPT RUNS
-     * OUT, which is the one place the stamp has a story attached: the
-     * same instruction run sets sis_chasetimer to 1. That says when it
-     * is written, not what it means, so the name stays. */
-    uint8_t unk_6D;          /* +$6D */
-    /* THREE BYTES, NOT AN ARRAY OF FOUR. This was `def_cur[4]`, and
-     * the array is the one shape in this struct the ROM does not
-     * justify: $259DA, $259DE and $25AFA are three separate `move.b`
-     * stores of $FF, at +$71, +$70 and +$6E, and nothing touches +$6F
-     * or indexes the run. Three stores grouped into an array is a
-     * guess about what they have in common. */
-    uint8_t unk_6E;          /* +$6E  three writers, all storing $FF */
-    uint8_t res_6F[1];       /* +$6F  never touched */
+     * +$6D IS NOT THE TIMER'S, which is why it is reserved there rather
+     * than named: $137F2 copies it from +$6E and $1365C is its only
+     * other writer, so the pair is a one-deep history of the stop byte.
+     * It is still reachable, as timer.res_3, and src/region.c is where
+     * the copy happens.
+     *
+     * WHAT THE THREE $FF STORES HAVE IN COMMON was the open question
+     * here, with $259DA, $259DE and $25AFA grouped as a `def_cur[4]`
+     * array and then split apart because nothing indexed the run. Two of
+     * the three are the pulse cursors below; the third is this clock.
+     * They had the value in common and nothing else. */
+    struct sis_timer timer;
     /* +$70. THE MARBLE COLOR PULSE CURSOR, and $FF IS OFF rather than a
      * step. $26BEE reads it, turns it into a word index with `asr.l #2`
      * and `add.l D0,D0`, writes sis_pulsetab0 or sis_pulsetab1 through
@@ -401,9 +404,15 @@ SIS_CT_ASSERT(offsetof(struct sis_player_rec, countdown) == 0x57);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, cls) == 0x58);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, script_5A) == 0x5A);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, effect_on) == 0x67);
-SIS_CT_ASSERT(offsetof(struct sis_player_rec, bonus_units) == 0x6A);
-SIS_CT_ASSERT(offsetof(struct sis_player_rec, unk_6C) == 0x6C);
-SIS_CT_ASSERT(offsetof(struct sis_player_rec, unk_6E) == 0x6E);
+SIS_CT_ASSERT(offsetof(struct sis_player_rec, timer) == 0x6A);
+/* AND THE SIXTHS BYTE IS STILL AT +$6E, which is the composition rather
+ * than either side of it: countdown.h puts sixths at the timer's +$4 and
+ * this puts the timer at +$6A, and the three writers that store $FF name
+ * $6E. Either offset moving breaks this line and neither header's own
+ * asserts would notice. */
+SIS_CT_ASSERT(offsetof(struct sis_player_rec, timer)
+                  + offsetof(struct sis_timer, sixths)
+              == 0x6E);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, pulse_slow) == 0x70);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, ori) == 0xA4);
 SIS_CT_ASSERT(offsetof(struct sis_player_rec, anim) == 0xCC);

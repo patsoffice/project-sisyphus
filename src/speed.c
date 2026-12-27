@@ -258,7 +258,7 @@ void sis_roll_chase(struct sis_player_rec *rec)
         step++;
         if (step->tile_x == 0) {
             sis_chasetimer = 1;
-            rec->unk_6E = 0xFF;
+            rec->timer.sixths = -1;  /* $FF: countdown.h's stop value */
         }
         sis_chasecur = (struct sis_chase_step *)step;
     }

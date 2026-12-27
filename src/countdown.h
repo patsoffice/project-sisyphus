@@ -14,10 +14,13 @@
  * with $FF when the clock expires, which is this type's own stop
  * value. The layout is read off two independent uses, not one.
  *
- * +$3 BELONGS TO SOMEBODY ELSE. In the player record the byte at this
- * offset is unk_6D, which $137F2 loads from +$6E and which $1365C is
- * the only writer of. $28C38 never touches it, so it is reserved here
- * and named where it has a reader.
+ * +$3 BELONGS TO THE RECORD AROUND IT. $28C38 never touches it, so it
+ * is reserved here; in the player record the byte at this offset is the
+ * stop byte's one-deep history, which $137F2 loads from +$4 and which
+ * $1365C is the only other writer of. Reserved to the TIMER is not the
+ * same as unused, and the owner reaching it through this field is how
+ * src/region.c writes it: a name here would claim it means something to
+ * the clock, which it does not.
  */
 #ifndef SISYPHUS_COUNTDOWN_H
 #define SISYPHUS_COUNTDOWN_H
@@ -49,5 +52,9 @@ SIS_CT_ASSERT(offsetof(struct sis_timer, sixths) == 0x4);
  * -1, so 3 on the tick that expires it and 0 on the five calls in six
  * that only step a prescaler. */
 int32_t sis_timer_tick(struct sis_timer *t);
+
+/* $28A96. No arguments: the slots, the count and the global clock are
+ * all cells. One call site, $2881E in $28788's per-frame service. */
+void sis_countdown_service(void);
 
 #endif /* SISYPHUS_COUNTDOWN_H */

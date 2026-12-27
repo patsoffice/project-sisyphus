@@ -14,8 +14,37 @@
 #include <string.h>
 
 #include "../src/countdown.h"
+#include "../src/membus.h"
+#include "../src/players.h"
+#include "../src/romcall.h"
+#include "memmap.h"   /* generated; -Ibuild carries both */
+#include "recmap.h"
+
+/* AS FAR AS THE PALETTE, which is where the expiry arm writes: $28AF2
+ * and $28AFC paint words 15 and 11 directly. test_attract.c sizes its
+ * image the same way and for the same reason. */
+#define IMAGE_LEN (SIS_PALETTE_ADDR + SIS_PALETTE_LEN)
+
+static uint8_t image[IMAGE_LEN];
 
 static int failures;
+
+/* $286EE is Atari's, and what the service tells it is the thing the
+ * board script has to break at the entry to see. Here it is a recording:
+ * every call's two arguments, in order. */
+#define N_TOLD 8
+static int n_told;
+static struct sis_timer *told_ptr[N_TOLD];
+static int32_t told_sel[N_TOLD];
+
+void sis_rom_286ee(struct sis_timer *t, int32_t slot)
+{
+    if (n_told < N_TOLD) {
+        told_ptr[n_told] = t;
+        told_sel[n_told] = slot;
+    }
+    n_told++;
+}
 
 static void check(const char *what, int32_t want, int32_t got)
 {
@@ -128,7 +157,7 @@ static void group_d(void)
 }
 
 /* E: THE RESERVED BYTES SURVIVE A THOUSAND TICKS. +$3 is the player
- * record's unk_6D, which $137F2 owns; a port that wrote through it
+ * record's own +$6D, which $137F2 owns; a port that wrote through it
  * would corrupt a field with a different owner, and a single tick is
  * too few to catch a write that only happens on a carry. */
 static void group_e(void)
@@ -162,14 +191,84 @@ static void group_f(void)
     check("F and that is not expiry", 2, r);
 }
 
+/* G: THE SELECTOR IS THE COUNT PLUS THE INDEX LESS ONE, for each slot,
+ * which the stub reads straight off the call. $28B3A builds it from
+ * sis_nslots and the loop counter, so both halves move it. */
+static void group_g_selectors(void)
+{
+    memset(sis_slots, 0, sizeof sis_slots);
+    memset(&sis_countdown, 0, sizeof sis_countdown);
+    sis_countdown.sixths = -1;   /* park the global clock */
+    sis_nslots = 2;
+    sis_master = 0;
+    n_told = 0;
+
+    /* Both slots in mode 8, which announces without ticking anything. */
+    sis_slots[0].mode = 8;
+    sis_slots[1].mode = 8;
+    sis_countdown_service();
+
+    check("G two announcements", 2, n_told);
+    check("G slot 0 is told about its own clock", 1,
+          told_ptr[0] == &sis_slots[0].timer);
+    check("G and its selector is one", 1, told_sel[0]);
+    check("G slot 1 is told about its own clock", 1,
+          told_ptr[1] == &sis_slots[1].timer);
+    check("G and its selector is two", 2, told_sel[1]);
+}
+
+/* H: THE STALE POINTER, with the two slots holding DIFFERENT clocks so
+ * that writing through the wrong one is visible in the values and not
+ * only in which record moved.
+ *
+ * Slot 0 is mode 8, so the first pass skips its tick and it arrives at
+ * the second pass still in status 1 with a clock of zero. Slot 1 expires
+ * in the first pass, which is both what starts the second pass and what
+ * leaves the register pointing at slot 1's clock. */
+static void group_h_stale_pointer(void)
+{
+    memset(sis_slots, 0, sizeof sis_slots);
+    memset(&sis_countdown, 0, sizeof sis_countdown);
+    sis_countdown.sixths = -1;
+    sis_nslots = 2;
+    sis_master = 0;
+    n_told = 0;
+
+    sis_slots[0].status = 1;
+    sis_slots[0].mode = 8;
+    sis_slots[0].timer = (struct sis_timer){ 0, 7, 0, 7, 0 };
+
+    sis_slots[1].status = 1;
+    sis_slots[1].timer = (struct sis_timer){ 0, 0, 0, 0, 0 };
+
+    sis_countdown_service();
+
+    check("H slot 0 is expired by the second pass", 2, sis_slots[0].status);
+    check("H and its own tenths are NOT cleared", 7, sis_slots[0].timer.tenths);
+    check("H nor its sixths", 7, sis_slots[0].timer.sixths);
+    check("H slot 1's sixths are stopped instead", -1,
+          sis_slots[1].timer.sixths);
+    check("H and the state word moved", 4, sis_master);
+    /* Slot 1 is index 0 here, both records having been zeroed, so the
+     * expiry painted palette word 11 rather than 15. */
+    check("H and the expiry painted word 11", 0xF00F,
+          (int32_t)at_u16(SIS_PALETTE_ADDR + 0x16u));
+    check("H and left word 15 alone", 0,
+          (int32_t)at_u16(SIS_PALETTE_ADDR + 0x1Eu));
+}
+
 int main(void)
 {
+    sis_host_image = image;
+
     group_a();
     group_b();
     group_c();
     group_d();
     group_e();
     group_f();
+    group_g_selectors();
+    group_h_stale_pointer();
 
     if (failures != 0) {
         printf("test_countdown: %d failures\n", failures);

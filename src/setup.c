@@ -482,7 +482,7 @@ void sis_setup(void)
          * planted gate restores, with its armed state gates, and
          * reading one for the other is how this note first claimed the
          * opposite. What covers this routine is check-effects, whose
-         * probe does reach the body - the teeth test on unk_6C fails
+         * probe does reach the body - the teeth test on the tenths
          * at $400084.
          */
         sis_tile_y = 0xFFFF;
@@ -519,14 +519,20 @@ void sis_setup(void)
         sis_gate(rec);
         sis_mob_add(1, rec->index);
 
-        /* $25AE4 compares 2 against the level with a SIGNED `ble`, so
+        /* THE WHOLE CLOCK IS SEEDED HERE, which is plainer now that the
+         * three stores are one record's fields: $25AE4 clears the
+         * seconds, $25AF4 reloads the tenths prescaler with the 9 that
+         * countdown.h says it reloads, and $25AFA leaves the sixths at
+         * the STOP value, so the clock is set up and not running.
+         *
+         * $25AE4 compares 2 against the level with a SIGNED `ble`, so
          * the clear happens below level 2 and the first two levels
          * carry no bonus units into play. */
         if ((int16_t)sis_level < 2)
-            rec->bonus_units = 0;
+            rec->timer.secs = 0;
 
-        rec->unk_6C = 9;
-        rec->unk_6E = 0xFF;   /* $25AFA */
+        rec->timer.tenths = 9;    /* $25AF4 */
+        rec->timer.sixths = -1;   /* $25AFA stores $FF: stopped */
 
         /* $25B02: level 3 only, and the two classes go by which player
          * this is. $25B0A tests the index, so slot 0 takes $17. */

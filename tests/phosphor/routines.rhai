@@ -425,9 +425,14 @@ fn routines(AT, LEN) {
         // would not fix it either: the second tenths carry is reached,
         // but expiry needs the word at 0 and nothing in the recording
         // runs a clock down.
+        // A WATCH AND NO LONGER A PORT. $28A96 is both of this
+        // routine's call sites and it is substituted, so our caller
+        // reaches sis_timer_tick directly and nothing enters the shim.
+        // The row still compares: the before and after on the argument
+        // are what it was always worth.
         "name": "28C38",
         "control": 0x28C38,
-        "port": "sis_timer_tick",
+        "watch": "sis_timer_tick",
         "nargs": 1,
         "inputs": [],
         "before": [[0, 6]],
@@ -436,6 +441,35 @@ fn routines(AT, LEN) {
         "warmup": 370,
         "pairing": "state",
         "answer": true
+    },
+    #{
+        // EVERY CLOCK IN THE GAME, ONCE A FRAME, which is why this row
+        // sits next to $28C38's above: the two fire together and this
+        // one is what calls it. $28788's per-frame service reaches it at
+        // $2881E on every frame, so attract gives it as many calls as
+        // the window has frames.
+        //
+        // THE PALETTE WORDS ARE NOT DECLARED HERE. $28AF2 and $28AFC
+        // write $B00016 and $B0001E, which is a HARD region two other
+        // routines paint every frame, so a window that declared them
+        // would be comparing somebody else's work most of the time.
+        // diff_28a96 stages the write and reads it back directly, which
+        // is where a hardware write belongs.
+        "name": "28A96",
+        "control": 0x28A96,
+        "port": "sis_countdown_service",
+        "nargs": 0,
+        "inputs": [[AT.sis_nslots, 2], [AT.sis_master, 2],
+                   [AT.sis_countdown, 6]],
+        "outputs": [],
+        "after": [[AT.sis_slots + 0x18, 1], [AT.sis_slots + 0x6A, 6],
+                  [AT.sis_slots + 0x71, 1],
+                  [AT.sis_slots + 226 + 0x18, 1],
+                  [AT.sis_slots + 226 + 0x6A, 6],
+                  [AT.sis_slots + 226 + 0x71, 1],
+                  [AT.sis_master, 2], [AT.sis_countdown, 6]],
+        "warmup": 370,
+        "answer": false
     },
     // $1B5A6 HAD A ROW AND IT IS GONE, removed when $1B5C2 was
     // substituted. Its entry is unreachable now and a watch cannot

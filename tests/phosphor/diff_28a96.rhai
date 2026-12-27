@@ -9,8 +9,10 @@
 // many as the word at $400396 names.
 //
 // PASS 1 ticks each player's clock through $28C38, whose record is
-// the player's own +106 (word), +108 and +110. A mode of 8 at +26
-// skips the tick entirely. The answer's two bits then drive:
+// the player's own +106 (word), +108 and +110: six bytes that are one
+// struct sis_timer, which is what this script's three offsets were
+// before the record named them. A mode of 8 at +26 skips the tick
+// entirely. The answer's two bits then drive:
 //
 //   bit 0, the clock reached -1:  state +24 := 2, the clock zeroed
 //     and disabled, the animation index +113 := $FF, and one word
@@ -44,6 +46,10 @@
 // $400390 is 2.
 
 import "mach" as h;
+
+// OUR IMAGE AND NOT THE STOCK ONE. $28A96 is substituted, so the entry
+// patch has to be in the image under test.
+let m = open_lenient("marblemadness", "build/romset-mod");
 
 const REC = 0x400018;
 const STRIDE = 226;
@@ -250,6 +256,157 @@ h::poke8(m, 0x40039E + 4, 5);
 run(m);
 want(m.read(0, 0x40039E + 4), 4, "28a96 an ordinary aux tick steps it");
 want(h::rd16(m, 0x40039E), 20, "28a96 and leaves the aux word");
+vectors += 2;
+
+// ---------------- what $286EE is told ----------------
+//
+// EVERY GROUP ABOVE READS THE RECORDS AND NONE OF THEM READS THE CALL.
+// A teeth run moved the slot selector by one, moved the global clock's
+// threshold from 11 to 12, dropped the state-word gate and gave the
+// global announcement a slot's selector, and all four passed. The calls
+// are what this routine is FOR: the clocks it ticks belong to $28C38 and
+// the screen belongs to $286EE.
+//
+// $286EE is Atari's and its entry is reached, so the call can be broken
+// at and returned from by hand, the way diff_28232 takes the blitter.
+
+fn start(m) {
+    h::poke32(m, 0x401280, 0x400160);
+    m.set_reg(0, "sr", 0x2700);
+    m.set_reg(0, "a7", 0x401280);
+    m.set_reg(0, "pc", 0x28A96);
+}
+
+// Break at $286EE, read its two longs, return without running it. The
+// caller's own `addq.l #8,SP` then pops the arguments.
+fn told(m, what) {
+    m.run_until(0, 0x286EE, 200000);
+    let sp = m.regs(0)["A7"];
+    let ret = h::rd32(m, sp);
+    let ptr = h::rd32(m, sp + 4);
+    let sel = h::rd32(m, sp + 8);
+
+    m.set_reg(0, "a7", sp + 4);
+    m.set_reg(0, "pc", ret);
+    [ptr, sel]
+}
+
+// Fill the three bytes $286EE writes, so a call that should not happen
+// can be told from one that should.
+//
+// THREE BYTES AND NOT EIGHT. Filling the whole descriptor overwrites the
+// POINTER at +2, which $286EE formats its digits through: the first
+// version of this filled eight bytes, and the next group whose clock
+// really did announce wrote a string through $EEEEEEEE and hung until
+// the watchdog reset the machine. The column, the row and the link byte
+// are what the routine's own row declares.
+fn arm_desc(m) {
+    h::poke8(m, 0x400434, 0xEE);
+    h::poke8(m, 0x400435, 0xEE);
+    h::poke8(m, 0x40043A, 0xEE);
+}
+
+fn want_silent(m, what) {
+    want(m.read(0, 0x400434), 0xEE, what + " (column)");
+    want(m.read(0, 0x400435), 0xEE, what + " (row)");
+    want(m.read(0, 0x40043A), 0xEE, what + " (link)");
+}
+
+// P0: TWO PLAYERS AND ONE ANNOUNCEMENT. Player 0's clock rolls over, so
+// it announces; player 1's only steps a prescaler, so it does not. The
+// selector is the count plus the index less one, which is 1 here and 2
+// for the other player: an index that dropped the `- 1` would answer 2.
+base(m, 2);
+player(m, 0, 1, 0, 0, 10, 0, 0);
+player(m, 1, 1, 0, 0, 10, 9, 5);
+start(m);
+let t0 = told(m, "p0");
+want(t0[0], 0x400018 + 106, "p0 the clock it is handed is player 0's");
+want(t0[1], 1, "p0 and the selector is the count plus the index less one");
+m.run_until(0, 0x400160, 200000);
+h::check_clean(m, "p0");
+vectors += 2;
+
+// P1: THE SECOND PLAYER'S SELECTOR, which is the same arithmetic one
+// step along. Player 0 is parked and player 1 rolls over.
+base(m, 2);
+player(m, 0, 1, 0, 0, 10, 9, 5);
+player(m, 1, 1, 0, 0, 10, 0, 0);
+start(m);
+let t1 = told(m, "p1");
+want(t1[0], 0x400018 + 226 + 106, "p1 the clock is player 1's");
+want(t1[1], 2, "p1 and the selector steps with the index");
+m.run_until(0, 0x400160, 200000);
+h::check_clean(m, "p1");
+vectors += 2;
+
+// P2: THE GLOBAL CLOCK'S OWN ANNOUNCEMENT, which takes selector 3 where
+// a slot takes 1 or 2. Its clock is set to roll over to 10, which is
+// under the threshold, and the state word is 2.
+base(m, 1);
+player(m, 0, 1, 0, 0, 10, 9, 5);
+h::poke16(m, 0x40039E, 11);
+h::poke8(m, 0x40039E + 2, 0);
+h::poke8(m, 0x40039E + 4, 0);
+h::poke16(m, 0x400390, 2);
+start(m);
+let t2 = told(m, "p2");
+want(t2[0], 0x40039E, "p2 the global clock is handed over");
+want(t2[1], 3, "p2 with a selector of its own");
+m.run_until(0, 0x400160, 200000);
+h::check_clean(m, "p2");
+vectors += 2;
+
+// P3: ELEVEN IS NOT UNDER ELEVEN. The same staging one second higher,
+// so the clock reads 11 after the tick: $28C16 is `cmp.w (a3),d0` with
+// d0 = $B and a BLE, so the announcement is skipped. A threshold of 12
+// would make this call.
+base(m, 1);
+player(m, 0, 1, 0, 0, 10, 9, 5);
+arm_desc(m);
+h::poke16(m, 0x40039E, 12);
+h::poke8(m, 0x40039E + 2, 0);
+h::poke8(m, 0x40039E + 4, 0);
+h::poke16(m, 0x400390, 2);
+run(m);
+want_silent(m, "p3 a clock of 11 is not announced");
+vectors += 1;
+
+// P4: AND THE STATE WORD GATES IT TOO. A clock well under the threshold,
+// with the state word on 7 rather than 2.
+base(m, 1);
+player(m, 0, 1, 0, 0, 10, 9, 5);
+arm_desc(m);
+h::poke16(m, 0x40039E, 11);
+h::poke8(m, 0x40039E + 2, 0);
+h::poke8(m, 0x40039E + 4, 0);
+h::poke16(m, 0x400390, 7);
+run(m);
+want_silent(m, "p4 the global clock is announced only in state 2");
+vectors += 1;
+
+// P5: FIVE IS NOT UNDER FIVE in the second pass either. Player 0 expires
+// and starts the pass; player 1 sits at exactly five and is left alone.
+//
+// AND THE CLOCK CANNOT SHOW THAT, which is why this group reads the call
+// instead. The clamp writes 5, so a port that clamped at five as well
+// would write 5 over 5 and the word would read the same either way: the
+// first version of this group checked only the word and a `<=` passed.
+// What differs is the ANNOUNCEMENT. Player 0's own call is intercepted
+// and returned from, so the descriptor stays filled unless the second
+// pass makes a call of its own.
+base(m, 2);
+player(m, 0, 1, 0, 0, 0, 0, 0);
+player(m, 1, 1, 0, 0, 5, 9, 9);
+arm_desc(m);
+start(m);
+let t5 = told(m, "p5");
+want(t5[1], 1, "p5 the expiring player announces first");
+m.run_until(0, 0x400160, 200000);
+h::check_clean(m, "p5");
+want(h::rd16(m, 0x400018 + 226 + 106), 5,
+     "p5 a clock of exactly five is not clamped");
+want_silent(m, "p5 and it is not announced either");
 vectors += 2;
 
 print("diff_28a96 ok: " + vectors + " vectors");

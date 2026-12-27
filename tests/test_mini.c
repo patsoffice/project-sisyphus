@@ -321,7 +321,7 @@ static struct sis_player_rec *stage(uint8_t kind, int16_t dx, int16_t dy)
     sis_pub_y = 0x60;
 
     p->region = 1;
-    p->bonus_units = 57;
+    p->timer.secs = 57;
     p->index = 0;
     p->score = 1000;
 
@@ -445,7 +445,7 @@ int main(void)
         sis_minirec[4].mode = 2;
         sis_mini_squash(p);
         assert(n_folded() == 0);
-        assert(p->bonus_units == 57);
+        assert(p->timer.secs == 57);
 
         /* Q3: ALL NINE ARE WALKED. One live creature in the last slot is
          * found, which a loop bounded at eight would miss. */
@@ -467,7 +467,7 @@ int main(void)
         sis_minirec[5] = sis_minirec[4];
         sis_mini_squash(p);
         assert(n_folded() == 2);
-        assert(p->bonus_units == 57 + 6);
+        assert(p->timer.secs == 57 + 6);
         assert(p->score == 1000 + 1000);
     }
 
@@ -493,7 +493,7 @@ int main(void)
          * two score routines rather than by writing the fields: the
          * award also sets the banner, which is why $285B0 is linked in
          * and not stubbed. */
-        assert(p->bonus_units == 60);
+        assert(p->timer.secs == 60);
         assert(p->score == 1500);
         assert(p->flag_d8 == 1);
 

@@ -466,16 +466,16 @@ static void group_a_one_live_slot(void)
     check(sis_tile_x == 0xFFFF, "A tile_x invalidated");
     check(sis_tile_y == 0xFFFF, "A tile_y invalidated");
 
-    check(r->unk_6E == 0xFF, "A +$6E stored");
+    check(r->timer.sixths == -1, "A the clock seeded stopped");
     check(r->pulse_slow == 0xFF, "A +$70 stored");
     check(r->pulse_fast == 0xFF, "A +$71 stored");
     /* +$6F is NOT written: the ROM stores at +$6E, +$70 and +$71 and
      * skips the byte between them, which is why those are three fields
      * here rather than one array of four. */
-    check(r->res_6F[0] == 0, "A +$6F untouched");
+    check(r->timer.res_5 == 0, "A the timer's last byte untouched");
 
-    check(r->unk_6C == 9, "A unk_6C is 9");
-    check(r->bonus_units == 0, "A bonus_units cleared below level 2");
+    check(r->timer.tenths == 9, "A the tenths prescaler reloaded");
+    check(r->timer.secs == 0, "A the seconds cleared below level 2");
     check(r->cls == 0, "A cls stays 0 off level 3");
     check(r->unk_59 == 0, "A unk_59 untouched off level 3");
 
@@ -606,18 +606,18 @@ static void group_b_level_three_classes(void)
     check(sis_slots[1].pos_y.all == want_coord(4), "B slot 1 pos_y");
 }
 
-static void group_c_bonus_units_survive_above_level_two(void)
+static void group_c_bonus_seconds_survive_above_level_two(void)
 {
     reset(2, 1);
     sis_slots[0].status = 3;
-    sis_slots[0].bonus_units = 0x1234;
+    sis_slots[0].timer.secs = 0x1234;
     sis_setup();
 
     /* $25AE4 compares 2 against the level with a signed `ble`, so at
      * level 2 the clear is SKIPPED. NAME THE EDIT THAT MAKES THIS FAIL:
      * turn the port's `< 2` into `<= 2`. */
-    check(sis_slots[0].bonus_units == 0x1234,
-          "C bonus_units survive at level 2");
+    check(sis_slots[0].timer.secs == 0x1234,
+          "C the bonus seconds survive at level 2");
 }
 
 static void group_d_status_two_is_cleared(void)
@@ -2464,7 +2464,7 @@ int main(void)
 {
     group_a_one_live_slot();
     group_b_level_three_classes();
-    group_c_bonus_units_survive_above_level_two();
+    group_c_bonus_seconds_survive_above_level_two();
     group_d_status_two_is_cleared();
     group_e_status_zero_is_skipped();
     group_f_nslots_bounds_the_loop();

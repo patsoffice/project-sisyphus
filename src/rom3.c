@@ -874,6 +874,15 @@ __attribute__((section(".rom3_shim"))) void rom3_28db8(int32_t frames)
     sis_frame_hold(frames);
 }
 
+/* $28A96: no arguments. Its one call site is $2881E inside $28788,
+ * which is still Atari's. */
+void rom3_28a96(void);
+
+__attribute__((section(".rom3_shim"))) void rom3_28a96(void)
+{
+    sis_countdown_service();
+}
+
 /* $28232: no arguments. Its one call site is $11170 inside $1101E,
  * which is still Atari's, so the entry patch is what reaches it. */
 void rom3_28232(void);

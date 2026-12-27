@@ -182,8 +182,12 @@ static void region_left_course(struct sis_player_rec *rec, int8_t was)
         sis_award(rec, (int32_t)(int16_t)sis_level * 2 + SIS_REGION_AWARD_BASE);
     }
 
-    rec->unk_6D = rec->unk_6E;
-    rec->unk_6E = 0xFFu;
+    /* $137F2 AND $137F8: the stop byte's one-deep history, which reads
+     * as a clock now that the record carries one. The old value is kept
+     * in the byte the timer reserves for its owner, and then the clock
+     * is stopped. */
+    rec->timer.res_3 = (uint8_t)rec->timer.sixths;
+    rec->timer.sixths = -1;
     sis_15884();
     rec->mode = SIS_REGION_FALL_MODE;
 

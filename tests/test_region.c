@@ -497,7 +497,7 @@ static void group_g_finish(void)
     check(n_15884 == 1, "G2 and $15884 ran once");
     check(r->mode == 6u, "G2 and the mode is 6");
     check(r->countdown == 0x1Eu, "G2 and the countdown is $1E");
-    check(r->unk_6E == 0xFFu, "G2 and +$6E was planted");
+    check(r->timer.sixths == -1, "G2 and the clock was stopped");
     check(sis_ram_3a4[0] == 1u, "G2 and the latch took the player index");
     check(n_26b66 == 1 && saw_set == 5,
           "G2 and the set is the index plus four, level 0 adding nothing");

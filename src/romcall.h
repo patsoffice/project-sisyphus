@@ -154,6 +154,16 @@ static inline void sis_rom_17346(int32_t from, int32_t to)
     SIS_ROM_FN(0x17346u, void (*)(int32_t, int32_t))(from, to);
 }
 
+/* $286EE: format the word at the first argument and place it, with the
+ * second argument picking where. $28A96 is the only caller we have and
+ * every one of its three calls hands over a timer, so that is the type
+ * here rather than a bare word pointer; the routine reads the word at
+ * the front of it, which is the seconds. */
+static inline void sis_rom_286ee(struct sis_timer *t, int32_t slot)
+{
+    SIS_ROM_FN(0x286EEu, void (*)(struct sis_timer *, int32_t))(t, slot);
+}
+
 static inline int32_t sis_rom_12d6e(void)
 {
     return SIS_ROM_FN(0x12D6Eu, int32_t (*)(void))();
@@ -213,12 +223,14 @@ void sis_rom_23c(int32_t sound);
 void sis_rom_160d4(int32_t rec);
 void sis_rom_180be(void);
 void sis_rom_17346(int32_t from, int32_t to);
+void sis_rom_286ee(struct sis_timer *t, int32_t slot);
 int32_t sis_rom_12d6e(void);
 struct sis_marble_rec;
 struct sis_actor_rec;
 struct sis_mini_rec;
 struct sis_player_rec;
 struct sis_actor_spawn;
+struct sis_timer;
 
 #endif /* __m68k__ */
 
