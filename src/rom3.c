@@ -45,6 +45,7 @@
 #include "marble.h"
 #include "display_list.h"
 #include "display_mob.h"
+#include "display_tiles.h"
 #include "orient.h"
 #include "screenpos.h"
 #include "drive.h"
@@ -872,6 +873,14 @@ void rom3_28db8(int32_t frames);
 __attribute__((section(".rom3_shim"))) void rom3_28db8(int32_t frames)
 {
     sis_frame_hold(frames);
+}
+
+/* $12174: no arguments. */
+void rom3_12174(void);
+
+__attribute__((section(".rom3_shim"))) void rom3_12174(void)
+{
+    sis_tiles_clear();
 }
 
 /* $121A6: no arguments. */

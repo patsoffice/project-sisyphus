@@ -1717,6 +1717,21 @@ let rows = [
         "from": 306, "args": [],
     },
     #{
+        /* The playfield clear, $121A6's twin: four times the longs over
+         * four times the region, and the same loop around the same
+         * store. 307 is where the census first sees it, one frame after
+         * the color RAM clear, both being level-entry work.
+         *
+         * THE TWO RATIOS SHOULD AGREE and that is the point of costing
+         * both. The per-iteration gap is one instruction - the ROM's
+         * `dbf` against a `subq.w` and a `bne` - so a routine with four
+         * times the iterations should show the same ratio, not a worse
+         * one. A divergence between these two rows would mean something
+         * other than the loop end differs. */
+        "name": "12174", "at": 0x12174, "shim": "rom3_12174",
+        "from": 307, "args": [],
+    },
+    #{
         /* The spawn planter, costed on SUB-OP 4 - the full level-entry
          * setup, which is the only one of the three that does work
          * worth timing. Sub-ops 2 and 9 are six stores each.

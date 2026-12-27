@@ -31,6 +31,13 @@
 // direction leaves no trace this script can reach, and the teeth
 // list for this routine records it as uncaught rather than
 // implying otherwise.
+//
+// THE TWIN COVERS IT INSTEAD. $12174 is the same loop over the
+// playfield, and sis_mobram begins immediately above that region
+// at $A02000, so diff_12174.rhai stains the long above and
+// catches a clear running long by one. The shape is shared
+// between the two routines, so a mistake in it would have to be
+// made twice to go unseen.
 
 import "mach" as h;
 
