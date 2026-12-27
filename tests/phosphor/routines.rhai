@@ -412,6 +412,15 @@ fn routines(AT, LEN) {
         "name": "28C7E",
         "control": 0x28C7E,
         "port": "sis_alpha_clear",
+        // IT WATCHES THE PORT AND NOT THE SHIM, because $11428 is now
+        // substituted too. The frame 309 call came in through it, and
+        // our sis_screen_blank calls sis_alpha_clear DIRECTLY: the
+        // patched entry at $28C7E is never reached from there, so a
+        // row watching rom3_28c7e reported "never reached the
+        // substituted set" the moment $11428 landed. Watching the
+        // port symbol pairs the same call on both legs again, our
+        // caller's direct call against Atari's jsr.
+        "watch": "sis_alpha_clear",
         // ONE LONG, AND THE GAME ONLY EVER PASSES ZERO: all five call
         // sites are a `clr.l -(SP)` and the `jsr`. So this row pairs
         // calls that are identical to each other, and what it checks

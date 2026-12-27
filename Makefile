@@ -791,7 +791,8 @@ ROM3_SRCS = src/rom3.c src/setup.c src/acid.c src/actor.c src/anim.c src/attract
 	src/sndcue.c src/rng.c src/pace.c src/score.c src/drive.c \
 	src/mini.c src/script.c src/palette.c src/rlink.c src/sequence.c src/speed.c \
 	src/bump.c src/input.c src/countdown.c src/tsearch.c src/trackball.c \
-	src/scroll.c src/coinage.c src/display_tiles.c src/display_alpha.c src/text.c
+	src/scroll.c src/coinage.c src/display_tiles.c src/display_alpha.c src/text.c \
+	src/blank.c
 # src/biosabi.S comes with it: bios.c's staged services call
 # bios_perform on m68k, and a blit nobody performs draws nothing.
 # --gc-sections keeps only what the shims reach, as above.
