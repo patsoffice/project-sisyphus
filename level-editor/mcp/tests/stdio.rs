@@ -446,7 +446,7 @@ fn connect_fits_a_run_and_reports_what_it_made() {
     );
     s.call_ok(
         "fill_cells",
-        serde_json::json!({"from_row": 22, "from_col": 3, "rows": 5, "cols": 6, "height": 16544}),
+        serde_json::json!({"from_row": 22, "from_col": 3, "rows": 5, "cols": 6, "height": 16404}),
     );
 
     let made = s.call_ok(
@@ -456,7 +456,7 @@ fn connect_fits_a_run_and_reports_what_it_made() {
         }),
     );
     assert_eq!(made["from_height"], 16384);
-    assert_eq!(made["to_height"], 16544);
+    assert_eq!(made["to_height"], 16404);
     assert_eq!(made["width"], 3);
     assert!(made["grade"].as_f64().unwrap() > 0.0);
 
@@ -476,7 +476,7 @@ fn a_run_that_will_not_fit_says_why_and_by_how_much() {
     );
     s.call_ok(
         "fill_cells",
-        serde_json::json!({"from_row": 8, "from_col": 2, "rows": 3, "cols": 4, "height": 20384}),
+        serde_json::json!({"from_row": 8, "from_col": 2, "rows": 3, "cols": 4, "height": 16584}),
     );
 
     let reply = s.call(

@@ -303,17 +303,24 @@ pub struct Connection {
 
 /// The steepest run worth laying by default, in height per cell.
 ///
-/// LOOSE, AND KNOWN TO BE. It was justified by the classifier banding
-/// a corner within 64 of its row's reference, which is a span of tile
-/// CODES and says nothing about elevation. Now that
-/// `docs/level-format.md` has the height ratio, the same 64 reads as
-/// eight tiles of rise per tile of run: a wall, not a ramp, so this
-/// refuses almost nothing.
+/// FORTY FIVE DEGREES: one tile of rise per tile of run. A cell is
+/// eight published units across and a corner height is one published
+/// unit, so eight is the grade at which a ramp stands as tall as it
+/// is long.
 ///
-/// Left at 64 rather than lowered on a guess. Forty five degrees is
-/// `raycast::HEIGHT_UNIT`, eight, and what the races actually use has
-/// not been read off any of the six.
-pub const MAX_GRADE: f64 = 64.0;
+/// GEOMETRIC, NOT MEASURED, and the difference is worth keeping in
+/// view. Nothing has been read off Atari's six races about what they
+/// actually use, and a marble ramp is likely far shallower than this;
+/// 45 degrees is the angle past which a run stops being a ramp at
+/// all, which makes it a ceiling rather than a recommendation. A
+/// caller overrides it.
+///
+/// It read 64 until the height ratio was measured, justified by the
+/// classifier banding a corner within 64 of its row's reference. That
+/// is a span of tile CODES and says nothing about elevation; in the
+/// ratio `docs/level-format.md` settles, 64 is eight tiles of rise
+/// per tile of run, so the old default refused almost nothing.
+pub const MAX_GRADE: f64 = 8.0;
 
 impl Level {
     /// The mean height of a cell's four corners.
