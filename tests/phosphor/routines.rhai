@@ -2389,6 +2389,34 @@ fn routines(AT, LEN) {
         // chaser. The arguments line up without help: sis_dampen
         // takes the slot and so does the ROM, and on a board the
         // pointer's value IS the address.
+        // $182BA, THE VELOCITY MOVER, whose own callee $26196 has the
+        // row below. Both legs enter Atari's $15DB6 first, so the two
+        // records arrive at the steering holding whatever the chase
+        // put there and this row compares the arms the game takes
+        // rather than the ones diff_182ba stages.
+        //
+        // THE WINDOW IS THE VELOCITY PAIR AND THE SPEED, which is
+        // every long the routine writes except vel_z. ab_sub folds a
+        // window byte by byte into one integer, so a window past
+        // eight bytes overflows the multiply: vel_z gets its own
+        // range rather than being reached by widening this one.
+        // AND IT IS WATCHED RATHER THAN ENTERED. $158F6 is substituted
+        // too and calls this port directly, so the shim at the entry
+        // patch is reached by nothing but a planted call: a row that
+        // broke on rom3_182ba would wait for a call the game no longer
+        // makes.
+        "name": "182BA",
+        "control": 0x182BA,
+        "watch": "sis_roll_steer",
+        "nargs": 1,
+        "inputs": [],
+        "before": [[0, 8, 0], [0, 4, 8], [0, 4, 0x68], [0, 2, 0x1A]],
+        "outputs": [[0, 8, 0], [0, 4, 8], [0, 4, 0x68]],
+        "after": [],
+        "warmup": 2000,
+        "answer": false
+    },
+    #{
         "name": "26196",
         "control": 0x26196,
         "watch": "sis_dampen",

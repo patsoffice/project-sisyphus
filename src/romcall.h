@@ -184,6 +184,14 @@ static inline void sis_rom_1a41e(void)
  * `at_u16(0x80080u + (n << 5))` in our own image would be an identical
  * bus cycle, but the $2FFxx family is the one place where Atari's own
  * code is the specification of a ritual, and it stays whole. */
+/* $15DB6, which $182BA runs before either of its arms and whatever
+ * they do. One record long. 1136 bytes and nineteen entries of its
+ * own, so it stays Atari's for now. */
+static inline void sis_rom_15db6(int32_t rec)
+{
+    SIS_ROM_FN(0x15DB6u, void (*)(int32_t))(rec);
+}
+
 /* $286B0, THE STRING PRINTER, and the one of $11FF8's callees that is
  * still Atari's. Four arguments: a POINTER TO A POINTER at +$4, which
  * $286C6 dereferences before copying the string it names; a column and
@@ -304,11 +312,6 @@ static inline void sis_rom_253bc(int32_t rec)
     SIS_ROM_FN(0x253BCu, void (*)(int32_t))(rec);
 }
 
-static inline void sis_rom_182ba(int32_t rec)
-{
-    SIS_ROM_FN(0x182BAu, void (*)(int32_t))(rec);
-}
-
 static inline void sis_rom_121b8(int32_t rec)
 {
     SIS_ROM_FN(0x121B8u, void (*)(int32_t))(rec);
@@ -407,6 +410,7 @@ void sis_rom_14e(void);
 void sis_rom_21e(int32_t index, int32_t value);
 void sis_rom_1b4(int32_t rank, uint32_t rec);
 void sis_rom_16f6c(void);
+void sis_rom_15db6(int32_t rec);
 void sis_rom_286b0(uint32_t table, int32_t col, int32_t row,
                    int32_t mode);
 void sis_rom_1464a(void);
@@ -420,7 +424,6 @@ void sis_rom_11ac2(void);
 void sis_rom_13068(uint32_t rec);
 void sis_rom_160d4(int32_t rec);
 void sis_rom_253bc(int32_t rec);
-void sis_rom_182ba(int32_t rec);
 void sis_rom_121b8(int32_t rec);
 void sis_rom_180be(void);
 void sis_rom_17346(int32_t from, int32_t to);

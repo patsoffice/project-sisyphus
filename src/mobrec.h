@@ -267,7 +267,11 @@ SIS_CT_ASSERT(offsetof(struct sis_mob_head, ground) == 0x14);
 struct sis_marble_rec {
     union sis_fixed vel_x;   /* +$00  $15B06 clears it as a long */
     union sis_fixed vel_y;   /* +$04  $15B02, with the above */
-    uint8_t res_08[4];       /* +$08..$0B */
+    /* +$08. THE FALL VELOCITY, and $182BA is the only writer: its
+     * support_state 2 arm steps this down $6000 a call and pins it at
+     * -$50000, which is a terminal speed and not a position clamp.
+     * $15B06 clears it with the other two. */
+    union sis_fixed vel_z;   /* +$08 */
     union sis_fixed pos_x;   /* +$0C */
     union sis_fixed pos_y;   /* +$10 */
     union sis_fixed ground;  /* +$14 */
@@ -338,7 +342,12 @@ struct sis_marble_rec {
      * record shares with a slot: $272E0 draws the auxiliary script only
      * when this is set. $15A12 clears it on a spawn. */
     uint8_t effect_on;       /* +$67 */
-    uint8_t res_68[4];       /* +$68..$6B */
+    /* +$68. THE SPEED THE STEERING SCALES BY, a 16.16 value $183C0
+     * reads as a long and shifts right eight into a word. $183B8 writes
+     * $10000 whenever the octagonal distance to the target falls under
+     * $40, which is a floor on the approach and not a reset: a marble
+     * that has nearly arrived gets a speed of one. */
+    union sis_fixed speed;   /* +$68 */
     int16_t unk_6c SIS_BE;   /* +$6C  $15AFA writes -1 */
     /* +$6E and +$72. THE SAME POINTER STORED TWICE, into the waypoint
      * list the spawn entry named. $15A78 and $15A7E are both `move.l`,
@@ -350,7 +359,13 @@ struct sis_marble_rec {
     sis_ptr path_start SIS_BE; /* +$72 */
     int16_t bound_lo SIS_BE;  /* +$76  the entry's first region byte */
     int16_t bound_hi SIS_BE;  /* +$78  its second */
-    uint8_t res_7A[2];       /* +$7A..$7B */
+    /* +$7A. WHICH RECORD THIS ONE STEERS TOWARDS, as an index into the
+     * extent tables read as one flat array: $182E0 shifts it left two
+     * and $182E8 takes the long at sis_extab_t1 plus that, so 0 and 1
+     * are the player slots, 2 and 3 the marbles, and the actors and
+     * drives follow. sis_actor_rec's +$56 is the same index and
+     * $14A80 reads it the same way. */
+    int16_t target SIS_BE;   /* +$7A */
 } SIS_BE_STRUCT;
 
 SIS_CT_ASSERT(sizeof(struct sis_marble_rec) == 0x7C);

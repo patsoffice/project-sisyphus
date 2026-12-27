@@ -1002,6 +1002,15 @@ let rows = [
         "density": "ab_sub declares only +$00 and +$04",
     },
     #{
+        "name": "182BA",
+        "at": 0x182BA,
+        "port": "sis_roll_steer",
+        "nargs": 1,
+        "from": 2000,
+        "probes": 8,
+        "density": "the marbles attract spawns from level 2, one call each",
+    },
+    #{
         "name": "26196",
         "at": 0x26196,
         "port": "sis_dampen",

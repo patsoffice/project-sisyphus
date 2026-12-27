@@ -373,3 +373,146 @@ void sis_roll_accel(struct sis_player_rec *rec)
 
     sis_speed_step(rec);
 }
+
+/* $182BA, tagged for tools/audit.py (FUN_000182ba).
+ *
+ * STEER A MARBLE TOWARDS ITS TARGET, or let it fall. $15DB6 runs first
+ * whatever happens and $26196 caps the result whatever happens; between
+ * them the routine takes one of two arms on support_state.
+ *
+ * THE FALL ARM IS A TERMINAL SPEED. support_state 2 steps vel_z down
+ * $6000 a call and pins it at -$50000, and writes nothing else: no
+ * steering, no speed, no horizontal velocity. $1841A then re-tests the
+ * byte it has just compared against 2 and branches past the step if it
+ * is zero, which it cannot be; that branch is not written here,
+ * because nothing can reach it and a line no input can distinguish is
+ * worse than its absence. The fact is recorded rather than coded.
+ *
+ * THE TARGET IS A RECORD, NAMED BY ITS INDEX ACROSS THE EXTENT TABLES.
+ * $182E8 loads a long from sis_extab_t1 plus four times `target`, which
+ * runs off the end of that eight-byte table and into the ones beside
+ * it: index 0 and 1 are the player slots, 2 and 3 the marbles, then the
+ * actors and the drives. Reading past a cell is what the ROM does here
+ * and the cells are adjacent so that it can.
+ *
+ * AND THE TARGET'S POSITION IS USED ONLY IF IT IS STILL THERE. Four
+ * conditions have to hold: this marble's mode is $21, the target is
+ * live, the two share a region, and the target's own mode is 0, 1 or 5.
+ * Any one failing falls back to the path pointer at +$6E, whose first
+ * two bytes are tile coordinates: each is shifted left nineteen, which
+ * is the tile size in 16.16, and offset half a tile to its center.
+ *
+ * THE DISTANCE IS AN OCTAGON. $18386 takes the larger of the two
+ * magnitudes plus three eighths of the smaller, each already shifted
+ * right twelve, which approximates a circle closely enough to steer by
+ * and costs two shifts and a multiply. Both halves are word arithmetic
+ * and the comparison between them is UNSIGNED.
+ *
+ * THE DIVIDE IS A `divs.w` AND THE OVERFLOW MATTERS. The divisor is
+ * the octagonal distance, itself the larger magnitude shifted right
+ * twelve, so for any position the game can hold the quotient is
+ * bounded by 4096 and fits the word. It stops fitting once a delta
+ * passes $10000000: the magnitude's shift overflows the word it is
+ * kept in, the distance comes back small and signed, and the 68010
+ * leaves the dividend's own low half in the register instead of a
+ * quotient. diff_182ba stages exactly that, which is why this uses
+ * divs_w and not a C divide: the two differ only there, and only a
+ * vector out of the game's range tells them apart.
+ *
+ * MODE $24 REPLACES THE STEP RATHER THAN SCALING IT. $183EA computes
+ * $1F less the drag, floors it at zero, and rebuilds both components
+ * from the step's own high bits: a marble with a drag of $1F or more
+ * stops moving.
+ *
+ * ONE LINE HERE IS UNCHECKED AND CANNOT BE CHECKED. Breaking the
+ * magnitude comparison from `>` to `>=` changes nothing, the two
+ * octagon arms being the same expression when the magnitudes are
+ * equal, so the ROM's `bls` and a `blo` are indistinguishable. It is
+ * written the way the instruction reads and claimed as checked by
+ * nothing. diff_182ba's head comment says so from the other side,
+ * which is where a teeth run found it. */
+void sis_roll_steer(struct sis_marble_rec *rec)
+{
+    sis_rom_15db6((int32_t)SIS_OFF(rec));
+
+    if (rec->support_state == 2u) {
+        int32_t z = (int32_t)rec->vel_z.all - 0x6000;
+
+        if (z < -0x50000)
+            z = -0x50000;
+        rec->vel_z.all = (uint32_t)z;
+    } else {
+        const struct sis_marble_rec *tab = SIS_AS_CONST(
+            struct sis_marble_rec,
+            rd_be32(SIS_AT(SIS_EXTAB_T1_ADDR
+                           + (uint32_t)((int32_t)rec->target * 4))));
+        const uint8_t tmode = tab->mode;
+        int32_t dx;
+        int32_t dy;
+        uint16_t mx;
+        uint16_t my;
+        uint16_t dist;
+        int16_t ux;
+        int16_t uy;
+        int16_t speed;
+        int32_t stepx;
+        int32_t stepy;
+
+        if (rec->mode == 0x21u && tab->status == 1u
+            && rec->region == tab->region
+            && (tmode == 0u || tmode == 1u || tmode == 5u)) {
+            dx = (int32_t)tab->pos_x.all - (int32_t)rec->pos_x.all;
+            dy = (int32_t)tab->pos_y.all - (int32_t)rec->pos_y.all;
+        } else {
+            const uint8_t *path = SIS_AT(rec->path);
+
+            /* $1833C: nineteen is one tile in 16.16, and $40000 is
+             * half of one. */
+            dx = ((int32_t)(int8_t)path[0] << 19)
+                 - (int32_t)rec->pos_x.all + 0x40000;
+            dy = ((int32_t)(int8_t)path[1] << 19)
+                 - (int32_t)rec->pos_y.all + 0x40000;
+        }
+
+        mx = (uint16_t)((dx < 0 ? -dx : dx) >> 12);
+        my = (uint16_t)((dy < 0 ? -dy : dy) >> 12);
+        /* $18384's `bls` is unsigned, and the equal case takes the
+         * second arm. */
+        if (mx > my)
+            dist = (uint16_t)(mx + 3u * (uint16_t)(my >> 3));
+        else
+            dist = (uint16_t)(my + 3u * (uint16_t)(mx >> 3));
+
+        if (dist == 0u) {
+            ux = 0;
+            uy = 0;
+        } else {
+            ux = divs_w(dx, (int16_t)dist);
+            uy = divs_w(dy, (int16_t)dist);
+        }
+
+        /* $183B6, unsigned again: only a distance under $40. */
+        if (dist < 0x40u)
+            rec->speed.all = 0x10000;
+
+        speed = (int16_t)((int32_t)rec->speed.all >> 8);
+        stepx = (muls_w(speed, ux) >> 4) - (int32_t)rec->vel_x.all;
+        stepx >>= 5;
+        stepy = (muls_w(speed, uy) >> 4) - (int32_t)rec->vel_y.all;
+        stepy >>= 5;
+
+        if (rec->mode == 0x24u) {
+            int16_t left = (int16_t)(0x1F - (int16_t)(int8_t)rec->drag);
+
+            if (left < 0)
+                left = 0;
+            stepx = muls_w((int16_t)(stepx >> 8), left) << 3;
+            stepy = muls_w((int16_t)(stepy >> 8), left) << 3;
+        }
+
+        rec->vel_x.all += (uint32_t)stepx;
+        rec->vel_y.all += (uint32_t)stepy;
+    }
+
+    sis_speed_step((struct sis_player_rec *)(void *)rec);
+}

@@ -44,4 +44,9 @@ void sis_roll_chase(struct sis_player_rec *rec);
  * before anything happens at all. */
 void sis_roll_accel(struct sis_player_rec *rec);
 
+/* $182BA. One record long, and the only call site is $15984 in
+ * $158F6's tail, which passes a marble record. */
+struct sis_marble_rec;
+void sis_roll_steer(struct sis_marble_rec *rec);
+
 #endif /* SISYPHUS_SPEED_H */

@@ -14,6 +14,7 @@
 #include "marble.h"
 #include "sight.h"   /* sis_gate, stubbed for $158F6 */
 #include "anim.h"    /* sis_anim_step, stubbed with it */
+#include "speed.h"   /* sis_roll_steer, stubbed with them */
 #include "membus.h"
 #include "memmap.h"
 #include "mobrec.h"
@@ -140,7 +141,11 @@ static void disp_note(int tag, int32_t rec)
 
 void sis_rom_160d4(int32_t rec) { disp_note(D_RETARGET, rec); }
 void sis_rom_253bc(int32_t rec) { disp_note(D_HEAD, rec); }
-void sis_rom_182ba(int32_t rec) { disp_note(D_MOVER, rec); }
+/* cppcheck-suppress constParameterPointer */
+void sis_roll_steer(struct sis_marble_rec *rec)
+{
+    disp_note(D_MOVER, (int32_t)SIS_OFF(rec));
+}
 void sis_rom_121b8(int32_t rec) { disp_note(D_SHELL, rec); }
 
 /* cppcheck-suppress constParameterPointer */

@@ -97,17 +97,21 @@ import "mach" as h;
 let m = open_lenient("marblemadness", "build/romset-mod");
 m.load_elf("build/rom3.elf");
 
-// THE THREE CALLEES THAT ARE PORTS. $25FC2, $1B9CC and $1281C are all
-// substituted, so sis_marble_dispatch calls them directly and their ROM
-// entries are never reached: the order leg at the foot of this file
-// would see the status-2 chain as NO calls at all without these. The
-// four that remain are ROM still and are stopped at by address.
+// THE FOUR CALLEES THAT ARE PORTS. $25FC2, $1B9CC, $1281C and $182BA
+// are all substituted, so sis_marble_dispatch calls them directly and
+// their ROM entries are never reached: the order leg at the foot of
+// this file would see the status-2 chain as NO calls at all without
+// these, and the mover would go missing from the tail of three. The
+// three that remain are ROM still and are stopped at by address.
 let SYM_RSTEP = m.address(0, "sis_anim_step");
 let SYM_TRACK = m.address(0, "sis_screen_track");
 let SYM_GATE = m.address(0, "sis_gate");
-if SYM_RSTEP == () || SYM_TRACK == () || SYM_GATE == () {
-    throw "158f6: sis_anim_step, sis_screen_track or sis_gate did not " +
-        "resolve, so the status-2 chain would read as no calls at all";
+let SYM_MOVER = m.address(0, "sis_roll_steer");
+if SYM_RSTEP == () || SYM_TRACK == () || SYM_GATE == ()
+   || SYM_MOVER == () {
+    throw "158f6: sis_anim_step, sis_screen_track, sis_gate or " +
+        "sis_roll_steer did not resolve, so a chain would read as no " +
+        "calls at all";
 }
 
 // The five ROM entries and the three symbols, as one table the order
@@ -116,7 +120,7 @@ if SYM_RSTEP == () || SYM_TRACK == () || SYM_GATE == () {
 let CALLEES = [
     #{ "at": 0x160D4, "tag": "retarget" },
     #{ "at": 0x253BC, "tag": "head" },
-    #{ "at": 0x182BA, "tag": "mover" },
+    #{ "at": SYM_MOVER, "tag": "mover" },
     #{ "at": 0x121B8, "tag": "shell" },
     #{ "at": SYM_RSTEP, "tag": "rstep" },
     #{ "at": SYM_TRACK, "tag": "trail" },

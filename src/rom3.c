@@ -879,6 +879,14 @@ __attribute__((section(".rom3_shim"))) void rom3_28db8(int32_t frames)
     sis_frame_hold(frames);
 }
 
+/* $182BA: one record long at $4(SP). */
+void rom3_182ba(int32_t rec);
+
+__attribute__((section(".rom3_shim"))) void rom3_182ba(int32_t rec)
+{
+    sis_roll_steer(SIS_AS(struct sis_marble_rec, rec));
+}
+
 /* $11FF8: one long at $4(SP), of which the routine reads the last
  * byte. */
 void rom3_11ff8(int32_t inserted);

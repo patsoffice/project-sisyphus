@@ -19,6 +19,7 @@
 #include "score.h"  /* sis_award, the sequence the players arm runs */
 #include "sight.h"  /* sis_gate, $158F6's third tail call */
 #include "anim.h"   /* sis_anim_step, its status-2 head */
+#include "speed.h"  /* sis_roll_steer, $15984 in its tail */
 
 /* A spawn entry, eight bytes, as sis_marbspawn's per-level lists hold
  * them. $FF in the first byte ends a list. */
@@ -332,6 +333,6 @@ void sis_marble_dispatch(struct sis_marble_rec *rec)
     }
 
     sis_rom_253bc((int32_t)SIS_OFF(rec));
-    sis_rom_182ba((int32_t)SIS_OFF(rec));
+    sis_roll_steer(rec);
     sis_rom_121b8((int32_t)SIS_OFF(rec));
 }
