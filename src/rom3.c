@@ -37,6 +37,7 @@
 #include "heightfield.h"
 #include "proximity.h"
 #include "region.h"
+#include "tilt.h"
 #include "roll.h"
 #include "setup.h"
 #include "sight.h"
@@ -729,6 +730,15 @@ __attribute__((section(".rom3_shim"))) void rom3_160ae(
     struct sis_marble_rec *rec, int16_t idx)
 {
     sis_path_step(rec, idx);
+}
+
+/* $1706C, the slope push: one record, no answer. */
+void rom3_1706c(struct sis_player_rec *rec);
+
+__attribute__((section(".rom3_shim")))
+void rom3_1706c(struct sis_player_rec *rec)
+{
+    sis_tilt_apply(rec);
 }
 
 /* $1BBAA, the region mark: no arguments, no answer. */

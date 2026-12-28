@@ -216,6 +216,12 @@ let rows = [
         "from": 370, "args": [],
     },
     #{
+        // $1706C, the slope push. One argument, a slot record: the
+        // first player's, which is where the caller's own record is.
+        "name": "1706C", "at": 0x1706C, "shim": "rom3_1706c",
+        "from": 370, "args": [0x400018],
+    },
+    #{
         // $1BBAA, the region mark. Planted from the stock set's own
         // snapshot, where the latch and the roll are whatever the boot
         // left: both runs see the same ones, so the pair costs whichever

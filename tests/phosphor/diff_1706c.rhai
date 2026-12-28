@@ -1,7 +1,15 @@
 // diff_1706c.rhai - ROM-vs-C differential for the $1706C slope
-// tilt, ported as sis_tilt. Stages the display block and a
-// slot's velocity pair, calls the entry, then asserts both
+// push, ported as sis_tilt_apply. Stages the display block and
+// a slot's velocity pair, calls the entry, then asserts both
 // velocity longs. Throws on mismatch.
+//
+// THREE ANSWERS, NOT TWO. Every case runs on the stock set and
+// on the patched one, and both are checked against `model`
+// below, which recomputes the whole thing in Rhai and reads the
+// order table live from the board. The two legs are then
+// compared to each other as well, so a case the model happens
+// to get wrong the same way twice still has to agree across the
+// two images.
 //
 // Usage:
 //   phosphor-script run tests/phosphor/diff_1706c.rhai \
@@ -180,128 +188,216 @@ fn check(m, label, d, vx, vy) {
     [gx, gy]
 }
 
-h::arm_trap(m);
-
-// T0: everything clear, so nothing is added and the velocities
-// come back as staged.
-let r = check(m, "1706c-inert", [0,0,0,0,0, 0,0,0,0, 0,0],
-              0x1234, 0x5678);
-if r[0] != 0x1234 || r[1] != 0x5678 {
-    throw "an all-clear block still moved the velocity";
-}
-
-// T1: each of the four edge flags on its own, so the four
-// magnitude-to-axis pairings are separated. A positive height is
-// required, and the index must be under 4.
-// The index gate differs per flag and the four gates CONFLICT:
-// flag 0 wants f9f under 4 while flag 2 wants 7-f9f under 4, so
-// no single pair of sub-tiles opens all four. Each probe carries
-// the sub-tiles its own gate needs.
-//   [f9f, fa1] for flags +$02, +$04, +$06, +$08
-let subs = [[1, 1], [1, 5], [5, 1], [1, 1]];
-let moved = 0;
-let vectors = 1;
-for i in 0..4 {
-    let d = [0,0,0,0,0, 0,0,0,0, subs[i][0], subs[i][1]];
-    d[1 + i] = 1;
-    d[5 + i] = 0x40;
-    let s = check(m, "1706c-edge" + i, d, 0, 0);
-    if s[0] == 0 && s[1] == 0 {
-        throw "edge flag " + i + " added nothing";
+fn leg(ported) {
+    let mm = open_lenient("marblemadness", if ported {
+        "build/romset-mod"
+    } else {
+        "build/romset-stock"
+    });
+    if ported {
+        mm.load_elf("build/rom3.elf");
     }
-    // Each edge flag touches exactly one axis.
-    if s[0] != 0 && s[1] != 0 {
-        throw "edge flag " + i + " moved both axes";
+    mm
+}
+
+// ONE LEG'S WHOLE TABLE. `check` throws on any disagreement with
+// the model, so a leg that returns at all has already agreed with
+// it case for case; what comes back is the answers themselves, for
+// the comparison between the two images.
+fn run_leg(m) {
+    h::arm_trap(m);
+    let out = [];
+
+    // T0: everything clear, so nothing is added and the velocities
+    // come back as staged.
+    let r = check(m, "1706c-inert", [0,0,0,0,0, 0,0,0,0, 0,0],
+                  0x1234, 0x5678);
+    if r[0] != 0x1234 || r[1] != 0x5678 {
+        throw "an all-clear block still moved the velocity";
     }
-    moved += 1;
-    vectors += 1;
-}
+    out.push(r);
 
-// T2: each mask bit on its own, which must move BOTH axes.
-// Each mask bit needs BOTH of its indices under 4, which again
-// means different sub-tiles per bit.
-let msubs = [[1, 5], [5, 5], [5, 1], [1, 1]];
-for i in 0..4 {
-    let d = [1 << i, 0,0,0,0, 0,0,0,0, msubs[i][0], msubs[i][1]];
-    d[5 + i] = 0x40;
-    let s = check(m, "1706c-mask" + i, d, 0, 0);
-    if s[0] == 0 || s[1] == 0 {
-        throw "mask bit " + i + " did not move both axes: " + s;
-    }
-    vectors += 1;
-}
-
-// T3: the three gates on each condition, one at a time, using
-// the +$02 flag as the witness.
-check(m, "1706c-flag0", [0,0,0,0,0, 0x40,0,0,0, 1,1], 0, 0);
-check(m, "1706c-flag3", [0,3,0,0,0, 0x40,0,0,0, 1,1], 0, 0);
-check(m, "1706c-flag2", [0,2,0,0,0, 0x40,0,0,0, 1,1], 0, 0);
-check(m, "1706c-idx4", [0,1,0,0,0, 0x40,0,0,0, 4,1], 0, 0);
-check(m, "1706c-idx3", [0,1,0,0,0, 0x40,0,0,0, 3,1], 0, 0);
-check(m, "1706c-h0", [0,1,0,0,0, 0,0,0,0, 1,1], 0, 0);
-check(m, "1706c-hneg", [0,1,0,0,0, 0xFFFF,0,0,0, 1,1], 0, 0);
-vectors += 7;
-
-// T4: sub-tiles over 7, which index past the eight-entry table.
-// The model reads the same live address, so this pins that the
-// entry does not mask.
-// $88 and up is where the byte wrap turns the complement
-// positive again: 7 - $88 is -129, which sub.b leaves as $7F,
-// so the index becomes +127 and the "under 4" gate SHUTS where
-// a 32-bit subtraction would have left it open.
-for probe in [[8, 0], [0, 8], [0x0F, 0x0F], [0x7F, 0x7F],
-              [0x88, 0], [0, 0x88], [0xFF, 0xFF], [0x80, 0x80]] {
-    let d = [0x0F, 1,1,1,1, 0x40,0x40,0x40,0x40, probe[0], probe[1]];
-    check(m, "1706c-wide" + probe[0] + "x" + probe[1], d, 0, 0);
-    vectors += 1;
-}
-
-// T5: negative velocities and a magnitude that carries into the
-// high word.
-check(m, "1706c-neg", [0x0F, 1,1,1,1, 0x40,0x40,0x40,0x40, 0,0],
-      0xFFFF0000, 0x80000000);
-check(m, "1706c-carry", [0x0F, 1,1,1,1, 0x40,0x40,0x40,0x40, 0,0],
-      0x7FFFFFFF, 0x7FFFFFFF);
-vectors += 2;
-
-// T6: an LCG sweep over the whole block, so every combination of
-// flags, heights and sub-tiles gets exercised rather than only
-// the ones chosen above.
-let seed = 0x1706C;
-let xs = [];
-for v in 0..180 {
-    let d = [];
-    for i in 0..11 {
-        seed = (seed * 1103515245 + 12345) & 0x7FFFFFFF;
-        if i == 0 {
-            d.push((seed >> 13) & 0xFF);
-        } else if i <= 4 {
-            // Flags drawn from both sides of the signed line, so
-            // the sweep keeps hitting the $80-and-up cases the
-            // gate treats as negative and therefore under 3.
-            let pool = [0, 1, 2, 3, 4, 0x7F, 0x80, 0x81, 0x82, 0xFF];
-            d.push(pool[(seed >> 13) % 10]);
-        } else if i <= 8 {
-            d.push((seed >> 11) & 0xFFFF);
-        } else {
-            // Sub-tiles over the whole byte range, not just the
-            // 0-to-7 the game produces, so the signed index and
-            // the sub.b complement wrap are both swept.
-            d.push((seed >> 13) & 0xFF);
+    // T1: each of the four edge flags on its own, so the four
+    // magnitude-to-axis pairings are separated. A positive height is
+    // required, and the index must be under 4.
+    // The index gate differs per flag and the four gates CONFLICT:
+    // flag 0 wants f9f under 4 while flag 2 wants 7-f9f under 4, so
+    // no single pair of sub-tiles opens all four. Each probe carries
+    // the sub-tiles its own gate needs.
+    //   [f9f, fa1] for flags +$02, +$04, +$06, +$08
+    let subs = [[1, 1], [1, 5], [5, 1], [1, 1]];
+    let moved = 0;
+    let vectors = 1;
+        let out = [];
+    for i in 0..4 {
+        let d = [0,0,0,0,0, 0,0,0,0, subs[i][0], subs[i][1]];
+        d[1 + i] = 1;
+        d[5 + i] = 0x40;
+        let s = check(m, "1706c-edge" + i, d, 0, 0);
+        if s[0] == 0 && s[1] == 0 {
+            throw "edge flag " + i + " added nothing";
         }
+        // Each edge flag touches exactly one axis.
+        if s[0] != 0 && s[1] != 0 {
+            throw "edge flag " + i + " moved both axes";
+        }
+        out.push(s);
+        moved += 1;
+        vectors += 1;
     }
-    seed = (seed * 1103515245 + 12345) & 0x7FFFFFFF;
-    let vx = (seed >> 7) & 0xFFFFFF;
-    seed = (seed * 1103515245 + 12345) & 0x7FFFFFFF;
-    let vy = (seed >> 7) & 0xFFFFFF;
-    let s = check(m, "1706c-lcg" + v, d, vx, vy);
-    if s[0] != vx && !xs.contains(v) { xs.push(v); }
-    vectors += 1;
-}
-if xs.len() < 30 {
-    throw "only " + xs.len() +
-        " of the sweep vectors moved the x velocity, too few";
+
+    // T2: each mask bit on its own, which must move BOTH axes.
+    // Each mask bit needs BOTH of its indices under 4, which again
+    // means different sub-tiles per bit.
+    let msubs = [[1, 5], [5, 5], [5, 1], [1, 1]];
+    for i in 0..4 {
+        let d = [1 << i, 0,0,0,0, 0,0,0,0, msubs[i][0], msubs[i][1]];
+        d[5 + i] = 0x40;
+        let s = check(m, "1706c-mask" + i, d, 0, 0);
+        if s[0] == 0 || s[1] == 0 {
+            throw "mask bit " + i + " did not move both axes: " + s;
+        }
+        out.push(s);
+        vectors += 1;
+    }
+
+    // T2b: EACH CORNER'S HEIGHT AT EXACTLY ZERO, which T2 above
+    // cannot reach: it stages $40 in every height it turns on, and
+    // the LCG sweep draws heights over the whole word, so a height
+    // of 0 under a set mask bit comes up about once in 65536. The
+    // gate is `tst.w` with `ble`, so zero must add nothing, and
+    // without these four a corner arm reading it as `>= 0` passes
+    // every other case in this file.
+    for i in 0..4 {
+        let d = [1 << i, 0,0,0,0, 0,0,0,0, msubs[i][0], msubs[i][1]];
+        let s = check(m, "1706c-corner0-" + i, d, 0x1111, 0x2222);
+        if s[0] != 0x1111 || s[1] != 0x2222 {
+            throw "corner " + i + " moved a velocity on a zero height";
+        }
+        out.push(s);
+        vectors += 1;
+    }
+
+    // T2c: and the same four one short of zero, so the pair
+    // separates "zero is shut" from "the whole arm is shut".
+    for i in 0..4 {
+        let d = [1 << i, 0,0,0,0, 0,0,0,0, msubs[i][0], msubs[i][1]];
+        d[5 + i] = 1;
+        let s = check(m, "1706c-corner1-" + i, d, 0x1111, 0x2222);
+        if s[0] == 0x1111 && s[1] == 0x2222 {
+            throw "corner " + i + " added nothing at a height of 1";
+        }
+        out.push(s);
+        vectors += 1;
+    }
+
+    // T3: the three gates on each condition, one at a time, using
+    // the +$02 flag as the witness.
+    out.push(check(m, "1706c-flag0", [0,0,0,0,0, 0x40,0,0,0, 1,1], 0, 0));
+    out.push(check(m, "1706c-flag3", [0,3,0,0,0, 0x40,0,0,0, 1,1], 0, 0));
+    out.push(check(m, "1706c-flag2", [0,2,0,0,0, 0x40,0,0,0, 1,1], 0, 0));
+    out.push(check(m, "1706c-idx4", [0,1,0,0,0, 0x40,0,0,0, 4,1], 0, 0));
+    out.push(check(m, "1706c-idx3", [0,1,0,0,0, 0x40,0,0,0, 3,1], 0, 0));
+    out.push(check(m, "1706c-h0", [0,1,0,0,0, 0,0,0,0, 1,1], 0, 0));
+    out.push(check(m, "1706c-hneg", [0,1,0,0,0, 0xFFFF,0,0,0, 1,1], 0, 0));
+    vectors += 7;
+
+    // T4: sub-tiles over 7, which index past the eight-entry table.
+    // The model reads the same live address, so this pins that the
+    // entry does not mask.
+    // $88 and up is where the byte wrap turns the complement
+    // positive again: 7 - $88 is -129, which sub.b leaves as $7F,
+    // so the index becomes +127 and the "under 4" gate SHUTS where
+    // a 32-bit subtraction would have left it open.
+    for probe in [[8, 0], [0, 8], [0x0F, 0x0F], [0x7F, 0x7F],
+                  [0x88, 0], [0, 0x88], [0xFF, 0xFF], [0x80, 0x80]] {
+        let d = [0x0F, 1,1,1,1, 0x40,0x40,0x40,0x40, probe[0], probe[1]];
+        out.push(check(m, "1706c-wide" + probe[0] + "x" +
+                       probe[1], d, 0, 0));
+        vectors += 1;
+    }
+
+    // T5: negative velocities and a magnitude that carries into the
+    // high word.
+    out.push(check(m, "1706c-neg",
+                   [0x0F, 1,1,1,1, 0x40,0x40,0x40,0x40, 0,0],
+                   0xFFFF0000, 0x80000000));
+    out.push(check(m, "1706c-carry",
+                   [0x0F, 1,1,1,1, 0x40,0x40,0x40,0x40, 0,0],
+                   0x7FFFFFFF, 0x7FFFFFFF));
+    vectors += 2;
+
+    // T6: an LCG sweep over the whole block, so every combination of
+    // flags, heights and sub-tiles gets exercised rather than only
+    // the ones chosen above.
+    let seed = 0x1706C;
+    let xs = [];
+    for v in 0..180 {
+        let d = [];
+        for i in 0..11 {
+            seed = (seed * 1103515245 + 12345) & 0x7FFFFFFF;
+            if i == 0 {
+                d.push((seed >> 13) & 0xFF);
+            } else if i <= 4 {
+                // Flags drawn from both sides of the signed line, so
+                // the sweep keeps hitting the $80-and-up cases the
+                // gate treats as negative and therefore under 3.
+                let pool = [0, 1, 2, 3, 4, 0x7F, 0x80, 0x81, 0x82, 0xFF];
+                d.push(pool[(seed >> 13) % 10]);
+            } else if i <= 8 {
+                d.push((seed >> 11) & 0xFFFF);
+            } else {
+                // Sub-tiles over the whole byte range, not just the
+                // 0-to-7 the game produces, so the signed index and
+                // the sub.b complement wrap are both swept.
+                d.push((seed >> 13) & 0xFF);
+            }
+        }
+        seed = (seed * 1103515245 + 12345) & 0x7FFFFFFF;
+        let vx = (seed >> 7) & 0xFFFFFF;
+        seed = (seed * 1103515245 + 12345) & 0x7FFFFFFF;
+        let vy = (seed >> 7) & 0xFFFFFF;
+        let s = check(m, "1706c-lcg" + v, d, vx, vy);
+        if s[0] != vx && !xs.contains(v) { xs.push(v); }
+        out.push(s);
+        vectors += 1;
+    }
+    if xs.len() < 30 {
+        throw "only " + xs.len() +
+            " of the sweep vectors moved the x velocity, too few";
+    }
+
+    out
 }
 
-print("1706c ok: " + vectors + " vectors, " + xs.len() +
-      " of the sweep moved x");
+let legs = [];
+for pass in 0..2 {
+    legs.push(run_leg(leg(pass == 1)));
+}
+
+if legs[0].len() != legs[1].len() {
+    throw "the two legs ran different numbers of cases";
+}
+for i in 0..legs[0].len() {
+    if legs[0][i] != legs[1][i] {
+        throw "case " + i + ": rom " + legs[0][i] + " vs ported " +
+            legs[1][i];
+    }
+}
+
+// AND THE ANSWERS MUST NOT ALL BE THE SAME ONE. A table in which
+// every case came back with the staged velocity untouched would
+// agree across both legs and with the model while proving that
+// nothing was ever added.
+let distinct = [];
+for r in legs[0] {
+    let k = r[0].to_string() + "/" + r[1].to_string();
+    if !distinct.contains(k) { distinct.push(k); }
+}
+if distinct.len() < 20 {
+    throw "only " + distinct.len() + " distinct answers across " +
+        legs[0].len() + " cases, so the table separates too little";
+}
+
+print("diff_1706c: " + legs[0].len() + " cases on two legs, " +
+      distinct.len() + " distinct answers");

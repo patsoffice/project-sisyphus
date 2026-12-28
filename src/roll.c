@@ -30,6 +30,7 @@
 #include "recmap.h"
 #include "romcall.h"
 #include "score.h"
+#include "tilt.h"
 #include "screenpos.h"  /* sis_screen_track, the primary-slot arm */
 #include "sight.h"
 
@@ -327,7 +328,7 @@ void sis_roll_frame(struct sis_player_rec *rec)
     if (primary != 0u && rec->mode != 0x01u && rec->mode != 0x05u)
         sis_orient(rec);
     sis_gate(rec);
-    sis_rom_1706c((int32_t)SIS_OFF(rec));
+    sis_tilt_apply(rec);
     if (rec->support_state != 0u)
         return;
 

@@ -2710,83 +2710,28 @@ fn routines(AT, LEN) {
     // script_src - exactly what sub-op 0 installs - and the teeth
     // test confirms they come back as $1DE9E, $1DA22 and $1DA3A.
     // diff_12f44 still runs the routine directly.
-    #{
-        // $1706C, THE SLOPE TILT: one stack argument, the slot, and
-        // eight gated additions into its two velocity longs. Four slope
-        // magnitudes come out of sis_tilttab, indexed by the two
-        // sub-tile bytes and by each one's complement against 7; four
-        // edge flags and four mask bits each decide whether one goes in,
-        // and each gate also wants its index under 4 and its height word
-        // strictly positive.
-        //
-        // EVERYTHING IT READS IS IN ONE BLOCK, which is what makes this
-        // row cheap where $1A7A8's was impossible: the support words carry
-        // the flags, the mask, both sub-tiles and all four heights, so
-        // the whole decision is witnessable at fixed addresses. The
-        // table is ROM and cannot move, so it is not an input.
-        //
-        // NINE ENTRIES RATHER THAN ONE SPAN, because `inputs` packs each
-        // one into a single integer through `rd` - the block's whole
-        // $3E bytes overflow the multiply, which is how this was found -
-        // and because naming the cells says which of them the routine
-        // actually reads. The $3C bytes between +$11 and +$34 are other
-        // routines' business.
-        //
-        // THE SLOT IS BOTH SIDES. It arrives as the argument, the
-        // routine reads the velocity pair at +$00 and +$04 and writes
-        // the same two longs back, so `before` has to carry them or a
-        // wrong result and a right result on a differently-phased input
-        // read identically - $28C38's lesson, and $1C014's.
-        //
-        // ENTERED 11 TIMES FROM FRAME 378 in attract, and also by the
-        // gameplay movie from frame 179. Attract is enough, so the row
-        // stays on it.
-        //
-        // AND THE WINDOW IS UNIFORM, which is the honest size of this
-        // row. Every call reads the mask, all four flags and all four
-        // heights as ZERO, so every one of the eight gates shuts and
-        // the velocities come back untouched - 705 cycles on the ROM,
-        // the same on every call. Three breaks, one caught:
-        //   first gate forced open            60 of 60
-        //   the two sub-tile offsets swapped  passes
-        //   the table index masked to 0..3    passes
-        // The last two pass because nothing downstream of them fires:
-        // the magnitudes are computed and then added by no gate. What
-        // this row holds is the redirect's liveness, the slot
-        // pass-through, and the all-shut outcome; the pairings and the
-        // gates themselves rest on diff_1706c.rhai and the host
-        // vectors, which DO catch the masked index - "tlt wrapc3" and
-        // "tlt wrapc4" both fail on it.
-        //
-        // THE SUB-TILES ARE 2 AND 2 HERE, so c3 and c4 are 5 and the
-        // reads land at $23D4A, PAST the five words, on every live
-        // call. The out-of-bounds read is not a corner case the
-        // fixture invented - it is what attract does.
-        "name": "1706C",
-        "control": 0x1706C,
-        "port": "sis_tilt",
-        "nargs": 1,
-        /* the mask byte, the four edge flags, the four height words as
-           two longs, and the two sub-tiles the indices come from */
-        "inputs": [[AT.sis_supmask, 1],
-                   [AT.sis_dir0, 1],
-                   [AT.sis_dir1, 1],
-                   [AT.sis_dir2, 1],
-                   [AT.sis_dir3, 1],
-                   [AT.sis_height0, 4],
-                   [AT.sis_height2, 4],
-                   [AT.sis_sub_x + 1, 1],
-                   [AT.sis_sub_y + 1, 1]],
-        /* the pair it adds into, which it must be seen to have found */
-        "before": [[0, 4, 0x00], [0, 4, 0x04]],
-        "outputs": [[0, 4, 0x00], [0, 4, 0x04]],
-        "after": [],
-        // First fire is frame 378, measured in attract.
-        "warmup": 370,
-        // No answer: $1722E rts after two moves to (A1), D0 left as the
-        // last ext.l's residue and read by nobody.
-        "answer": false
-    },
+    // $1706C'S ROW IS RETIRED, and the reason is the caller rather
+    // than the routine. sis_marble_roll is ours, so our build reaches
+    // sis_tilt_apply as an ordinary C call and the patched entry at
+    // $1706C is never executed: ab_sub reported 60 calls on the ROM
+    // leg and 0 on the substituted one and threw. There is no second
+    // call site to re-pair on; $1706C has exactly one.
+    //
+    // WHAT IT HELD IS WORTH KEEPING AS A FACT. Every live call in
+    // attract read the mask, all four flags and all four heights as
+    // ZERO, so all eight gates shut and the velocities came back
+    // untouched at 705 cycles, the same on every call. Two of its own
+    // three breaks already passed for that reason, and the row said so.
+    //
+    // THE SUB-TILES WERE 2 AND 2, so the complements were 5 and the
+    // reads landed at $23D4A, PAST the five words, on every live call:
+    // the out-of-bounds read is what attract does, not something a
+    // fixture invented. src/tilt.c records why the port reads the same
+    // way.
+    //
+    // WHAT COVERS IT NOW is diff_1706c.rhai, 213 cases on both images
+    // against an independent model, which caught 12 of 13 deliberate
+    // breaks, and the planted cost row in cycles_planted.rhai.
     #{
         // $12DAE, THE POINTER MATCHER: one stack argument, the caller's
         // drive record, and a 1/0 answer in D0. It writes NOTHING, so

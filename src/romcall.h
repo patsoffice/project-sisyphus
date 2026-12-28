@@ -146,10 +146,6 @@ static inline void sis_rom_160f6(int32_t rec, int32_t ground)
     SIS_ROM_FN(0x160F6u, void (*)(int32_t, int32_t))(rec, ground);
 }
 
-static inline void sis_rom_1706c(int32_t rec)
-{
-    SIS_ROM_FN(0x1706Cu, void (*)(int32_t))(rec);
-}
 
 /* $1B4, the BIOS high score insert, which $11AD8 calls once per entry.
  * It lands at $428E: for a rank under ten it packs the record's long
@@ -493,7 +489,6 @@ void sis_rom_2ffb8(int32_t bank);
 void sis_rom_12886(int32_t rec);
 void sis_rom_29cce(int32_t rec);
 void sis_rom_160f6(int32_t rec, int32_t ground);
-void sis_rom_1706c(int32_t rec);
 void sis_rom_2ff28(int32_t bank);
 void sis_rom_1a41e(void);
 void sis_rom_160d4(int32_t rec);
