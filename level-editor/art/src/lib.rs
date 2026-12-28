@@ -12,6 +12,8 @@
 //! format is then a branch in `load`: the level format does not change,
 //! `core` does not change, and nothing else learns a file extension.
 
+pub mod sign;
+
 use std::path::Path;
 
 use level_editor_core::decal::Art;
@@ -104,5 +106,22 @@ pub fn load_level(path: &Path) -> Result<level_editor_core::level::Level, String
     let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let beside = path.parent().unwrap_or(Path::new(".")).to_path_buf();
     level_editor_core::format::parse_with_art(&text, |source| load(&beside.join(source)))
+        .map_err(|e| format!("{}: {e}", path.display()))
+}
+
+/// Write art out as a PNG, for a generated sign.
+///
+/// RGBA STRAIGHT THROUGH, no palette and no color type guessing. The
+/// file this writes is read back by `load` and compared against the
+/// code that drew it, so anything clever here would only be something
+/// that check has to undo.
+pub fn save(art: &Art, path: &Path) -> Result<(), String> {
+    let file = std::fs::File::create(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let mut encoder = png::Encoder::new(std::io::BufWriter::new(file), art.width(), art.height());
+    encoder.set_color(png::ColorType::Rgba);
+    encoder.set_depth(png::BitDepth::Eight);
+    encoder
+        .write_header()
+        .and_then(|mut w| w.write_image_data(art.pixels()))
         .map_err(|e| format!("{}: {e}", path.display()))
 }

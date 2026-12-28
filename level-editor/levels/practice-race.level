@@ -89,6 +89,26 @@ respawn
 125 8 4
 127 8 4
 124 7 4
+# The GOAL sign on the finish strip. OURS, NOT ATARI'S: theirs was
+# drawn by hand into the tile bitmaps, already sheared, so there is no
+# glyph in the cartridge to take. The letterforms are cut by
+# level_editor_art::sign and art/goal.png is its output.
+#
+# Laid UNLIT so the lettering comes out as its pen's own value rather
+# than a shaded one. The hardware cycles that pen and sets it to the
+# winning marble's color at the end of a race, so the palette pass has
+# to find it as a single reserved entry; a shaded pen is a different
+# color on every facet and there is nothing left to reserve. Atari's
+# own band agrees from the other side: the letters measure 33 and the
+# box edge 24, two darks nobody spends two entries on unless one of
+# them is going to move.
+#
+# A half turn, because the strip runs up and to the right and the
+# origin cell holds the art's top right corner.
+# decal: <row> <col> <wide> <tall> <turns> lit|unlit <art>,
+# bottom of the stack first. Sizes are in cells.
+decal
+115 6 8 3 2 unlit art/goal.png
 cells
 0 . . . . . . . . . . . . . . . . . . . . . .
 1 . . . . . . . . . . . . . . . . . . . . .

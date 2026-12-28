@@ -8,6 +8,7 @@
 
 use std::path::PathBuf;
 
+use level_editor_core::decal::Art;
 use level_editor_core::format;
 use level_editor_core::lattice::{Cell, WORD_EAST, WORD_NORTH, WORD_SOUTH, WORD_WEST};
 use level_editor_core::level::{CellKind, Level, VOID};
@@ -23,7 +24,12 @@ fn practice() -> Level {
     .collect();
     let text = std::fs::read_to_string(&path)
         .unwrap_or_else(|e| panic!("reading {}: {e}", path.display()));
-    format::parse(&text).unwrap_or_else(|e| panic!("parsing {}: {e}", path.display()))
+    // A STUB LOADER, because this crate holds no decoder and these
+    // checks are about the height field. The art is checked where it
+    // can be read: `level-editor-art` loads this same level with its
+    // real signs, so the stub here hides nothing.
+    let art = |_: &str| Art::new(1, 1, vec![0, 0, 0, 0]);
+    format::parse_with_art(&text, art).unwrap_or_else(|e| panic!("parsing {}: {e}", path.display()))
 }
 
 #[test]
@@ -72,11 +78,29 @@ fn the_practice_race_still_holds_its_walls() {
 fn the_practice_race_survives_the_round_trip() {
     let level = practice();
     let text = format::write(&level);
-    let back = format::parse(&text).expect("parses what it wrote");
+    let art = |_: &str| Art::new(1, 1, vec![0, 0, 0, 0]);
+    let back = format::parse_with_art(&text, art).expect("parses what it wrote");
     assert_eq!(back.words(), level.words());
     // THE POINTS TOO, or the writer could drop the whole section and
     // only the height field would notice nothing was wrong.
     assert_eq!(back.respawns(), level.respawns());
+    // AND THE SIGNS, for the same reason. The art itself is a stub
+    // here; what this holds is that the placement survived.
+    let placed = |l: &Level| {
+        l.decals()
+            .iter()
+            .map(|d| {
+                (
+                    d.source().to_string(),
+                    d.origin(),
+                    d.span(),
+                    d.turns(),
+                    d.is_lit(),
+                )
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(placed(&back), placed(&level));
 }
 
 #[test]

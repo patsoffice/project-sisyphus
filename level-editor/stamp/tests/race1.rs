@@ -42,7 +42,11 @@ fn practice() -> Level {
     .collect();
     let text = std::fs::read_to_string(&path)
         .unwrap_or_else(|e| panic!("reading {}: {e}", path.display()));
-    format::parse(&text).unwrap_or_else(|e| panic!("parsing {}: {e}", path.display()))
+    // A STUB LOADER. These checks are about the stamps the height
+    // field needs, and a decal costs stamps only once the render is
+    // cut up, which is not what this file measures.
+    let art = |_: &str| level_editor_core::decal::Art::new(1, 1, vec![0, 0, 0, 0]);
+    format::parse_with_art(&text, art).unwrap_or_else(|e| panic!("parsing {}: {e}", path.display()))
 }
 
 #[test]
