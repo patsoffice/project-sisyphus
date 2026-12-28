@@ -121,7 +121,7 @@ pub struct Fit {
 /// offset rather than fitting one. A window wide enough to rescue a
 /// badly placed render would also hide the fact that it was badly
 /// placed.
-const WINDOW: isize = 12;
+const WINDOW: isize = 40;
 
 /// Slide `ours` over `reference` and keep the best agreement.
 ///
@@ -129,7 +129,20 @@ const WINDOW: isize = 12;
 /// what lets the resulting number mean something about scale, because
 /// a render at the wrong scale cannot be brought into line by sliding
 /// it, however far the search looks.
-pub fn fit(reference: &Silhouette, ours: &Silhouette) -> Option<Fit> {
+///
+/// Counts only reference rows in `[lo, hi)`.
+///
+/// ALIGN WHERE BOTH PICTURES SAY THE SAME THING. The reference is
+/// trimmed flat across its bottom and our walls run off the frame, so
+/// down there one picture has course and the other has nothing for
+/// reasons that are about cropping rather than about the course. Let
+/// that region vote and it drags the match tens of rows down.
+///
+/// Aligning on terrain alone would be the obvious alternative and
+/// does not work: the arcade's walls are striped in colored pens AND
+/// in dark gray, with (24,24,24) all through them, so no pen test
+/// separates a wall from shadowed ground.
+pub fn fit_rows(reference: &Silhouette, ours: &Silhouette, lo: usize, hi: usize) -> Option<Fit> {
     let (rx, ry) = reference.centroid()?;
     let (ox, oy) = ours.centroid()?;
     let (gx, gy) = ((rx - ox).round() as isize, (ry - oy).round() as isize);
@@ -137,7 +150,7 @@ pub fn fit(reference: &Silhouette, ours: &Silhouette) -> Option<Fit> {
     let mut best: Option<Fit> = None;
     for dy in gy - WINDOW..=gy + WINDOW {
         for dx in gx - WINDOW..=gx + WINDOW {
-            let f = score(reference, ours, dx, dy);
+            let f = score_rows(reference, ours, dx, dy, lo, hi);
             if best.as_ref().is_none_or(|b| f.iou > b.iou) {
                 best = Some(f);
             }
@@ -146,9 +159,27 @@ pub fn fit(reference: &Silhouette, ours: &Silhouette) -> Option<Fit> {
     best
 }
 
-fn score(reference: &Silhouette, ours: &Silhouette, dx: isize, dy: isize) -> Fit {
+/// Agreement of two silhouettes at one given offset.
+///
+/// Separate from `fit` so a comparison can be ALIGNED ON ONE PAIR OF
+/// MASKS AND SCORED ON ANOTHER. Alignment belongs on the terrain,
+/// which both pictures depict in full; the walls are cropped flat in
+/// the reference and run off the frame in ours, so letting them pull
+/// the centroid slid the match 50 rows down the course.
+pub fn score(reference: &Silhouette, ours: &Silhouette, dx: isize, dy: isize) -> Fit {
+    score_rows(reference, ours, dx, dy, 0, reference.height)
+}
+
+fn score_rows(
+    reference: &Silhouette,
+    ours: &Silhouette,
+    dx: isize,
+    dy: isize,
+    lo: usize,
+    hi: usize,
+) -> Fit {
     let (mut both, mut ref_only, mut our_only) = (0usize, 0usize, 0usize);
-    for y in 0..reference.height as isize {
+    for y in lo as isize..hi.min(reference.height) as isize {
         for x in 0..reference.width as isize {
             let r = reference.at(x, y);
             let o = ours.at(x - dx, y - dy);
@@ -249,9 +280,89 @@ pub fn overlay(reference: &Silhouette, ours: &Silhouette, at: &Fit) -> Vec<u8> {
     out
 }
 
+/// What the arcade drew where we drew a given shade.
+///
+/// THE SHADING FUNCTION, MEASURED RATHER THAN GUESSED. Our caster
+/// shades a facet continuously and Atari's art sits on about twenty
+/// grays, so somewhere a continuous value becomes a pen. Pairing the
+/// two pictures pixel by pixel over the course says what that mapping
+/// is, across a hundred thousand samples, without anybody deciding a
+/// palette by eye.
+///
+/// Read it two ways. A tight run of pens against each of our shades
+/// means our shading agrees with Atari's up to quantization, and the
+/// pens ARE the palette to quantize onto. A wide spread means it does
+/// not, and then the light direction or the ambient floor is wrong and
+/// no amount of quantizing will fix it.
+///
+/// TERRAIN ONLY, ON BOTH SIDES. Our walls are banded in two fixed pens
+/// and the arcade's are striped in yellows and oranges, so including
+/// them would pair a wall's pen against a terrain shade and invent a
+/// mapping. Ours is terrain where red equals green, which the banding
+/// never is; the reference's is terrain where the pen is a true gray.
+/// One of our shades, and the arcade's pens found there with their
+/// counts, most common first.
+pub type TransferRow = (u8, Vec<([u8; 3], usize)>);
+
+pub struct Transfer {
+    pub rows: Vec<TransferRow>,
+    pub paired: usize,
+}
+
+pub fn transfer(
+    reference: &[u8],
+    ours_rgb: &[u8],
+    ours_w: usize,
+    refs: &Silhouette,
+    ours: &Silhouette,
+    at: &Fit,
+) -> Transfer {
+    let mut tally: std::collections::BTreeMap<u8, std::collections::BTreeMap<[u8; 3], usize>> =
+        std::collections::BTreeMap::new();
+    let mut paired = 0usize;
+    for y in 0..refs.height as isize {
+        for x in 0..refs.width as isize {
+            if !refs.at(x, y) || !ours.at(x - at.dx, y - at.dy) {
+                continue;
+            }
+            let t = &reference[(y as usize * refs.width + x as usize) * 3..][..3];
+            if !(t[0] == t[1] && t[1] == t[2]) {
+                continue;
+            }
+            let (ox, oy) = ((x - at.dx) as usize, (y - at.dy) as usize);
+            let o = &ours_rgb[(oy * ours_w + ox) * 3..][..3];
+            if o[0] != o[1] {
+                continue;
+            }
+            *tally
+                .entry(o[0])
+                .or_default()
+                .entry([t[0], t[1], t[2]])
+                .or_insert(0) += 1;
+            paired += 1;
+        }
+    }
+
+    let rows = tally
+        .into_iter()
+        .map(|(shade, pens)| {
+            let mut v: Vec<_> = pens.into_iter().collect();
+            v.sort_by_key(|(_, n)| std::cmp::Reverse(*n));
+            (shade, v)
+        })
+        .collect();
+    Transfer { rows, paired }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Over every row, which is what these fixtures want: they are
+    /// all course and no crop.
+    fn fit(reference: &Silhouette, ours: &Silhouette) -> Option<Fit> {
+        fit_rows(reference, ours, 0, reference.height)
+    }
 
     /// A silhouette from a picture drawn as text, one char a pixel.
     /// `.` is background and anything else is ink.

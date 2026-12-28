@@ -68,6 +68,12 @@ struct ParityArgs {
     /// Fail unless the silhouettes agree at least this well.
     #[arg(long)]
     floor: Option<f64>,
+    /// Report what pen the arcade uses where we draw each shade.
+    /// Renders with one ray a pixel, since Atari's sixteen blend
+    /// across a facet's edge and would pair a shade we never chose
+    /// against a pen that belongs to the facet next door.
+    #[arg(long)]
+    transfer: bool,
     /// The render to compare, which must be large enough to hold the
     /// course at arcade scale.
     #[arg(long, default_value_t = 420)]
@@ -946,6 +952,14 @@ fn parity(args: &ParityArgs) -> Result<(), String> {
     options.cell_pixels = Some(ARCADE_CELL_PIXELS);
     // The silhouette is a shape, and a cast shadow is not part of it.
     options.shadows = false;
+    if args.transfer {
+        options.samples = 1;
+        // BUT THE SHADING IS, and Atari's render has cast shadows in
+        // it: Cerny's postmortem says so and the art shows them. With
+        // ours off, every facet the arcade shadowed would pair its
+        // dark pen against our lit shade and smear the mapping.
+        options.shadows = true;
+    }
     let image = raycast::render(&level, &options);
 
     let (rw, rh, reference) = read_png(&args.reference)?;
@@ -981,9 +995,20 @@ fn parity(args: &ParityArgs) -> Result<(), String> {
     println!("reference: {} px in {rw}x{rh}", refs.count());
     println!("ours:      {} px in {}x{}", ours.count(), ow, image.height);
 
-    let Some(at) = parity::fit(&refs, &ours) else {
+    // ALIGN ON THE UPPER THREE QUARTERS, SCORE THE WHOLE THING. Down
+    // at the bottom the reference is trimmed flat and our walls run
+    // off the frame, so one picture has course and the other has
+    // nothing for reasons about cropping rather than about the
+    // course. Letting that vote dragged the match 50 rows down.
+    let band = rh * 3 / 4;
+    let Some(upper) = parity::fit_rows(&refs, &ours, 0, band) else {
         return Err("one of the two pictures has no course in it".into());
     };
+    println!(
+        "aligned on rows 0..{band}: IoU {:.4} at dx {}, dy {}",
+        upper.iou, upper.dx, upper.dy
+    );
+    let at = parity::score(&refs, &ours, upper.dx, upper.dy);
     println!(
         "IoU {:.4} at dx {}, dy {}: both {}, reference only {}, ours only {}",
         at.iou, at.dx, at.dy, at.both, at.reference_only, at.ours_only
@@ -1000,6 +1025,24 @@ fn parity(args: &ParityArgs) -> Result<(), String> {
             .join(" ")
     );
     println!("worst band: {worst:.4}");
+
+    if args.transfer {
+        let t = parity::transfer(&reference, &image.pixels, ow, &refs, &ours, &at);
+        println!("transfer, over {} paired terrain pixels:", t.paired);
+        for (shade, pens) in &t.rows {
+            let total: usize = pens.iter().map(|(_, n)| n).sum();
+            let top: Vec<String> = pens
+                .iter()
+                .take(4)
+                .map(|(p, n)| format!("{}({})", p[0], n))
+                .collect();
+            println!(
+                "  ours {shade:>3}: {total:>6} px over {:>2} pens -> {}",
+                pens.len(),
+                top.join(" ")
+            );
+        }
+    }
 
     if let Some(path) = &args.overlay {
         let pixels = parity::overlay(&refs, &ours, &at);
