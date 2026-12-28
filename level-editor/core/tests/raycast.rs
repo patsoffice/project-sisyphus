@@ -257,20 +257,33 @@ fn the_rim_puts_terrain_where_a_solid_only_cast_drew_none() {
     // cells take: north and east, the pair along one square edge.
     with_rim.set_cell_heights(hole, [H, H, 0, 0]).unwrap();
 
-    let a = raycast::render(&plain, &small());
-    let b = raycast::render(&with_rim, &small());
+    // COUNT TERRAIN, NOT BRIGHTNESS. A hole in a plate is floored by
+    // the surrounding skirts, so the rim cell does not add lit area so
+    // much as turn wall into ground, and a threshold on brightness
+    // only tracks that while a wall happens to be dark. Once the
+    // walls moved onto the arcade's warm ramp a wall turned away from
+    // the light summed to 221 where the brown had summed to 66, and
+    // the two counts came out equal at 5254 with nothing wrong.
+    //
+    // Flat fills, so the two materials stay apart: terrain is neutral
+    // and a wall is not, but an outline is neutral on both.
+    let mut opts = small();
+    opts.pattern = false;
+    let a = raycast::render(&plain, &opts);
+    let b = raycast::render(&with_rim, &opts);
     assert_eq!(a.pixels.len(), b.pixels.len());
 
-    let lit = |img: &raycast::Image| {
+    let ground = |img: &raycast::Image| {
+        let background = &img.pixels[0..3];
         img.pixels
             .chunks(3)
-            .filter(|p| u32::from(p[0]) + u32::from(p[1]) + u32::from(p[2]) > 120)
+            .filter(|p| *p != background && p[0] == p[1] && p[1] == p[2])
             .count()
     };
-    let (before, after) = (lit(&a), lit(&b));
+    let (before, after) = (ground(&a), ground(&b));
     assert!(
         after > before,
-        "the rim cell drew nothing: {before} lit pixels before, {after} after"
+        "the rim cell drew nothing: {before} ground pixels before, {after} after"
     );
 }
 
@@ -464,5 +477,46 @@ fn a_shadow_leaves_a_face_brighter_than_one_turned_away() {
         "a shadowed face renders at {darkest}, at or under the {floor} \
          a face turned away from the light gets, so the two cannot be \
          told apart"
+    );
+}
+
+#[test]
+fn a_wall_shifts_hue_down_its_ramp_as_the_arcade_does() {
+    // THE BANDING CHANGES HUE, NOT JUST VALUE. The map's skirts run
+    // 255/238/0, 238/119/0 and 170/51/0: red falls by a sixth across
+    // the whole run while green falls to a fifth. One base color times
+    // the light cannot do that, because a multiply holds every ratio
+    // between the channels fixed, and the brown this replaces had
+    // green at 0.68 of red on its lit band and on its dark one alike.
+    //
+    // One ray a pixel and flat fills, so every wall pixel is a point
+    // on the ramp rather than a blend of one with the sky.
+    let mut opts = small();
+    opts.pattern = false;
+    opts.samples = 1;
+    let img = raycast::render(&built(), &opts);
+
+    let background = &img.pixels[0..3];
+    let walls: Vec<&[u8]> = img
+        .pixels
+        .chunks(3)
+        .filter(|p| *p != background && p[0] != p[1])
+        .collect();
+    assert!(
+        walls.len() > 200,
+        "only {} wall pixels to read a ramp off",
+        walls.len()
+    );
+
+    let lit = walls.iter().max_by_key(|p| p[0]).unwrap();
+    let away = walls.iter().min_by_key(|p| p[0]).unwrap();
+    let green = |p: &[u8]| f64::from(p[1]) / f64::from(p[0]).max(1.0);
+    assert!(
+        green(lit) - green(away) > 0.30,
+        "a wall's lit band holds green at {:.2} of red and its dark \
+         band at {:.2}, so the two differ only in value: {lit:?} \
+         against {away:?}",
+        green(lit),
+        green(away)
     );
 }

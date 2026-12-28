@@ -213,14 +213,14 @@ enum Face {
     Wall,
 }
 
-/// One triangle of terrain, with the color it was built with.
+/// One triangle of terrain. Its `face` is what its color comes from,
+/// so there is no color stored here to drift away from it.
 #[derive(Clone, Copy)]
 struct Tri {
     a: Vec3,
     ab: Vec3,
     ac: Vec3,
     normal: Vec3,
-    base: [f64; 3],
     face: Face,
 }
 
@@ -429,10 +429,48 @@ fn shade(
     let mark = if opts.pattern {
         pattern(tri.face, point, n)
     } else {
-        1.0
+        Mark::Face
     };
-    let k = lit * mark;
-    [tri.base[0] * k, tri.base[1] * k, tri.base[2] * k]
+    match mark {
+        // AN OUTLINE IS NEUTRAL WHATEVER IT IS RULED AROUND. The
+        // arcade's walls are warm and the lines between their bands
+        // are not: the map pairs yellow with a gray 70, orange with 33
+        // and dark orange with 24, and this puts those at 79, 37 and
+        // 24 without a wall pen in sight. Carrying the face's own
+        // color down into its outline instead would make a lit wall's
+        // line the orange one pen below it, which is the pen Atari
+        // reserves for a wall in shadow.
+        Mark::Outline => {
+            let k = lit * OUTLINE;
+            [k, k, k]
+        }
+        Mark::Face => sample(ramp(tri.face), lit),
+    }
+}
+
+/// The color a ramp carries at this share of full light.
+///
+/// Stops are in order and the ends clamp, so a face lit past the top
+/// stop or darker than the bottom one keeps that stop's color rather
+/// than running off into a pen the hardware has no entry for.
+fn sample(stops: &[(f64, [f64; 3])], lit: f64) -> [f64; 3] {
+    let mut prev = *stops.first().expect("a ramp has stops");
+    if lit <= prev.0 {
+        return prev.1;
+    }
+    for &(at, color) in &stops[1..] {
+        if lit < at {
+            let span = at - prev.0;
+            let t = if span > 0.0 {
+                ((lit - prev.0) / span).clamp(0.0, 1.0)
+            } else {
+                1.0
+            };
+            return [0, 1, 2].map(|i| prev.1[i] + (color[i] - prev.1[i]) * t);
+        }
+        prev = (at, color);
+    }
+    prev.1
 }
 
 /// Any two axes perpendicular to `forward`, for an index's own basis.
@@ -461,10 +499,43 @@ fn basis_for(forward: Vec3) -> (Vec3, Vec3) {
 /// arcade's lit faces are drawn in. The slight blue in it went too:
 /// the map's terrain pens are all neutral, 150 and 180 and 90 and 70
 /// with equal channels.
-const TOP: [f64; 3] = [1.0, 1.0, 1.0];
-/// Side walls. Warm, so a rim separates from the surface above it
-/// even where both face away from the light.
-const WALL: [f64; 3] = [0.62, 0.42, 0.26];
+///
+/// Two stops from black to white is the plain multiply this grew out
+/// of: sampled at `lit` it returns `lit` in all three channels.
+const TOP_RAMP: [(f64, [f64; 3]); 2] = [(0.0, [0.0; 3]), (1.0, [1.0; 3])];
+
+/// Side walls, on the arcade's own warm ramp.
+///
+/// A WALL'S BANDING CHANGES HUE, SO NO ONE COLOR TIMES THE LIGHT CAN
+/// DRAW IT. The map spends three pens on a skirt and they are not a
+/// value ramp: 255/238/0, 238/119/0 and 170/51/0. Red falls by a
+/// sixth across the whole run while green falls to a fifth, which is
+/// the shape of a fire ramp in a palette and not of anything a
+/// multiply can reach. The brown this replaces had a lit wall at
+/// 102/69/43 where the arcade has a saturated yellow, and scaling
+/// that brown to the dark end gave an olive where the arcade has
+/// orange.
+///
+/// Where the three stops sit comes from pairing our render against
+/// the map, which puts a wall turned away from the light on the dark
+/// orange, a wall in cast shadow on the orange, and a lit wall on the
+/// yellow. Under the default light those three states land at 0.20,
+/// 0.30 and 0.64 of full. A diagonal cut's wall falls between stops
+/// and gets a blend, which is what keeps the skirt continuous rather
+/// than quantizing it into three bands of its own.
+const WALL_RAMP: [(f64, [f64; 3]); 3] = [
+    (0.20, [0.667, 0.200, 0.000]),
+    (0.30, [0.933, 0.467, 0.000]),
+    (0.64, [1.000, 0.933, 0.000]),
+];
+
+/// The ramp a face is colored from.
+fn ramp(face: Face) -> &'static [(f64, [f64; 3])] {
+    match face {
+        Face::Top => &TOP_RAMP,
+        Face::Wall => &WALL_RAMP,
+    }
+}
 
 /// One edge of the dual surface, named by the two cell centers it
 /// runs between. Cell coordinates are integers, so an edge two
@@ -696,16 +767,11 @@ fn push(tris: &mut Vec<Tri>, a: Vec3, b: Vec3, c: Vec3, face: Face) {
     let ab = b.sub(a);
     let ac = c.sub(a);
     let normal = ab.cross(ac).norm();
-    let base = match face {
-        Face::Top => TOP,
-        Face::Wall => WALL,
-    };
     tris.push(Tri {
         a,
         ab,
         ac,
         normal,
-        base,
         face,
     });
 }
@@ -732,7 +798,21 @@ pub const OUTLINE: f64 = 0.48;
 /// down to 0.055 and the share with it, to 17.8%.
 pub const OUTLINE_WIDTH: f64 = 0.120;
 
-/// The pattern a face carries, as a multiplier on its color.
+/// What the tile pattern makes of one point: the body of a face, or
+/// the line ruled around it.
+///
+/// A MARK, NOT A MULTIPLIER, because the two are not drawn from the
+/// same place. A face takes its color from its material's ramp and an
+/// outline is neutral whatever it is ruled around, so the caller has
+/// to know which of the two it is looking at rather than just how
+/// much to darken by.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Mark {
+    Face,
+    Outline,
+}
+
+/// The pattern a face carries at one point.
 ///
 /// TILES ARE DIAMONDS WITH AN OUTLINE, which is what the arcade art's
 /// platforms are and what makes a render read as terrain rather than
@@ -754,16 +834,16 @@ pub const OUTLINE_WIDTH: f64 = 0.120;
 /// A wall gets vertical banding instead, as the art's skirts do.
 /// Which horizontal axis to band along depends on which way the wall
 /// faces, since the other one does not vary across it.
-fn pattern(face: Face, point: Vec3, normal: Vec3) -> f64 {
+fn pattern(face: Face, point: Vec3, normal: Vec3) -> Mark {
     match face {
         Face::Top => {
             let dx = (point.x - point.x.round()).abs();
             let dy = (point.y - point.y.round()).abs();
             let to_edge = dx.min(dy);
             if to_edge < OUTLINE_WIDTH {
-                OUTLINE
+                Mark::Outline
             } else {
-                1.0
+                Mark::Face
             }
         }
         Face::Wall => {
@@ -773,9 +853,9 @@ fn pattern(face: Face, point: Vec3, normal: Vec3) -> f64 {
                 point.x
             };
             if along.rem_euclid(1.0) < 0.5 {
-                OUTLINE
+                Mark::Outline
             } else {
-                1.0
+                Mark::Face
             }
         }
     }
