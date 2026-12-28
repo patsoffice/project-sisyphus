@@ -3626,6 +3626,51 @@ let rows = [
         "density": "40 probes from frame 312",
     },
     #{
+        // $29CCE, THE DRIVE-RECORD WALK, AND THE ONE WINDOW IN ATTRACT
+        // WHERE AN ARM FIRES. The routine is entered from frame 378 and
+        // walks 25 records on every frame after it, but the nine
+        // records live at frame 400 carry flavors $11 and $1A through
+        // $1D - four edges and one the table has no arm for - and the
+        // demo marble comes within their windows exactly once per
+        // 3095-frame attract pass. Measured, not guessed: a breakpoint
+        // on the tail's x-restore at $2B200 and its y twin at $2B216,
+        // neither reachable unless an arm raised a flag, first stops at
+        // frame 966 and not again until 4061.
+        //
+        // FIVE ROWS OVER THE PLAYTHROUGH WERE WRITTEN AND DELETED. The
+        // live record table does carry $12 and $15 on level 1, $20 and
+        // $21 on level 2, $17 and $18 and then the goal with both
+        // steering walls on level 3, and rows at 2000, 4400, 5200, 6000
+        // and 8000 each collected their full 24 probes and passed. They
+        // could not FAIL: a walk that matches no record still writes
+        // the entry clear at $29D36, so every probe was collected and
+        // every probe compared that clear and nothing else. Breaking
+        // the $12 threshold, the $20 launch column, the $17 span, the
+        // steer fold's scale and the eater's scale was caught by none
+        // of the five.
+        //
+        // WHAT COVERS THE ARMS INSTEAD is diff_29cce.rhai, whose 114
+        // probes a leg stage the records directly and are refereed by
+        // Atari's own leg, and tests/test_proxwalk.c for the cues, the
+        // goal's two forks and $2648C. Both were teethed: 5 of 5 and
+        // 9 of 9.
+        //
+        // AND THIS ROW'S OWN TEETH ARE TWO OF FOUR. Dropping the entry
+        // clear at $29D36 fails it and so does dropping the epilogue's
+        // x negation; the y negation and the firing arm's velocity
+        // gate are not reached by the twelve calls, so those two edits
+        // pass. The ab_sub row catches the x negation as well, which
+        // leaves the entry clear as what this row alone can see.
+        "name": "29CCE",
+        "at": 0x29CCE,
+        "port": "sis_proxwalk",
+        "shim": "rom3_29cce",
+        "nargs": 1,
+        "from": 960,
+        "probes": 12,
+        "density": "12 probes from frame 960, the window holding attract's one firing call at 966",
+    },
+    #{
         // $288F8, the three-way cue, AND THE ROUTINE THE WITNESS-SHARING
         // TEST TURNED DOWN. routines.rhai records it: Atari's copy
         // changes no work RAM at all, so an ab_sub row had nothing to

@@ -27,6 +27,7 @@
 #include "membus.h"
 #include "mobrec.h"
 #include "players.h"
+#include "proxwalk.h"  /* sis_proxwalk, the $29CCE walk */
 #include "recmap.h"
 #include "romcall.h"
 #include "score.h"
@@ -181,7 +182,7 @@ void sis_roll_frame(struct sis_player_rec *rec)
      * again. */
     sis_bounce_y[0] = 0u;
     sis_bounce_x[0] = 0u;
-    sis_rom_29cce((int32_t)SIS_OFF(rec));
+    sis_proxwalk(rec);
     if (rec->cls == 0x0Au)
         return;
     if (rec->mode == 0x04u)

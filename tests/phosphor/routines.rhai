@@ -811,20 +811,72 @@ fn routines(AT, LEN) {
         // and the level word. Forty cases branch on those.
         "name": "29CCE",
         "control": 0x29CCE,
-        "port": "sis_proxwalk",
+        /* WATCHED, NOT PORTED, for the reason the $25E7C row below
+         * gives: $121B8 is substituted, so sis_roll_frame calls this
+         * directly, rom3_29cce is never entered, and a `port` row
+         * reports the substituted set as never having reached it. */
+        "watch": "sis_proxwalk",
         "nargs": 1,
         "inputs": [[AT.sis_level, 2], [AT.sis_pub_x, 2],
                    [AT.sis_pub_y, 2],
                    [AT.sis_norm, 2],
                    [AT.sis_tile_x, 2],
                    [AT.sis_tile_y, 2]],
+        /* PAIRED ON THE RECORD'S ENTRY STATE, not on the call index.
+         * The one call in an attract pass that reaches an arm is at
+         * frame 966, so the window has to sit there, and by 950 the
+         * two legs are ONE CALL apart: without this every one of the
+         * sixty differed and each leg's call N held the other's call
+         * N-1. The twenty bytes are the velocity pair, the hop long
+         * and the position pair, which is what the routine reads on
+         * the way in and what advances every frame; +$58 joins them
+         * because the tail's cue compares against it. */
+        "before": [[0, 20], [0, 1, 0x58]],
         "outputs": [],
         "after": [[AT.sis_bounce_x, 1], [AT.sis_bounce_y, 1],
                   [AT.sis_slots, 4], [AT.sis_slots + 4, 4],
                   [AT.sis_slots + 8, 4],
-                  [AT.sis_slots + 0x0C, 4], [AT.sis_slots + 0x10, 4]],
-        // First fire is frame 378, from the census.
-        "warmup": 370,
+                  [AT.sis_slots + 0x0C, 4], [AT.sis_slots + 0x10, 4],
+                  [AT.sis_slots + 0x14, 4],
+                  // +$58 AND +$59 ARE THE MARK, and the row was
+                  // written without them: nineteen of the forty arms
+                  // write nothing else, so a span wrong by one tile
+                  // changed no byte this window watched and four
+                  // deliberate breaks all passed. The mode, the
+                  // countdown and the ground go in for the same
+                  // reason, being what the launch and steer arms
+                  // write beside the velocity pair.
+                  [AT.sis_slots + 0x1A, 1], [AT.sis_slots + 0x36, 1],
+                  [AT.sis_slots + 0x56, 1], [AT.sis_slots + 0x57, 1],
+                  [AT.sis_slots + 0x58, 1], [AT.sis_slots + 0x59, 1],
+                  [AT.sis_slots + 0x5A, 4],
+                  [AT.sis_slots + 0xE2 + 0x58, 1],
+                  [AT.sis_slots + 0xE2 + 0x59, 1]],
+        // THE TAIL IS WHAT THIS ROW IS AN ORACLE FOR, and saying so is
+        // the point: breaking the epilogue's x negation fails it, and
+        // breaking the $05 threshold, a mark span or the cue edge does
+        // not, because no call in the window reaches those arms. The
+        // windows are diff_29cce.rhai's 114 probes a leg, and the cues
+        // and the goal are tests/test_proxwalk.c's.
+        //
+        // 950 AND NOT 370, WHICH IS WHERE THE CENSUS PUT THE FIRST
+        // CALL. The routine is entered from frame 378 and walks 25
+        // records on every one of them, but in the whole 3095-frame
+        // attract pass exactly ONE call reaches an arm: the tail's
+        // x-restore at $2B200 is reached at frame 966 and not again
+        // until 4061, a pass later. A window at 370 therefore compares
+        // sixty calls that each walk nine live records, match none of
+        // them and write nothing, which is a routine agreeing with
+        // itself: four deliberate breaks - the epilogue's negation
+        // dropped, the $05 threshold widened, a mark span widened and
+        // the entry cls read after the clear - ALL PASSED at 370.
+        "warmup": 950,
+        /* `before` ALONE DOES NOT RE-PAIR: it only joins the state
+         * signature, and the comparison stays index-by-index until
+         * this key says otherwise. With the signature right and the
+         * pairing left on the index, all sixty still differed and
+         * each leg's call N carried the other's call N-2. */
+        "pairing": "state",
         "answer": false
     },
     #{

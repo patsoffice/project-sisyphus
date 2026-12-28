@@ -396,7 +396,7 @@ TESTS = test_acid test_actor test_anim test_spawnpoint test_attract test_enemy t
         test_region test_tilt test_credits test_sight test_sndcue test_rng test_score test_drive \
         test_mini test_script test_palette test_rlink test_bump \
         test_display_mob test_input test_countdown test_tsearch test_trackball \
-        test_strip test_gamestate test_playerstate test_boot
+        test_strip test_gamestate test_playerstate test_boot test_proxwalk
 
 check: $(MEMMAP_C) $(addprefix run-,$(TESTS))
 ifeq ($(strip $(TESTS)),)
@@ -513,6 +513,9 @@ $(BUILD)/test_birds: tests/test_birds.c src/birds.c src/romdata.c \
 # the port calls sis_rspawn directly, and linking setup.c would drag in
 # the whole respawn chain to watch one sub-op go past.
 $(BUILD)/test_hud: tests/test_hud.c src/hud.c | $(BUILD)
+	$(call hostlink)
+
+$(BUILD)/test_proxwalk: tests/test_proxwalk.c src/proxwalk.c | $(BUILD)
 	$(call hostlink)
 
 $(BUILD)/test_acid: tests/test_acid.c src/acid.c | $(BUILD)
@@ -829,7 +832,7 @@ ROM3_SRCS = src/rom3.c src/roll.c src/attractseq.c src/drivetab.c src/mathops.c 
 	src/tilt.c src/credits.c src/gamestate.c \
 	src/playerstate.c \
 	src/scroll.c src/coinage.c src/display_tiles.c src/display_alpha.c src/text.c \
-	src/blank.c src/boot.c src/sysctl.c
+	src/blank.c src/boot.c src/sysctl.c src/proxwalk.c
 # src/biosabi.S comes with it: bios.c's staged services call
 # bios_perform on m68k, and a blit nobody performs draws nothing.
 # --gc-sections keeps only what the shims reach, as above.

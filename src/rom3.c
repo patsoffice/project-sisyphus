@@ -36,6 +36,7 @@
 #include "boot.h"
 #include "heightfield.h"
 #include "proximity.h"
+#include "proxwalk.h"
 #include "credits.h"
 #include "gamestate.h"
 #include "playerstate.h"
@@ -765,6 +766,15 @@ void rom3_1464a(void);
 __attribute__((section(".rom3_shim"))) void rom3_1464a(void)
 {
     sis_boot_init();
+}
+
+/* $29CCE, the drive-record walk: one record, no answer. */
+void rom3_29cce(struct sis_player_rec *rec);
+
+__attribute__((section(".rom3_shim")))
+void rom3_29cce(struct sis_player_rec *rec)
+{
+    sis_proxwalk(rec);
 }
 
 /* $1706C, the slope push: one record, no answer. */

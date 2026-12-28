@@ -665,6 +665,27 @@ CELLS = [
         "from: this is the descriptor itself and not a cursor to one.",
     ),
     (
+        "sis_anim_22016",
+        0x22016,
+        4,
+        ROM,
+        "The frame list $29CCE's flavor $0B arm requires: $2AB90 compares "
+        "a drive record's +$46 against this address and runs no part of "
+        "the arm unless they match, so the whole steering wall is gated "
+        "on the record showing THIS animation. An identity test on an "
+        "address, so the cell is the four bytes compared, on "
+        "sis_anim_220ee's shape below.",
+    ),
+    (
+        "sis_anim_220a6",
+        0x220A6,
+        4,
+        ROM,
+        "The twin of sis_anim_22016 and the other half of the same wall: "
+        "$2AD28 gates $29CCE's flavor $0D arm on it. The two arms are "
+        "mirror images across the axes and so are their gates.",
+    ),
+    (
         "sis_anim_220ee",
         0x220EE,
         4,
@@ -3749,6 +3770,21 @@ CELLS = [
         "because it is a POSITION in a longer script and nothing here "
         "bounds it; the same shape as the sis_anim_* cells $14E92 "
         "stores.",
+    ),
+    (
+        "sis_script_1db80",
+        0x1DB80,
+        2,
+        ROM,
+        "THE SCRIPT THE GOAL RUNS, planted the same way and for the same "
+        "reason as sis_script_plant_at above: $29F14 stores this address "
+        "in a drive record's +$36 and calls $12896 on the spot, so what "
+        "walks it next is the animation walker and what it must hold is "
+        "ATARI'S address, not ours. Two bytes because it is a position "
+        "in a longer script and nothing here bounds it.\n"
+        "ONE WRITER AND NO READER, which is the shape every planted "
+        "entry point has: a displacement scan finds the single $0001DB80 "
+        "operand at $29F14 and nothing compares the value back.",
     ),
     (
         "sis_troublemakers",

@@ -117,28 +117,36 @@ static inline int32_t sis_rom_23c(int32_t sound)
     return SIS_ROM_FN(0x23Cu, int32_t (*)(int32_t))(sound);
 }
 
-/* THE FIVE $121B8 STILL REACHES. Its port closed twenty-two call
- * boundaries and opened these, which is the shape of substituting a
+/* THE FOUR $121B8 STILL REACHES. Its port closed twenty-two call
+ * boundaries and opened five, which is the shape of substituting a
  * hub: every callee that was already ours stops being an entry patch
- * and these five become new ones.
+ * and those become new ones. $29CCE has since left the list, and
+ * sis_rom_2648c below is what porting it opened.
  *
  * $12886 is the screen-edge correction, handed the record alone.
- * $29CCE is the walk over the $400A9C table. $160F6 takes the record
- * AND the ground long $1CC62 just answered, the only two-argument one
- * of the five. $18A1E is handed a HUD RECORD rather than a player
- * record, which is why its argument is spelled from sis_hudrec at the
- * call site. $1706C is the tail's last ROM call.
+ * $160F6 takes the record AND the ground long $1CC62 just answered,
+ * the only two-argument one. $18A1E is handed a HUD RECORD rather than
+ * a player record, which is why its argument is spelled from
+ * sis_hudrec at the call site. $1706C is the tail's last ROM call.
  *
- * All five discard their answers at the call site, so all five are
+ * All four discard their answers at the call site, so all four are
  * void here rather than guessing a return type from a register. */
 static inline void sis_rom_12886(int32_t rec)
 {
     SIS_ROM_FN(0x12886u, void (*)(int32_t))(rec);
 }
 
-static inline void sis_rom_29cce(int32_t rec)
+/* $2648C, THE RACE'S END, and the only callee sis_proxwalk still has to
+ * leave to Atari. Its flavor $0A arm reaches it when BOTH marbles are
+ * standing on the goal, which is one call per two-player race and never
+ * in attract; porting it would be a routine nothing this side can
+ * exercise, so the shim stays until something else needs it.
+ *
+ * The record is pushed as a long, as it is at $29E92, and the answer is
+ * discarded at the call site. */
+static inline void sis_rom_2648c(int32_t rec)
 {
-    SIS_ROM_FN(0x29CCEu, void (*)(int32_t))(rec);
+    SIS_ROM_FN(0x2648Cu, void (*)(int32_t))(rec);
 }
 
 static inline void sis_rom_160f6(int32_t rec, int32_t ground)
@@ -528,7 +536,7 @@ void sis_rom_12186(void);
 void sis_rom_18a88(void);
 void sis_rom_2ffb8(int32_t bank);
 void sis_rom_12886(int32_t rec);
-void sis_rom_29cce(int32_t rec);
+void sis_rom_2648c(int32_t rec);
 void sis_rom_160f6(int32_t rec, int32_t ground);
 void sis_rom_2ff28(int32_t bank);
 void sis_rom_1a41e(void);
