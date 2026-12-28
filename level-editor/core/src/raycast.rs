@@ -387,23 +387,84 @@ const TOP: [f64; 3] = [0.74, 0.74, 0.76];
 /// even where both face away from the light.
 const WALL: [f64; 3] = [0.62, 0.42, 0.26];
 
+/// One edge of the dual surface, named by the two cell centers it
+/// runs between. Cell coordinates are integers, so an edge two
+/// polygons share keys to the same pair exactly, with no rounding.
+type EdgeKey = ((i32, i32), (i32, i32));
+
+/// Clip the square around one corner to the cells that are really
+/// there, walking it counter clockwise.
+///
+/// `seat` is the four cells sharing that corner in counter clockwise
+/// order, each as its center in cell coordinates and the height it
+/// carries for the corner, or `None` where the cell is off the
+/// lattice or holds void there.
+///
+/// CUT AT THE MIDPOINT, NOT ACROSS THE DIAGONAL. Joining the live
+/// centers straight to each other slices the square corner to corner,
+/// and that false edge is what curled the end of race 1's middle ramp
+/// into a lip and hung it over nothing. The surface instead runs
+/// HALFWAY toward a cell that is not there and stops, which is what
+/// makes a clean half diamond.
+///
+/// The cut sits at the height of the live center it runs back from,
+/// so the piece stays flat out to its edge rather than sagging toward
+/// a neighbor that does not exist.
+///
+/// TWO LIVE CELLS FACING EACH OTHER GIVE A HEXAGON, not a bowtie: the
+/// square with its two dead corners cut off, which is convex, so the
+/// fan triangulates it correctly. An earlier guard dropped that case
+/// as degenerate and punched diamond holes clean through race 1's
+/// switchbacks, where a hairpin lays its two arms diagonally across a
+/// corner and leaves exactly that pair.
+///
+/// Keys are DOUBLED cell coordinates, so a midpoint is still an exact
+/// integer pair and two polygons naming one cut agree on it without
+/// any rounding.
+fn clip_square(seat: &[((i32, i32), Option<f64>); 4]) -> Vec<((i32, i32), Vec3)> {
+    let mut poly: Vec<((i32, i32), Vec3)> = Vec::with_capacity(8);
+    for i in 0..4 {
+        let ((ax, ay), az) = seat[i];
+        let ((bx, by), bz) = seat[(i + 1) % 4];
+        if let Some(az) = az {
+            poly.push((
+                (ax * 2, ay * 2),
+                Vec3::new(f64::from(ax), f64::from(ay), az),
+            ));
+        }
+        // A side with one live end and one dead one is cut in half.
+        let cut = match (az, bz) {
+            (Some(z), None) | (None, Some(z)) => Some(z),
+            _ => None,
+        };
+        if let Some(z) = cut {
+            poly.push((
+                (ax + bx, ay + by),
+                Vec3::new(f64::from(ax + bx) / 2.0, f64::from(ay + by) / 2.0, z),
+            ));
+        }
+    }
+    poly
+}
+
 /// Turn the level into triangles.
 ///
-/// SOLID CELLS ONLY. An edge cell has some corners void, and void is
-/// absence rather than a height, so there is no surface to place: the
-/// rim is where the terrain stops. Those cells are what the format
-/// gives its own classifier path, and what the art draws a skirt
-/// under, which is the `skirt` walls below.
+/// EVERY LIVE CORNER CARRIES A VERTEX, edge cells included. This used
+/// to draw solid cells only and then bolt a hand written rim rule on
+/// the side, which guessed a silhouette and admitted in its own
+/// comment that race 1's ramps came out thin against the arcade. The
+/// dual surface needs no such rule: an edge cell contributes the
+/// corners it has and withholds the ones it does not, so a polygon
+/// short of a vertex IS the half diamond at the course edge, and the
+/// skirt falls where only one polygon names an edge.
+///
+/// `solid` survives only to set the floor, which wants a height that
+/// is really terrain rather than a void zero.
 fn build(level: &Level, opts: &Options) -> Vec<Tri> {
     let solid: Vec<Cell> = level
         .lattice()
         .cells()
         .filter(|c| level.cell_kind(*c) == Ok(CellKind::Solid))
-        .collect();
-    let rim: Vec<Cell> = level
-        .lattice()
-        .cells()
-        .filter(|c| level.cell_kind(*c) == Ok(CellKind::Edge))
         .collect();
     if solid.is_empty() {
         return Vec::new();
@@ -421,103 +482,100 @@ fn build(level: &Level, opts: &Options) -> Vec<Tri> {
 
     let z_of = |h: i16| f64::from(h - floor) / opts.height_unit;
 
-    // Each cell with the four heights to draw it with, so the loops
-    // below never go back to the level for a corner.
+    // THE SURFACE IS THE DUAL LATTICE, OFFSET HALF A CELL.
     //
-    // RIM CELLS ARE NOT IN HERE, and filling their void corners to
-    // make them full tiles was tried and is wrong: it closes the holes
-    // the course is supposed to have, and the filled surface z-fights
-    // the solid neighbor it was derived from.
-    let mut drawn: Vec<(Cell, [i16; 4])> = Vec::with_capacity(solid.len());
-    // THROUGH `cell_heights`, WHICH IS THE CELL'S OWN FOUR WORDS.
+    // A cell's four words are its OWN copies of its four corners, and
+    // neighbors disagree at a shared corner wherever the course steps.
+    // So a quad per cell draws a terrace with a wall at every
+    // boundary, and every surface comes out parallel to XY. That is
+    // not the surface the game uses.
     //
-    // This read `height(corner)` instead, which answers the FIRST live
-    // copy of a shared corner, so two cells disagreeing across an edge
-    // came out as one continuous surface. That is wrong, and the ROM
-    // says so by storing four words a cell rather than a corner grid:
-    // a disagreement at a shared corner is how Atari spells a STEP,
-    // and a ramp is a run of them. Smoothing them away is what left
-    // this race's lower half with ramps that slid into the terraces
-    // they land on instead of meeting them.
+    // $1CC62 takes ONE corner from EACH OF FOUR neighboring cells:
+    // $401C2C, $401C36, $401C38 and $401C42 are word 2 of group 0,
+    // word 3 of group 1, word 0 of group 2 and word 1 of group 3 of
+    // sis_heightgrid, and the four groups are four different cells.
+    // It interpolates across them, so the two gradients it publishes
+    // at $4006A4 and $4006A6 are differences BETWEEN cells. Read live
+    // on race 1 at frame 1100 the whole window is $3FD3 and $3FD6,
+    // every cell internally flat, and the gradient is still -3.
     //
-    // A FIXTURE MUST THEREFORE BE BUILT WITH set_cell_heights OR
-    // set_cell, never by setting corners: `set_height` writes one
-    // cell's word, so a fixture that raised a block corner by corner
-    // used to render as a block here and now renders as four cells
-    // each with one raised corner.
-    for cell in &solid {
-        let h = level.cell_heights(*cell).unwrap_or([0; 4]);
-        drawn.push((*cell, h));
-    }
-
-    // World position to cell, so a neighbor lookup is by geometry and
-    // not by re-deriving the stagger. The map is the derivation.
-    let mut by_world = std::collections::HashMap::new();
-    for (cell, _) in &drawn {
-        by_world.insert(lattice::cell_world(*cell), *cell);
-    }
-    // THE RIM COUNTS AS TERRAIN FOR THE SKIRT. A solid cell beside a
-    // rim cell must not drop a wall at their shared edge: the surface
-    // carries on into the rim cell. Leaving them out walled every path
-    // edge and read as a curb with a rail along the top.
-    for cell in &rim {
-        by_world.insert(lattice::cell_world(*cell), *cell);
-    }
-
+    // So the polygon belongs BETWEEN the samples: its four vertices
+    // are the CENTERS of the four cells that share one corner, each
+    // carrying that cell's own word for that corner. The surface is
+    // then continuous across a terrace instead of stepping, and the
+    // course EDGE comes out as a half diamond, because only two or
+    // three of the four cells are there to carry a vertex.
     let mut tris = Vec::with_capacity(solid.len() * 4);
     let mut lowest = f64::MAX;
 
-    for (cell, heights) in &drawn {
-        let corners = lattice::cell_corners(*cell);
-        let mut p = [Vec3::new(0.0, 0.0, 0.0); 4];
-        for (i, corner) in corners.iter().enumerate() {
-            let (x, y) = lattice::corner_world(*corner);
-            p[i] = Vec3::new(x, y, z_of(heights[i]));
-            lowest = lowest.min(p[i].z);
-        }
+    // Every polygon, and how many name each edge. An edge two
+    // polygons share is interior; one that a single polygon names is
+    // the silhouette, and that is exactly where a skirt belongs.
+    // Keyed by cell coordinates, which are integers, so the key is
+    // exact rather than a rounded float.
+    let mut edge_use: std::collections::HashMap<EdgeKey, u32> = std::collections::HashMap::new();
+    let mut faces: Vec<Vec<((i32, i32), Vec3)>> = Vec::new();
 
-        // WIND COUNTER CLOCKWISE in xy so the normal points UP: going
-        // north, west, south, east walks (-,-) (+,-) (+,+) (-,+)
-        // around the square. The other order gives a downward normal,
-        // which shaded fine through the abs() below and broke
-        // shadows, since the ray was then offset INTO the surface it
-        // started on.
-        //
-        // BY NAME, NOT BY POSITION. This read four literal indices,
-        // so correcting the word constants against the painter would
-        // have silently reversed the winding here.
-        let n = p[lattice::WORD_NORTH];
-        let e = p[lattice::WORD_EAST];
-        let s = p[lattice::WORD_SOUTH];
-        let w = p[lattice::WORD_WEST];
-        push(&mut tris, n, w, s, Face::Top);
-        push(&mut tris, n, s, e, Face::Top);
+    for corner in level.lattice().corners() {
+        // COUNTER CLOCKWISE IN XY, so the normal points up. The four
+        // cells' centers walk the square west, south, east, north;
+        // taking corner_cells' own order instead walks it backwards
+        // and turns every surface normal over.
+        let around = lattice::corner_cells(corner);
+        let order = [
+            lattice::WORD_WEST,
+            lattice::WORD_SOUTH,
+            lattice::WORD_EAST,
+            lattice::WORD_NORTH,
+        ];
+        // Each of the four, whether it carries this corner or not: the
+        // center is wanted even for one that does not, because the cut
+        // runs to the midpoint between them.
+        let mut seat = [((0i32, 0i32), None::<f64>); 4];
+        for (i, slot) in order.into_iter().enumerate() {
+            let (cell, word) = around[slot];
+            let at = lattice::cell_world(cell);
+            // VOID IS ABSENCE, NOT A HEIGHT: a cell that does not
+            // carry this corner seats no vertex, and the cut below
+            // runs halfway toward it instead.
+            let z = match level.cell_heights(cell) {
+                Ok(h) if h[word] != VOID => Some(z_of(h[word])),
+                _ => None,
+            };
+            if let Some(z) = z {
+                lowest = lowest.min(z);
+            }
+            seat[i] = (at, z);
+        }
+        let poly = clip_square(&seat);
+        if poly.len() < 3 {
+            continue;
+        }
+        for i in 1..poly.len() - 1 {
+            push(&mut tris, poly[0].1, poly[i].1, poly[i + 1].1, Face::Top);
+        }
+        for i in 0..poly.len() {
+            let a = poly[i].0;
+            let b = poly[(i + 1) % poly.len()].0;
+            *edge_use
+                .entry(if a <= b { (a, b) } else { (b, a) })
+                .or_insert(0) += 1;
+        }
+        faces.push(poly);
     }
 
-    // The skirt: a wall on every edge the terrain stops at.
+    if tris.is_empty() {
+        return Vec::new();
+    }
+
+    // The skirt: a wall under every edge only one polygon names.
     let base = lowest - opts.skirt;
-    for (cell, heights) in &drawn {
-        let corners = lattice::cell_corners(*cell);
-        let (wx, wy) = lattice::cell_world(*cell);
-        let mut at = [Vec3::new(0.0, 0.0, 0.0); 4];
-        for (i, corner) in corners.iter().enumerate() {
-            let (x, y) = lattice::corner_world(*corner);
-            at[i] = Vec3::new(x, y, z_of(heights[i]));
-        }
-        // Each square edge, with the world neighbor across it. By
-        // name for the reason the winding above is.
-        let n = at[lattice::WORD_NORTH];
-        let e = at[lattice::WORD_EAST];
-        let s = at[lattice::WORD_SOUTH];
-        let w = at[lattice::WORD_WEST];
-        let edges = [
-            ((wx, wy - 1), n, w), // north to west
-            ((wx + 1, wy), w, s), // west to south
-            ((wx, wy + 1), s, e), // south to east
-            ((wx - 1, wy), e, n), // east to north
-        ];
-        for (neighbor, a, b) in edges {
-            if by_world.contains_key(&neighbor) {
+    for poly in &faces {
+        for i in 0..poly.len() {
+            let (ka, a) = poly[i];
+            let (kb, b) = poly[(i + 1) % poly.len()];
+            let key = if ka <= kb { (ka, kb) } else { (kb, ka) };
+            if edge_use.get(&key).copied().unwrap_or(0) != 1 {
                 continue;
             }
             let fa = Vec3::new(a.x, a.y, base);
@@ -525,82 +583,6 @@ fn build(level: &Level, opts: &Options) -> Vec<Tri> {
             push(&mut tris, a, b, fb, Face::Wall);
             push(&mut tris, a, fb, fa, Face::Wall);
         }
-    }
-
-    // THE RIM, one piece per cell. The ROM draws these: sis_1aa38
-    // sends a cell mixing zero with real heights into a band of its
-    // own ($1AB36 forces 31) and picks the tile from a mask of WHICH
-    // corners hold the value ($1AB5A on), so the cell is part terrain.
-    //
-    // ONE POLYGON, NOT A QUARTER PER CORNER. Race 1's rim pairs are
-    // always adjacent, never opposite, so the live corners span one
-    // edge of the square and the surface is the half on that side,
-    // cut straight across the middle. Drawing each corner its own
-    // quarter, each with its own skirt, put a dashed rail along every
-    // path edge; that is what the quarter version looked like and why
-    // it went.
-    //
-    // STILL NOT THE ARCADE. Against the vgmaps render of this course
-    // the platforms and the terracing line up, and the ramps in the
-    // lower half come out thin where the original has a broad white
-    // ramp. The rule is a guess at a silhouette the stamp art decides,
-    // so the gap closes by deriving stamps the way Atari did, not by
-    // another rule here.
-    for cell in &rim {
-        let heights = match level.cell_heights(*cell) {
-            Ok(h) => h,
-            Err(_) => continue,
-        };
-        let corners = lattice::cell_corners(*cell);
-        let at: Vec<(f64, f64)> = corners.iter().map(|c| lattice::corner_world(*c)).collect();
-        // The square's own cycle, as the solid winding above walks it.
-        let ccw = [
-            lattice::WORD_NORTH,
-            lattice::WORD_WEST,
-            lattice::WORD_SOUTH,
-            lattice::WORD_EAST,
-        ];
-        let live = |i: usize| heights[i] != VOID;
-        let pt = |i: usize, h: i16| Vec3::new(at[i].0, at[i].1, z_of(h));
-        let mid = |i: usize, j: usize, h: i16| {
-            Vec3::new(
-                (at[i].0 + at[j].0) / 2.0,
-                (at[i].1 + at[j].1) / 2.0,
-                z_of(h),
-            )
-        };
-
-        // The pair spanning one edge: a, b live and the far two void.
-        let span = (0..4).find(|j| {
-            let (a, b, c, d) = (
-                ccw[*j],
-                ccw[(j + 1) % 4],
-                ccw[(j + 2) % 4],
-                ccw[(j + 3) % 4],
-            );
-            live(a) && live(b) && !live(c) && !live(d)
-        });
-        let Some(j) = span else {
-            continue;
-        };
-        let (a, b, c, d) = (ccw[j], ccw[(j + 1) % 4], ccw[(j + 2) % 4], ccw[(j + 3) % 4]);
-
-        // Half the square: the live edge, then straight across. The
-        // cut sits at the midpoints, each at the height of the live
-        // corner it runs back to, so the half is flat where the edge
-        // is flat rather than sagging to the cell center.
-        let pa = pt(a, heights[a]);
-        let pb = pt(b, heights[b]);
-        let m_bc = mid(b, c, heights[b]);
-        let m_da = mid(d, a, heights[a]);
-        push(&mut tris, pa, pb, m_bc, Face::Top);
-        push(&mut tris, pa, m_bc, m_da, Face::Top);
-
-        // The cut is where the terrain stops, so it needs a wall.
-        let fa = Vec3::new(m_bc.x, m_bc.y, base);
-        let fb = Vec3::new(m_da.x, m_da.y, base);
-        push(&mut tris, m_bc, m_da, fb, Face::Wall);
-        push(&mut tris, m_bc, fb, fa, Face::Wall);
     }
 
     tris
@@ -802,4 +784,79 @@ fn intersect(t: &Tri, origin: Vec3, dir: Vec3) -> Option<f64> {
     }
     let dist = inv * t.ac.dot(q);
     if dist > 1e-6 { Some(dist) } else { None }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The four cells around one corner, in the order `build` walks
+    /// them and at unit spacing. Which of them carry the corner is
+    /// the argument; the heights do not matter to the shape.
+    fn seats(live: [bool; 4]) -> [((i32, i32), Option<f64>); 4] {
+        let at = [(0, 0), (0, -1), (1, -1), (1, 0)];
+        let mut seat = [((0, 0), None); 4];
+        for (i, slot) in seat.iter_mut().enumerate() {
+            *slot = (at[i], if live[i] { Some(0.0) } else { None });
+        }
+        seat
+    }
+
+    /// Counter clockwise with no reflex corner, which is what the fan
+    /// triangulation from vertex zero needs to be correct.
+    fn is_convex_ccw(poly: &[((i32, i32), Vec3)]) -> bool {
+        (0..poly.len()).all(|i| {
+            let a = poly[i].1;
+            let b = poly[(i + 1) % poly.len()].1;
+            let c = poly[(i + 2) % poly.len()].1;
+            (b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x) >= 0.0
+        })
+    }
+
+    #[test]
+    fn four_live_cells_give_the_whole_square() {
+        let poly = clip_square(&seats([true; 4]));
+        assert_eq!(poly.len(), 4, "{poly:?}");
+        assert!(is_convex_ccw(&poly), "{poly:?}");
+    }
+
+    #[test]
+    fn a_missing_cell_has_its_corner_cut_off() {
+        // Three live centers and the two midpoints the cut runs
+        // through, rather than a triangle drawn across the diagonal.
+        let poly = clip_square(&seats([true, true, true, false]));
+        assert_eq!(poly.len(), 5, "{poly:?}");
+        assert!(is_convex_ccw(&poly), "{poly:?}");
+    }
+
+    #[test]
+    fn two_cells_side_by_side_give_the_half_diamond() {
+        let poly = clip_square(&seats([true, true, false, false]));
+        assert_eq!(poly.len(), 4, "{poly:?}");
+        assert!(is_convex_ccw(&poly), "{poly:?}");
+    }
+
+    #[test]
+    fn two_cells_facing_each_other_still_give_a_surface() {
+        // THE SWITCHBACK CASE. A hairpin lays its two arms diagonally
+        // across a corner, so the live pair there is opposite rather
+        // than adjacent. Dropping it as a degenerate bowtie punched
+        // diamond holes clean through the ramps at the end of race 1.
+        // It is the square with its two dead corners cut off: six
+        // vertices, and convex, so the fan handles it.
+        let poly = clip_square(&seats([true, false, true, false]));
+        assert_eq!(poly.len(), 6, "{poly:?}");
+        assert!(is_convex_ccw(&poly), "{poly:?}");
+    }
+
+    #[test]
+    fn a_lone_cell_gives_its_quarter() {
+        let poly = clip_square(&seats([true, false, false, false]));
+        assert_eq!(poly.len(), 3, "{poly:?}");
+    }
+
+    #[test]
+    fn no_live_cell_gives_nothing() {
+        assert!(clip_square(&seats([false; 4])).is_empty());
+    }
 }
