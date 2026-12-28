@@ -42,6 +42,7 @@
 //! deliberately, since the validator is where such a rule belongs and
 //! the `+$26` search table has not been read.
 
+use crate::decal::Decal;
 use crate::lattice::{self, Cell, Corner, Lattice};
 
 /// A corner height of zero: the cell is not there.
@@ -117,6 +118,10 @@ pub struct Level {
     /// groups; sorting or deduplicating would quietly answer a
     /// different list than the cartridge holds.
     respawns: Vec<Respawn>,
+    /// Art painted on the surface, bottom of the stack first. Not a
+    /// game object: these go into the playfield image with the terrain
+    /// and are cut into tiles with it.
+    decals: Vec<Decal>,
 }
 
 impl Level {
@@ -148,7 +153,19 @@ impl Level {
             words,
             corners,
             respawns: Vec::new(),
+            decals: Vec::new(),
         }
+    }
+
+    /// The art painted on this level's surface, in the order it was
+    /// laid: see `decal::paint` for why that order is kept.
+    pub fn decals(&self) -> &[Decal] {
+        &self.decals
+    }
+
+    /// Lay a decal over whatever is already there.
+    pub fn add_decal(&mut self, decal: Decal) {
+        self.decals.push(decal);
     }
 
     pub fn lattice(&self) -> Lattice {

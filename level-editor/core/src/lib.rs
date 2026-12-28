@@ -14,6 +14,8 @@ pub mod lattice;
 
 pub mod level;
 
+pub mod decal;
+
 pub mod render;
 
 pub mod format;

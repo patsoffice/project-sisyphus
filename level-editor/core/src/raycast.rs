@@ -16,6 +16,7 @@
 //! sin(phi) = 1/2 and phi is 30 degrees. True isometric would be
 //! sin(phi) = 1/sqrt(3), phi 35.26, and is NOT what this game uses.
 
+use crate::decal::{self, Decal};
 use crate::lattice::{self, Cell};
 use crate::level::{CellKind, Level, VOID};
 
@@ -306,6 +307,12 @@ pub fn render(level: &Level, opts: &Options) -> Image {
         let (r, u) = basis_for(light);
         Index::build(&tris, r, u, scale)
     });
+    let scene = Scene {
+        tris: &tris,
+        light,
+        shadow: shadow.as_ref(),
+        decals: level.decals(),
+    };
 
     // SIXTEEN RAYS A PIXEL, which is Atari's own number. The GDC
     // postmortem's "Concept" slide gives the pipeline as: define a
@@ -339,15 +346,7 @@ pub fn render(level: &Level, opts: &Options) -> Image {
                         .sub(cam.forward.scale(1e6));
 
                     let color = match view.trace(&tris, origin, cam.forward) {
-                        Some((t, point)) => shade(
-                            &tris[t],
-                            point,
-                            light,
-                            cam.forward,
-                            opts,
-                            &tris,
-                            shadow.as_ref(),
-                        ),
+                        Some((t, point)) => shade(&tris[t], point, cam.forward, opts, &scene),
                         None => BACKGROUND,
                     };
                     for c in 0..3 {
@@ -381,15 +380,22 @@ fn paint_background(pixels: &mut [u8]) {
     }
 }
 
-fn shade(
-    tri: &Tri,
-    point: Vec3,
+/// Everything a shaded point needs that is not the point: one per
+/// render, built once and borrowed by every ray.
+///
+/// Gathered into a struct when the decals arrived and `shade` reached
+/// eight arguments. They belong together anyway: each is scene wide
+/// and constant for the whole picture, where `tri`, `point` and the
+/// view direction change per ray.
+struct Scene<'a> {
+    tris: &'a [Tri],
     light: Vec3,
-    view: Vec3,
-    opts: &Options,
-    tris: &[Tri],
-    shadow: Option<&Index>,
-) -> [f64; 3] {
+    shadow: Option<&'a Index>,
+    decals: &'a [Decal],
+}
+
+fn shade(tri: &Tri, point: Vec3, view: Vec3, opts: &Options, scene: &Scene<'_>) -> [f64; 3] {
+    let light = scene.light;
     // TWO SIDED, BUT ORIENTED TO THE CAMERA AND NOT THE LIGHT. A
     // triangle's winding decides its normal's sign, and a wall's can
     // point either way, so the normal has to be flipped to face the
@@ -406,7 +412,7 @@ fn shade(
     }
     let mut diffuse = n.dot(light).max(0.0);
 
-    if let Some(index) = shadow
+    if let Some(index) = scene.shadow
         && diffuse > 0.0
     {
         // STEP OFF ALONG THE LIGHT, not along the normal. The normal's
@@ -415,7 +421,7 @@ fn shade(
         // make every lit pixel shadow itself. The light direction is
         // where the ray is going, so it is always the right way out.
         let from = point.add(light.scale(1e-3));
-        if index.occluded(tris, from, light) {
+        if index.occluded(scene.tris, from, light) {
             diffuse *= SHADOW;
         }
     }
@@ -431,7 +437,7 @@ fn shade(
     } else {
         Mark::Face
     };
-    match mark {
+    let surface = match mark {
         // AN OUTLINE IS NEUTRAL WHATEVER IT IS RULED AROUND. The
         // arcade's walls are warm and the lines between their bands
         // are not: the map pairs yellow with a gray 70, orange with 33
@@ -445,6 +451,26 @@ fn shade(
             [k, k, k]
         }
         Mark::Face => sample(ramp(tri.face), lit),
+    };
+
+    // PAINT GOES OVER THE WHOLE SURFACE, outline included. A decal is
+    // art laid on the ground, not a second kind of face, so the
+    // diamonds show around it and nothing of them through it.
+    //
+    // TOPS ONLY, FOR NOW. A wall is banded along one horizontal axis
+    // and a decal is placed by both, so putting one on a skirt needs
+    // the wall's own surface coordinates worked out first. The
+    // arcade's rails sit on rims, and those are geometry here rather
+    // than paint, so nothing yet needs it.
+    if tri.face != Face::Top {
+        return surface;
+    }
+    match decal::paint(scene.decals, point.x, point.y) {
+        Some(p) => {
+            let k = if p.lit { lit } else { 1.0 };
+            [0, 1, 2].map(|i| surface[i] * (1.0 - p.alpha) + p.color[i] * k * p.alpha)
+        }
+        None => surface,
     }
 }
 
