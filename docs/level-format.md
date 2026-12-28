@@ -1164,6 +1164,46 @@ The six bytes are `02 02 01 02 00 00`: three distinct values across
 the six races, two races sharing each. The port reads them through
 `(int8_t)`, which these values do not exercise.
 
+## Where the painted level actually lives, read from a running board
+
+**THE TILEMAP AND THE TERRAIN STORE SHARE THE SAME RAM, A ROW AT A
+TIME.** `tools/memmap.py` reaches this from the row table's two
+strides; a dump of `$A00400` to `$A004FF` at attract frame 400, with
+race 1 painted, shows it laid out. Each `$80` row of playfield RAM,
+which is 64 words to the hardware, reads:
+
+| Words | Bytes | Holds |
+| --- | --- | --- |
+| 0 to 1 | `+$00` to `+$03` | the last 4 bytes of the PREVIOUS pair's packed block |
+| 2 | `+$04` to `+$05` | a zero word |
+| 3 to 38 | `+$06` to `+$4D` | 36 hardware tilemap words |
+| 39 to 63 | `+$4E` to `+$7F` | the first 50 bytes of THIS pair's packed block |
+
+So a pair's 54 packed bytes begin at `+$4E` and run over the row
+boundary into the next row's `+$00`, which is why the row table's
+entry for pair N is `$4E + N * $80` and why `$1A9CC` emits `$36`. At
+pair 8 that base is `$44E`, and `$44E + 54 = $484`, exactly where the
+next row's zero word sits. Pair 9's `$4CE` lands the same way.
+
+A tilemap word there is `00 62`, `00 44`, `00 45`: a PROM row of 0 and
+the code in the low byte. The packed bytes next to them are nothing of
+the kind (`26 89 92 64 9A 26 C9`), which is the quickest way to tell
+the two apart in a dump.
+
+**THIS IS WHY `$1CABA` READS TEN BITS AT A BIT OFFSET.** It is not
+decoding the hardware's tile words at all. The game keeps its own
+terrain in the 28 columns of each row the display does not reach, and
+asks THAT when it wants a height. The two encodings are neighbors in
+one RAM, not one encoding read two ways, and a reader that masks a
+tilemap word for ten bits of terrain gets a tile code.
+
+What is NOT settled here: whether the 36 tile columns are the whole of
+a course's width or a scrolled window of it. 36 columns is 288 pixels
+against a 336 pixel display and the 352 the cell geometry predicts, so
+at least one of those three is a window rather than an extent. Two
+rows agreeing says the LAYOUT is regular; it says nothing about the
+extent.
+
 ## The layout as C
 
 Everything above, collected. **These are a DESCRIPTION and not usable

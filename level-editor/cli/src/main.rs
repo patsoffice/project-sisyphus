@@ -14,7 +14,7 @@ use std::process::ExitCode;
 use clap::{Args, Parser, Subcommand};
 use level_editor_core::level::Level;
 use level_editor_core::{format, png, raycast, render};
-use level_editor_stamp::{classify, romdata};
+use level_editor_stamp::{classify, romdata, tiles};
 
 #[derive(Parser)]
 #[command(
@@ -35,6 +35,24 @@ enum Command {
     /// Derive the stamps the level needs, and compare them with a
     /// race's own table in the cartridge.
     Stamps(StampsArgs),
+    /// Decode the cartridge's tile art and draw a sheet of it.
+    Tilesheet(TilesheetArgs),
+}
+
+#[derive(Args)]
+struct TilesheetArgs {
+    /// A MAME style romset directory holding the loose chips.
+    #[arg(long)]
+    roms: PathBuf,
+    /// Where to write the PNG.
+    #[arg(long)]
+    out: PathBuf,
+    /// Which decoded bank to draw. 1 is the playfield's.
+    #[arg(long, default_value_t = 1)]
+    bank: usize,
+    /// How many tiles across.
+    #[arg(long, default_value_t = 64)]
+    across: usize,
 }
 
 #[derive(Args)]
@@ -195,6 +213,7 @@ fn run() -> Result<(), String> {
             println!("{}: {}x{}", args.out.display(), image.width, image.height);
         }
         Command::Stamps(args) => stamps(&args)?,
+        Command::Tilesheet(args) => tilesheet(&args)?,
     }
     Ok(())
 }
@@ -355,4 +374,50 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+/// Draw a bank's tiles as a sheet, pen by pen.
+///
+/// NO PALETTE, ON PURPOSE. A playfield tile's colors come from RAM the
+/// game writes per scene, so a sheet drawn offline has none; the pen
+/// INDEX is what the chips hold, and drawing it as a gray says what
+/// they say and nothing more. Pen 0 stays black because on the
+/// playfield it is a background color rather than transparency.
+fn tilesheet(args: &TilesheetArgs) -> Result<(), String> {
+    let gfx = tiles::build(&args.roms)?;
+    let bank = gfx
+        .banks
+        .get(args.bank)
+        .ok_or_else(|| format!("bank {} of {}", args.bank, gfx.banks.len() - 1))?;
+
+    let count = tiles::TILES_PER_BANK;
+    let across = args.across.max(1);
+    let down = count.div_ceil(across);
+    let width = (across * tiles::TILE_W) as u32;
+    let height = (down * tiles::TILE_H) as u32;
+    let mut pixels = vec![0u8; width as usize * height as usize * 3];
+
+    let top = u32::from((1u16 << bank.bpp) - 1);
+    for tile in 0..count {
+        let (cx, cy) = (tile % across, tile / across);
+        for y in 0..tiles::TILE_H {
+            for (x, &pen) in bank.row(tile, y).iter().enumerate() {
+                let g = (u32::from(pen) * 255 / top) as u8;
+                let px = cx * tiles::TILE_W + x;
+                let py = cy * tiles::TILE_H + y;
+                let at = (py * width as usize + px) * 3;
+                pixels[at..at + 3].copy_from_slice(&[g, g, g]);
+            }
+        }
+    }
+
+    let bytes = png::rgb(width, height, &pixels);
+    std::fs::write(&args.out, &bytes).map_err(|e| format!("{}: {e}", args.out.display()))?;
+    println!(
+        "{}: {width}x{height}, {count} tiles of bank {} at {}bpp",
+        args.out.display(),
+        args.bank,
+        bank.bpp
+    );
+    Ok(())
 }

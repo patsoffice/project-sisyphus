@@ -41,3 +41,5 @@
 pub mod classify;
 
 pub mod romdata;
+
+pub mod tiles;
