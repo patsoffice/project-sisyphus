@@ -216,6 +216,25 @@ let rows = [
         "from": 370, "args": [],
     },
     #{
+        // $11654, the credits page. No arguments.
+        //
+        // ARMED TO TAKE NEITHER FLAVOR, and not for convenience: both
+        // flavors call sis_frame_hold, which paces frames through the
+        // $400016 spin, and a plant runs with interrupts masked, so a
+        // measured call that enters either one never reaches the
+        // sentinel. Unarmed, this row reported exactly that on BOTH
+        // legs, which is a broken measurement rather than a finding.
+        //
+        // $0B IN sis_snd_timer IS ONE BELOW FLAVOR B'S RANGE, so what
+        // is costed is the two headers, the page test and both window
+        // tests: every instruction of the routine except the six
+        // registrations and the four frames they wait. The flavor
+        // bodies are what diff_11654.rhai covers, on both images.
+        "name": "11654", "at": 0x11654, "shim": "rom3_11654",
+        "from": 370, "args": [],
+        "arm": [[0x4003EA, 0x00], [0x4003EB, 0x0B]],
+    },
+    #{
         // $1706C, the slope push. One argument, a slot record: the
         // first player's, which is where the caller's own record is.
         "name": "1706C", "at": 0x1706C, "shim": "rom3_1706c",

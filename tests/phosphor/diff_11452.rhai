@@ -216,9 +216,13 @@ fn prologue(m, what) {
 // Finish at the trap, having first stepped through the tail call
 // that every path makes.
 fn tail(m, what) {
-    m.run_until(0, 0x11654, 5);
+    // $11654 IS OURS NOW, so the stop names sis_credits_page: $11452 is
+    // substituted too, which makes the tail an ordinary C call inside
+    // our own code and leaves the patched entry unreached. Naming the
+    // ROM address here stopped the fixture at the trap it had armed.
+    m.run_until(0, m.address(0, "sis_credits_page"), 5);
     let back = step_over(m);
-    // THE RETURN MAY ALREADY BE THE TRAP. The ROM reaches $11654 with
+    // THE RETURN MAY ALREADY BE THE TRAP. The ROM reaches the tail with
     // a `jsr` and an `rts` after it, so the address under SP is inside
     // $11452; the port tail-calls it, and both rom3_11452 and
     // sis_attract_step are `jmp`, so the address under SP is the

@@ -2881,6 +2881,101 @@ CELLS = [
         "at $24B39 is unrelated. Loaded as a long immediate at $1C5F4.",
     ),
     (
+        "sis_blitslot",
+        0x401F04,
+        0x10,
+        RAM,
+        "FOUR LONGS, one registered descriptor each. $2A24 walks sis_blitflag beside it and writes the descriptor into the first free index, which is what makes these six tables one record split six ways rather than six tables. "
+        "ONE OF THE SIX $2A24 REGISTRATION TABLES, whose addresses lived "
+        "only in a comment in src/bios.h until $11654 became the first "
+        "port to call bios_register. The cartridge does not touch them "
+        "itself: the BIOS writes all six and bios_register models that "
+        "write for the host.",
+    ),
+    (
+        "sis_blitdest",
+        0x401F14,
+        8,
+        RAM,
+        "FOUR WORDS, the destination each registered descriptor blits to. $11654 passes $1800, $3000, $3800 and $3C00 here, each less the page bias. "
+        "ONE OF THE SIX $2A24 REGISTRATION TABLES, whose addresses lived "
+        "only in a comment in src/bios.h until $11654 became the first "
+        "port to call bios_register. The cartridge does not touch them "
+        "itself: the BIOS writes all six and bios_register models that "
+        "write for the host.",
+    ),
+    (
+        "sis_blitflag",
+        0x401F1C,
+        4,
+        RAM,
+        "FOUR BYTES, non-zero when the matching sis_blitslot index is taken. $2A4E tests for NON-ZERO rather than for the 2 it writes, so any value busies a slot. "
+        "ONE OF THE SIX $2A24 REGISTRATION TABLES, whose addresses lived "
+        "only in a comment in src/bios.h until $11654 became the first "
+        "port to call bios_register. The cartridge does not touch them "
+        "itself: the BIOS writes all six and bios_register models that "
+        "write for the host.",
+    ),
+    (
+        "sis_blitattr",
+        0x401F20,
+        8,
+        RAM,
+        "FOUR WORDS, the attribute each registered descriptor carries. $11654 passes $1E to all eight of its calls. "
+        "ONE OF THE SIX $2A24 REGISTRATION TABLES, whose addresses lived "
+        "only in a comment in src/bios.h until $11654 became the first "
+        "port to call bios_register. The cartridge does not touch them "
+        "itself: the BIOS writes all six and bios_register models that "
+        "write for the host.",
+    ),
+    (
+        "sis_blitzero",
+        0x401F28,
+        8,
+        RAM,
+        "FOUR WORDS the registration CLEARS and nothing here sets. Named for what is known about it, which is only that $2A24 zeros the matching index. "
+        "ONE OF THE SIX $2A24 REGISTRATION TABLES, whose addresses lived "
+        "only in a comment in src/bios.h until $11654 became the first "
+        "port to call bios_register. The cartridge does not touch them "
+        "itself: the BIOS writes all six and bios_register models that "
+        "write for the host.",
+    ),
+    (
+        "sis_blitlive",
+        0x401F30,
+        4,
+        RAM,
+        "FOUR BYTES set to 1 as the registration's last write. Separate from sis_blitflag, which is written 2 at the same moment: nothing found so far reads one without the other. "
+        "ONE OF THE SIX $2A24 REGISTRATION TABLES, whose addresses lived "
+        "only in a comment in src/bios.h until $11654 became the first "
+        "port to call bios_register. The cartridge does not touch them "
+        "itself: the BIOS writes all six and bios_register models that "
+        "write for the host.",
+    ),
+    (
+        "sis_creditdesc",
+        0x22A26,
+        0x78,
+        ROM,
+        "TEN BIOS DESCRIPTORS OF TWELVE BYTES, which is the whole of what "
+        "$11654 pushes to the blitter for the credits page. Each is a "
+        "position byte pair, then a long pointing at the glyph run, then "
+        "a link byte at +6 and a long at +8 that chains to another "
+        "descriptor: $22A3E is the only one here that uses the chain, "
+        "with +6 of $02 and +8 of $00022A4A.\n"
+        "$11654 NAMES EIGHT OF THE TEN and the two it skips are $22A3E "
+        "and $22A4A, the chained pair, which have no xref at all and "
+        "belong to this table only by their stride. The eight are the "
+        "page's two headers at $22A26 and $22A32, then two groups of "
+        "three at $22A56 and $22A7A, one group per branch of the "
+        "sis_snd_timer window.\n"
+        "THE STRIDE IS MEASURED, not declared: $22A26 through $22A9D are "
+        "ten records of $C with no gap, and $22A9E begins an eleventh "
+        "this routine does not reach. The length stops where the reader "
+        "does. Pushed as long immediates at $11686, $116A2, $116DE, "
+        "$116FE, $1171E and the three in the second arm.",
+    ),
+    (
         "sis_attract_page",
         0x400392,
         2,

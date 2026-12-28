@@ -231,11 +231,6 @@ static inline void sis_rom_10504(void)
     SIS_ROM_FN(0x10504u, void (*)(void))();
 }
 
-static inline void sis_rom_11654(void)
-{
-    SIS_ROM_FN(0x11654u, void (*)(void))();
-}
-
 /* $15D10, THE ARM $15DB6 TAKES WHEN A MODE OF $23 DID NOT MATCH, and
  * the only one of its two callees still Atari's: $15E24 is
  * sis_chase_mode. One record long and its answer is discarded at the
@@ -482,7 +477,6 @@ void sis_rom_15d10(struct sis_marble_rec *rec);
 void sis_rom_2ff40(int16_t sel);
 void sis_rom_17044(void);
 void sis_rom_10504(void);
-void sis_rom_11654(void);
 void sis_rom_1464a(void);
 void sis_rom_1101e(void);
 void sis_rom_2ffb8(int32_t bank);

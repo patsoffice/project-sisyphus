@@ -36,6 +36,7 @@
 #include "boot.h"
 #include "heightfield.h"
 #include "proximity.h"
+#include "credits.h"
 #include "region.h"
 #include "tilt.h"
 #include "roll.h"
@@ -730,6 +731,14 @@ __attribute__((section(".rom3_shim"))) void rom3_160ae(
     struct sis_marble_rec *rec, int16_t idx)
 {
     sis_path_step(rec, idx);
+}
+
+/* $11654, the credits page: no arguments, no answer. */
+void rom3_11654(void);
+
+__attribute__((section(".rom3_shim"))) void rom3_11654(void)
+{
+    sis_credits_page();
 }
 
 /* $1706C, the slope push: one record, no answer. */

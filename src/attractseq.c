@@ -17,6 +17,7 @@
 #include "attract.h"
 #include "bios.h"
 #include "blank.h"
+#include "credits.h"
 #include "memmap.h"
 #include "membus.h"
 #include "players.h"
@@ -198,5 +199,5 @@ void sis_attract_step(void)
         break;
     }
 
-    sis_rom_11654();
+    sis_credits_page();
 }
