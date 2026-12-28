@@ -99,6 +99,27 @@ fn routines(AT, LEN) {
         "answer": true
     },
     #{
+        "name": "2BC5C",
+        "control": 0x2BC5C,
+        // THE ANSWER IS THE WHOLE ROW. The routine's visible effects are
+        // all inside the slapstic PAL, which ab_sub cannot see: an
+        // `inputs` window on $080000 compares the value the window reads
+        // back, which is $FFFF on both legs whatever either did. What is
+        // comparable is the flag word coming in and the bank word going
+        // out, over attract's own calls rather than planted ones, and
+        // the word varies: 31 distinct flag values in 200 calls, every
+        // arm both taken and skipped.
+        //
+        // The access SEQUENCE is pinned in diff_2bc5c's J5 with a
+        // read-watch, which is the only thing that can see it.
+        "port": "sis_bank_select",
+        "nargs": 1,
+        "inputs": [],
+        "outputs": [],
+        "after": [],
+        "answer": true
+    },
+    #{
         "name": "1A9CC",
         "control": 0x1A9CC,
         // IT WOKE UP STALE like the two above it, naming the port that

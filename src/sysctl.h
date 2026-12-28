@@ -20,6 +20,12 @@
 
 #include <stdint.h>
 
+/* $2BC5C: the slapstic bank select. The flag word picks which of the
+ * window's command addresses get read and which bank ends up gated in;
+ * the answer is that bank's first word. See the port in sysctl.c for
+ * why the reads cannot be written as plain C. */
+uint32_t sis_bank_select(int16_t flags);
+
 /* $10110: move.w #$2700,sr - mask every interrupt level. */
 void sis_irq_mask(void);
 

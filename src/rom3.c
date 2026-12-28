@@ -31,6 +31,7 @@
  */
 
 #include "blank.h"
+#include "sysctl.h"
 #include "boot.h"
 #include "heightfield.h"
 #include "proximity.h"
@@ -701,6 +702,17 @@ __attribute__((section(".rom3_shim")))
 int32_t rom3_132e0(struct sis_drive_rec *rec)
 {
     return sis_drive_advance(rec);
+}
+
+/* $2BC5C, the slapstic bank select: one word in, one word out. The ROM
+ * reads the argument with `move.w (0xa,SP),D2`, so it is a word in a
+ * long slot and the shim takes it as int16_t, which GCC fetches from
+ * the same offset. */
+uint32_t rom3_2bc5c(int16_t flags);
+
+__attribute__((section(".rom3_shim"))) uint32_t rom3_2bc5c(int16_t flags)
+{
+    return sis_bank_select(flags);
 }
 
 /* $12D6E, the free-record scan. THE SENTINEL IS MADE HERE: the port

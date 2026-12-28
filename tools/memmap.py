@@ -129,6 +129,43 @@ BIOS_END = 0x8000
 # name here with no user is worse than no name: it reads as done.
 CELLS = [
     (
+        "sis_slap_window",
+        0x080000,
+        2,
+        HARD,
+        "THE SLAPSTIC HAS NO DATA PINS, so this is an address and not a "
+        "value: reading it is a command to the protection PAL that gates "
+        "$080000-$087FFF into four 8 KB banks. $2BC5C reads it once "
+        "unconditionally and again on two of its flag bits, and $2FFB8 "
+        "reads it before every table lookup. What comes back is thrown "
+        "away in all three, which is why src/membus.h carries "
+        "at_rd16_io: a plain read with an unused result is deleted at "
+        "-Os and the sequence then does not happen at all.",
+    ),
+    (
+        "sis_slap_alt",
+        0x086984,
+        2,
+        HARD,
+        "The second address $2BC5C reads, on flag bit 0 alone. Same "
+        "window and the same rule as sis_slap_window: the access is the "
+        "event. Why this address and not another is the PAL's business "
+        "and is not documented anywhere we can reach; it is transcribed "
+        "from $2BC74 rather than derived.",
+    ),
+    (
+        "sis_slap_table",
+        0x080080,
+        0x62,
+        HARD,
+        "THE BANK SELECT, and the one window access whose VALUE is used: "
+        "$2BC5C ends on `move.w (A0),D0` here and leaves that word in "
+        "D0 as its answer. Four entries 32 bytes apart, picked by flag "
+        "bits 5 and 6 at $2BCAC and by n * 32 in $2FFB8, which "
+        "sis_terrainbank's note describes from the other end. The span "
+        "is 0x62 because the fourth entry is a word at +0x60.",
+    ),
+    (
         "sis_cart_entry",
         0x10000,
         84,
