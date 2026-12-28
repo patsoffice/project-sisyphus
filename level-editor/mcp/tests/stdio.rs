@@ -118,8 +118,11 @@ fn every_tool_registers() {
     assert_eq!(
         tools,
         vec![
+            "add_rail".to_string(),
             "cell_at".to_string(),
+            "clear_rails".to_string(),
             "connect".to_string(),
+            "draw_rail".to_string(),
             "fill_cells".to_string(),
             "get_heights".to_string(),
             "lattice_info".to_string(),
@@ -649,4 +652,134 @@ fn set_cells_refuses_the_whole_call_for_one_bad_cell() {
     // And the good cell in the same call was not written.
     let cell = s.call_ok("cell_at", serde_json::json!({"row": 4, "col": 8}));
     assert_eq!(cell["heights"][0], 0);
+}
+
+#[test]
+fn a_rail_walks_the_headings_it_is_given() {
+    // THE STAIRCASE IS THE WHOLE REASON THIS TOOL EXISTS. A southeast
+    // run advances its column every OTHER row, so walking it by adding
+    // to the row and the column lands somewhere else and draws a rail
+    // nobody asked for. These landings are what that mistake changes.
+    let mut s = Server::start();
+    s.call_ok("new_level", serde_json::json!({"rows": 32}));
+    s.call_ok(
+        "fill_cells",
+        serde_json::json!({"from_row": 2, "from_col": 1, "rows": 26, "cols": 18, "height": 16384}),
+    );
+    let out = s.call_ok(
+        "draw_rail",
+        serde_json::json!({
+            "row": 6, "col": 4,
+            "legs": [
+                {"heading": "southeast", "cells": 4},
+                {"heading": "southwest", "cells": 4},
+            ],
+        }),
+    );
+    let anchors = out["rails"][0]["anchors"].as_array().expect("anchors");
+    assert_eq!(anchors.len(), 3, "a two leg run has three anchors");
+    let at = |i: usize| (anchors[i]["row"].as_i64(), anchors[i]["col"].as_i64());
+    assert_eq!(at(0), (Some(6), Some(4)));
+    assert_eq!(
+        at(1),
+        (Some(10), Some(6)),
+        "southeast four from row 6 col 4"
+    );
+    assert_eq!(at(2), (Some(14), Some(4)), "southwest four from there");
+
+    // THE HEIGHT COMES BACK, and it is the terrain's rather than the
+    // caller's, because the caller never gave one.
+    for a in anchors {
+        assert!(
+            a["height"].as_i64().expect("a height") > 16384,
+            "an anchor on ground of 16384 reported {}",
+            a["height"]
+        );
+    }
+
+    // A misspelled heading is refused, not read as north.
+    let bad = s.call(
+        "draw_rail",
+        serde_json::json!({"row": 6, "col": 4, "legs": [{"heading": "south", "cells": 2}]}),
+    );
+    assert!(
+        bad.to_string().contains("not a heading"),
+        "a bad heading went through: {bad}"
+    );
+}
+
+#[test]
+fn rails_are_added_cleared_and_undone_without_touching_the_field() {
+    let mut s = Server::start();
+    s.call_ok("new_level", serde_json::json!({"rows": 32}));
+    s.call_ok(
+        "fill_cells",
+        serde_json::json!({"from_row": 2, "from_col": 1, "rows": 26, "cols": 18, "height": 16384}),
+    );
+    let before = s.call_ok("lattice_info", serde_json::json!({}));
+
+    s.call_ok(
+        "add_rail",
+        serde_json::json!({"anchors": [{"row": 6, "col": 4}, {"row": 10, "col": 6}]}),
+    );
+    let two = s.call_ok(
+        "add_rail",
+        serde_json::json!({"anchors": [{"row": 14, "col": 4}, {"row": 18, "col": 6}]}),
+    );
+    assert_eq!(two["rails"].as_array().expect("rails").len(), 2);
+
+    // THE FIELD IS UNTOUCHED. A rail is drawn over the terrain and
+    // never written into it, and the cell counts are what would move
+    // if it were. Not the whole report: laying a rail IS an edit, so
+    // undo_depth is meant to change and comparing it would just make
+    // this fail for the one reason it does not care about.
+    let after = s.call_ok("lattice_info", serde_json::json!({}));
+    for key in ["solid_cells", "edge_cells", "void_cells", "corners"] {
+        assert_eq!(
+            after[key], before[key],
+            "laying a rail changed {key} in the height field"
+        );
+    }
+    assert!(
+        after["undo_depth"].as_i64() > before["undo_depth"].as_i64(),
+        "laying a rail did not record anything to undo"
+    );
+
+    let cleared = s.call_ok("clear_rails", serde_json::json!({}));
+    assert_eq!(cleared["removed"].as_i64(), Some(2));
+    assert!(cleared["rails"].as_array().expect("rails").is_empty());
+
+    // Undo puts them back, so a fence can be tried and taken out.
+    s.call_ok("undo", serde_json::json!({}));
+    let back = s.call_ok(
+        "add_rail",
+        serde_json::json!({"anchors": [{"row": 20, "col": 4}, {"row": 24, "col": 6}]}),
+    );
+    assert_eq!(
+        back["rails"].as_array().expect("rails").len(),
+        3,
+        "undo did not bring the cleared rails back"
+    );
+}
+
+#[test]
+fn a_rail_over_void_is_refused_with_the_cell_that_is_wrong() {
+    let mut s = Server::start();
+    s.call_ok("new_level", serde_json::json!({"rows": 32}));
+    s.call_ok(
+        "fill_cells",
+        serde_json::json!({"from_row": 2, "from_col": 1, "rows": 8, "cols": 18, "height": 16384}),
+    );
+    // Row 20 is inside the lattice and outside the platform, so this
+    // is the void check rather than the lattice one.
+    let bad = s.call(
+        "add_rail",
+        serde_json::json!({"anchors": [{"row": 4, "col": 4}, {"row": 20, "col": 4}]}),
+    );
+    let text = bad.to_string();
+    assert!(text.contains("void"), "unhelpful refusal: {text}");
+    assert!(
+        text.contains("20"),
+        "the refusal does not name the cell: {text}"
+    );
 }

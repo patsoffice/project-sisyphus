@@ -441,3 +441,80 @@ fn the_rom_agrees_that_a_strips_first_cell_writes_its_south_corner() {
         }
     }
 }
+
+#[test]
+fn a_world_point_names_the_cell_it_is_the_center_of() {
+    // THE ROUND TRIP, over a whole lattice rather than a handful of
+    // cells, because what the inverse can get wrong is the stagger:
+    // odd rows have one fewer cell and sit half a step over, so a
+    // formula that works on the even rows looks right until it is
+    // asked for an odd one.
+    let lattice = Lattice::new(24);
+    for cell in lattice.cells() {
+        let (x, y) = lattice::cell_world(cell);
+        assert_eq!(
+            lattice::cell_from_world(x, y),
+            cell,
+            "world ({x}, {y}) did not come back to its own cell"
+        );
+    }
+    // And off the lattice too, where there is no cell list to agree
+    // with: the map is total, and negative coordinates are where a
+    // Euclidean division differs from a truncating one.
+    for x in -8..8 {
+        for y in -8..8 {
+            let cell = lattice::cell_from_world(x, y);
+            assert_eq!(lattice::cell_world(cell), (x, y));
+        }
+    }
+}
+
+#[test]
+fn a_heading_walks_one_world_axis_and_not_the_other() {
+    // WHAT A RUN ALONG A HEADING HAS TO BE. Stepping in cell
+    // coordinates instead, which is the obvious wrong way to write
+    // this, moves BOTH world coordinates and draws a staircase where
+    // a straight rail was asked for. That is the edit this fails on.
+    let start = Cell { row: 110, col: 4 };
+    let (x0, y0) = lattice::cell_world(start);
+    for heading in [
+        lattice::Heading::Northeast,
+        lattice::Heading::Northwest,
+        lattice::Heading::Southeast,
+        lattice::Heading::Southwest,
+    ] {
+        let end = lattice::cell_along(start, heading, 4);
+        let (x, y) = lattice::cell_world(end);
+        assert!(
+            (x == x0) != (y == y0),
+            "{heading:?} moved from ({x0}, {y0}) to ({x}, {y}), which is not one axis"
+        );
+        assert_eq!(
+            (x - x0).abs() + (y - y0).abs(),
+            4,
+            "{heading:?} went the wrong distance"
+        );
+        // Four steps of one is one step of four.
+        let mut walked = start;
+        for _ in 0..4 {
+            walked = lattice::cell_along(walked, heading, 1);
+        }
+        assert_eq!(walked, end, "{heading:?} does not compose");
+    }
+
+    // Southeast four from row 110 column 4 reaches row 114 column 6:
+    // the column moves by two where the row moves by four, which is
+    // the stagger showing up in the answer.
+    assert_eq!(
+        lattice::cell_along(start, lattice::Heading::Southeast, 4),
+        Cell { row: 114, col: 6 }
+    );
+    // The four names are a closed set, and a misspelling is refused
+    // rather than read as north.
+    assert_eq!(
+        lattice::Heading::parse("SouthEast"),
+        Some(lattice::Heading::Southeast)
+    );
+    assert_eq!(lattice::Heading::parse("south"), None);
+    assert_eq!(lattice::Heading::parse(""), None);
+}

@@ -301,3 +301,86 @@ pub fn corner_world(corner: Corner) -> (f64, f64) {
     });
     (f64::from(cx) + 0.5, f64::from(cy) - 0.5)
 }
+
+/// The cell whose center is at these world coordinates.
+///
+/// THE INVERSE OF `cell_world`, and exact rather than a search,
+/// because both halves of that map are divisions by two. Adding the
+/// two world coordinates cancels the column and leaves the row
+/// outright: `row/2 + (row+1)/2` is `row` for every sign, which is why
+/// the floor division has to be Euclidean. The column then falls out
+/// of either coordinate.
+///
+/// WHAT A GUI NEEDS TO TURN A CLICK INTO A CELL, by way of the screen
+/// projection, and what any run along a world axis needs: a diagonal
+/// across the course is a staircase in cell coordinates, where in
+/// world coordinates it is one number going up.
+pub fn cell_from_world(x: i32, y: i32) -> Cell {
+    let row = x + y;
+    Cell {
+        row,
+        col: y - (row + 1).div_euclid(2),
+    }
+}
+
+/// Which way a run goes across the course.
+///
+/// COMPASS NAMES, because the camera never moves and the course is
+/// always seen from the same corner: a direction on the screen is a
+/// direction on the course, and the person laying a rail is reading a
+/// picture rather than a coordinate system. Each one is a WORLD AXIS,
+/// so a run along it is a straight line rather than the staircase the
+/// same run is in cell coordinates.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Heading {
+    /// World `-x`: up and to the right on screen.
+    Northeast,
+    /// World `-y`: up and to the left.
+    Northwest,
+    /// World `+y`: down and to the right.
+    Southeast,
+    /// World `+x`: down and to the left.
+    Southwest,
+}
+
+impl Heading {
+    /// The step this heading takes in world coordinates.
+    pub fn step(self) -> (i32, i32) {
+        match self {
+            Heading::Northeast => (-1, 0),
+            Heading::Northwest => (0, -1),
+            Heading::Southeast => (0, 1),
+            Heading::Southwest => (1, 0),
+        }
+    }
+
+    /// Read a heading by name, or `None`.
+    ///
+    /// BY NAME AND NOT BY NUMBER, and refused rather than defaulted: a
+    /// run laid in the wrong direction is a shape nobody asked for,
+    /// and it draws without complaint.
+    pub fn parse(word: &str) -> Option<Self> {
+        match word.trim().to_ascii_lowercase().as_str() {
+            "northeast" | "ne" => Some(Heading::Northeast),
+            "northwest" | "nw" => Some(Heading::Northwest),
+            "southeast" | "se" => Some(Heading::Southeast),
+            "southwest" | "sw" => Some(Heading::Southwest),
+            _ => None,
+        }
+    }
+
+    pub const NAMES: [&'static str; 4] = ["northeast", "northwest", "southeast", "southwest"];
+}
+
+/// The cell `steps` away from `cell` along `heading`.
+///
+/// Through world coordinates rather than by adding to the row and the
+/// column, because a world axis is not a cell axis: the column of a
+/// run going southeast advances every OTHER row, which is the
+/// lattice's stagger and the thing nobody should have to work out by
+/// hand.
+pub fn cell_along(cell: Cell, heading: Heading, steps: i32) -> Cell {
+    let (x, y) = cell_world(cell);
+    let (dx, dy) = heading.step();
+    cell_from_world(x + dx * steps, y + dy * steps)
+}

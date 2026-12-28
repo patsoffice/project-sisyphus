@@ -11,6 +11,7 @@ use base64::Engine as _;
 use level_editor_core::format;
 use level_editor_core::lattice::{self, Cell, Corner};
 use level_editor_core::level::Level;
+use level_editor_core::pipe::{Anchor, Pipe};
 use level_editor_core::{png, raycast, render, shapes};
 use rmcp::handler::server::router::tool::ToolRouter;
 use rmcp::handler::server::wrapper::Parameters;
@@ -28,7 +29,9 @@ strips build one continuous surface. ZERO MEANS VOID, not ground: a level is pla
 over emptiness, new_level starts entirely void, and the author adds what exists. Start \
 with new_level {rows}, then lattice_info for the shape. Corners are named (row, k) and \
 cells (row, col); cell_at reports a cell's four heights in word order, +$0 +$2 +$4 +$6, \
-which is north, east, south, west on screen.";
+which is north, east, south, west on screen. Rails are separate from the field: draw_rail \
+walks a fence from a cell along headings, and a rail reads its own height off the terrain \
+under it, so there is none to give.";
 
 /// Level 1's own height, the header's +$18, as a default worth having.
 const DEFAULT_ROWS: i32 = 0xA0;
@@ -172,6 +175,38 @@ impl LevelServer {
             history.remove(0);
         }
         history.push(level.clone());
+    }
+
+    /// What every rail tool answers with: where the rails are, and how
+    /// high each anchor came out once the terrain was read.
+    ///
+    /// THE HEIGHTS ARE THE ANSWER, not an echo of the request. Nothing
+    /// in the file says how high a rail is, so a caller that lays one
+    /// over the wrong platform has no other way to find out: a height
+    /// well under its neighbors' is a rail down a hole.
+    fn rail_value(level: &Level) -> RailOut {
+        RailOut {
+            rails: level
+                .pipes()
+                .iter()
+                .map(|p| RailInfo {
+                    anchors: p
+                        .anchors()
+                        .iter()
+                        .map(|a| AnchorOut {
+                            row: a.cell.row,
+                            col: a.cell.col,
+                            height: level.rail_height(a.cell),
+                        })
+                        .collect(),
+                })
+                .collect(),
+            removed: None,
+        }
+    }
+
+    fn rail_report(level: &Level) -> Result<CallToolResult, ErrorData> {
+        Self::json(&Self::rail_value(level))
     }
 
     fn info(&self, level: &Level) -> LatticeInfo {
@@ -581,6 +616,70 @@ impl LevelServer {
     }
 
     #[tool(
+        description = "Fence a course with a rail: a run of pipe through the cells you name, bending at each one. A rail rides a little over the terrain under it and takes the slope of a ramp it crosses, so an anchor is a PLACE and carries no height: move the ground and the rail moves with it. Legs are straight, so name the corners and not every cell between them. Two runs that share an anchor merge there with no seam, and a free end is rounded, so a fence of several runs needs no special casing. Refused over void, where there is no terrain to fasten to."
+    )]
+    async fn add_rail(
+        &self,
+        Parameters(a): Parameters<RailArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        let anchors: Vec<Anchor> = a.anchors.iter().map(|p| Anchor::at(p.row, p.col)).collect();
+        let pipe = Pipe::new(anchors).map_err(|e| ErrorData::invalid_params(e, None))?;
+        let mut level = self.level.lock().unwrap();
+        self.remember(&level);
+        level
+            .add_pipe(pipe)
+            .map_err(|e| ErrorData::invalid_params(e, None))?;
+        Self::rail_report(&level)
+    }
+
+    #[tool(
+        description = "Lay a rail by walking: start at a cell and give the legs as a heading and a distance in cells, the way a rail is read off a map. A heading is one of northeast, northwest, southeast and southwest, which are the four directions a run can go on the screen and the four world axes, so a run along one draws straight. Doing this by hand means a staircase, because a diagonal run advances its column every OTHER row. Same rail as add_rail once it is laid: this only works out the anchors."
+    )]
+    async fn draw_rail(
+        &self,
+        Parameters(a): Parameters<DrawRailArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        let mut at = Cell {
+            row: a.row,
+            col: a.col,
+        };
+        let mut anchors = vec![Anchor { cell: at }];
+        for leg in &a.legs {
+            let heading = lattice::Heading::parse(&leg.heading).ok_or_else(|| {
+                ErrorData::invalid_params(
+                    format!(
+                        "`{}` is not a heading; use one of {}",
+                        leg.heading,
+                        lattice::Heading::NAMES.join(", ")
+                    ),
+                    None,
+                )
+            })?;
+            at = lattice::cell_along(at, heading, leg.cells);
+            anchors.push(Anchor { cell: at });
+        }
+        let pipe = Pipe::new(anchors).map_err(|e| ErrorData::invalid_params(e, None))?;
+        let mut level = self.level.lock().unwrap();
+        self.remember(&level);
+        level
+            .add_pipe(pipe)
+            .map_err(|e| ErrorData::invalid_params(e, None))?;
+        Self::rail_report(&level)
+    }
+
+    #[tool(
+        description = "Take every rail off the level, leaving the terrain alone. Undoable, like any other edit: this is for trying a fence, looking at it, and laying it again somewhere else."
+    )]
+    async fn clear_rails(&self) -> Result<CallToolResult, ErrorData> {
+        let mut level = self.level.lock().unwrap();
+        self.remember(&level);
+        let gone = level.clear_pipes();
+        let mut out = Self::rail_value(&level);
+        out.removed = Some(gone);
+        Self::json(&out)
+    }
+
+    #[tool(
         description = "Reflect a region's left half onto its right, about its own center. Nearly every Marble Madness II maze is bilaterally symmetric, so the way to author one is to build half and mirror it. ONE WAY on purpose: a full reflection is not reversible here, because the mirror line snaps to the lattice and moves by up to half a cell, so reflecting everything maps the corners onto a shifted set and a second pass gives a third answer. Copying left onto right leaves the source alone, so running it twice is the same as running it once."
     )]
     async fn mirror(
@@ -763,4 +862,56 @@ pub struct RingArgs {
     /// Height for the band. Zero clears it to void, which is how a
     /// moat or a gap in a floor gets cut.
     pub height: i16,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct AnchorArg {
+    pub row: i32,
+    pub col: i32,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct RailArgs {
+    /// The cells the run passes through, in order. Two at least, and
+    /// the legs between them are straight.
+    pub anchors: Vec<AnchorArg>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct LegArg {
+    /// northeast, northwest, southeast or southwest. These are the
+    /// four directions a run goes on the screen.
+    pub heading: String,
+    /// How far to go, in cells.
+    pub cells: i32,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct DrawRailArgs {
+    /// Where the run starts.
+    pub row: i32,
+    pub col: i32,
+    /// The legs, walked in order from the start.
+    pub legs: Vec<LegArg>,
+}
+
+#[derive(Serialize)]
+struct AnchorOut {
+    row: i32,
+    col: i32,
+    /// How high the rail came out here, read off the terrain. Null
+    /// where the cell is void, which `add_pipe` refuses.
+    height: Option<i16>,
+}
+
+#[derive(Serialize)]
+struct RailInfo {
+    anchors: Vec<AnchorOut>,
+}
+
+#[derive(Serialize)]
+struct RailOut {
+    rails: Vec<RailInfo>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    removed: Option<usize>,
 }
