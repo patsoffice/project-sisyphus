@@ -14,7 +14,7 @@ use std::process::ExitCode;
 use clap::{Args, Parser, Subcommand};
 use level_editor_core::level::Level;
 use level_editor_core::{format, png, raycast, render};
-use level_editor_stamp::{classify, playfield, romdata, tiles};
+use level_editor_stamp::{classify, playfield, rebuild, romdata, tiles};
 
 #[derive(Parser)]
 #[command(
@@ -39,6 +39,30 @@ enum Command {
     Tilesheet(TilesheetArgs),
     /// Draw a board's playfield tilemap with the cartridge's own art.
     Tilemap(TilemapArgs),
+    /// Compare every row against a board's terrain store, and
+    /// optionally correct the level to match it.
+    Sweep(SweepArgs),
+}
+
+#[derive(Args)]
+struct SweepArgs {
+    /// The level file to check.
+    level: PathBuf,
+    /// Where the decoded cartridge images are.
+    #[arg(long)]
+    assets: Option<PathBuf>,
+    /// Which race's tables to compare against.
+    #[arg(long, default_value_t = 1)]
+    race: usize,
+    /// A hexdump of the board's playfield and spill bands.
+    #[arg(long)]
+    dump: PathBuf,
+    /// Write a corrected level here. Without it nothing is changed.
+    #[arg(long)]
+    out: Option<PathBuf>,
+    /// How many disagreements to list.
+    #[arg(long, default_value_t = 20)]
+    list: usize,
 }
 
 #[derive(Args)]
@@ -248,6 +272,7 @@ fn run() -> Result<(), String> {
         Command::Stamps(args) => stamps(&args)?,
         Command::Tilesheet(args) => tilesheet(&args)?,
         Command::Tilemap(args) => tilemap(&args)?,
+        Command::Sweep(args) => sweep(&args)?,
     }
     Ok(())
 }
@@ -678,4 +703,107 @@ fn parse_num(text: &str) -> Result<usize, String> {
         None => (t, 10),
     };
     usize::from_str_radix(digits, radix).map_err(|e| format!("{text:?}: {e}"))
+}
+
+/// Compare a level against a board's terrain store, row by row.
+fn sweep(args: &SweepArgs) -> Result<(), String> {
+    let dir = match &args.assets {
+        Some(d) => d.clone(),
+        None => std::env::var_os(romdata::ASSETS_ENV)
+            .map(PathBuf::from)
+            .ok_or_else(|| {
+                format!(
+                    "no assets directory: pass --assets or set {}",
+                    romdata::ASSETS_ENV
+                )
+            })?,
+    };
+
+    let mut level = load(&args.level)?;
+    let assets = romdata::Assets::open(&dir).map_err(|e| e.to_string())?;
+    let diffs = assets.difftab().map_err(|e| e.to_string())?;
+    let rom = assets
+        .level_tables(args.race - 1)
+        .map_err(|e| e.to_string())?;
+    let tables = classify::Tables::new(&diffs, &rom.keys).map_err(|e| e.to_string())?;
+
+    let text =
+        std::fs::read_to_string(&args.dump).map_err(|e| format!("{}: {e}", args.dump.display()))?;
+    let dump = playfield::Dump::parse(&text)?;
+    println!("dump: {} bytes", dump.len());
+
+    // LEARN BEFORE CHANGING ANYTHING. The vocabulary has to come from
+    // the level as it stands, since correcting cells as we go would
+    // feed corrected quadruples back in and make the map depend on the
+    // order the sweep happened to visit rows.
+    let vocab = rebuild::Vocabulary::learn(&level, &rom.references, &tables)?;
+    println!("vocabulary: {} codes", vocab.len());
+    if !vocab.conflicts.is_empty() {
+        println!(
+            "  {} code(s) whose cells disagree on a quadruple: {}",
+            vocab.conflicts.len(),
+            vocab
+                .conflicts
+                .iter()
+                .map(|c| format!("${c:04X}"))
+                .collect::<Vec<_>>()
+                .join(" ")
+        );
+    }
+
+    let out = rebuild::sweep(
+        &mut level,
+        &rom.references,
+        &tables,
+        &rom.search,
+        &dump,
+        &vocab,
+        args.out.is_some(),
+    )?;
+
+    println!(
+        "swept {} pairs, {} cells: {} agreed, {} differ",
+        out.pairs,
+        out.cells,
+        out.agreed,
+        out.disagreements.len()
+    );
+    if !out.missing.is_empty() {
+        println!(
+            "  {} pair(s) absent from the dump and NOT swept: {}",
+            out.missing.len(),
+            out.missing
+                .iter()
+                .map(|p| p.to_string())
+                .collect::<Vec<_>>()
+                .join(" ")
+        );
+    }
+
+    let unfixable = out.disagreements.iter().filter(|d| !d.fixed).count();
+    if unfixable > 0 {
+        println!("  {unfixable} of them want a code this level never produces");
+    }
+    for d in out.disagreements.iter().take(args.list) {
+        println!(
+            "  row {:>3} col {:>2}: board {:>3} (${:04X}), ours {:>3} (${:04X}){}",
+            d.cell.row,
+            d.cell.col,
+            d.theirs,
+            d.their_code,
+            d.ours,
+            d.our_code,
+            if d.fixed { "" } else { "  [no heights]" }
+        );
+    }
+    if out.disagreements.len() > args.list {
+        println!("  ... {} more", out.disagreements.len() - args.list);
+    }
+
+    if let Some(path) = &args.out {
+        let text = format::write(&level);
+        std::fs::write(path, &text).map_err(|e| format!("{}: {e}", path.display()))?;
+        println!("wrote {}", path.display());
+    }
+    Ok(())
 }

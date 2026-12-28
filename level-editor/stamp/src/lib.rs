@@ -45,3 +45,5 @@ pub mod romdata;
 pub mod tiles;
 
 pub mod playfield;
+
+pub mod rebuild;

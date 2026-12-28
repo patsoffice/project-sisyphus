@@ -156,3 +156,60 @@ pub fn row_tiles(row: &[u8]) -> Result<Vec<u16>, String> {
         .map(|w| u16::from_be_bytes(*w))
         .collect())
 }
+
+/// A board's memory as read, keyed by address.
+///
+/// ADDRESS KEYED AND NOT CONTIGUOUS, which is what lets a dump leave
+/// out the runs it does not need: a reader asks for a block by the
+/// address the row table gives and gets zeros where nothing was read.
+/// A contiguous `Vec` plus a base would answer the same question for
+/// the wrong bytes the moment a line went missing.
+pub struct Dump {
+    bytes: std::collections::BTreeMap<u32, u8>,
+}
+
+impl Dump {
+    /// Parse a phosphor hexdump, several concatenated runs included.
+    pub fn parse(text: &str) -> Result<Self, String> {
+        let mut bytes = std::collections::BTreeMap::new();
+        for (n, line) in text.lines().enumerate() {
+            let body = line.split('|').next().unwrap_or("").trim();
+            if body.is_empty() {
+                continue;
+            }
+            let mut tokens = body.split_whitespace();
+            let head = tokens.next().unwrap_or("");
+            let addr = u32::from_str_radix(head.trim_start_matches('$'), 16)
+                .map_err(|e| format!("line {}: {head:?}: {e}", n + 1))?;
+            for (i, tok) in tokens.enumerate() {
+                let b = u8::from_str_radix(tok, 16)
+                    .map_err(|e| format!("line {}: {tok:?}: {e}", n + 1))?;
+                bytes.insert(addr + i as u32, b);
+            }
+        }
+        Ok(Self { bytes })
+    }
+
+    /// `len` bytes from `addr`, zero where nothing was read.
+    pub fn get(&self, addr: u32, len: usize) -> Vec<u8> {
+        (0..len as u32)
+            .map(|i| self.bytes.get(&(addr + i)).copied().unwrap_or(0))
+            .collect()
+    }
+
+    /// How many of those bytes the dump actually holds.
+    pub fn covers(&self, addr: u32, len: usize) -> usize {
+        (0..len as u32)
+            .filter(|i| self.bytes.contains_key(&(addr + i)))
+            .count()
+    }
+
+    /// How many bytes in all.
+    pub fn len(&self) -> usize {
+        self.bytes.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.bytes.is_empty()
+    }
+}
