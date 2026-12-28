@@ -86,6 +86,11 @@ struct TilemapArgs {
     /// The $860001 latch's bit 2, which picks the tile bank half.
     #[arg(long, default_value_t = 0)]
     tile_bank: usize,
+    /// Magnify by this whole number, nearest neighbor, so the art can
+    /// be read pixel by pixel. The art is 8 pixels a tile; judging a
+    /// surface's shape off a 1:1 PNG is reading a texture.
+    #[arg(long, default_value_t = 1)]
+    scale: usize,
 }
 
 #[derive(Args)]
@@ -134,6 +139,14 @@ struct RenderArgs {
     /// How far a rim drops before the render stops drawing it.
     #[arg(long)]
     skirt: Option<f64>,
+    /// Cut `x,y,w,h` out of the finished image, so one stretch of
+    /// course can be read without shrinking the whole course to fit.
+    /// The render is unchanged: this crops what it produced.
+    #[arg(long)]
+    crop: Option<String>,
+    /// Magnify the result by this whole number, nearest neighbor.
+    #[arg(long, default_value_t = 1)]
+    zoom: usize,
 }
 
 #[derive(Args)]
@@ -256,7 +269,8 @@ fn run() -> Result<(), String> {
             }
 
             let image = raycast::render(&level, &options);
-            let bytes = png::rgb(image.width, image.height, &image.pixels);
+            let (w, h, pixels) = crop_zoom(&image, args.crop.as_deref(), args.zoom)?;
+            let bytes = png::rgb(w, h, &pixels);
             std::fs::write(&args.out, &bytes)
                 .map_err(|e| format!("{}: {e}", args.out.display()))?;
             let counts = level.counts();
@@ -680,6 +694,22 @@ fn tilemap(args: &TilemapArgs) -> Result<(), String> {
         }
     }
 
+    let k = args.scale.max(1);
+    let (width, height, pixels) = if k == 1 {
+        (width, height, pixels)
+    } else {
+        let (w2, h2) = (width * k as u32, height * k as u32);
+        let mut big = vec![0u8; w2 as usize * h2 as usize * 3];
+        for y in 0..h2 as usize {
+            for x in 0..w2 as usize {
+                let src = ((y / k) * width as usize + (x / k)) * 3;
+                let dst = (y * w2 as usize + x) * 3;
+                big[dst..dst + 3].copy_from_slice(&pixels[src..src + 3]);
+            }
+        }
+        (w2, h2, big)
+    };
+
     let out = png::rgb(width, height, &pixels);
     std::fs::write(&args.out, &out).map_err(|e| format!("{}: {e}", args.out.display()))?;
     println!(
@@ -806,4 +836,50 @@ fn sweep(args: &SweepArgs) -> Result<(), String> {
         println!("wrote {}", path.display());
     }
     Ok(())
+}
+
+/// Cut a window out of a finished render and magnify it.
+///
+/// AFTER THE RENDER, NEVER INSTEAD OF IT. The caster frames the scene
+/// by its own extent, so narrowing what it draws would move the
+/// camera and change the picture being judged. This takes the pixels
+/// it produced, which is what makes a crop comparable to the whole.
+fn crop_zoom(
+    image: &raycast::Image,
+    crop: Option<&str>,
+    zoom: usize,
+) -> Result<(u32, u32, Vec<u8>), String> {
+    let (x0, y0, w, h) = match crop {
+        None => (0u32, 0u32, image.width, image.height),
+        Some(spec) => {
+            let n: Vec<u32> = spec
+                .split(',')
+                .map(|p| p.trim().parse::<u32>().map_err(|e| format!("{p:?}: {e}")))
+                .collect::<Result<_, _>>()?;
+            let [x, y, w, h] = n.as_slice() else {
+                return Err(format!("--crop wants x,y,w,h, got {spec:?}"));
+            };
+            if x + w > image.width || y + h > image.height {
+                return Err(format!(
+                    "crop {x},{y},{w},{h} runs outside the {}x{} render",
+                    image.width, image.height
+                ));
+            }
+            (*x, *y, *w, *h)
+        }
+    };
+
+    let k = zoom.max(1);
+    let (ow, oh) = (w * k as u32, h * k as u32);
+    let mut out = vec![0u8; ow as usize * oh as usize * 3];
+    for y in 0..oh as usize {
+        for x in 0..ow as usize {
+            let sx = x0 as usize + x / k;
+            let sy = y0 as usize + y / k;
+            let src = (sy * image.width as usize + sx) * 3;
+            let dst = (y * ow as usize + x) * 3;
+            out[dst..dst + 3].copy_from_slice(&image.pixels[src..src + 3]);
+        }
+    }
+    Ok((ow, oh, out))
 }
