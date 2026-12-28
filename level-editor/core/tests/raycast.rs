@@ -612,3 +612,68 @@ fn a_wall_reaches_the_pens_at_both_ends_of_its_ramp() {
          {darkest:?}, so the ramp's bottom stop sits below the ambient"
     );
 }
+
+/// A PICK NAMES WHAT THE RAY REACHED FIRST, NOT WHAT IS UNDER IT.
+///
+/// The point of recording this in the caster rather than inverting the
+/// projection later is that a facet, the skirt hanging off its rim and
+/// a rail standing over it all land on the same screen pixels and
+/// differ only in depth. So this puts a rail over known ground and
+/// asks three things of the buffer: that every colored pixel names
+/// something, that the pixels the rail drew come back as that rail,
+/// and that ground is still named behind and beside it.
+#[test]
+fn a_pick_names_the_rail_in_front_and_the_ground_behind() {
+    use level_editor_core::pipe::{Anchor, Pipe};
+    use level_editor_core::raycast::Pick;
+
+    let mut level = built();
+    level
+        .add_pipe(Pipe::new(vec![Anchor::at(6, 3), Anchor::at(10, 5)]).expect("a rail"))
+        .expect("a rail on the built level");
+
+    let mut opts = small();
+    opts.samples = 1;
+    opts.pick = true;
+    let img = raycast::render(&level, &opts);
+
+    assert_eq!(
+        img.picks.len(),
+        (img.width * img.height) as usize,
+        "the pick buffer does not cover the picture"
+    );
+
+    let background = &img.pixels[0..3];
+    let mut named = 0;
+    let mut unnamed = 0;
+    for (i, p) in img.pixels.chunks(3).enumerate() {
+        if p == background {
+            continue;
+        }
+        if img.picks[i].is_some() {
+            named += 1;
+        } else {
+            unnamed += 1;
+        }
+    }
+    assert!(named > 500, "only {named} drawn pixels name anything");
+    assert_eq!(unnamed, 0, "{unnamed} drawn pixels name nothing");
+
+    let rails = img
+        .picks
+        .iter()
+        .filter(|p| matches!(p, Some(Pick::Rail(0))))
+        .count();
+    assert!(rails > 50, "the rail owns only {rails} pixels");
+
+    let tops = img
+        .picks
+        .iter()
+        .filter(|p| matches!(p, Some(Pick::Top(_))))
+        .count();
+    assert!(
+        tops > rails * 4,
+        "the ground owns {tops} pixels against the rail's {rails}, so the \
+         rail is hiding the surface rather than standing on it"
+    );
+}

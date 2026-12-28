@@ -17,7 +17,7 @@
 //! sin(phi) = 1/sqrt(3), phi 35.26, and is NOT what this game uses.
 
 use crate::decal::{self, Decal};
-use crate::lattice::{self, Cell};
+use crate::lattice::{self, Cell, Corner};
 use crate::level::{CellKind, Level, VOID};
 use crate::pipe::{self, Anchor};
 
@@ -163,6 +163,10 @@ pub struct Options {
     /// the output at whatever scale the course's extent implies, so
     /// nothing measured off it means anything to the reference.
     pub cell_pixels: Option<f64>,
+    /// Record what the ray through each pixel's center struck, in
+    /// `Image::picks`. Off by default: it costs an allocation the size
+    /// of the picture and nothing that only wants the picture needs it.
+    pub pick: bool,
 }
 
 impl Default for Options {
@@ -214,6 +218,7 @@ impl Default for Options {
             skirt: SKIRT,
             pattern: true,
             cell_pixels: None,
+            pick: false,
         }
     }
 }
@@ -223,6 +228,30 @@ pub struct Image {
     pub width: u32,
     pub height: u32,
     pub pixels: Vec<u8>,
+    /// What the ray through each pixel's center struck, in the same
+    /// order as `pixels`. Empty unless `Options::pick` asked for it.
+    pub picks: Vec<Option<Pick>>,
+}
+
+/// What a ray struck, named as something a level can be edited
+/// through rather than as geometry.
+///
+/// AN EDITOR HAS TO HIT TEST WHAT IT DREW, NOT WHAT IT MEANT TO.
+/// Inverting the projection to turn a click back into a facet answers
+/// for flat ground and lies everywhere else: it cannot tell a facet
+/// from the skirt hanging off it, or from the rail standing in front
+/// of it, because those three are at the same place on screen and
+/// differ only in what the ray reached first. The caster already knows
+/// which triangle it hit, so this is that answer kept rather than a
+/// second one derived from the picture.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Pick {
+    /// The walkable diamond at this facet.
+    Top(Corner),
+    /// The skirt hanging off this facet's rim.
+    Wall(Corner),
+    /// A rail, by its index among the level's runs.
+    Rail(usize),
 }
 
 /// Which part of the terrain a triangle is, which decides the pattern
@@ -249,6 +278,7 @@ struct Tri {
     ac: Vec3,
     normal: Vec3,
     face: Face,
+    pick: Pick,
 }
 
 /// The camera's basis. Orthographic, so there is no eye point that
@@ -303,6 +333,7 @@ pub fn render(level: &Level, opts: &Options) -> Image {
             width: opts.width,
             height: opts.height,
             pixels,
+            picks: Vec::new(),
         };
     }
 
@@ -359,6 +390,18 @@ pub fn render(level: &Level, opts: &Options) -> Image {
     // center, so a sample never lands exactly on a cell boundary.
     let grid = opts.samples.max(1);
     let step = 1.0 / f64::from(grid);
+    // THE CENTER SAMPLE ANSWERS FOR THE PIXEL. The grid is offset to
+    // miss the center, so there is no ray exactly through it; this is
+    // the nearest one, and at one ray a pixel it is the only one. A
+    // majority over the samples would be a different answer at an edge
+    // and the same one everywhere else, for sixteen times the
+    // bookkeeping.
+    let center = grid / 2;
+    let mut picks = if opts.pick {
+        vec![None; opts.width as usize * opts.height as usize]
+    } else {
+        Vec::new()
+    };
     for py in 0..opts.height {
         for px in 0..opts.width {
             let mut acc = [0.0f64; 3];
@@ -376,7 +419,12 @@ pub fn render(level: &Level, opts: &Options) -> Image {
                         .add(cam.up.scale(v))
                         .sub(cam.forward.scale(1e6));
 
-                    let color = match view.trace(&tris, origin, cam.forward) {
+                    let hit = view.trace(&tris, origin, cam.forward);
+                    if opts.pick && sx == center && sy == center {
+                        let at = py as usize * opts.width as usize + px as usize;
+                        picks[at] = hit.as_ref().map(|(t, _)| tris[*t].pick);
+                    }
+                    let color = match hit {
                         Some((t, point)) => shade(&tris[t], point, cam.forward, opts, &scene),
                         None => BACKGROUND,
                     };
@@ -398,6 +446,7 @@ pub fn render(level: &Level, opts: &Options) -> Image {
         width: opts.width,
         height: opts.height,
         pixels,
+        picks,
     }
 }
 
@@ -673,6 +722,11 @@ fn ramp(face: Face) -> &'static [(f64, [f64; 3])] {
 /// polygons share keys to the same pair exactly, with no rounding.
 type EdgeKey = ((i32, i32), (i32, i32));
 
+/// One facet's surface, clipped: each vertex paired with the cell
+/// center it was cut toward, which is what names the edges a skirt
+/// hangs from.
+type Surface = Vec<((i32, i32), Vec3)>;
+
 /// Clip the square around one corner to the cells that are really
 /// there, walking it counter clockwise.
 ///
@@ -795,7 +849,7 @@ fn build(level: &Level, opts: &Options) -> Vec<Tri> {
     // Keyed by cell coordinates, which are integers, so the key is
     // exact rather than a rounded float.
     let mut edge_use: std::collections::HashMap<EdgeKey, u32> = std::collections::HashMap::new();
-    let mut faces: Vec<Vec<((i32, i32), Vec3)>> = Vec::new();
+    let mut faces: Vec<(Corner, Surface)> = Vec::new();
 
     for corner in level.lattice().corners() {
         // COUNTER CLOCKWISE IN XY, so the normal points up. The four
@@ -833,7 +887,14 @@ fn build(level: &Level, opts: &Options) -> Vec<Tri> {
             continue;
         }
         for i in 1..poly.len() - 1 {
-            push(&mut tris, poly[0].1, poly[i].1, poly[i + 1].1, Face::Top);
+            push(
+                &mut tris,
+                poly[0].1,
+                poly[i].1,
+                poly[i + 1].1,
+                Face::Top,
+                Pick::Top(corner),
+            );
         }
         for i in 0..poly.len() {
             let a = poly[i].0;
@@ -842,7 +903,7 @@ fn build(level: &Level, opts: &Options) -> Vec<Tri> {
                 .entry(if a <= b { (a, b) } else { (b, a) })
                 .or_insert(0) += 1;
         }
-        faces.push(poly);
+        faces.push((corner, poly));
     }
 
     if tris.is_empty() {
@@ -865,7 +926,7 @@ fn build(level: &Level, opts: &Options) -> Vec<Tri> {
     // edge whatever its value.
     let reach = {
         let (mut lo, mut hi) = ([f64::MAX; 3], [f64::MIN; 3]);
-        for poly in &faces {
+        for (_, poly) in &faces {
             for (_, p) in poly {
                 for (i, c) in [p.x, p.y, p.z].into_iter().enumerate() {
                     lo[i] = lo[i].min(c);
@@ -876,7 +937,7 @@ fn build(level: &Level, opts: &Options) -> Vec<Tri> {
         (0..3).map(|i| (hi[i] - lo[i]).max(0.0)).sum::<f64>()
     };
     let base = lowest - reach - opts.skirt;
-    for poly in &faces {
+    for (corner, poly) in &faces {
         for i in 0..poly.len() {
             let (ka, a) = poly[i];
             let (kb, b) = poly[(i + 1) % poly.len()];
@@ -886,12 +947,12 @@ fn build(level: &Level, opts: &Options) -> Vec<Tri> {
             }
             let fa = Vec3::new(a.x, a.y, base);
             let fb = Vec3::new(b.x, b.y, base);
-            push(&mut tris, a, b, fb, Face::Wall);
-            push(&mut tris, a, fb, fa, Face::Wall);
+            push(&mut tris, a, b, fb, Face::Wall, Pick::Wall(*corner));
+            push(&mut tris, a, fb, fa, Face::Wall, Pick::Wall(*corner));
         }
     }
 
-    for pipe in level.pipes() {
+    for (run, pipe) in level.pipes().iter().enumerate() {
         // THE TERRAIN DECIDES THE HEIGHT, which is what makes a leg
         // over a slope take the slope: both its ends ride the same
         // distance over the ground, so the line between them has the
@@ -914,13 +975,13 @@ fn build(level: &Level, opts: &Options) -> Vec<Tri> {
             Vec3::new(x, y, z_of(h))
         };
         for (from, to) in pipe.legs() {
-            tube(&mut tris, at(from), at(to), pipe::RADIUS);
+            tube(&mut tris, at(from), at(to), pipe::RADIUS, Pick::Rail(run));
         }
         // A BALL AT EVERY ANCHOR, ends included. See pipe.rs: this is
         // the whole of the merging, and the reason there is no elbow,
         // junction or cap case anywhere.
         for anchor in pipe.anchors() {
-            ball(&mut tris, at(*anchor), pipe::RADIUS);
+            ball(&mut tris, at(*anchor), pipe::RADIUS, Pick::Rail(run));
         }
     }
 
@@ -957,20 +1018,20 @@ fn ring(center: Vec3, u: Vec3, v: Vec3, radius: f64) -> Vec<Vec3> {
 /// sitting on it, so a cap would be a surface inside a solid: invisible
 /// when it is not coincident with the ball's and a seam of z fighting
 /// when it is.
-fn tube(tris: &mut Vec<Tri>, from: Vec3, to: Vec3, radius: f64) {
+fn tube(tris: &mut Vec<Tri>, from: Vec3, to: Vec3, radius: f64, pick: Pick) {
     let axis = to.sub(from);
     let (u, v) = basis_for(axis);
     let a = ring(from, u, v, radius);
     let b = ring(to, u, v, radius);
     for i in 0..PIPE_SIDES {
         let j = (i + 1) % PIPE_SIDES;
-        push(tris, a[i], b[i], b[j], Face::Pipe);
-        push(tris, a[i], b[j], a[j], Face::Pipe);
+        push(tris, a[i], b[i], b[j], Face::Pipe, pick);
+        push(tris, a[i], b[j], a[j], Face::Pipe, pick);
     }
 }
 
 /// Put a ball at `center`.
-fn ball(tris: &mut Vec<Tri>, center: Vec3, radius: f64) {
+fn ball(tris: &mut Vec<Tri>, center: Vec3, radius: f64, pick: Pick) {
     let stacks = PIPE_SIDES / 2;
     let point = |lat: usize, lon: usize| {
         let phi = std::f64::consts::PI * lat as f64 / stacks as f64;
@@ -988,16 +1049,16 @@ fn ball(tris: &mut Vec<Tri>, center: Vec3, radius: f64) {
             // The caps degenerate to a point, so the pole rows are one
             // triangle each rather than a quad with a zero length side.
             if lat > 0 {
-                push(tris, a, b, c, Face::Pipe);
+                push(tris, a, b, c, Face::Pipe, pick);
             }
             if lat + 1 < stacks {
-                push(tris, b, d, c, Face::Pipe);
+                push(tris, b, d, c, Face::Pipe, pick);
             }
         }
     }
 }
 
-fn push(tris: &mut Vec<Tri>, a: Vec3, b: Vec3, c: Vec3, face: Face) {
+fn push(tris: &mut Vec<Tri>, a: Vec3, b: Vec3, c: Vec3, face: Face, pick: Pick) {
     let ab = b.sub(a);
     let ac = c.sub(a);
     let normal = ab.cross(ac).norm();
@@ -1007,6 +1068,7 @@ fn push(tris: &mut Vec<Tri>, a: Vec3, b: Vec3, c: Vec3, face: Face) {
         ac,
         normal,
         face,
+        pick,
     });
 }
 
