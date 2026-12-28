@@ -955,6 +955,76 @@ is whether distinct codes can search to the same index. Anyone sizing a
 tile budget needs the `+$26` table read first, but the budget's ceiling
 is now a measurement: 1024 codes.
 
+### What the `+$26` search table holds, for level 1
+
+**160 words.** The header's `+$24` says so outright, and the staged
+bounds say it again independently: at frame 400 `$40065A` and
+`$40065E` hold `$081874` and `$0819B2`, the FIRST and LAST entry
+addresses, and `($0819B2 - $081874) / 2 + 1` is 160.
+
+`$08xxxx` is slapstic-banked and reads unmapped once the level is
+built, so the table comes from the decoded image rather than live.
+**Bank 0, and only bank 0, reads as 160 strictly ascending words.**
+That is what picks the bank rather than an assumption about which one
+is selected: the search compares unsigned on a sorted table, so no
+other bank can be it.
+
+The entries fall into four groups, and the groups say what a code is:
+
+| group | entries | what they are |
+|---|---|---|
+| `$0000` | 1 | the all-void cell, whose code is corner 0 |
+| `$0004`-`$0048`, stride 4 | 18 | `tclass_general`'s byte offsets |
+| `$0800`-`$0810`, stride 2 | 9 | literal tile codes, taken at `$1AA80` |
+| `$1xxx`-`$Fxxx` | 132 | band codes, grouped by corner flag |
+
+The 19 flagless entries are not a coincidence of stride. The level's
+`+$00` key table is **19 longs and a `$FFFFFFFF`**, and
+`tclass_general` answers a BYTE OFFSET into it. Entry 0 is never
+compared against a key, so the reachable offsets are `$0004` through
+`$0048`; `$0000` arrives by the other road, an all-zero cell whose
+code is corner 0. Nineteen entries, nineteen codes, both ends
+accounted for.
+
+**`$5000` AND `$A000` ARE ABSENT, AND THEY ARE THE OPPOSITE PAIRS.**
+The corner flags are `$1000` for `+$2`, `$2000` for `+$4`, `$4000`
+for `+$6` and `$8000` for `+$0`, so `$5000` is west with east and
+`$A000` is north with south. Every other combination of the four is
+present. A rim cell holding only two opposite corners has no stamp in
+this level's vocabulary at all, which is the same fact the editor's
+`every_rim_cell_of_the_practice_race_has_two_adjacent_corners`
+measured from the painted field, arrived at from the other direction.
+
+### The search table is the level's own derived stamp library
+
+Classifying the captured height field cell by cell and collecting the
+distinct codes answers **152, of which 151 are in the table**. Every
+input is read rather than assumed: `ref` from the `+$0C` run-length
+stream, which expands to 5 rows of `$0080`, 125 of `$4000` and 30 of
+`$0080`, so the `$4000` block is exactly the painted rows 5 through
+129; `sis_difftab` from `$1EC28`; the key table from `+$00`.
+
+The one code that is not in the table, `$7FC0`, comes from exactly
+twelve cells in rows 11 through 16. The nine table entries the field
+never needs are exactly `$0800` through `$0810`. **They are the same
+twelve cells**: the capture excludes the patch passes `$1ABC4` and
+`$1A658`, so corner `+$0` is still zero where the finished level holds
+a literal tile code. 151 shared plus those 9 is 160, with nothing left
+over on either side.
+
+So the search table is not a vocabulary fixed ahead of the geometry:
+it is the sorted set of codes the level's own cells require, which is
+what the GDC postmortem's "derive required library of stamps" step
+produced. It can be computed from a height field rather than read.
+
+**`marble_program.bin` MAPS 1:1 AND `program.bin` DOES NOT.** The
+latter carries `sis_difftab` at file offset `$EC28`, a whole `$10000`
+below its address. Reading the difference table there answers band
+indices wrong by three bands that look entirely plausible: it put 20
+codes outside the table instead of 1, every one of them a well formed
+band code with correct corner flags. Assert an image's mapping against
+a live read before trusting an offset into it.
+
 ### The stream is signed height bytes, and it LOOPS
 
 The streams `+$20` names are not pixels. `paint_cell` in
@@ -1242,15 +1312,12 @@ than terminates. Neither has a header or a length.
   anyone reasons about speed in tiles per second
 - what a strip's `base` word means beyond the flag bits the painter
   takes out of it, and what `w3`'s direction and negate select
-- what the `+$26` SEARCH TABLE holds. It is the one that turns a
-  classifier code into the stored index, so it is the tile vocabulary
-  itself, and reading it is the prerequisite for adding a tile. `+$24`
-  counts it; `sis_1abd4` searches it; the entries are words, sorted
-  unsigned, since the search compares that way
-- what a band code MEANS, and whether two distinct codes can search to
-  the same index. The wide `$1000`-`$8000` corner flags are a search
-  key rather than a stored value, so they no longer contradict a ten
-  bit entry, but nothing says what the flags select
+- whether two distinct codes can search to the same index. Level 1's
+  160 entries are distinct, so nothing in this level forces it, and
+  the question is whether another level's table repeats a value
+- what the OTHER five levels' search tables hold. Level 1's is read
+  and accounted for above; the rest are the same shape at the
+  addresses their own `+$26` gives, and nothing has walked them
 - `$2BE18`-`$2BEE1`, the 202 bytes between the directory and the
   first header, which nothing references
 - the run of in-blob pointers from `+$2E`, whose stride differs per
@@ -1259,8 +1326,8 @@ than terminates. Neither has a header or a length.
   `$239A0`/`$239AC` words mean once it has them
 - what `+$04` and `+$2A` point AT. Their reader is known, the
   playfield writer, but the data at the far end has not been read.
-  `+$26` was in this bullet and has moved up: it is the search table,
-  and what it is FOR is now settled even though its contents are not
+  `+$26` was in this bullet and is now out of the list entirely: it is
+  the search table, and level 1's contents are read and accounted for
 
 ## How to extend this document
 
