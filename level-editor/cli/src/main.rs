@@ -53,6 +53,35 @@ enum Command {
     Sweep(SweepArgs),
     /// Compare a render's silhouette against the arcade's own art.
     Parity(ParityArgs),
+    /// Cut a render into 8x8 tiles and count the distinct ones.
+    Decompose(DecomposeArgs),
+}
+
+#[derive(Args)]
+struct DecomposeArgs {
+    /// The level file to render.
+    level: PathBuf,
+    /// Rays a pixel. Atari's 16 blend across a facet's edge, which
+    /// makes neighboring tiles differ in their last bit and so never
+    /// dedupe; 1 is what the vocabulary question wants asked first.
+    #[arg(long, default_value_t = 1)]
+    samples: u32,
+    /// Quantize each channel to this many levels before cutting, or
+    /// 0 to cut the render as it is.
+    #[arg(long, default_value_t = 0)]
+    levels: u32,
+    /// Leave the cast shadows out. A shadow's edge runs wherever the
+    /// geometry throws it rather than along the lattice, so it is a
+    /// prime suspect for cutting tiles nothing else matches.
+    #[arg(long)]
+    no_shadows: bool,
+    /// Leave the facet outlines out.
+    #[arg(long)]
+    no_pattern: bool,
+    #[arg(long, default_value_t = 420)]
+    width: u32,
+    #[arg(long, default_value_t = 780)]
+    height: u32,
 }
 
 #[derive(Args)]
@@ -339,6 +368,7 @@ fn run() -> Result<(), String> {
         Command::Tilemap(args) => tilemap(&args)?,
         Command::Sweep(args) => sweep(&args)?,
         Command::Parity(args) => parity(&args)?,
+        Command::Decompose(args) => decompose(&args)?,
     }
     Ok(())
 }
@@ -659,6 +689,25 @@ fn tilesheet(args: &TilesheetArgs) -> Result<(), String> {
         }
     }
 
+    // How much art is really in the bank, as against how much room
+    // the bank has. A bank is a fixed 1024 slots whether Atari filled
+    // them or not, so the slot count says nothing about the size of
+    // the library a level decomposes onto; the distinct non-blank
+    // patterns do, and that is the figure our own tile vocabulary has
+    // to be measured against.
+    let mut distinct = std::collections::HashSet::new();
+    let mut blank = 0usize;
+    for tile in 0..count {
+        let art: Vec<u8> = (0..tiles::TILE_H)
+            .flat_map(|y| bank.row(tile, y).to_vec())
+            .collect();
+        if art.iter().all(|&p| p == art[0]) {
+            blank += 1;
+            continue;
+        }
+        distinct.insert(art);
+    }
+
     let bytes = png::rgb(width, height, &pixels);
     std::fs::write(&args.out, &bytes).map_err(|e| format!("{}: {e}", args.out.display()))?;
     println!(
@@ -666,6 +715,11 @@ fn tilesheet(args: &TilesheetArgs) -> Result<(), String> {
         args.out.display(),
         args.bank,
         bank.bpp
+    );
+    println!(
+        "{} distinct patterns, {blank} flat, {} slots unused by either",
+        distinct.len(),
+        count - blank - distinct.len()
     );
     Ok(())
 }
@@ -934,6 +988,131 @@ fn crop_zoom(
         }
     }
     Ok((ow, oh, out))
+}
+
+/// Cut a render into 8x8 tiles and count the distinct ones.
+///
+/// THE QUESTION THE WHOLE DECOMPOSITION TURNS ON, and the one worth
+/// asking even though the published art was touched up by hand and so
+/// can never be matched pixel for pixel. Atari shipped a level as a
+/// tilemap plus a library of stamps, so whatever their renderer put
+/// out had to collapse into a few hundred distinct 8x8 blocks. Ours
+/// collapses only as far as its shading lets it: a continuous gray
+/// gives two cells of the same shape different pixels, they count as
+/// different stamps, and the library blows up.
+///
+/// So the figure to read is drawn tiles over distinct ones, which is
+/// the compression a tilemap would get.
+///
+/// THE BUDGET IS THE CARTRIDGE'S TILE BANK, NOT THE SEARCH TABLE. A
+/// level's +$26 table has 152 entries and it is tempting to read that
+/// as the library, but it maps a cell's classification code to a word
+/// index and is not art at all. The art is the playfield bank, which
+/// `tilesheet` counts at 4024 distinct patterns in 4096 slots for the
+/// whole game. Anything we produce under a few thousand fits.
+fn decompose(args: &DecomposeArgs) -> Result<(), String> {
+    let level = load(&args.level)?;
+    let options = raycast::Options {
+        width: args.width,
+        height: args.height,
+        cell_pixels: Some(ARCADE_CELL_PIXELS),
+        samples: args.samples.max(1),
+        shadows: !args.no_shadows,
+        pattern: !args.no_pattern,
+        ..Default::default()
+    };
+    let image = raycast::render(&level, &options);
+
+    let quantize = |v: u8| -> u8 {
+        match args.levels {
+            0 | 1 => v,
+            n => {
+                let step = 255.0 / f64::from(n - 1);
+                ((f64::from(v) / step).round() * step) as u8
+            }
+        }
+    };
+
+    // Quantized, so a sky tile still reads as sky once the shades are
+    // rounded; taking it raw made every tile differ from the sky and
+    // reported no empty ones at all.
+    let bg: [u8; 3] = [
+        quantize(image.pixels[0]),
+        quantize(image.pixels[1]),
+        quantize(image.pixels[2]),
+    ];
+    let w = image.width as usize;
+
+    // SWEEP THE CUT'S PHASE. A lattice row is 4 pixels tall against an
+    // 8 pixel tile and a column is 16 wide, so the course's art repeats
+    // on a 16x8 block. Cut that block anywhere but on its own corner
+    // and one piece of geometry lands at several offsets, each a stamp
+    // of its own. Where the course sits in the frame is our arbitrary
+    // choice, so the phase has to be found rather than assumed.
+    let cut = |ox: usize, oy: usize| {
+        let mut seen: std::collections::HashMap<Vec<u8>, usize> = std::collections::HashMap::new();
+        let (mut drawn, mut blank) = (0usize, 0usize);
+        for ty in 0..(image.height as usize - oy) / 8 {
+            for tx in 0..(w - ox) / 8 {
+                let mut tile = Vec::with_capacity(8 * 8 * 3);
+                for y in 0..8 {
+                    for x in 0..8 {
+                        let p = &image.pixels[((oy + ty * 8 + y) * w + ox + tx * 8 + x) * 3..][..3];
+                        tile.extend([quantize(p[0]), quantize(p[1]), quantize(p[2])]);
+                    }
+                }
+                // A tile of nothing but sky is not course, and counting
+                // it would flatter the ratio: a level has plenty of it.
+                if tile.chunks(3).all(|p| p == bg) {
+                    blank += 1;
+                    continue;
+                }
+                drawn += 1;
+                *seen.entry(tile).or_insert(0) += 1;
+            }
+        }
+        (drawn, blank, seen)
+    };
+
+    let mut best = (usize::MAX, 0usize, 0usize);
+    for oy in 0..8 {
+        for ox in 0..8 {
+            let (_, _, seen) = cut(ox, oy);
+            if seen.len() < best.0 {
+                best = (seen.len(), ox, oy);
+            }
+        }
+    }
+    let (ox, oy) = (best.1, best.2);
+    let (drawn, blank, seen) = cut(ox, oy);
+
+    let distinct = seen.len();
+    println!("best phase of 64: cut from ({ox}, {oy})");
+    println!(
+        "{} rays a pixel, {} shades a channel",
+        options.samples * options.samples,
+        if args.levels == 0 {
+            "all 256".to_string()
+        } else {
+            args.levels.to_string()
+        }
+    );
+    println!("{drawn} tiles drawn, {blank} empty, {distinct} distinct");
+    if distinct > 0 {
+        println!(
+            "{:.2} drawn tiles a stamp (the cartridge's bank holds 4024)",
+            drawn as f64 / distinct as f64
+        );
+        let mut repeats: Vec<usize> = seen.into_values().collect();
+        repeats.sort_unstable_by(|a, b| b.cmp(a));
+        let once = repeats.iter().filter(|n| **n == 1).count();
+        println!(
+            "{once} stamps used once ({:.0}%), most used {} times",
+            100.0 * once as f64 / distinct as f64,
+            repeats[0]
+        );
+    }
+    Ok(())
 }
 
 /// Render a level at arcade scale and diff its silhouette against the
