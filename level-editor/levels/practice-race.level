@@ -123,10 +123,18 @@ decal
 # smaller one over the pit between them. Ours land within three
 # pixels of theirs at the arcade's own scale.
 #
-# All thirteen the arcade has, read off its art and placed by
-# matching each one back against it. Every free end and every bend
-# carries a foot, which is the post the fence stands on; a bend
-# post is a run of its own, sharing the bend anchor.
+# The seven the arcade has, read off its art and placed by matching
+# each one back against it. Every free end and every bend carries a
+# foot, which is the post the fence stands on; a bend post is a run
+# of its own, sharing the bend anchor.
+#
+# NOT EVERY RED SHAPE ON THE MAP IS A RAIL. The art also carries red
+# direction arrows on the pyramid field and the middle platform, and
+# red and white distance signs flanking the switchbacks. Six of those
+# were fenced here by mistake, because the search that found the
+# rails looked for red. They are decals, and they are dense where a
+# tube is thin: an arrow runs 443 pixels over a span a rail covers in
+# 350, and a sign 655 over a span a rail covers in 240.
 pipe
 16,5f 16,5 20,7 24,5 24,5f
 20,7f 20,7
@@ -136,18 +144,8 @@ pipe
 28,11f 28,11
 32,8f 32,8 36,6 36,6f
 32,14f 32,14 36,16 36,16f
-40,4f 40,4 47,7 47,7f
-40,18f 40,18 47,14 47,14f
-57,11f 57,11 59,10 60,11 60,11f
-59,10f 59,10
 68,18f 68,18 79,12 79,12f
 69,3f 69,3 79,8 79,8f
-93,15f 93,15 90,17 94,19 94,19f
-90,17f 90,17
-104,3f 104,3 100,5 103,6 103,6f
-100,5f 100,5
-113,15f 113,15 110,17 114,19 114,19f
-110,17f 110,17
 cells
 0 . . . . . . . . . . . . . . . . . . . . . .
 1 . . . . . . . . . . . . . . . . . . . . .
