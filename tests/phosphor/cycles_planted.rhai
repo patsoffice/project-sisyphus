@@ -189,6 +189,11 @@ let rows = [
         "from": 400, "args": [],
     },
     #{
+        // $26B10, the palette table copy: 32 words, no arguments.
+        "name": "26B10", "at": 0x26B10, "shim": "rom3_26b10",
+        "from": 370, "args": [],
+    },
+    #{
         // $1B5B4, minus the magnitude. Its twin's note applies: no ROM
         // caller reaches the patched entry, so planting is the only
         // way to cost it. A positive argument, so the neg.l runs.

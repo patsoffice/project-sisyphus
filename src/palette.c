@@ -371,3 +371,41 @@ void sis_palette_clear(void)
         n--;
     } while (n != 0u);
 }
+
+/* $26B10 (FUN_00026b10): copy Atari's 32-word table into the base of
+ * color RAM.
+ *
+ * THE BOUND IS A LITERAL 32 AND NOT SIS_PALTAB_LEN / 2, which is the
+ * opposite of sis_palette_clear above and for the same reason it gives
+ * there. The palette's length is a fact about the board. This table's
+ * length is a fact about THIS LOOP: the map's note on sis_paltab says
+ * outright that its 64 bytes came from the counter at $26B22 tripping
+ * at $20, so deriving the bound back out of the cell would compare two
+ * numbers the same reading wrote and could only catch a typo between
+ * them.
+ *
+ * WORDS AND NOT LONGS, where the clear uses longs. $26B1E is
+ * `move.w (A0)+,(A1)+` and the count is a BYTE counter compared against
+ * $20, so the routine moves 32 words rather than 16 longs: writing it
+ * as longs would halve the bus cycles the board sees and is the kind of
+ * difference only a write trace would show. diff_26b10's T2 is what
+ * catches it, and only because the loop still runs 32 times: as longs
+ * it overruns to 128 bytes, which the sentinels past the table see.
+ *
+ * 1.01x, 1137 cycles against 1125, and the body is byte for byte the
+ * ROM's: `move.w (A0)+,(A1)+`, `addq.b`, `cmpi.b #$20`, `bne`. Only the
+ * two `movea.l` come out in the other order, and the twelve cycles are
+ * the shim. */
+void sis_paltab_load(void)
+{
+    SIS_REG(uint32_t, src, "a0") = SIS_PALTAB_ADDR;
+    SIS_REG(uint32_t, dst, "a1") = SIS_PALETTE_ADDR;
+    SIS_REG(uint8_t, n, "d0") = 0;
+
+    do {
+        at_put16(dst, at_u16(src));
+        src += 2u;
+        dst += 2u;
+        n++;
+    } while (n != 0x20u);
+}

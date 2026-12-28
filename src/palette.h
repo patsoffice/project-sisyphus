@@ -46,4 +46,8 @@ void sis_pulse_slow_step(void);
  * between the two and the reason they are two functions. */
 void sis_pulse_fast_step(void);
 
+/* $26B10: Atari's 32-word table into the base of color RAM. Runs just
+ * after sis_palette_clear, which is what makes the copy observable. */
+void sis_paltab_load(void);
+
 #endif /* SISYPHUS_PALETTE_H */

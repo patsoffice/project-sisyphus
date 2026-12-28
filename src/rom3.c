@@ -705,6 +705,14 @@ int32_t rom3_132e0(struct sis_drive_rec *rec)
     return sis_drive_advance(rec);
 }
 
+/* $26B10, the palette table copy: no arguments, no answer. */
+void rom3_26b10(void);
+
+__attribute__((section(".rom3_shim"))) void rom3_26b10(void)
+{
+    sis_paltab_load();
+}
+
 /* $1B5B4, minus the magnitude of a long. */
 int32_t rom3_1b5b4(int32_t v);
 
