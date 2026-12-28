@@ -108,9 +108,16 @@ def add_program(chunks, program):
 def add_rom3(chunks, path):
     """Split a ROM3 image into the four 17/18 socket parts.
 
-    Same de-interleave as the program pairs above, and the same base
-    arithmetic: pair 17 carries $30000-$37FFF and pair 18 carries
-    $38000-$3FFFF, so each takes its own 32KB window of the image.
+    Same de-interleave as the program pairs above: 32KB parts with OP3
+    at 256, so pair 17 carries $30000-$3FFFF and pair 18 carries
+    $40000-$4FFFF, each taking its own 64KB window of the image.
+
+    THE 0x10000 BASE IS WHAT THE PART SIZE BUYS. With 16KB parts OP3
+    straps MA15 to pin 27 and the two pairs SPLIT one 64KB window at a
+    0x8000 base; with 32KB parts pin 27 is a part address line and one
+    pair spans the window on its own. tools/roms.py holds both
+    constants and rom3.ld lists everything that moves together,
+    phosphor's own manifest included.
 
     The image is PADDED rather than required to be full size. objcopy
     emits only as far as the last section, and a substitution image
@@ -126,9 +133,11 @@ def add_rom3(chunks, path):
         )
     image = image.ljust(roms.ROM3_SIZE, b"\xff")
     for n, ((odd, _), (even, _)) in enumerate(roms.ROM3_PAIRS):
-        base = n * 0x8000
-        chunks[odd] = bytes(image[base + i * 2] for i in range(roms.CHIP_SIZE))
-        chunks[even] = bytes(image[base + i * 2 + 1] for i in range(roms.CHIP_SIZE))
+        base = n * 0x10000
+        chunks[odd] = bytes(image[base + i * 2] for i in range(roms.ROM3_CHIP_SIZE))
+        chunks[even] = bytes(
+            image[base + i * 2 + 1] for i in range(roms.ROM3_CHIP_SIZE)
+        )
     return len(image)
 
 

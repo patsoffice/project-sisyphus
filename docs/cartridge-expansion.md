@@ -67,6 +67,59 @@ addresses through a different PCB, LSI Cartridge 4
 18A custom, 17C PROM, 128/256/512 jumpers; SP-298 Sheets
 12-13). Both games leave ROM3's own sockets empty.
 
+### 64KB or 128KB: parts installed vs addresses reachable
+
+The sentence above packs two different claims into one clause
+and they come apart, so they are separated here. The port
+read it as a 64KB ceiling and sized `rom3.ld` to match.
+
+**Installed capacity is 128KB and the jumper is what does
+it.** Pin 27 is /PGM-or-NC on a 16KB part and A14 on a 32KB
+part. With 16KB parts and OP3 at 128, MA15 strapped to pin 27
+is what SPLITS the window between the two pairs: pair 17
+answers `$030000-$037FFF` and pair 18 answers
+`$038000-$03FFFF`, which is the arithmetic in
+`tools/cartrom.py`'s `add_rom3`. With 32KB parts and OP3 at
+256, MA15 becomes a part address line and ONE pair covers the
+whole 64KB window, which is exactly what marble2/3 does with
+4x 32KB, one pair per window. Four 32KB parts in 17D/18D/17E/
+18E are therefore 128KB of program in the sockets.
+
+**Reachable address space on a stock Marble cartridge is
+64KB.** The edge carries MA1-MA15, fifteen lines, which is 32K
+words however large the parts are, and the ROM3 select is one
+decoder output. Nothing on the cartridge generates a further
+select to tell the second pair from the first, so with 32KB
+parts in both pairs the upper 64KB is installed rather than
+addressable. That is the same limit as the "$50000-$7FFFF is
+not available" note above, seen from the socket side instead
+of the decoder side, and the fix is the same hardware: LSI
+Cartridge 4 (A043972-01) carries MA18 and its own decode,
+which is how Road Blasters and Indiana Jones reach those
+addresses. Alternatively our own code could drive a bank
+select, which is a cartridge modification rather than a
+jumper.
+
+**The emulator has no window decode, so the harness is not
+bound by either.** phosphor maps `$000000-$07FFFF` as one flat
+program ROM (`machines/src/atari/system1/board.rs`), and the
+17/18 sockets reach it through `MARBLE_EXT_PROGRAM_ROM` in
+`marblemadness.rs`, whose four entries hardcode `size: 0x4000`
+inside a region of `0x10000` and are size-checked on load. A
+128KB ROM3 therefore works under the gates as soon as three
+things agree: `LENGTH` in `rom3.ld`, `ROM3_SIZE` and
+`CHIP_SIZE` in `tools/roms.py` together with `add_rom3`'s pair
+bases, and that manifest.
+
+**Where the second 64KB goes is not free choice.** `$040000`
+aliases ROM0, the BIOS, on the real decode, so a contiguous
+`$030000-$04FFFF` is an emulator-only layout that would be
+wrong on a board. ROM3's own A18 alias is `$070000-$07FFFF`,
+which is where the second pair answers if a cartridge decodes
+MA18 at all, so a split window is the faithful shape and a
+contiguous one is the convenient shape.
+
+
 ## Graphics ROMs: many empties, but video-hardware only
 
 Tiles and motion objects share one pool of bit-plane ROMs

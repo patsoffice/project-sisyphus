@@ -52,7 +52,25 @@ ROM3_PAIRS = [
     (("136033.633", None), ("136033.634", None)),
 ]
 ROM3_BASE = 0x30000
-ROM3_SIZE = 0x10000
+
+# 32KB PARTS AND 128KB, WITH OP3 AT 256. Pin 27 is /PGM or NC on a 16KB
+# part and A14 on a 32KB one, so the jumper that used to strap MA15
+# there to SPLIT this window between the two pairs now feeds a part
+# address line instead: one pair covers 64KB, and the two pairs cover
+# $30000-$4FFFF. marble2/3 ships that way already, 4x 32KB with one
+# pair per window.
+#
+# IT IS THE SOCKETS THAT HOLD 128KB AND NOT A STOCK CARTRIDGE THAT
+# REACHES IT. The Marble edge carries MA1-MA15, fifteen lines, which is
+# 32K words whatever is in the sockets, and nothing on the cartridge
+# selects between the pairs; $40000 aliases ROM0 on the real decode
+# besides. phosphor has no window decode at all, which is what makes
+# this layout work under the gates. docs/cartridge-expansion.md has the
+# whole argument and rom3.ld names everything that moves together: this
+# constant, add_rom3's pair base, and MARBLE_EXT_PROGRAM_ROM in
+# phosphor's marblemadness.rs.
+ROM3_CHIP_SIZE = 0x8000
+ROM3_SIZE = 0x20000
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # Slapstic-banked ROM: one 32KB image, four 8KB banks. Chip 103 boots
