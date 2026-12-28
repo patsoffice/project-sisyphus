@@ -322,3 +322,39 @@ fn a_rail_catches_a_highlight_the_diffuse_alone_cannot_reach() {
         share * 100.0
     );
 }
+
+/// TAKING ONE RAIL OFF LEAVES THE REST WHERE THEY WERE.
+///
+/// The index a click resolves to is an index into this list, so the
+/// list has to keep its order across a removal: if taking the first
+/// run off renumbered the others, a second click on the same rail
+/// would delete a different one.
+#[test]
+fn one_rail_comes_off_without_disturbing_the_others() {
+    let mut level = plate();
+    for k in [3, 5, 7] {
+        level
+            .add_pipe(Pipe::new(vec![Anchor::at(8, k), Anchor::at(16, k)]).expect("a rail"))
+            .expect("a rail on the plate");
+    }
+    assert_eq!(level.pipes().len(), 3);
+
+    let gone = level.remove_pipe(1).expect("the middle run");
+    assert_eq!(gone.anchors()[0].facet.k, 5, "the wrong run came off");
+    assert_eq!(level.pipes().len(), 2);
+    assert_eq!(
+        level
+            .pipes()
+            .iter()
+            .map(|p| p.anchors()[0].facet.k)
+            .collect::<Vec<_>>(),
+        vec![3, 7],
+        "the runs left behind are not the ones that should be"
+    );
+
+    assert!(
+        level.remove_pipe(2).is_none(),
+        "an index past the end took something off"
+    );
+    assert_eq!(level.pipes().len(), 2);
+}

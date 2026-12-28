@@ -190,6 +190,20 @@ impl Level {
         gone
     }
 
+    /// Take one rail off, by its index among `pipes`, and hand it back.
+    ///
+    /// BY INDEX, BECAUSE THAT IS WHAT A PICTURE CAN NAME. A click lands
+    /// on a pixel the caster drew, and what the caster recorded there
+    /// is which run it was drawing. Matching on the run's contents
+    /// instead would have to decide what makes two runs the same, and
+    /// two anchors on one facet are the ordinary way a post is written.
+    ///
+    /// `None` where there is no such run, so a stale selection removes
+    /// nothing rather than the wrong thing.
+    pub fn remove_pipe(&mut self, index: usize) -> Option<Pipe> {
+        (index < self.pipes.len()).then(|| self.pipes.remove(index))
+    }
+
     /// The ground in the middle of a facet, or `None` where the facet
     /// has no terrain in it.
     ///
