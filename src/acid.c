@@ -149,3 +149,36 @@ int32_t sis_acid_touch(struct sis_player_rec *rec)
     /* $176C4-$176C8. */
     return (int32_t)(int8_t)edge;
 }
+
+/* $17230, tagged for tools/audit.py (FUN_00017230).
+ *
+ * STEP ALL SEVEN POOLS. One call site, in sis_frame_drive, and the
+ * routine is the whole of a frame's acid work: it hands each record in
+ * turn to $1725A and does nothing else. $1723E's `moveq #0x42,D0` is
+ * the stride and $1724E's `cmpi.b #0x7,D2b` the count.
+ *
+ * NEITHER NUMBER IS WRITTEN HERE. The stride is sizeof and the count is
+ * SIS_ACIDREC_COUNT, which recmap.h already ties to the cell's $1CE
+ * length; sis_acid_touch above still spells its bound as a literal 7,
+ * from before the array had a typed declaration. The two readings are
+ * independent - the cell's length came from what sis_extab_t0e seeds at
+ * $1F07A, the loop's bound from this compare - so a map edit that
+ * disagreed with the ROM would change the number of calls, which is
+ * exactly what diff_17230 counts.
+ *
+ * THE CALLEE STAYS ATARI'S, so this closes no boundary on its own: the
+ * point is that the walk is now ours and $1725A is reached through one
+ * named wrapper rather than a reverse entry into the middle of a frame.
+ *
+ * 0.99x, 1195 cycles against 1197. Nearly all of that is $1725A's own
+ * work on both sides, so the figure says the loop around it costs what
+ * Atari's did and not that the walk itself got faster: the seven calls
+ * dominate anything the counter and the stride can do. */
+void sis_acid_step_all(void)
+{
+    int i;
+
+    for (i = 0; i != SIS_ACIDREC_COUNT; i++) {
+        sis_rom_1725a(&sis_acidrec[i]);
+    }
+}

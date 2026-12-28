@@ -2913,7 +2913,7 @@ fn routines(AT, LEN) {
         // never moved. See the note on $189E2's row below.
         "name": "18A1E",
         "control": 0x18A1E,
-        "port": "sis_textpos",
+        "port": "sis_hud_project",
         // NOT `abtest: false`, which means "the two machines are at
         // different times". This row cannot be MEASURED either, because
         // neither entry is executed at all - so ab_cycles skips it too,
@@ -3023,62 +3023,29 @@ fn routines(AT, LEN) {
         "warmup": 370,
         "answer": false
     },
-    #{
-        // $17230, THE WALK OVER THOSE SEVEN, and the whole routine is
-        // four instructions of loop: a base immediate, a $42 moveq, a
-        // push, and a count compare against 7.
-        //
-        // NO ARGUMENTS AT ALL, which is why this row witnesses
-        // absolutely. The base is $17234's own immediate, so there is
-        // nothing a caller could have handed it and nothing for
-        // `inputs` to read off the stack.
-        //
-        // THIS ROW DOES NOT PROVE THE WALK, and that was teeth-tested
-        // rather than assumed. With SIS_ACID_COUNT set to 1 - the ROM
-        // rebuilt, the loop confirmed unrolled to a single jsr in the
-        // objdump - the row still reported 60 calls agreeing. The
-        // reason is the one the $1725A note above gives: the board
-        // never makes an acid pool live. Read at frame 400 and again
-        // at frame 3000, all seven records are zero but for the index
-        // byte at +$19, which runs 0 to 6 on the $42 stride and is the
-        // ROM's own confirmation of base, stride and count.
-        //
-        // SO WHAT IT PROVES IS THE SWEEP OVER DEAD RECORDS: that ours
-        // leaves every one of them exactly as the ROM does, reading
-        // two cells per record on the stride. The count and the stop
-        // are proved in test_slots, which stages eight live records
-        // and checks that the eighth never ticks. Kept rather than
-        // dropped because the sweep is what runs on the board, and a
-        // row that reads nothing would not notice us writing there.
-        //
-        // The eighth read is +$BB4, the first of the $10 enemy records
-        // and exactly 7 x $42 from +$9E6, so a walk that ran one too
-        // far would show up here. A span is folded into one integer,
-        // which is why this is cells and not one run.
-        "name": "17230",
-        "control": 0x17230,
-        "port": "sis_acidall",
-        "nargs": 0,
-        "inputs": [],
-        "outputs": [],
-        "after": [[AT.sis_driverec + 0x9E6 + 0 * 0x42 + 0x24, 2],
-                  [AT.sis_driverec + 0x9E6 + 0 * 0x42 + 0x3A, 8],
-                  [AT.sis_driverec + 0x9E6 + 1 * 0x42 + 0x24, 2],
-                  [AT.sis_driverec + 0x9E6 + 1 * 0x42 + 0x3A, 8],
-                  [AT.sis_driverec + 0x9E6 + 2 * 0x42 + 0x24, 2],
-                  [AT.sis_driverec + 0x9E6 + 2 * 0x42 + 0x3A, 8],
-                  [AT.sis_driverec + 0x9E6 + 3 * 0x42 + 0x24, 2],
-                  [AT.sis_driverec + 0x9E6 + 3 * 0x42 + 0x3A, 8],
-                  [AT.sis_driverec + 0x9E6 + 4 * 0x42 + 0x24, 2],
-                  [AT.sis_driverec + 0x9E6 + 4 * 0x42 + 0x3A, 8],
-                  [AT.sis_driverec + 0x9E6 + 5 * 0x42 + 0x24, 2],
-                  [AT.sis_driverec + 0x9E6 + 5 * 0x42 + 0x3A, 8],
-                  [AT.sis_driverec + 0x9E6 + 6 * 0x42 + 0x24, 2],
-                  [AT.sis_driverec + 0x9E6 + 6 * 0x42 + 0x3A, 8],
-                  [AT.sis_driverec + 0xBB4, 8]],
-        "warmup": 370,
-        "answer": false
-    },
+    /* $17230 HAD A ROW AND IT RETIRED WHEN ITS CALLER BECAME OURS.
+     * The row read two cells per acid record on the $42 stride plus
+     * the first enemy record past the end, and its own note already
+     * said it did not prove the walk: with the count forced to 1 it
+     * still reported 60 calls agreeing, because the board never makes
+     * a pool live and all seven records are zero but for the index
+     * byte at +$19.
+     *
+     * IT CANNOT PAIR NOW, for the reason $1BB50's note below gives.
+     * $10FCE is substituted, so sis_frame_drive calls
+     * sis_acid_step_all as an ordinary C call and the patched entry at
+     * $17230 is never executed; $17230 has no other call site, so
+     * rom3_17230 is entered zero times and ab_sub stops with "the
+     * substituted set never reached rom3_17230". That failure is the
+     * gate working.
+     *
+     * WHAT COVERS IT NOW: diff_17230, which drives both images and
+     * compares the seven record addresses the walk hands $1725A, and
+     * caught six of six deliberate breaks - a short count, a long
+     * count, a reversed walk, a halved stride, a repeated record and a
+     * base off by one; test_acid's group I, which pins the same list
+     * against the typed array and that the walk has no gate of its
+     * own; and cycles_planted, which costs it at 0.99x. */
     #{
         // $28232, THE FRACTION BANNER: read the index word, blit two
         // table-chosen strings and two fixed ones, then render the
@@ -3177,17 +3144,30 @@ fn routines(AT, LEN) {
     // that changes WHICH BRANCH runs is not. Costing these needs an
     // instrument that plants both calls from one snapshot, the way
     // make check-effects does. project-sisyphus-bb80 carries it.
-    #{
-        "name": "189E2",
-        "control": 0x189E2,
-        "watch": "sis_189e2",
-        "nargs": 0,
-        "inputs": [[AT.sis_camtotal + 2, 2], [AT.sis_nslots, 2]],
-        "outputs": [],
-        "after": [[AT.sis_pub_x, 4]],
-        "warmup": 370,
-        "answer": false
-    },
+    /* $189E2 HAD A ROW AND IT RETIRED FOR WANT OF A WITNESS, which is
+     * a sharper case than $17230's above and worth distinguishing.
+     * This one still PAIRS: watched at sis_hud_project_all it reports
+     * 60 calls agreeing on arguments, reads, writes and answer.
+     *
+     * IT AGREES WITH A BROKEN PORT. Three deliberate breaks were run
+     * against it and all three passed:
+     *
+     *   gate inverted              row still reports 60 calls agree
+     *   x and y published swapped  row still reports 60 calls agree
+     *   the walk visits nothing    row still reports 60 calls agree
+     *
+     * The third is the one that settles it. The witness is sis_pub_x,
+     * which only $18A1E writes, and $18A1E's own row above says why
+     * nothing moves: the HUD records are dead for the whole of
+     * attract. A row that passes when the loop body never runs is
+     * reporting that two machines left an untouched cell untouched.
+     *
+     * WHAT COVERS IT NOW: diff_189e2's sixteen vectors across two
+     * legs, which stage the records and so can tell the stride from
+     * the count, and caught five of five breaks here; test_hud's group
+     * D, which pins the word-wide gate, the zero count, and that a
+     * do-while would project a record the ROM does not; and
+     * cycles_planted, which costs it at 1.09x. */
     #{
         // $28F28, THE SPACE CUT: two stack arguments, no literals, no
         // calls, and at most ONE byte written - the NUL that replaces

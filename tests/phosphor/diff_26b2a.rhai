@@ -8,49 +8,90 @@
 //   phosphor-script run tests/phosphor/diff_26b2a.rhai \
 //     --machine marblemadness <roms>
 //
-// The machine `m` is pre-bound by --machine. No boot is
-// needed or wanted: both cases read the live ROM slice
-// and the live pointer table with no staging. The caller
-// pushes the level as a long and the callee reads its
-// low word at entry-SP + 6, so the fixture pokes the
-// whole long at the stack top + 4. $26B2A takes the
-// level word only.
+// No boot is needed or wanted: both cases read the live
+// ROM slice and the live pointer table with no staging.
+// The caller pushes the level as a long and the callee
+// reads its low word at entry-SP + 6, so the fixture
+// pokes the whole long at the stack top + 4. $26B2A takes
+// the level word only.
+//
+// BOTH LEGS. $26B2A is substituted, so a run on the stock
+// set compares Atari's code with itself; each level below
+// is driven once on Atari's image and once on ours, and
+// the destinations are read back out of the live pointer
+// table rather than computed, because they are NOT
+// consecutive: $B002CE jumps to $B002E0 and the last
+// three descend.
 
 import "mach" as h;
 
 // Call the $26B2A entry with the level long on the stack.
-fn call_26b2a(m, level) {
-    h::plant(m, 0x401280, 0x26B2A, "26b2a", 300, [level]);
+fn call_26b2a(m, level, label) {
+    h::plant(m, 0x401280, 0x26B2A, label, 20000, [level]);
 }
 
-h::arm_trap(m);
+fn leg(ported) {
+    let mm = open_lenient("marblemadness", if ported {
+        "build/romset-mod"
+    } else {
+        "build/romset-stock"
+    });
+    if ported {
+        mm.load_elf("build/rom3.elf");
+    }
+    mm
+}
 
-// L0: the level 0 slice copies through the table.
-call_26b2a(m, 0);
-for k in 0..195 {
-    let d = h::rd32(m, 0x20534 + k * 4);
-    if h::rd16(m, d) != h::rd16(m, 0x1FC10 + k * 2) {
-        throw "l0: want slice word through";
+// One level, checked end to end: every destination in the
+// table holds that level's word, and the base block behind
+// it holds sis_paltab's.
+fn level(m, lv, tag) {
+    // POISON FIRST, or a destination that was already right
+    // from an earlier call says nothing. The table's own
+    // longs are read before the call, so a port that wrote
+    // somewhere else leaves the poison where this looks.
+    for k in 0..195 {
+        h::poke16(m, h::rd32(m, 0x20534 + k * 4), 0x5A5A);
     }
-}
-for k in 0..32 {
-    if h::rd16(m, 0xB00000 + k * 2) != h::rd16(m, 0x1FBD0 + k * 2) {
-        throw "l0: want tail word through";
+    for k in 0..32 {
+        h::poke16(m, 0xB00000 + k * 2, 0x5A5A);
     }
-}
-print("l0 ok");
 
-// L1: the level 1 slice copies through the table.
-call_26b2a(m, 1);
-for k in 0..195 {
-    let d = h::rd32(m, 0x20534 + k * 4);
-    if h::rd16(m, d) != h::rd16(m, 0x1FC10 + 0x186 + k * 2) {
-        throw "l1: want slice word through";
+    call_26b2a(m, lv, tag);
+
+    for k in 0..195 {
+        let d = h::rd32(m, 0x20534 + k * 4);
+        let got = h::rd16(m, d);
+        let exp = h::rd16(m, 0x1FC10 + lv * 0x186 + k * 2);
+        if got != exp {
+            throw tag + ": word " + k + " at $" + d.to_hex() +
+                " got $" + got.to_hex() + " want $" + exp.to_hex();
+        }
+    }
+    for k in 0..32 {
+        if h::rd16(m, 0xB00000 + k * 2) != h::rd16(m, 0x1FBD0 + k * 2) {
+            throw tag + ": tail word " + k;
+        }
+    }
+    print(tag + " ok");
+}
+
+let vectors = 0;
+
+for pass in 0..2 {
+    let m = leg(pass == 1);
+    let tag = if pass == 1 { "mod" } else { "rom" };
+    h::arm_trap(m);
+
+    // SIX LEVELS, WHICH IS THE WHOLE SLICE TABLE. The dormant
+    // version of this script checked two; sis_lvlslice is
+    // $924 long, which is exactly six $186 slices, so a
+    // stride wrong by anything at all lands outside the cell
+    // on one of levels 2 through 5 even when it agrees at 0.
+    for lv in 0..6 {
+        level(m, lv, tag + " l" + lv);
+        vectors += 1;
     }
 }
-for k in 0..32 {
-    if h::rd16(m, 0xB00000 + k * 2) != h::rd16(m, 0x1FBD0 + k * 2) {
-        throw "l1: want tail word through";
-    }
-}
-print("l1 ok");
+
+print("diff_26b2a: " + vectors + " levels ok across two legs");

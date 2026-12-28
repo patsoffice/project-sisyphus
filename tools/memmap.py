@@ -4763,6 +4763,7 @@ CELL_VARS = {
     # a struct: $264AA writes three bare words per entry through it and
     # the triple has no declared type yet.
     "sis_sightcur": ("ptr", "uint16_t"),
+    "sis_hudrec": ("arr", "struct sis_hud_rec", "SIS_HUDREC_COUNT"),
     "sis_pub_x": ("i16",),
     "sis_pub_y": ("i16",),
     # A WORD, from $1BA40's `move.w (0x0040097e).l,D2w`, where this had
@@ -5009,6 +5010,11 @@ LIVE_RECORD_STRUCTS = frozenset(
         # them: the global at sis_countdown and the one inside each
         # player record at +$6A. Added with that port.
         "sis_timer",
+        # $18A1E is the routine that reads it: it takes the three world
+        # words at +$00, +$02 and +$04, the style byte at +$0A, and
+        # writes the screen long at +$06. Added with that port and
+        # $189E2's walk over the two records, per the note above.
+        "sis_hud_rec",
     }
 )
 

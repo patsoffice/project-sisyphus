@@ -146,11 +146,6 @@ static inline void sis_rom_160f6(int32_t rec, int32_t ground)
     SIS_ROM_FN(0x160F6u, void (*)(int32_t, int32_t))(rec, ground);
 }
 
-static inline void sis_rom_18a1e(int32_t hud)
-{
-    SIS_ROM_FN(0x18A1Eu, void (*)(int32_t))(hud);
-}
-
 static inline void sis_rom_1706c(int32_t rec)
 {
     SIS_ROM_FN(0x1706Cu, void (*)(int32_t))(rec);
@@ -219,10 +214,6 @@ static inline void sis_rom_1a41e(void)
  * FOUR AND NOT FIVE: $16EC6 looked like a sixth callee to port against
  * and is sis_level_enter already, so $11452 calls it directly. The
  * frontier check is what said so, and it is the reason it exists. */
-static inline void sis_rom_26b2a(int32_t arg)
-{
-    SIS_ROM_FN(0x26B2Au, void (*)(int32_t))(arg);
-}
 
 /* $2FF40 (FUN_0002ff40): $2BC5C's only callee, and a leaf. It copies a
  * word from $87A28 to $87A48 + n * 2 with n the argument, which is a
@@ -269,21 +260,18 @@ static inline void sis_rom_1ad54(int32_t rec, int32_t row, int32_t col,
                                   int32_t))(rec, row, col, height, arm);
 }
 
-/* $13EE6, $189E2 and $17230, the three of $10FCE's eleven calls that
- * are Atari's still. None takes an argument. */
+/* $13EE6, one of $10FCE's eleven calls that is Atari's still. It
+ * takes no argument. */
 static inline void sis_rom_13ee6(void)
 {
     SIS_ROM_FN(0x13EE6u, void (*)(void))();
 }
 
-static inline void sis_rom_189e2(void)
+/* $1725A, the per-pool animation step that sis_acid_step_all hands each
+ * of the seven records to. One record long, no answer. */
+static inline void sis_rom_1725a(struct sis_acid_rec *rec)
 {
-    SIS_ROM_FN(0x189E2u, void (*)(void))();
-}
-
-static inline void sis_rom_17230(void)
-{
-    SIS_ROM_FN(0x17230u, void (*)(void))();
+    SIS_ROM_FN(0x1725Au, void (*)(struct sis_acid_rec *))(rec);
 }
 
 /* $1BBAA, which $251DE runs before its walk. 222 bytes, no
@@ -493,8 +481,7 @@ void sis_rom_16f6c(void);
 void sis_rom_1ad54(int32_t rec, int32_t row, int32_t col, int32_t height,
                    int32_t arm);
 void sis_rom_13ee6(void);
-void sis_rom_189e2(void);
-void sis_rom_17230(void);
+void sis_rom_1725a(struct sis_acid_rec *rec);
 void sis_rom_1bbaa(void);
 void sis_rom_18dca(void);
 void sis_rom_26d8a(void);
@@ -503,7 +490,6 @@ void sis_rom_2822e(void);
 void sis_rom_253ec(int32_t rec);
 void sis_rom_1605c(int32_t rec);
 void sis_rom_15d10(struct sis_marble_rec *rec);
-void sis_rom_26b2a(int32_t arg);
 void sis_rom_2ff40(int16_t sel);
 void sis_rom_17044(void);
 void sis_rom_10504(void);
@@ -514,7 +500,6 @@ void sis_rom_2ffb8(int32_t bank);
 void sis_rom_12886(int32_t rec);
 void sis_rom_29cce(int32_t rec);
 void sis_rom_160f6(int32_t rec, int32_t ground);
-void sis_rom_18a1e(int32_t hud);
 void sis_rom_1706c(int32_t rec);
 void sis_rom_2ff28(int32_t bank);
 void sis_rom_1a41e(void);

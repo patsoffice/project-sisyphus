@@ -76,29 +76,53 @@ fn check(m, label, gate, w0, w1, w2, g97e, acts) {
     }
 }
 
+// BOTH LEGS. $18A1E and $189E2 are substituted, so a run on the
+// stock set compares Atari's code with itself; each vector below
+// is driven once on Atari's image and once on ours.
+fn leg(ported) {
+    let mm = open_lenient("marblemadness", if ported {
+        "build/romset-mod"
+    } else {
+        "build/romset-stock"
+    });
+    if ported {
+        mm.load_elf("build/rom3.elf");
+    }
+    mm
+}
+
+let vectors = 0;
+
+for pass in 0..2 {
+let m = leg(pass == 1);
+let tag = if pass == 1 { "-mod" } else { "" };
 h::arm_trap(m);
 
 // P0: a plain triplet.
-check(m, "18a1e", 0, 0x40, 0x60, 0x10, 0x40, true);
+check(m, "18a1e" + tag, 0, 0x40, 0x60, 0x10, 0x40, true);
 
 // P1: zero everywhere, leaving the constants.
-check(m, "18a1e-zero", 0, 0, 0, 0, 0, true);
+check(m, "18a1e-zero" + tag, 0, 0, 0, 0, 0, true);
 
 // P2: negative words, through the difference and the mean.
-check(m, "18a1e-neg", 1, 0xFFC0, 0xFFE0, 0, 0, true);
+check(m, "18a1e-neg" + tag, 1, 0xFFC0, 0xFFE0, 0, 0, true);
 
 // P3: the mean's shift is arithmetic, so an odd negative sum
 // rounds towards minus infinity.
-check(m, "18a1e-odd", 1, 0xFFFF, 0, 0, 0, true);
+check(m, "18a1e-odd" + tag, 1, 0xFFFF, 0, 0, 0, true);
 
 // P4: the gate is an equality against -1, so $80 still acts.
-check(m, "18a1e-gate80", 0x80, 0x40, 0x60, 0, 0, true);
-check(m, "18a1e-gate7f", 0x7F, 0x40, 0x60, 0, 0, true);
+check(m, "18a1e-gate80" + tag, 0x80, 0x40, 0x60, 0, 0, true);
+check(m, "18a1e-gate7f" + tag, 0x7F, 0x40, 0x60, 0, 0, true);
 
 // P5: only -1 stops it.
-check(m, "18a1e-gateff", 0xFF, 0x40, 0x60, 0, 0, false);
+check(m, "18a1e-gateff" + tag, 0xFF, 0x40, 0x60, 0, 0, false);
 
 // P6: the $40097E global lands in the low word.
-check(m, "18a1e-g97e", 0, 0x40, 0x60, 0, 0x100, true);
+check(m, "18a1e-g97e" + tag, 0, 0x40, 0x60, 0, 0x100, true);
 
-print("18a1e ok: 8 vectors");
+vectors += 8;
+}
+
+print("diff_18a1e: " + vectors +
+      " vectors ok across two legs");

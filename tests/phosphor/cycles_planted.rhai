@@ -216,6 +216,35 @@ let rows = [
         "from": 370, "args": [],
     },
     #{
+        // $26B2A, one level's palette: $C3 words through the scatter
+        // table plus $26B10's 32-word tail. Level 0's slice, which is
+        // the one the attract screens ask for.
+        "name": "26B2A", "at": 0x26B2A, "shim": "rom3_26b2a",
+        "from": 370, "args": [0],
+    },
+    #{
+        // $189E2, the HUD walk. Planted at level word 0 its gate is
+        // open and it walks; at 4 it returns at once, so the pair of
+        // runs costs the gate as well as the loop.
+        "name": "189E2", "at": 0x189E2, "shim": "rom3_189e2",
+        "from": 370, "args": [],
+    },
+    #{
+        // $18A1E, one HUD record projected. The record is the first of
+        // the two at sis_hudrec, whose style byte the boot leaves at
+        // something other than $FF, so the arithmetic runs.
+        "name": "18A1E", "at": 0x18A1E, "shim": "rom3_18a1e",
+        "from": 370, "args": [0x40098C],
+    },
+    #{
+        // $17230, the acid walk: seven calls into $1725A, which stays
+        // Atari's on both sides, so nearly all of the cost measured
+        // here is the callee's and the ratio is a statement about the
+        // loop around it rather than about the work.
+        "name": "17230", "at": 0x17230, "shim": "rom3_17230",
+        "from": 370, "args": [],
+    },
+    #{
         // $1B5B4, minus the magnitude. Its twin's note applies: no ROM
         // caller reaches the patched entry, so planting is the only
         // way to cost it. A positive argument, so the neg.l runs.

@@ -115,7 +115,7 @@ void sis_attract_step(void)
 
         if (state == 2) {
             sis_screen_blank();
-            sis_rom_26b2a(0);
+            sis_lvlpal_load(0);
             sis_palette_push(0x13);
 
             at_put16(SIS_YSCROLL_ADDR, 0u);
@@ -141,7 +141,7 @@ void sis_attract_step(void)
         }
 
         if (state == 3) {
-            sis_rom_26b2a(0);
+            sis_lvlpal_load(0);
             bios_stage_blit(&credits_a, BIOS_BLIT_WORDS,
                             SIS_CREDITSDESC_A_ADDR, 0x3000u);
             bios_stage_blit(&credits_b, BIOS_BLIT_WORDS,

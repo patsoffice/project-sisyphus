@@ -90,10 +90,12 @@ fn step_over(m) {
 let SEQ = [
     #{ "sym": "", "at": 0x13EE6, "tag": "13EE6", "beat": 0x10 },
     #{ "sym": "sis_players_watch", "at": 0, "tag": "251DE", "beat": 0x10 },
-    #{ "sym": "", "at": 0x189E2, "tag": "189E2", "beat": 0x10 },
+    #{ "sym": "sis_hud_project_all", "at": 0, "tag": "189E2",
+       "beat": 0x10 },
     #{ "sym": "sis_marble_walk", "at": 0, "tag": "158CC", "beat": 0x10 },
     #{ "sym": "sis_actor_tick_all", "at": 0, "tag": "1493C", "beat": 0x10 },
-    #{ "sym": "", "at": 0x17230, "tag": "17230", "beat": 0x11 },
+    #{ "sym": "sis_acid_step_all", "at": 0, "tag": "17230",
+       "beat": 0x11 },
     #{ "sym": "sis_mini_tick", "at": 0, "tag": "1912C", "beat": 0x11 },
     #{ "sym": "sis_bird_tick", "at": 0, "tag": "19BAA", "beat": 0x11 },
     #{ "sym": "sis_enemy_tick", "at": 0, "tag": "1844A", "beat": 0x11 },
@@ -101,7 +103,10 @@ let SEQ = [
     #{ "sym": "sis_score_upload", "at": 0, "tag": "28624", "beat": 0x12 },
 ];
 
-// Resolve the seven ports to their ROM3 addresses. A symbol that does
+// Resolve the nine ports to their ROM3 addresses. $189E2 and $17230
+// joined them: once a callee is ours, sis_frame_drive calls the C
+// directly and the ROM entry is never reached from here, so the row
+// has to name the symbol or the order becomes unprovable. A symbol that does
 // not resolve would make its row unreachable and the whole order
 // unprovable, so an unresolved one throws rather than being skipped.
 let stops = [];

@@ -96,6 +96,11 @@ let SYM_SCORES = m.address(0, "sis_scores_show");
 let SYM_RAND = m.address(0, "sis_rand");
 let SYM_START = m.address(0, "sis_game_start");
 let SYM_LEVEL = m.address(0, "sis_level_enter");
+// $26B2A IS OURS NOW, so the six breaks below name the port: our own
+// callers reach sis_lvlpal_load directly and never the patched ROM
+// entry, which is what made this script time out at frame 5 the
+// first run after it landed.
+let SYM_LVLPAL = m.address(0, "sis_lvlpal_load");
 
 const STK = 0x401280;
 
@@ -263,7 +268,7 @@ vectors += 10;
 enter(m, 2, 0, 0, 1, 0);
 prologue(m, "11452 state2");
 through(m, SYM_BLANK, "11452 state2 clear-down");
-through1(m, 0x26B2A, 0, "11452 state2 level table");
+through1(m, SYM_LVLPAL, 0, "11452 state2 level table");
 through1(m, SYM_PALQ, 0x13, "11452 state2 queue push");
 through(m, SYM_WAIT, "11452 state2 frame wait");
 through2(m, SYM_SCATTER, 3, 0xFFFFFFFE, "11452 state2 scatter");
@@ -286,7 +291,7 @@ vectors += 22;
 enter(m, 2, 0, 1, 1, 0);
 prologue(m, "11452 jingle");
 through(m, SYM_BLANK, "11452 jingle clear-down");
-through1(m, 0x26B2A, 0, "11452 jingle level table");
+through1(m, SYM_LVLPAL, 0, "11452 jingle level table");
 through1(m, SYM_PALQ, 0x13, "11452 jingle queue push");
 through(m, SYM_WAIT, "11452 jingle frame wait");
 through2(m, SYM_SCATTER, 3, 0xFFFFFFFE, "11452 jingle scatter");
@@ -327,7 +332,7 @@ vectors += 21;
 // Bit 14 of $4003DC clear leaves the jingle flag alone.
 enter(m, 3, 0, 0, 1, 0);
 prologue(m, "11452 state3");
-through1(m, 0x26B2A, 0, "11452 state3 level table");
+through1(m, SYM_LVLPAL, 0, "11452 state3 level table");
 through2(m, 0x2572, 0x00022D26, 0x3000, "11452 state3 first copy");
 through2(m, 0x2572, 0x00022D32, 0x3400, "11452 state3 second copy");
 tail(m, "11452 state3");
@@ -339,7 +344,7 @@ vectors += 16;
 // Bit 14 set raises the jingle flag for the next pass.
 enter(m, 3, 0, 0, 1, 0x4000);
 prologue(m, "11452 state3 opt");
-through1(m, 0x26B2A, 0, "11452 state3 opt level table");
+through1(m, SYM_LVLPAL, 0, "11452 state3 opt level table");
 through2(m, 0x2572, 0x00022D26, 0x3000, "11452 state3 opt first copy");
 through2(m, 0x2572, 0x00022D32, 0x3400, "11452 state3 opt second copy");
 tail(m, "11452 state3 opt");
@@ -350,7 +355,7 @@ vectors += 16;
 // Only bit 14 counts: a word with the other bits set does nothing.
 enter(m, 3, 0, 0, 1, 0xBFFF);
 prologue(m, "11452 state3 mask");
-through1(m, 0x26B2A, 0, "11452 state3 mask level table");
+through1(m, SYM_LVLPAL, 0, "11452 state3 mask level table");
 through2(m, 0x2572, 0x00022D26, 0x3000, "11452 mask first copy");
 through2(m, 0x2572, 0x00022D32, 0x3400, "11452 mask second copy");
 tail(m, "11452 state3 mask");
@@ -435,7 +440,7 @@ through1(m, SYM_SOUND, 1, "11452 over sound");
 through(m, SYM_BLANK, "11452 over clear-down");
 // No slot reset and no level setup on this path - straight into
 // state 3's arm by way of the re-dispatch.
-through1(m, 0x26B2A, 0, "11452 over level table");
+through1(m, SYM_LVLPAL, 0, "11452 over level table");
 through2(m, 0x2572, 0x00022D26, 0x3000, "11452 over first copy");
 through2(m, 0x2572, 0x00022D32, 0x3400, "11452 over second copy");
 tail(m, "11452 over");

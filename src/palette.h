@@ -50,4 +50,9 @@ void sis_pulse_fast_step(void);
  * after sis_palette_clear, which is what makes the copy observable. */
 void sis_paltab_load(void);
 
+/* $26B2A. One argument, the level, read as a word. Copies that level's
+ * $C3 color words through sis_lvltab's scatter table and then calls
+ * sis_paltab_load for the base block. */
+void sis_lvlpal_load(int16_t level);
+
 #endif /* SISYPHUS_PALETTE_H */

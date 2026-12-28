@@ -41,6 +41,7 @@
 #include "setup.h"
 #include "sight.h"
 #include "acid.h"
+#include "hud.h"
 #include "actor.h"
 #include "anim.h"
 #include "attract.h"
@@ -728,6 +729,38 @@ __attribute__((section(".rom3_shim"))) void rom3_160ae(
     struct sis_marble_rec *rec, int16_t idx)
 {
     sis_path_step(rec, idx);
+}
+
+/* $26B2A, one level's palette: the level word, no answer. */
+void rom3_26b2a(int16_t level);
+
+__attribute__((section(".rom3_shim"))) void rom3_26b2a(int16_t level)
+{
+    sis_lvlpal_load(level);
+}
+
+/* $189E2, the HUD walk, and $18A1E, the projection it calls. */
+void rom3_189e2(void);
+
+__attribute__((section(".rom3_shim"))) void rom3_189e2(void)
+{
+    sis_hud_project_all();
+}
+
+void rom3_18a1e(struct sis_hud_rec *rec);
+
+__attribute__((section(".rom3_shim"))) void rom3_18a1e(
+    struct sis_hud_rec *rec)
+{
+    sis_hud_project(rec);
+}
+
+/* $17230, the acid walk: no arguments, no answer. */
+void rom3_17230(void);
+
+__attribute__((section(".rom3_shim"))) void rom3_17230(void)
+{
+    sis_acid_step_all();
 }
 
 /* $26B10, the palette table copy: no arguments, no answer. */

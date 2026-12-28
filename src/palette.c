@@ -409,3 +409,54 @@ void sis_paltab_load(void)
         n++;
     } while (n != 0x20u);
 }
+
+/* $26B2A (FUN_00026b2a): load one level's palette, then the base block.
+ *
+ * THE DESTINATIONS ARE A SCATTER TABLE AND NOT A RANGE. sis_lvltab's
+ * $C3 longs are color RAM addresses and they are NOT consecutive: they
+ * run up from $B00400, break from $B002CE to $B002E0 near the end, and
+ * the last three are $B00686, $B007E6 and $B007E4, which descends. So
+ * the walk has to read a pointer per word; computing the destination
+ * from the index would agree with the table for the first 180-odd
+ * entries and diverge over the rest, which is the kind of port that
+ * passes a window picked at the front.
+ *
+ * THE SELECTOR IS MULTIPLIED AS AN UNSIGNED WORD, AND NO VECTOR REACHES
+ * IT. $26B30's `ext.l` sign extends the level and $26B32's `mulu.w
+ * #0xc3` then reads only the low 16 bits, unsigned, so the sign
+ * extension changes nothing: a negative level would step forward by
+ * $FFFF slices rather than back by one. The uint16_t spelling is what
+ * those two instructions do and that is the whole reason it is written
+ * that way. It is NOT covered: diff_26b2a drives levels 0 through 5,
+ * which is every slice the cell holds, and the signed and unsigned
+ * forms agree on all six. Spelling it as an int32_t multiply passes the
+ * differential, and the honest statement is that nothing can fail on it
+ * rather than that something does.
+ *
+ * $26B10's COPY IS THE TAIL AND NOT A SEPARATE STEP. $26B5C is a `jsr`
+ * with no argument and nothing after it but the register restore, so
+ * the base block always follows the level's own slice.
+ *
+ * 0.90x, 11433 cycles against 12611 over the $C3 words and the tail.
+ * The ROM reloads its table cursor into A1 and the destination into A0
+ * every iteration where GCC keeps the cursor in a register across the
+ * loop; the postincrement source is the same either way. */
+void sis_lvlpal_load(int16_t level)
+{
+    uint32_t src = SIS_LVLSLICE_ADDR
+                   + (uint32_t)(uint16_t)level * 0xC3u * 2u;
+    uint32_t tab = SIS_LVLTAB_ADDR;
+    int16_t n = 0;
+
+    /* $26B4C-$26B5A. A do-while, because $26B5A's `blt` tests after the
+     * body: the first word is copied before the counter is compared. */
+    do {
+        at_put16(rd_be32(SIS_AT(tab)), at_u16(src));
+        src += 2u;
+        tab += 4u;
+        n = (int16_t)(n + 1);
+    } while (n < 0xC3);
+
+    /* $26B5C. */
+    sis_paltab_load();
+}

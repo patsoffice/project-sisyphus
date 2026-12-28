@@ -23,6 +23,7 @@
 #include "heightfield.h"
 #include "marble.h"     /* sis_marble_despawn, the lost-marble tail */
 #include "memmap.h"
+#include "hud.h"
 #include "membus.h"
 #include "mobrec.h"
 #include "players.h"
@@ -255,8 +256,7 @@ void sis_roll_frame(struct sis_player_rec *rec)
             if (sis_level == 0u
                 && (rec->region == 0x01u || rec->region == 0x02u
                     || rec->region == 0x03u)) {
-                struct sis_hud_rec *hud =
-                    &SIS_AS(struct sis_hud_rec, SIS_HUDREC_ADDR)[rec->index];
+                struct sis_hud_rec *hud = &sis_hudrec[rec->index];
                 uint8_t bit = (uint8_t)(rec->index + 1u);
                 int16_t award = -1;
 
@@ -267,7 +267,7 @@ void sis_roll_frame(struct sis_player_rec *rec)
                     hud->y = sis_pub_y;
                     hud->z = sis_norm;
                     hud->style = 0u;
-                    sis_rom_18a1e((int32_t)SIS_OFF(hud));
+                    sis_hud_project(hud);
                     sis_mob_add(0x2A, rec->index);
                 } else if (rec->region == 0x02u
                            && (sis_ram_3ba[0] & bit) == 0u) {
@@ -277,7 +277,7 @@ void sis_roll_frame(struct sis_player_rec *rec)
                     hud->y = sis_pub_y;
                     hud->z = sis_norm;
                     hud->style = 0u;
-                    sis_rom_18a1e((int32_t)SIS_OFF(hud));
+                    sis_hud_project(hud);
                     sis_mob_add(0x2A, rec->index);
                 } else if (rec->region == 0x03u
                            && (sis_ram_3ba[0] & bit) == 0u) {
@@ -287,7 +287,7 @@ void sis_roll_frame(struct sis_player_rec *rec)
                     hud->y = sis_pub_y;
                     hud->z = sis_norm;
                     hud->style = 1u;
-                    sis_rom_18a1e((int32_t)SIS_OFF(hud));
+                    sis_hud_project(hud);
                     sis_mob_add(0x2A, rec->index);
                 }
 

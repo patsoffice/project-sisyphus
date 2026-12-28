@@ -1,5 +1,5 @@
 // diff_17230.rhai - ROM-vs-C differential for $17230, the acid
-// table walk, ported as sis_acidall. Throws on mismatch.
+// table walk, ported as sis_acid_step_all. Throws on mismatch.
 //
 // Usage:
 //   phosphor-script run tests/phosphor/diff_17230.rhai \
@@ -12,9 +12,17 @@
 //
 // Same technique as diff_1493c.rhai and diff_10fce.rhai: break
 // at the callee's entry, read the argument the caller pushed at
-// (a7+4) and the return address at (a7), then return by hand so
-// the callee never runs. $1725A has its own differential, and
-// keeping it out of this one means the records need no staging.
+// (a7+4), then return by hand so the callee never runs. $1725A
+// has its own differential, and keeping it out of this one means
+// the records need no staging.
+//
+// BOTH LEGS, AND THE RETURN ADDRESS IS NOT COMPARED BETWEEN THEM.
+// The dormant version of this script ran one machine on the stock
+// set and asserted each call returned to $1724A, which is Atari's
+// instruction after the jsr; our port returns into ROM3 instead,
+// so that address is a fact about the leg and not about the walk.
+// What IS the same on both legs is the sequence of record
+// addresses and its length, so that is what the two legs compare.
 
 import "mach" as h;
 
@@ -28,42 +36,75 @@ fn want(got, exp, what) {
     }
 }
 
-fn through(m, ret_exp, what) {
-    m.run_until(0, 0x1725A, 20000);
-    let sp = m.regs(0)["A7"];
-    let ret = h::rd32(m, sp);
-    let arg = h::rd32(m, sp + 4);
+// Enter the routine at its entry on whichever image is open and
+// collect the record address of every call to $1725A, returning
+// from each by hand. Stops at the planted trap, so an eighth call
+// would have to come back as an eighth entry in the list.
+fn walk(m, label) {
+    h::arm_trap(m);
+    h::budget(m, 0);
+    h::poke32(m, 0x401280, 0x400160);
+    m.set_reg(0, "sr", 0x2700);
+    m.set_reg(0, "a7", 0x401280);
+    m.set_reg(0, "pc", 0x17230);
 
-    if ret != ret_exp {
-        throw what + ": returns to $" + ret.to_hex() + " want $"
-              + ret_exp.to_hex();
+    let args = [];
+    let guard = 0;
+    while guard < 12 {
+        guard += 1;
+        // Either the next callee entry or the planted return,
+        // whichever comes first.
+        m.run_until(0, [0x1725A, 0x400160], 40000);
+        if m.pc(0) == 0x400160 {
+            break;
+        }
+        let sp = m.regs(0)["A7"];
+        args.push(h::rd32(m, sp + 4));
+        m.set_reg(0, "a7", sp + 4);
+        m.set_reg(0, "pc", h::rd32(m, sp));
     }
-    m.set_reg(0, "a7", sp + 4);
-    m.set_reg(0, "pc", ret);
-    arg
+    h::check_clean(m, label);
+    args
 }
 
-h::arm_trap(m);
-h::budget(m, 0);
-h::poke32(m, 0x401280, 0x400160);
-m.set_reg(0, "sr", 0x2700);
-m.set_reg(0, "a7", 0x401280);
-m.set_reg(0, "pc", 0x17230);
+fn leg(ported) {
+    let mm = open_lenient("marblemadness", if ported {
+        "build/romset-mod"
+    } else {
+        "build/romset-stock"
+    });
+    if ported {
+        mm.load_elf("build/rom3.elf");
+    }
+    mm
+}
 
-// Seven calls, each returning to the instruction after the jsr
-// at $17244, with the record base advancing by $42.
-for k in 0..7 {
-    let arg = through(m, 0x1724A, "call " + k);
+let seen = [];
 
-    want(arg, RECS + k * 0x42, "call " + k + " passes record " + k);
+for pass in 0..2 {
+    let ported = pass == 1;
+    let name = if ported { "ported" } else { "rom" };
+    let args = walk(leg(ported), "17230 " + name);
+
+    // Seven calls and no eighth: the counter at $1724E trips at 7,
+    // and a port that walked SIS_ACIDREC_COUNT wrong shows up here
+    // as a different length before any address is compared.
+    want(args.len(), 7, name + ": call count");
     vectors += 1;
+
+    for k in 0..7 {
+        want(args[k], RECS + k * 0x42, name + " call " + k + " record");
+        vectors += 1;
+    }
+    seen.push(args);
 }
 
-// An eighth call would mean the counter never reached 7, so run
-// to the planted return and check the routine is done.
-m.run_until(0, 0x400160, 20000);
-h::check_clean(m, "17230");
+// The two legs against each other, which is the only comparison
+// that can see a port whose walk agrees with a wrong constant in
+// this file rather than with the ROM.
+if seen[0] != seen[1] {
+    throw "the two legs disagree: rom " + seen[0] + " vs ported " + seen[1];
+}
 vectors += 1;
-print("seven calls, then rts");
 
-print("diff_17230: " + vectors + " vectors ok");
+print("diff_17230: " + vectors + " vectors ok across two legs");

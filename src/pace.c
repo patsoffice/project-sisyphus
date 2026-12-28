@@ -11,6 +11,8 @@
 #include "recmap.h"
 
 /* $10FCE's eleven calls, in the order it makes them. */
+#include "acid.h"       /* $17230 */
+#include "hud.h"        /* $189E2 */
 #include "actor.h"      /* $1493C */
 #include "birds.h"      /* $19BAA */
 #include "drive.h"      /* $12FD0 */
@@ -21,7 +23,7 @@
 #include "display_list.h" /* $26F3E */
 #include "marble.h"     /* $158CC */
 #include "mini.h"       /* $1912C */
-#include "romcall.h"    /* $13EE6, $189E2 and $17230 */
+#include "romcall.h"    /* $13EE6 */
 #include "palette.h"    /* $26BEE, $26C78, $26D4E and $26B88 */
 #include "score.h"      /* $28624 */
 #include "sndcue.h"     /* $158AC and $288F8 */
@@ -134,8 +136,8 @@ void sis_frame_hold(int32_t frames)
  * anything visible at the time. One lands after the actors and one
  * after the drives.
  *
- * SEVEN OF THE ELEVEN ARE OURS and four are Atari's still: $13EE6,
- * $189E2, $158CC and $17230 go through reverse entries. The order is
+ * NINE OF THE ELEVEN ARE OURS and two are Atari's still: $13EE6
+ * $158CC goes through a reverse entry. The order is
  * the same either way, which is what diff_10fce.rhai pins by breaking
  * on all eleven entries at once, eleven times over.
  *
@@ -153,11 +155,11 @@ void sis_frame_drive(void)
 {
     sis_rom_13ee6();
     sis_players_watch();
-    sis_rom_189e2();
+    sis_hud_project_all();
     sis_marble_walk();
     sis_actor_tick_all();
     sis_heartbeat[0]++;
-    sis_rom_17230();
+    sis_acid_step_all();
     sis_mini_tick();
     sis_bird_tick();
     sis_enemy_tick();

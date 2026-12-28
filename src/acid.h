@@ -15,4 +15,8 @@ struct sis_player_rec;
  * it, and acid.c has the note on what nonzero is made of. */
 int32_t sis_acid_touch(struct sis_player_rec *rec);
 
+/* $17230. No arguments and no answer: the seven records handed to
+ * $1725A in order, which is all a frame's acid work is. */
+void sis_acid_step_all(void);
+
 #endif /* SISYPHUS_ACID_H */
