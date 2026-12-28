@@ -361,6 +361,7 @@ version = "0.1.0"
 dependencies = [
  "clap",
  "level-editor-core",
+ "level-editor-stamp",
 ]
 
 [[package]]
@@ -379,6 +380,13 @@ dependencies = [
  "serde",
  "serde_json",
  "tokio",
+]
+
+[[package]]
+name = "level-editor-stamp"
+version = "0.1.0"
+dependencies = [
+ "level-editor-core",
 ]
 
 [[package]]

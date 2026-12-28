@@ -14,6 +14,7 @@ use std::process::ExitCode;
 use clap::{Args, Parser, Subcommand};
 use level_editor_core::level::Level;
 use level_editor_core::{format, png, raycast, render};
+use level_editor_stamp::{classify, romdata};
 
 #[derive(Parser)]
 #[command(
@@ -31,6 +32,9 @@ enum Command {
     Render(RenderArgs),
     /// Print the level's ASCII map and its cell counts.
     Map(MapArgs),
+    /// Derive the stamps the level needs, and compare them with a
+    /// race's own table in the cartridge.
+    Stamps(StampsArgs),
 }
 
 #[derive(Args)]
@@ -69,6 +73,28 @@ struct RenderArgs {
 struct MapArgs {
     /// The level file to read.
     level: PathBuf,
+}
+
+#[derive(Args)]
+struct StampsArgs {
+    /// The level file to read.
+    level: PathBuf,
+    /// The decoded Atari images, holding marble_program.bin and
+    /// slapstic.bin. Defaults to $SIS_ATARI_ASSETS.
+    ///
+    /// REQUIRED, AND NOT BECAUSE OF THE COMPARISON. The classifier
+    /// needs Atari's difference table and the race's key table to
+    /// answer at all, and neither is committed: atari-assets/ is
+    /// gitignored and says so on every file.
+    #[arg(long)]
+    assets: Option<PathBuf>,
+    /// Which race's tables to classify against, from 1.
+    #[arg(long, default_value_t = 1)]
+    race: usize,
+    /// Print the derived codes, which is the `+$26` table this level
+    /// implies.
+    #[arg(long)]
+    codes: bool,
 }
 
 fn load(path: &Path) -> Result<Level, String> {
@@ -128,6 +154,91 @@ fn run() -> Result<(), String> {
                 counts.void
             );
             println!("{}: {}x{}", args.out.display(), image.width, image.height);
+        }
+        Command::Stamps(args) => stamps(&args)?,
+    }
+    Ok(())
+}
+
+/// Derive the level's library and say how it sits against a race's own.
+///
+/// THE INTERESTING NUMBER IS `missing`. A code the race's table has not
+/// got still searches to an index, so the hardware draws some other
+/// tile and nothing reports it; that is the failure this command
+/// exists to name.
+fn stamps(args: &StampsArgs) -> Result<(), String> {
+    let dir = match &args.assets {
+        Some(d) => d.clone(),
+        None => std::env::var_os(romdata::ASSETS_ENV)
+            .map(PathBuf::from)
+            .ok_or_else(|| {
+                format!(
+                    "no assets directory: pass --assets or set {}",
+                    romdata::ASSETS_ENV
+                )
+            })?,
+    };
+    if args.race < 1 || args.race > romdata::LEVELS {
+        return Err(format!(
+            "race {} is not one of the {}",
+            args.race,
+            romdata::LEVELS
+        ));
+    }
+
+    let level = load(&args.level)?;
+    let assets = romdata::Assets::open(&dir).map_err(|e| e.to_string())?;
+    let diffs = assets.difftab().map_err(|e| e.to_string())?;
+    let rom = assets
+        .level_tables(args.race - 1)
+        .map_err(|e| e.to_string())?;
+    let tables = classify::Tables::new(&diffs, &rom.keys).map_err(|e| e.to_string())?;
+
+    let library = classify::library(&level, &rom.references, &tables)?;
+    let missing = library.missing(&rom.search);
+    let unused = library.unused(&rom.search);
+    let roads = library.roads;
+
+    println!("{}: {}", args.level.display(), shape(&level));
+    println!(
+        "roads: {} literal, {} void, {} flat, {} band, {} general",
+        roads.literal, roads.void, roads.flat, roads.band, roads.general
+    );
+    println!("library: {} stamps", library.len());
+    println!(
+        "race {}'s table: {} entries, slapstic bank {}",
+        args.race,
+        rom.search.len(),
+        rom.bank
+    );
+    println!(
+        "  shared with it: {}",
+        library.len().saturating_sub(missing.len())
+    );
+    println!("  needed and absent from it: {}", missing.len());
+    for code in &missing {
+        println!(
+            "    ${code:04X}, wanted by {} cell(s)",
+            library.demand[code]
+        );
+    }
+    println!("  in it and never needed: {}", unused.len());
+    if !unused.is_empty() {
+        println!(
+            "    {}",
+            unused
+                .iter()
+                .map(|c| format!("${c:04X}"))
+                .collect::<Vec<_>>()
+                .join(" ")
+        );
+    }
+
+    if args.codes {
+        println!("codes:");
+        for chunk in library.codes().chunks(8) {
+            let line: Vec<String> = chunk.iter().map(|c| format!("${c:04X}")).collect();
+            println!("  {}", line.join(" "));
         }
     }
     Ok(())

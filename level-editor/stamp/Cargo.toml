@@ -1,0 +1,13 @@
+[package]
+name = "level-editor-stamp"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+# ROM KNOWLEDGE LIVES HERE AND NOT IN core. That crate's own doc
+# comment promises it holds "no ROM addresses, no classifier behavior",
+# and the promise is worth more than the one fewer manifest: the
+# lattice and the level model stay arithmetic over bytes, so nothing
+# about Atari's tables can reach them.
+[dependencies]
+level-editor-core = { path = "../core" }

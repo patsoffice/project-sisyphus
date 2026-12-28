@@ -14,4 +14,8 @@ path = "src/main.rs"
 # an async runtime, which is the arrangement mcp/Cargo.toml's own
 # comment anticipates.
 level-editor-core = { path = "../core" }
+# The stamp derivation, which needs Atari's tables and so cannot live
+# in core. It reads them at run time from a directory named on the
+# command line; no cartridge bytes are built into anything here.
+level-editor-stamp = { path = "../stamp" }
 clap = { version = "4", features = ["derive"] }

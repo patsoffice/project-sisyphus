@@ -7,14 +7,25 @@ says how one gets made.
 
 PART OF IT IS BUILT. `level-editor/` holds a Rust workspace: a `core`
 crate with the lattice, the level model, the text interchange format,
-a primitive library and a ray-cast preview, an `mcp` crate that
-drives them as tools, and a `cli` crate whose `level-editor` binary
-reads a level file back: `map` prints it, `render` draws it to a PNG.
-Both shells hold protocol or argument parsing and no geometry. What
-is NOT built is everything downstream of
-the authored height field: no Blender plugin, no classifier oracle, no
-compiler to strips and streams, no tile art. So the build order below
-is still the plan, and the crate is step 0 of it rather than step 1.
+a primitive library and a ray-cast preview; a `stamp` crate with the
+cell classifier and the stamp derivation; an `mcp` crate that drives
+`core` as tools; and a `cli` crate whose `level-editor` binary reads a
+level file back, where `map` prints it, `render` draws it to a PNG and
+`stamps` derives the library it needs. Both shells hold protocol or
+argument parsing and no geometry. What is NOT built is the rest of the
+way to a cartridge: no Blender plugin, no compiler to strips and
+streams, no tile art. So the build order below is still the plan.
+
+**WHY `stamp` IS NOT PART OF `core`.** That crate's own doc promises it
+holds no ROM addresses and no classifier behavior, which is what keeps
+the lattice and the level model arithmetic over bytes. Everything
+Atari-specific sits in `stamp` instead, and that includes the two
+tables the classifier reads: they are cartridge data, `atari-assets/`
+is gitignored, and so `stamp::romdata` reads them at run time from a
+directory the caller names. The editor carries the algorithm and never
+the bytes, which is why the comparison against race 1 is an `#[ignore]`
+test taking `SIS_ATARI_ASSETS=`, the same arrangement as
+`check-phosphor` and its `MAME_ROMS=`.
 
 The short version: Blender models the map and renders it, Rust turns
 the model into level data and the render into tile art, and the
@@ -218,10 +229,18 @@ blob is that machinery pointed the other way.
 ## Build order, each stage gated by something that already exists
 
 1. **The C host oracle.** A `tools/` binary exposing the classifier
-   and the painter over a supplied blob and memory image.
+   and the painter over a supplied blob and memory image. HALF DONE,
+   and from the other end: the classifier is in `level-editor/stamp`
+   in Rust rather than exposed from C, and it is checked against the
+   cartridge instead of against a port, which is the stronger
+   comparison. Race 1's captured field needs 152 stamps, 151 of them
+   in Atari's own 160-entry table, and the difference is the twelve
+   patch-list cells the capture excludes. The painter is still only
+   in C.
 2. **Extract Atari's six levels** into the text height field format
    with it. Ground truth, and six worked examples of the real visual
-   language to author against.
+   language to author against. Race 1 is done and committed at
+   `level-editor/levels/practice-race.level`; the other five are not.
 3. **The Rust compiler**, gated by byte-identical re-encode of those
    six. A tool that cannot reproduce level 1 exactly does not
    understand the format.
