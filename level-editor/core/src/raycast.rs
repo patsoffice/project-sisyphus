@@ -37,6 +37,16 @@ pub const AZIMUTH_DEG: f64 = 45.0;
 /// drew every level eight times flatter than the hardware does.
 pub const HEIGHT_UNIT: f64 = 8.0;
 
+/// Rays a pixel, as the side of a square grid. 4 gives 16.
+///
+/// ATARI'S NUMBER, not a quality setting picked here. Cerny's GDC
+/// postmortem states the pipeline outright: define a height field,
+/// ray trace 16 rays a pixel on a VAX minicomputer, touch up by hand,
+/// then derive the stamp library from the render and burn it. The
+/// tiles in the ROM ARE that render, so the sampling is part of what
+/// the art looks like rather than a knob over it.
+pub const SAMPLE_GRID: u32 = 4;
+
 /// How far a platform's side wall drops, in cells.
 ///
 /// Without walls a level renders as floating paper. The real art
@@ -105,6 +115,9 @@ pub struct Options {
     /// Where the light comes FROM, in world space.
     pub light: Vec3,
     pub height_unit: f64,
+    /// Rays a pixel, as a square grid: 4 means Atari's 16. Lower it
+    /// only to draft, never to judge an edge against the arcade.
+    pub samples: u32,
     pub skirt: f64,
     /// Draw tiles as outlined diamonds and skirts as banded, which is
     /// what the arcade art does and what makes a render read as
@@ -124,6 +137,7 @@ impl Default for Options {
             // the reference art's own lighting reads from.
             light: Vec3::new(-0.4, -0.5, 1.0),
             height_unit: HEIGHT_UNIT,
+            samples: SAMPLE_GRID,
             skirt: SKIRT,
             pattern: true,
         }
@@ -228,32 +242,59 @@ pub fn render(level: &Level, opts: &Options) -> Image {
         Index::build(&tris, r, u, scale)
     });
 
+    // SIXTEEN RAYS A PIXEL, which is Atari's own number. The GDC
+    // postmortem's "Concept" slide gives the pipeline as: define a
+    // height field, ray trace 16 rays a pixel on a VAX minicomputer,
+    // touch up by hand; then derive the stamp library from the result
+    // and burn it. The art in the ROM is this render, so matching it
+    // means matching the sampling.
+    //
+    // It is what makes the course EDGE read right. At one ray a pixel
+    // a boundary running along the lattice comes out a hard staircase;
+    // the arcade's is a smooth scallop, and the difference is nothing
+    // but these samples. A 4 by 4 grid, offset to miss the pixel
+    // center, so a sample never lands exactly on a cell boundary.
+    let grid = opts.samples.max(1);
+    let step = 1.0 / f64::from(grid);
     for py in 0..opts.height {
         for px in 0..opts.width {
-            let u = mid.0 + (f64::from(px) - f64::from(opts.width) / 2.0 + 0.5) * scale;
-            let v = mid.1 - (f64::from(py) - f64::from(opts.height) / 2.0 + 0.5) * scale;
-            let origin = cam
-                .right
-                .scale(u)
-                .add(cam.up.scale(v))
-                .sub(cam.forward.scale(1e6));
+            let mut acc = [0.0f64; 3];
+            for sy in 0..grid {
+                for sx in 0..grid {
+                    let ox = (f64::from(sx) + 0.5) * step - 0.5;
+                    let oy = (f64::from(sy) + 0.5) * step - 0.5;
+                    let u =
+                        mid.0 + (f64::from(px) - f64::from(opts.width) / 2.0 + 0.5 + ox) * scale;
+                    let v =
+                        mid.1 - (f64::from(py) - f64::from(opts.height) / 2.0 + 0.5 + oy) * scale;
+                    let origin = cam
+                        .right
+                        .scale(u)
+                        .add(cam.up.scale(v))
+                        .sub(cam.forward.scale(1e6));
 
-            let color = match view.trace(&tris, origin, cam.forward) {
-                Some((t, point)) => shade(
-                    &tris[t],
-                    point,
-                    light,
-                    cam.forward,
-                    opts,
-                    &tris,
-                    shadow.as_ref(),
-                ),
-                None => BACKGROUND,
-            };
+                    let color = match view.trace(&tris, origin, cam.forward) {
+                        Some((t, point)) => shade(
+                            &tris[t],
+                            point,
+                            light,
+                            cam.forward,
+                            opts,
+                            &tris,
+                            shadow.as_ref(),
+                        ),
+                        None => BACKGROUND,
+                    };
+                    for c in 0..3 {
+                        acc[c] += color[c];
+                    }
+                }
+            }
 
+            let n = f64::from(grid * grid);
             let at = (py as usize * opts.width as usize + px as usize) * 3;
             for c in 0..3 {
-                pixels[at + c] = (color[c].clamp(0.0, 1.0) * 255.0).round() as u8;
+                pixels[at + c] = ((acc[c] / n).clamp(0.0, 1.0) * 255.0).round() as u8;
             }
         }
     }

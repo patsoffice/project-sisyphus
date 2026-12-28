@@ -209,3 +209,43 @@ fn a_raised_block_casts_a_shadow() {
         "shadows must darken the scene, not lighten it"
     );
 }
+
+#[test]
+fn sixteen_rays_a_pixel_puts_tones_on_an_edge_that_one_ray_cannot() {
+    // Atari's own sampling: the GDC postmortem gives the pipeline as a
+    // height field ray traced at 16 rays a pixel, then cut into
+    // stamps, so the ROM's art IS an antialiased render and the
+    // course edge in it is a smooth scallop rather than a staircase.
+    //
+    // One ray a pixel can only ever write a surface tone or the
+    // background, so the silhouette has no intermediate tones at all.
+    // Averaging 16 puts them there. Counting DISTINCT tones is what
+    // makes this fail if `samples` stops being read: the two renders
+    // would then be identical.
+    let mut level = Level::new(16);
+    level.fill_cells(Cell { row: 3, col: 3 }, 8, 8, H).unwrap();
+
+    let one = raycast::Options {
+        samples: 1,
+        ..small()
+    };
+    let many = raycast::Options {
+        samples: 4,
+        ..small()
+    };
+
+    let tones = |img: &raycast::Image| -> usize {
+        let mut seen = std::collections::HashSet::new();
+        for p in img.pixels.chunks(3) {
+            seen.insert([p[0], p[1], p[2]]);
+        }
+        seen.len()
+    };
+
+    let flat = tones(&raycast::render(&level, &one));
+    let smooth = tones(&raycast::render(&level, &many));
+    assert!(
+        smooth > flat,
+        "16 rays a pixel added no tones: {flat} distinct with one ray, {smooth} with sixteen"
+    );
+}
