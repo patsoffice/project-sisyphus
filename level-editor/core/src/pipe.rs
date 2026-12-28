@@ -98,12 +98,18 @@ impl Anchor {
 /// How far over the field a rail rides, in the words the height field
 /// is written in.
 ///
-/// Eight words make a world unit, which draws as a shade under nine
-/// pixels at the arcade's own cell, so ten words puts the rail about a
-/// marble's height over the ground. That is what the art has, and what
-/// a barrier wants to be: high enough to read as a fence rather than a
-/// stripe, low enough that the ground under it is still ground.
-pub const RISE: i16 = 10;
+/// MEASURED OFF THE ARCADE'S OWN RAILS, not reasoned from the marble.
+/// Anchored at facet centers, five words puts the practice race's
+/// upper fences within a pixel of where the art has them: our bare
+/// chevron spans screen rows 162 to 214 against their 162 to 213, and
+/// the lower one's foot lands on 241 exactly. Ten words, which is what
+/// a marble's height suggested, drew the whole fence six pixels high.
+///
+/// IT IS ALSO WHY THE ART'S POSTS LOOK LIKE STUBS. A post runs the
+/// full rise to the ground, and five words draws about six pixels at
+/// the arcade's own cell, so a correct post is short. Nothing is cut
+/// off: the rails were simply twice as high as they should be.
+pub const RISE: i16 = 5;
 
 /// How thick a rail is, in world units, where one unit is the distance
 /// between two cell centers.
