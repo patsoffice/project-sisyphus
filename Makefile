@@ -396,7 +396,7 @@ TESTS = test_acid test_actor test_anim test_spawnpoint test_attract test_enemy t
         test_region test_tilt test_credits test_sight test_sndcue test_rng test_score test_drive \
         test_mini test_script test_palette test_rlink test_bump \
         test_display_mob test_input test_countdown test_tsearch test_trackball \
-        test_strip
+        test_strip test_gamestate
 
 check: $(MEMMAP_C) $(addprefix run-,$(TESTS))
 ifeq ($(strip $(TESTS)),)
@@ -480,6 +480,10 @@ $(BUILD)/test_bump: tests/test_bump.c src/bump.c \
 
 $(BUILD)/test_credits: tests/test_credits.c src/credits.c \
 	src/bios.c src/romdata.c src/scriptdata.c | $(BUILD) $(ROMDATA_SRC)
+	$(call hostlink)
+
+$(BUILD)/test_gamestate: tests/test_gamestate.c src/gamestate.c \
+	src/romdata.c src/scriptdata.c | $(BUILD) $(ROMDATA_SRC)
 	$(call hostlink)
 
 $(BUILD)/test_tilt: tests/test_tilt.c src/tilt.c \
@@ -814,7 +818,7 @@ ROM3_SRCS = src/rom3.c src/roll.c src/attractseq.c src/drivetab.c src/mathops.c 
 	src/sndcue.c src/rng.c src/pace.c src/score.c src/drive.c \
 	src/mini.c src/script.c src/palette.c src/rlink.c src/sequence.c src/speed.c \
 	src/bump.c src/input.c src/countdown.c src/tsearch.c src/trackball.c \
-	src/tilt.c src/credits.c \
+	src/tilt.c src/credits.c src/gamestate.c \
 	src/scroll.c src/coinage.c src/display_tiles.c src/display_alpha.c src/text.c \
 	src/blank.c src/boot.c src/sysctl.c
 # src/biosabi.S comes with it: bios.c's staged services call

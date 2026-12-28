@@ -254,6 +254,75 @@ fn routines(AT, LEN) {
         // longs confirmed non-zero after a real call, spread across the
         // live region, plus two just outside it to catch a run that
         // paints where the ROM does not.
+        // $1101E, the master state machine.
+        //
+        // WATCHED, NOT ENTERED, from its first day. src/attract.c is
+        // $117B2's port and it is the ONLY caller in the cartridge, so
+        // the patched entry at $1101E is reached by nothing: that call
+        // site is ours and now reads sis_game_step directly. A `port`
+        // row would fail outright with "never reached rom3_1101e".
+        //
+        // AND RETIRED BEFORE IT EVER RAN GREEN IN ANGER, because the
+        // window is vacuous and measuring it said so. The cells a
+        // dispatcher owns are its state words, and over the 60 calls
+        // from frame 370 attract holds EVERY ONE OF THEM CONSTANT:
+        // sis_master is 1 for all 60, sis_attract_page is 0 for all 60,
+        // and sis_chasetimer is 0 for all 60. So the arm runs its
+        // shortest path every time - neither sound window arms, the
+        // countdown never starts, and what is left is the coin line and
+        // the drive.
+        //
+        // TEETH SAID IT FIRST. Moving the page wrap from 2 to 3 passes,
+        // and dropping the master-word test from the drive gate passes,
+        // because a page that is always 0 never reaches the wrap and a
+        // state that is always 1 makes the test a tautology. Two
+        // mutations through the middle of the arm, both invisible: that
+        // is the definition in AGENTS.md and not a near miss.
+        //
+        // WHAT CARRIES IT: diff_1101e, 312 vectors over both images,
+        // which drives all seven arms by stepping over every callee and
+        // catches five of five observable mutations; oracle_effects'
+        // own $1101E row, 40 probes with the callees running for real;
+        // and tests/test_gamestate.c, whose fourteen groups reach the
+        // two arms attract never enters at all.
+        "name": "1101E",
+        "control": 0x1101E,
+        "watch": "sis_game_step",
+        "port": "sis_game_step",
+        // NOT `unreachable`, which would say nothing enters the symbol:
+        // sis_game_step runs every other frame. The two machines are not
+        // at different times either, which is what `abtest: false`
+        // usually means here - they are at the same place with the same
+        // constants, and that is the problem.
+        "abtest": false,
+        "nargs": 0,
+        "inputs": [[AT.sis_master, 2], [AT.sis_attract_page, 2],
+                   [AT.sis_chasetimer, 2]],
+        "outputs": [],
+        "after": [[AT.sis_master, 2], [AT.sis_attract_page, 2],
+                  [AT.sis_chasetimer, 2], [AT.sis_level, 2]],
+        // FIRST FIRE IS FRAME 378, AND IT RUNS EVERY OTHER FRAME after
+        // that - 378, 379, 381, 383, 385, 387 on the stock image, with
+        // ours four frames ahead at 374. Sixty calls therefore span
+        // about 120 frames, which is what this row compares.
+        //
+        // THE FIRST READING OF THIS SAID "ONCE IN A THOUSAND FRAMES" and
+        // was a broken probe, not a fact: stepping past the entry by
+        // poking the PC forward two bytes skips an instruction, after
+        // which the machine makes no progress and no second hit is ever
+        // found. Running to the return address instead gives the real
+        // cadence. A probe that advances the PC by hand is reporting on
+        // itself.
+        "warmup": 370,
+        // THE ARM SPANS A FRAME AND THE DEFAULT WINDOW DOES NOT FIT.
+        // State 1 reaches $10FCE, which spins on the vblank tick, so the
+        // call takes most of a frame and the 60-frame return window is
+        // not the issue - the CEILING is. See $16EC6's row for what an
+        // empty window does to a comparison.
+        "ceiling": 400000,
+        "answer": false
+    },
+    #{
         // RETIRED: ITS ONLY CALLER IS SUBSTITUTED. $1A444 is the one
         // routine that calls $1AD54, at $1A53A, and it is
         // sis_terrain_build in src/display_tiles.c; with the port
@@ -3114,6 +3183,18 @@ fn routines(AT, LEN) {
         // diff_28232 reads the same two byte pairs for the same reason.
         "name": "28232",
         "control": 0x28232,
+        /* WATCHED, NOT ENTERED, since $1101E was substituted. $28232 has
+           exactly ONE caller in the cartridge - $1101E, at $11170 - and
+           that routine is sis_game_step now, which reaches this port as
+           a C call. The patched entry is executed by nothing, so a
+           `port` row fails with "never reached rom3_28232".
+
+           THE COMPARISON SURVIVES BECAUSE THE CONTROL LEG IS UNCHANGED:
+           Atari's $1101E still calls $28232 on the stock image, so the
+           control breaks at the ROM address and ours at the port, and
+           the 60 calls pair as before. That is the difference between
+           this and a routine whose BOTH sides are unreachable. */
+        "watch": "sis_coin_line",
         "port": "sis_coin_line",
         "nargs": 0,
         "inputs": [

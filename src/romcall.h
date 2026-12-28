@@ -231,6 +231,29 @@ static inline void sis_rom_10504(void)
     SIS_ROM_FN(0x10504u, void (*)(void))();
 }
 
+/* $16A20, $11B18, $12186 and $18A88: the four callees of $1101E that are
+ * still Atari's. $11B18 is the only one with an argument or an answer -
+ * it takes a slot and returns a byte state 2 branches on. */
+static inline void sis_rom_16a20(void)
+{
+    SIS_ROM_FN(0x16A20u, void (*)(void))();
+}
+
+static inline int32_t sis_rom_11b18(struct sis_player_rec *rec)
+{
+    return SIS_ROM_FN(0x11B18u, int32_t (*)(struct sis_player_rec *))(rec);
+}
+
+static inline void sis_rom_12186(void)
+{
+    SIS_ROM_FN(0x12186u, void (*)(void))();
+}
+
+static inline void sis_rom_18a88(void)
+{
+    SIS_ROM_FN(0x18A88u, void (*)(void))();
+}
+
 /* $15D10, THE ARM $15DB6 TAKES WHEN A MODE OF $23 DID NOT MATCH, and
  * the only one of its two callees still Atari's: $15E24 is
  * sis_chase_mode. One record long and its answer is discarded at the
@@ -313,10 +336,6 @@ static inline void sis_rom_1464a(void)
     SIS_ROM_FN(0x1464Au, void (*)(void))();
 }
 
-static inline void sis_rom_1101e(void)
-{
-    SIS_ROM_FN(0x1101Eu, void (*)(void))();
-}
 
 static inline void sis_rom_2ffb8(int32_t bank)
 {
@@ -464,8 +483,11 @@ void sis_rom_15d10(struct sis_marble_rec *rec);
 void sis_rom_2ff40(int16_t sel);
 void sis_rom_17044(void);
 void sis_rom_10504(void);
+void sis_rom_16a20(void);
+int32_t sis_rom_11b18(struct sis_player_rec *rec);
+void sis_rom_12186(void);
+void sis_rom_18a88(void);
 void sis_rom_1464a(void);
-void sis_rom_1101e(void);
 void sis_rom_2ffb8(int32_t bank);
 void sis_rom_12886(int32_t rec);
 void sis_rom_29cce(int32_t rec);

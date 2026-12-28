@@ -10,7 +10,8 @@
 #include <string.h>
 
 #include "attract.h"
-#include "attractseq.h"  /* sis_attract_step, stubbed below */
+#include "attractseq.h"
+#include "gamestate.h"  /* sis_attract_step, stubbed below */
 #include "boot.h"
 #include "display_list.h"
 #include "display_mob.h"
@@ -158,7 +159,11 @@ void sis_attract_step(void) { logged(L_ARM); }
  * inside that span stands in for the handler. */
 static int machine_sets_tick;
 
-void sis_rom_1101e(void)
+/* THE STUB FOLLOWED THE SHIM. $1101E is sis_game_step now, so this
+ * stands in for the port rather than for the ROM wrapper; what it does
+ * is unchanged, because what this test needs from the state machine is
+ * that it ran and that a tick can arrive while it does. */
+void sis_game_step(void)
 {
     logged(L_MACHINE);
     if (machine_sets_tick)

@@ -146,7 +146,7 @@ fn run_body(m, frame) {
     m.set_reg(0, "sr", 0x2700);
     m.set_reg(0, "a7", 0x401280);
     m.set_reg(0, "pc", frame);
-    pop_over(m, 0x1101E);
+    pop_over(m, m.address(0, "sis_game_step"));
 }
 
 h::arm_trap(m);

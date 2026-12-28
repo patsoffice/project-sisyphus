@@ -2784,6 +2784,22 @@ CELLS = [
         "from here too.",
     ),
     (
+        "sis_startlevel",
+        0x1F1C8,
+        1,
+        ROM,
+        "The level the boot arm starts on, read as a BYTE by $110C4 and "
+        "sign-extended into sis_level. It is zero, so a cold start runs "
+        "level 1 in the ROM's one-based numbering.\n"
+        "ONE BYTE, AND THE LENGTH IS THE READ RATHER THAN THE EXTENT. "
+        "What sits here is 00 00 01 00 02 00 04 00, which looks like the "
+        "front of a word table, and this address has exactly ONE xref in "
+        "the cartridge: $110C4's move.b. Naming eight words would be a "
+        "guess at a table nothing is known to index; naming the byte the "
+        "ROM reads is what is known. If a second reader turns up at "
+        "$1F1CA or beyond, widen it then and say who reads it.",
+    ),
+    (
         "sis_steps",
         0x1ECEA,
         32,

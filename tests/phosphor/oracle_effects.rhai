@@ -3421,6 +3421,26 @@ let rows = [
         "density": "40 probes from frame 410, none skipped as silent",
     },
     #{
+        // $1101E, the master state machine. The differential drives all
+        // seven arms by stepping over every callee; this drives the arm
+        // ATTRACT ACTUALLY TAKES, with the callees running for real, and
+        // compares every write below the stack floor.
+        //
+        // WHAT IT ADDS OVER diff_1101e: that script never lets a callee
+        // run, which is what makes its sweep possible and is also its
+        // limit - it pins the dispatch, the call order and the arguments
+        // and says nothing about the state the arm leaves behind once
+        // nineteen ported routines have written to it. A plant from the
+        // ROM's own snapshot is the other half.
+        "name": "1101E",
+        "at": 0x1101E,
+        "port": "sis_game_step",
+        "nargs": 0,
+        "from": 370,
+        "probes": 40,
+        "density": "40 probes from frame 370, the state attract holds",
+    },
+    #{
         // $1AD54, THE STRIP PAINTER, AND THE ONE CHECK ITS DIFFERENTIAL
         // CANNOT BE. diff_1ad54.rhai stages the strip record, the stream
         // table and the stream itself in RAM, which is what lets it

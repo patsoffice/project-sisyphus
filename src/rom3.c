@@ -37,6 +37,7 @@
 #include "heightfield.h"
 #include "proximity.h"
 #include "credits.h"
+#include "gamestate.h"
 #include "region.h"
 #include "tilt.h"
 #include "roll.h"
@@ -739,6 +740,13 @@ void rom3_11654(void);
 __attribute__((section(".rom3_shim"))) void rom3_11654(void)
 {
     sis_credits_page();
+}
+
+void rom3_1101e(void);
+
+__attribute__((section(".rom3_shim"))) void rom3_1101e(void)
+{
+    sis_game_step();
 }
 
 /* $1706C, the slope push: one record, no answer. */

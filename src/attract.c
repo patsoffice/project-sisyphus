@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
 
+#include "gamestate.h"
 #include "attract.h"
 
 #include "attractseq.h"  /* sis_attract_step, $11452 */
@@ -204,7 +205,7 @@ void sis_main_frame(void)
     sis_tick[0] = 0;
     sis_slip = 0;
 
-    sis_rom_1101e();
+    sis_game_step();
 
     /* THE DELAY IS SIGNED AND TESTED TWICE. $1181E's `tst.w` and
      * $11824's second one bracket the decrement, so -1 going in stays

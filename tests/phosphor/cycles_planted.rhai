@@ -255,6 +255,33 @@ let rows = [
         // passes first: rowbase and diagonal origin both $15, and a
         // diagonal bound of 24. The strip lands inside the window, so
         // every one of its 49 cells paints.
+        // $1101E, the master state machine, COSTED ON THE ARM THAT IS
+        // ACTUALLY THIS ROUTINE. $7FFF is out of range, so the plant
+        // runs the bound at $1103A and $11046, the jump-table index and
+        // the return, and nothing else. For a pure dispatcher that is
+        // the only measurement that belongs to it: every real arm is
+        // dominated by a callee with a row of its own, and a number that
+        // moves when somebody speeds up $11654 would be read as a change
+        // here. 1.18x, 267 cycles against 225.
+        //
+        // THE WHOLE-ARM FIGURES, measured the same way and recorded here
+        // rather than as rows, so the shape is on record without four
+        // numbers that drift for other routines' reasons:
+        //
+        //   state 0, a tail call to the drive        0.94x  54495/57691
+        //   state 1, page 0, so the drive runs       1.04x  86219/82565
+        //   state 1, page 2, the credits redraw      1.43x  16301/11323
+        //
+        // The 1.43x is $11654's 1.21x plus $28232, which has no row:
+        // pinning sis_attract_page and sis_chasetimer in A3 and A4 the
+        // way Atari does moves it NOT ONE CYCLE, measured with both the
+        // pointer and the SIS_REG spellings. The dispatcher's own
+        // absolute accesses are not where that path's time goes.
+        "name": "1101E", "at": 0x1101E, "shim": "rom3_1101e",
+        "from": 370, "args": [],
+        "arm": [[0x400390, 0x7F], [0x400391, 0xFF]],
+    },
+    #{
         "name": "1AD54", "at": 0x1AD54, "shim": "rom3_1ad54",
         "from": 370, "args": [0x401EC0, 0x15, 0x15, 24, 1],
         "arm": [[0x401EC0, 0x13], [0x401EC1, 0x07],
