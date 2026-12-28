@@ -135,3 +135,75 @@ void sis_print_string(uint32_t table, int32_t col, int32_t row, int32_t mode)
     bios_stage_blit(&print_blit, BIOS_BLIT_WORDS, SIS_PRINTDESC_ADDR,
                     (uint16_t)mode);
 }
+
+/* The six word offsets $283C2 blanks on every row. RAW OFFSETS FROM THE
+ * ROW'S BASE AND NOT COLUMNS: the ROM walks them with two post-increment
+ * pointers, (A2)+ from bios_vaddr(0, row) and (A3)+ from that plus $4E,
+ * so the spacing within a row is fixed even though the row's base moves
+ * with the layout. Running each through bios_vaddr as a column instead
+ * would scatter all six in the rotated mode, where a column is worth a
+ * shift of six rather than one word. */
+static const uint8_t BORDER_BLANK[6] = { 0, 1, 2, 0x27, 0x28, 0x29 };
+
+#define BORDER_ROWS 0x1Eu    /* $283FE, thirty rows */
+#define BORDER_FILL 0x3400u  /* $283E2, the blank glyph and its pen */
+#define BORDER_ATTR 0x1C00u  /* $28430, pushed as the attribute */
+
+/* $283C2, tagged for tools/audit.py (FUN_000283c2).
+ *
+ * BLANK THE GUTTERS, THEN DRAW THE SCORE BOXES. The first loop clears
+ * three words at each margin of all thirty rows; the second traces a box
+ * from three ROM tables, one entry at a time, through the BIOS word
+ * store. Two call sites, both in sis_round_start.
+ *
+ * THE COUNT PICKS THE COLUMNS AND NOTHING ELSE. $28412 compares
+ * sis_nslots against 1 and takes twelve entries from sis_bordercol1 or
+ * twenty-four from sis_bordercol2, but the rows and glyphs come from the
+ * same two tables either way. That works because sis_borderrow and
+ * sis_borderglyph are two identical halves of twelve: the two-player
+ * layout is the same box drawn twice, and only its columns differ.
+ *
+ * AT_PUT16 AND NOT A BYTE PAIR. The port this replaces wrote each blank
+ * as two byte stores, which gcc turned into ten instructions a word
+ * through (d8,An,Xn.L) twice over. At 180 words that was the whole of
+ * its 2x against the ROM. at_put16 has a native arm that is one move.w,
+ * and every offset here is even - bios_vaddr returns a base plus a
+ * doubled term, and the table offsets double as well - so the host's
+ * alignment check costs nothing. */
+void sis_border_draw(void)
+{
+    uint8_t row;
+    uint8_t i;
+    uint32_t cols;
+    uint8_t n;
+
+    /* $283C8: thirty rows, six words each. */
+    for (row = 0; row != BORDER_ROWS; ++row) {
+        const uint32_t at = bios_vaddr(0, (int8_t)row);
+        size_t k;
+
+        for (k = 0; k < sizeof BORDER_BLANK; ++k) {
+            at_put16(at + (uint32_t)BORDER_BLANK[k] * 2u, BORDER_FILL);
+        }
+    }
+
+    /* $28412: a word compare picks the run and its column table. */
+    if (at_u16(SIS_NSLOTS_ADDR) == 1u) {
+        cols = SIS_BORDERCOL1_ADDR;
+        n = 12u;
+    } else {
+        cols = SIS_BORDERCOL2_ADDR;
+        n = 24u;
+    }
+
+    /* $28430: column, row and glyph from the three tables at the same
+     * index, with the attribute constant. */
+    for (i = 0; i != n; ++i) {
+        const uint32_t k = (uint32_t)i * 2u;
+
+        bios_vpoke((int8_t)at_u16(cols + k),
+                   (int8_t)at_u16(SIS_BORDERROW_ADDR + k),
+                   at_u16(SIS_BORDERGLYPH_ADDR + k),
+                   BORDER_ATTR);
+    }
+}

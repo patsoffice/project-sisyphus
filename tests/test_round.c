@@ -181,7 +181,7 @@ static int16_t credit_to;
 /* The stubs.                                                        */
 
 void sis_palette_clear(void) { tr('p'); }
-void sis_rom_283c2(void) { tr('a'); n_283c2++; }
+void sis_border_draw(void) { tr('a'); n_283c2++; }
 void sis_records_free(void) { tr('f'); }
 void sis_rlink_seed(void) { tr('l'); n_seed++; }
 void sis_drive_tick(void) { tr('t'); }

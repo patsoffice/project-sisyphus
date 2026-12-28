@@ -4209,7 +4209,14 @@ fn routines(AT, LEN) {
         // in ab_sub, so EIGHT BYTES IS THE CAP on one entry.
         "name": "283C2",
         "control": 0x283C2,
-        "port": "sis_283c2",
+        // WATCH AND NOT PORT. Ghidra gives $283C2 exactly two
+        // xrefs, $10524 and $10920, and both are inside $10504,
+        // which is ours. Our C calls sis_border_draw directly, so
+        // nothing ever enters the patched entry and a "port" key
+        // reports "never reached rom3_283c2" instead of comparing
+        // anything. "watch" names our symbol and still catches a
+        // shim entry, since the shim jumps to it.
+        "watch": "sis_border_draw",
         "nargs": 0,
         "inputs": [[AT.sis_nslots, 2]],
         "outputs": [],
@@ -4222,12 +4229,17 @@ fn routines(AT, LEN) {
                   [0xA03000 + 0x1A2, 2], [0xA03000 + 0x1BA, 2]],
         // It fires ONCE, at frame 430, measured.
         //
-        // 2.07x, THE WORST RATIO IN THE TABLE, and deliberately left
-        // there: ROM 19873 cycles against our 41252, which is ~215
-        // against ~103 per BIOS call across 180 blanks and 12 pokes.
-        // That is C bios_vaddr against the ROM's own, not a wrong
-        // shape - and this routine runs ONCE per game, so the whole
-        // 21k is about a fifth of one frame. NOT a hot path.
+        // 1.55x: ROM 19873 cycles against our 30849, measured.
+        //
+        // THE RATIO IS THE BIOS CALL, not the stores. It is C
+        // bios_vaddr against the ROM's own, across 180 blanks and 12
+        // pokes, and the routine runs ONCE per game, so even the whole
+        // 31k is under a third of one frame. NOT a hot path.
+        //
+        // The 2.07x this row used to carry - 41252 cycles - was the
+        // port now in old-ports/, which reached the same tables from
+        // literal addresses in the C. Naming them as map cells cost
+        // nothing and the rewrite took a quarter of the cycles off.
         "warmup": 365,
         "answer": false
     },

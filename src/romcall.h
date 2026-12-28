@@ -300,11 +300,6 @@ static inline void sis_rom_118(uint32_t desc)
     SIS_ROM_FN(0x118u, void (*)(uint32_t))(desc);
 }
 
-static inline void sis_rom_283c2(void)
-{
-    SIS_ROM_FN(0x283C2u, void (*)(void))();
-}
-
 static inline void sis_rom_1344c(void)
 {
     SIS_ROM_FN(0x1344Cu, void (*)(void))();
@@ -579,7 +574,6 @@ void sis_rom_15d10(struct sis_marble_rec *rec);
 void sis_rom_2ff40(int16_t sel);
 void sis_rom_17044(void);
 void sis_rom_118(uint32_t desc);
-void sis_rom_283c2(void);
 void sis_rom_1344c(void);
 void sis_rom_16e8e(int32_t from);
 void sis_rom_16a20(void);

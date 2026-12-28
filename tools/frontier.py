@@ -123,6 +123,14 @@ BIOS_MODELED = {
     0x1BA: "$43D6, the play-time accounting, modeled by bios_account",
     0x230: "$4008, spending a continue's credits, modeled by bios_spend",
     0x236: "$3F3E, the credit count and free play, modeled by bios_classify",
+    # The two video-addressing services, modeled since src/bios.h was
+    # written and likewise called by nothing until $283C2's port arrived.
+    # bios.h gives the reason they are modeled rather than staged: each
+    # one is an address computation and a store, with no BIOS logic
+    # behind it, so a port can reproduce the address and a differential
+    # can compare the words written.
+    0x218: "$3784, the video word store, modeled by bios_vpoke",
+    0x224: "$37E4, the video word address, modeled by bios_vaddr",
 }
 
 

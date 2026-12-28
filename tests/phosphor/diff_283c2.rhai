@@ -111,6 +111,12 @@ fn check(m, label, mode, count) {
     print(label + " ok: " + seen + " words");
 }
 
+// OPEN THE PATCHED SET EXPLICITLY. $283C2 is substituted now, and
+// the set --machine loads is Atari's own, so without this line every
+// vector below plants into the ROM and reports a port check it never
+// made. tools/audit.py keeps it true from here on.
+let m = open_lenient("marblemadness", "build/romset-mod");
+
 h::arm_trap(m);
 
 // P0: the row-major layout the machine boots, one player.

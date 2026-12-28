@@ -513,6 +513,56 @@ CELLS = [
         "free play rather than as an error.",
     ),
     (
+        "sis_bordercol1",
+        0x23C2C,
+        24,
+        ROM,
+        "THE COLUMNS OF THE ONE-PLAYER SCORE BOX, twelve words that "
+        "$283C2 walks beside sis_borderrow and sis_borderglyph when "
+        "sis_nslots is 1, chosen at $2841A. sis_cointext's description "
+        "already named this table's first four words as its own bound.\n"
+        "The twelve trace a box: $13 $14 $15 $16 $17 along the top, $17 "
+        "held for the right edge, then $16 $15 $14 $13 back along the "
+        "bottom. Paired with the rows the path is the perimeter of a "
+        "five-wide, four-tall box with its left edge left open.",
+    ),
+    (
+        "sis_borderrow",
+        0x23C44,
+        48,
+        ROM,
+        "THE ROWS OF THE SCORE BOX, read by $283C2 from $28404 for every "
+        "entry whichever column table it picked. Twenty-four words that "
+        "are TWO IDENTICAL HALVES of twelve - 0 0 0 0 0 1 2 3 3 3 3 3 - "
+        "because the two-player layout draws the same box twice at "
+        "different columns, so only sis_bordercol2 differs between the "
+        "halves. The one-player run reads the first twelve and stops.",
+    ),
+    (
+        "sis_borderglyph",
+        0x23C74,
+        48,
+        ROM,
+        "THE GLYPHS OF THE SCORE BOX, read by $283C2 from $2840A and "
+        "passed to BIOS $3784 with attribute $1C00. Twenty-four words in "
+        "TWO IDENTICAL HALVES of twelve, matching sis_borderrow: $5F four "
+        "times for the top edge, $FF for the corner, $DF twice down the "
+        "right edge, $1B for the bottom corner, then $5E four times back "
+        "along the bottom.",
+    ),
+    (
+        "sis_bordercol2",
+        0x23CA4,
+        48,
+        ROM,
+        "THE COLUMNS OF THE TWO SCORE BOXES, twenty-four words $283C2 "
+        "picks at $28424 when sis_nslots is anything but 1. Unlike "
+        "sis_borderrow and sis_borderglyph the two halves DIFFER: $D to "
+        "$11 for the left box and $19 to $1D for the right, each tracing "
+        "the same twelve-step perimeter. THE EXTENT IS THE NEXT TABLE: "
+        "sis_awarddelta begins at $23CD4, forty-eight bytes along.",
+    ),
+    (
         "sis_awarddelta",
         0x23CD4,
         0x22,

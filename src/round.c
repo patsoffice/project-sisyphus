@@ -46,12 +46,12 @@
 #include "recmap.h"
 #include "rlink.h"    /* sis_rlink_seed, $11AC2 */
 #include "rng.h"      /* sis_rand, $13A98 */
-#include "romcall.h"  /* the three callees still Atari's */
+#include "romcall.h"  /* the four callees still Atari's */
 #include "score.h"    /* sis_score_upload and sis_glyph_print */
 #include "scroll.h"   /* sis_scroll_cross, $144E4 */
 #include "setup.h"    /* sis_records_free and sis_setup */
 #include "sndcue.h"   /* sis_sound_request, $158AC */
-#include "text.h"     /* sis_print_string, $286B0 */
+#include "text.h"     /* sis_print_string and sis_border_draw */
 
 struct bios_blit sis_round_blits;
 
@@ -112,7 +112,7 @@ void sis_round_start(void)
     int16_t i;
 
     sis_palette_clear();
-    sis_rom_283c2();
+    sis_border_draw();
     sis_records_free();
 
     /* $10530. The clears, in the ROM's own order. D0 is cleared as a
@@ -305,7 +305,7 @@ void sis_round_start(void)
 
             sis_frame_hold(0x1E);
             sis_rom_118(panel);
-            sis_rom_283c2();
+            sis_border_draw();
         }
 
         /* $10928. The level banner and the two per-level descriptor

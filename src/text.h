@@ -25,4 +25,8 @@ void sis_text_init(void);
  * buffer, stage the position pair, and ask the word blitter. */
 void sis_print_string(uint32_t table, int32_t col, int32_t row, int32_t mode);
 
+/* $283C2: blank three words at each margin of all thirty rows, then
+ * draw one score box, or two when sis_nslots is not 1. */
+void sis_border_draw(void);
+
 #endif /* SISYPHUS_TEXT_H */
