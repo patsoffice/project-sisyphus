@@ -399,3 +399,129 @@ next:
         }
     }
 }
+
+/* $1BBAA, tagged for tools/audit.py (FUN_0001bbaa).
+ *
+ * MARK EVERY LIVE MARBLE WHEN ONE OF THEM IS IN A LISTED REGION, at
+ * most once a level and only on a level that drew the right number.
+ * One call site, in sis_spawn_seek, which runs it before its own walk.
+ *
+ * WHAT IS KNOWN AND WHAT IS NOT. Every gate below was read off the
+ * instructions and every one is pinned by diff_1bbaa. What the mark
+ * MEANS is not known: +$CB has no reader anywhere in the cartridge
+ * that has been found, and players.h has called it unk_CB since before
+ * this routine was read. So the port is named for what it does to the
+ * records and the map cells for their part in the comparison, not for
+ * a guess at the feature.
+ *
+ * THREE GATES BEFORE THE WALK, in this order and all three cheap:
+ *
+ *   $1BBC0  sis_markarm must be SET. $10FAE sets it at level setup and
+ *           $1BC32 below clears it, so the whole body runs on at most
+ *           one frame per level.
+ *   $1BBDA  sis_markodds[level] must be STRICTLY ABOVE sis_markroll,
+ *           compared unsigned. The roll is the low byte of
+ *           sis_rand($100) that $10FBE stored beside the latch, so this
+ *           is a per-level chance: $C8 in 256 on level 2 down to $64 in
+ *           256 on level 6, and ZERO on level 1, whose threshold byte
+ *           is 0 and which therefore never passes.
+ *   $1BBE4  the level's region list must be non-empty. Level 1's is a
+ *           bare $FF, so that level is shut twice over.
+ *
+ * THE POINTER IS TAKEN BEFORE THE FIRST GATE. $1BBB4 through $1BBBC
+ * read the level and index sis_markregtab before $1BBC0 tests the
+ * latch, so the table read happens on every call including the ones
+ * that return immediately. It is kept in that order because a port
+ * that moved it below the latch would read the table one frame later
+ * than the ROM does, which an instrument watching reads would see.
+ *
+ * THE TIMER WINDOW IS OPEN AT BOTH ENDS. $1BC20 compares 7 against the
+ * clock with `ble` and $1BC28 compares 2 with `bge`, so the clock must
+ * be STRICTLY between 2 and 7: a 3, 4, 5 or 6 passes and a 2 or a 7
+ * does not. Reading either as inclusive is the obvious wrong port and
+ * diff_1bbaa's two bound vectors are a pair for exactly that.
+ *
+ * TWO THINGS HERE CANNOT BE OBSERVED THROUGH STATE, and both were
+ * teeth-tested rather than assumed. $1BC0A sets the flag and branches
+ * back to the list test rather than out, so a match does not stop the
+ * scan; and $1BBE4's empty-list gate returns before the outer walk
+ * begins. Adding a `break` to the scan, and deleting that gate
+ * outright, BOTH PASS diff_1bbaa's twenty-one cases, and they have to:
+ * the flag is a boolean and an empty list leaves it clear for every
+ * slot, so neither edit can change a byte. They are written the ROM's
+ * way because the ROM's reads are what a read-watch would see, and the
+ * honest statement is that no state comparison can fail on either
+ * rather than that one does.
+ *
+ * THE SCANNED RECORD IS READ-ONLY AND THE SWEEP IS WHAT WRITES, which
+ * the const says: nothing is stored through the record this loop is
+ * looking at. See the next paragraph for why that is not a slip.
+ *
+ * WHEN IT FIRES IT MARKS EVERY LIVE SLOT, not the one that matched:
+ * $1BC38 restarts from the base and $1BC4A writes +$CB on each record
+ * whose status is 1. The matching marble gets its own mark from that
+ * sweep like any other.
+ *
+ * 1.03x, 239 cycles against 231, planted from the stock set's own
+ * snapshot and so costing whichever gate that state closes first
+ * rather than the firing path. */
+void sis_mark_regions(void)
+{
+    const uint8_t *list;
+    int8_t s;
+
+    /* $1BBB4-$1BBBC. Before the gates, as the ROM has it. */
+    list = SIS_AS_CONST(uint8_t,
+                        rd_be32(SIS_AT(SIS_MARKREGTAB_ADDR
+                                       + (uint32_t)(uint16_t)
+                                         (uint16_t)(sis_level * 4u))));
+
+    /* $1BBC0, $1BBDA and $1BBE4. */
+    if (sis_markarm[0] == 0u) {
+        return;
+    }
+    if (at_b(SIS_MARKODDS_ADDR + (uint32_t)(uint16_t)sis_level)
+        <= sis_markroll[0]) {
+        return;
+    }
+    if (list[0] == 0xFFu) {
+        return;
+    }
+
+    for (s = 0; (int16_t)s != (int16_t)sis_nslots; s = (int8_t)(s + 1)) {
+        const struct sis_player_rec *rec = &sis_slots[s];
+        uint8_t found = 0;
+        unsigned k;
+
+        /* $1BBFC-$1BC0C. The whole list, match or not. */
+        for (k = 0; list[k] != 0xFFu; k++) {
+            if (rec->region == list[k]) {
+                found = 1;
+            }
+        }
+
+        /* $1BC0E-$1BC30. */
+        if (rec->status != 1u || rec->mode != 0u) {
+            continue;
+        }
+        if (rec->timer.secs >= 7 || rec->timer.secs <= 2) {
+            continue;
+        }
+        if (found == 0u) {
+            continue;
+        }
+
+        /* $1BC32-$1BC66: spend the latch and mark every live slot. */
+        sis_markarm[0] = 0u;
+        {
+            int8_t t;
+
+            for (t = 0; (int16_t)t != (int16_t)sis_nslots;
+                 t = (int8_t)(t + 1)) {
+                if (sis_slots[t].status == 1u) {
+                    sis_slots[t].unk_CB = 1u;
+                }
+            }
+        }
+    }
+}

@@ -15,6 +15,7 @@
 #include "proximity.h"
 #include "recmap.h"
 #include "screenpos.h"
+#include "region.h"
 #include "romcall.h"  /* $1BBAA, $2822E and $253EC, all still Atari's */
 #include "score.h"    /* sis_award, $251DE's last call */
 #include "sndcue.h"   /* sis_sound_request, the fall's own cue */
@@ -314,7 +315,7 @@ void sis_players_watch(void)
     int8_t done = 0;
     int8_t i;
 
-    sis_rom_1bbaa();
+    sis_mark_regions();
 
     /* $25372 advances the pointer; the $E2 stride makes an index cost a
      * multiply every iteration. */

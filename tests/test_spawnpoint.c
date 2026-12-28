@@ -20,6 +20,8 @@
 #include "sndcue.h"    /* sis_sound_request, with it */
 #include "spawnpoint.h"
 
+#include "region.h"
+
 /* THE TABLES ARE THIS FILE'S, not the ROM's. $17934 reaches four tables
  * through pointers it reads out of the image, so a fixture can stage
  * every one of them and make each candidate identifiable: a group gives
@@ -64,7 +66,7 @@ void sis_quantize(void)
  * these only close the link. */
 static int n_watch_calls;
 
-void sis_rom_1bbaa(void) { n_watch_calls++; }
+void sis_mark_regions(void) { n_watch_calls++; }
 void sis_rom_2822e(void) { n_watch_calls++; }
 void sis_rom_253ec(int32_t rec) { (void)rec; n_watch_calls++; }
 void sis_query_point(const struct sis_player_rec *rec)

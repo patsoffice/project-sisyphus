@@ -731,6 +731,14 @@ __attribute__((section(".rom3_shim"))) void rom3_160ae(
     sis_path_step(rec, idx);
 }
 
+/* $1BBAA, the region mark: no arguments, no answer. */
+void rom3_1bbaa(void);
+
+__attribute__((section(".rom3_shim"))) void rom3_1bbaa(void)
+{
+    sis_mark_regions();
+}
+
 /* $26B2A, one level's palette: the level word, no answer. */
 void rom3_26b2a(int16_t level);
 

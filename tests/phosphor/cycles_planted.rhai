@@ -216,6 +216,14 @@ let rows = [
         "from": 370, "args": [],
     },
     #{
+        // $1BBAA, the region mark. Planted from the stock set's own
+        // snapshot, where the latch and the roll are whatever the boot
+        // left: both runs see the same ones, so the pair costs whichever
+        // path that state picks rather than the firing path.
+        "name": "1BBAA", "at": 0x1BBAA, "shim": "rom3_1bbaa",
+        "from": 370, "args": [],
+    },
+    #{
         // $26B2A, one level's palette: $C3 words through the scatter
         // table plus $26B10's 32-word tail. Level 0's slice, which is
         // the one the attract screens ask for.

@@ -297,6 +297,32 @@ CELLS = [
         "negative at both of the two values it takes and the high half is "
         "its sign.",
     ),
+    # $1BBAA'S TWO RAM BYTES, both written together at level setup by
+    # $10FA6 and $10FAE and read nowhere else: $10FB6 pushes $100 and
+    # calls sis_rand, then $10FBE stores the LOW BYTE of the answer.
+    # So one is a draw and the other is the latch that says the draw
+    # has not been spent.
+    (
+        "sis_markroll",
+        0x400444,
+        1,
+        RAM,
+        "The level's draw: the low byte of sis_rand($100), stored at "
+        "$10FBE and read only by $1BBDA, which compares it against "
+        "sis_markodds. Two xrefs in the whole cartridge, one write and "
+        "one read.",
+    ),
+    (
+        "sis_markarm",
+        0x40076C,
+        1,
+        RAM,
+        "The one-shot latch beside sis_markroll: $10FAE sets it to 1 at "
+        "level setup, $1BBC0 tests it and returns when it is clear, and "
+        "$1BC32 clears it on the one frame the mark fires. Three xrefs "
+        "and nothing else in the cartridge touches it, so whatever the "
+        "mark means, it happens at most once a level.",
+    ),
     (
         "sis_slots",
         0x400018,
@@ -2900,6 +2926,49 @@ CELLS = [
         "a measured extent. $121A6 clears that base just before, which "
         "is what makes the copy observable at all. Read by the "
         "substituted $26B10 at Atari's address.",
+    ),
+    # $1BBAA'S THREE TABLES, and they tile $24A94 to $24AC5 exactly with
+    # no gap, which is how the middle one's extent was measured. The six
+    # pointers at $24AAE read $24A9A, $24A9C, $24AA0, $24AA4, $24AA8 and
+    # $24AAA - all of them inside the run between the thresholds and the
+    # pointer table, so that run is the lists and its length is the
+    # difference. $24AAE minus $24A94 is $1A, six threshold bytes plus
+    # $14 of lists.
+    (
+        "sis_markodds",
+        0x24A94,
+        6,
+        ROM,
+        "One threshold byte per level, read at $1BBD6 and compared "
+        "UNSIGNED against sis_markroll: 0, $C8, $AF, $96, $7D, $64. "
+        "$1BBE0's `bls` exits when the threshold is at or below the "
+        "roll, so the routine is armed on roughly 200 draws in 256 at "
+        "level 2 and 100 in 256 at level 6, and NEVER on level 1, whose "
+        "byte is zero. Six bytes because six is the game's level count "
+        "and the seventh byte is the first level's region list.",
+    ),
+    (
+        "sis_markregion",
+        0x24A9A,
+        0x14,
+        ROM,
+        "Six $FF-terminated region lists, one per level, which $1BBFC "
+        "walks a byte at a time against each marble's +$1B: level 1's "
+        "is EMPTY - a bare $FF, which $1BBE4 tests before the walk "
+        "starts and exits on - and the rest hold $09/$0A, $06/$07/$08, "
+        "$07/$08/$0A, $14, and $08/$09. The extent is the gap between "
+        "the thresholds above and the pointer table below, and every "
+        "one of that table's six longs lands inside it.",
+    ),
+    (
+        "sis_markregtab",
+        0x24AAE,
+        0x18,
+        ROM,
+        "Six longs, one per level, each the start of a list in "
+        "sis_markregion above. $1BBB4's `asl.w #2` on the level word is "
+        "where the four-byte stride comes from. Read by the substituted "
+        "$1BBAA at Atari's address.",
     ),
     # $26B2A'S TWO TABLES, and their extents corroborate each other the
     # way the $1B12A set below does. The slice base is where sis_paltab

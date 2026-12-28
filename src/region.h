@@ -53,4 +53,10 @@ void sis_region_entered(const struct sis_player_rec *rec);
  * stepped off and write the region on the side it landed. */
 void sis_region_update(struct sis_player_rec *rec);
 
+/* $1BBAA. No arguments and no answer. Marks +$CB on every live marble
+ * when one of them is in a region the level lists, at most once a level
+ * and only when the level's draw beat its threshold. region.c carries
+ * the reading of all three gates. */
+void sis_mark_regions(void);
+
 #endif /* SISYPHUS_REGION_H */

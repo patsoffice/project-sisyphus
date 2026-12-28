@@ -274,12 +274,6 @@ static inline void sis_rom_1725a(struct sis_acid_rec *rec)
     SIS_ROM_FN(0x1725Au, void (*)(struct sis_acid_rec *))(rec);
 }
 
-/* $1BBAA, which $251DE runs before its walk. 222 bytes, no
- * arguments. */
-static inline void sis_rom_1bbaa(void)
-{
-    SIS_ROM_FN(0x1BBAAu, void (*)(void))();
-}
 
 /* $26D8A, the scroll service, which $28788 reaches on one arm only:
  * $287D8 needs sis_ram_006 + 2 nonzero, sis_ram_006 + 4 at 2 or more,
@@ -482,7 +476,6 @@ void sis_rom_1ad54(int32_t rec, int32_t row, int32_t col, int32_t height,
                    int32_t arm);
 void sis_rom_13ee6(void);
 void sis_rom_1725a(struct sis_acid_rec *rec);
-void sis_rom_1bbaa(void);
 void sis_rom_18dca(void);
 void sis_rom_26d8a(void);
 void sis_rom_28972(void);

@@ -135,8 +135,12 @@ fn stage(m, st0, w0, st1, w1, nplay, level, state) {
     m.set_reg(0, "sr", 0x2700);
     m.set_reg(0, "a7", 0x401280);
     m.set_reg(0, "pc", 0x251DE);
-    // $1BBAA is the first thing it calls, before the walk.
-    pop_over(m, 0x1BBAA, 0);
+    // $1BBAA is the first thing it calls, before the walk. IT IS OURS
+    // NOW, so the stop names the port: $251DE is substituted too, which
+    // makes the call an ordinary C call inside our own code and leaves
+    // the patched entry at $1BBAA unreached. Naming the ROM address
+    // here stopped the script with a line-F fault at the plant's trap.
+    pop_over(m, m.address(0, "sis_mark_regions"), 0);
 }
 
 h::arm_trap(m);
