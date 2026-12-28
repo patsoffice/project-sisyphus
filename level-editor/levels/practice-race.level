@@ -109,6 +109,18 @@ respawn
 # bottom of the stack first. Sizes are in cells.
 decal
 115 6 8 3 2 unlit art/goal.png
+# pipe: <row>,<col> ..., one run a line. A run bends at each
+# anchor, and two runs sharing one join there. A rail rides
+# a little over the terrain, so no height is written here.
+#
+# The three fences the arcade's upper field has, read off its own
+# art: a chevron round each of the two striped blocks, and a
+# smaller one over the pit between them. Ours land within three
+# pixels of theirs at the arcade's own scale.
+pipe
+17,4 21,6 25,4
+17,16 21,14 25,16
+31,9 29,10 31,11
 cells
 0 . . . . . . . . . . . . . . . . . . . . . .
 1 . . . . . . . . . . . . . . . . . . . . .
