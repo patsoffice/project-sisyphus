@@ -429,19 +429,24 @@ fn build(level: &Level, opts: &Options) -> Vec<Tri> {
     // the course is supposed to have, and the filled surface z-fights
     // the solid neighbor it was derived from.
     let mut drawn: Vec<(Cell, [i16; 4])> = Vec::with_capacity(solid.len());
-    // THROUGH `height`, NOT `cell_heights`, which is not the same
-    // thing and is not this change's business. `height` answers the
-    // first live copy of a shared corner, so two cells disagreeing
-    // across an edge render as one surface; reading each cell's own
-    // four words instead turns every such disagreement into a step.
-    // That may well be the truer picture, but it is its own change
-    // with its own fixtures, and it silently reshaped this one.
+    // THROUGH `cell_heights`, WHICH IS THE CELL'S OWN FOUR WORDS.
+    //
+    // This read `height(corner)` instead, which answers the FIRST live
+    // copy of a shared corner, so two cells disagreeing across an edge
+    // came out as one continuous surface. That is wrong, and the ROM
+    // says so by storing four words a cell rather than a corner grid:
+    // a disagreement at a shared corner is how Atari spells a STEP,
+    // and a ramp is a run of them. Smoothing them away is what left
+    // this race's lower half with ramps that slid into the terraces
+    // they land on instead of meeting them.
+    //
+    // A FIXTURE MUST THEREFORE BE BUILT WITH set_cell_heights OR
+    // set_cell, never by setting corners: `set_height` writes one
+    // cell's word, so a fixture that raised a block corner by corner
+    // used to render as a block here and now renders as four cells
+    // each with one raised corner.
     for cell in &solid {
-        let corners = lattice::cell_corners(*cell);
-        let mut h = [0i16; 4];
-        for (i, corner) in corners.iter().enumerate() {
-            h[i] = level.height(*corner).unwrap_or(0);
-        }
+        let h = level.cell_heights(*cell).unwrap_or([0; 4]);
         drawn.push((*cell, h));
     }
 

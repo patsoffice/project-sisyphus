@@ -189,13 +189,25 @@ fn a_raised_block_casts_a_shadow() {
     level
         .fill_cells(Cell { row: 2, col: 2 }, 18, 16, H)
         .unwrap();
+    // A STEP OF 64, WHICH IS THE SCALE THE ROM WORKS AT: a band code
+    // spans $40 either side of its row's reference, so this is about
+    // as tall as a real cell-to-cell step gets. It used to be 640,
+    // from when the caster read shared corners and smoothed a block's
+    // edge down into the plate; now that a cell owns its four words
+    // the block is a true prism, and 640 made it an eighty unit tower
+    // over a sixteen unit plate.
     level
-        .fill_cells(Cell { row: 6, col: 6 }, 6, 5, H + 640)
+        .fill_cells(Cell { row: 6, col: 6 }, 6, 5, H + 64)
         .unwrap();
 
     let mut lit = small();
-    // Raking, so the block throws a long shadow across the base.
-    lit.light = raycast::Vec3::new(-1.0, -0.8, 0.45);
+    // HIGH ENOUGH THAT THE SHADOW LANDS ON THE PLATE. A raking light
+    // throws it clean past the terrain: the plate is a diamond about
+    // sixteen units across, and at an 18 degree elevation even this
+    // block puts its shadow beyond the far edge, so the render came
+    // out identical with shadows on and off. That is the check doing
+    // its job, not a renderer bug.
+    lit.light = raycast::Vec3::new(-1.0, -0.8, 2.4);
     let mut plain = lit;
     plain.shadows = false;
 
