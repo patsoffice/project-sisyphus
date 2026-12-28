@@ -424,11 +424,11 @@ fn a_rail_rides_over_the_terrain_it_is_anchored_to() {
     // and the height comes from the field, so raising the ground
     // raises the rail with it and nothing in the file changes.
     let mut level = railed();
-    let low = level.rail_height(Cell { row: 4, col: 2 }).expect("ground");
+    let low = level.anchor_height(Anchor::at(4, 2)).expect("ground");
     level
         .fill_cells(Cell { row: 4, col: 2 }, 1, 1, H + 300)
         .unwrap();
-    let high = level.rail_height(Cell { row: 4, col: 2 }).expect("ground");
+    let high = level.anchor_height(Anchor::at(4, 2)).expect("ground");
     assert_eq!(high - low, 300, "the rail did not follow the ground up");
 
     // And it rides OVER the ground rather than in it.
@@ -490,5 +490,50 @@ fn a_malformed_anchor_is_refused_rather_than_half_read() {
         bad("1,1 1,1 2,2").contains("no direction"),
         "{}",
         bad("1,1 1,1 2,2")
+    );
+}
+
+#[test]
+fn a_foot_anchor_survives_the_round_trip_and_reads_as_a_post() {
+    // THE ONE BIT AN ANCHOR CARRIES BESIDES ITS CELL. Dropped on the
+    // way out, the file describes a fence floating over the floor;
+    // dropped on the way in, the post is a leg of no length and the
+    // parser refuses the file it just wrote.
+    let mut before = railed();
+    before
+        .add_pipe(
+            Pipe::new(vec![
+                Anchor::foot(4, 2),
+                Anchor::at(4, 2),
+                Anchor::at(4, 5),
+                Anchor::at(8, 5),
+                Anchor::foot(8, 5),
+            ])
+            .unwrap(),
+        )
+        .expect("over the terrain this level has");
+
+    let text = format::write(&before);
+    let after = format::parse(&text).expect("parses");
+    assert_eq!(after.pipes().len(), 1);
+    assert_eq!(after.pipes()[0].anchors(), before.pipes()[0].anchors());
+    assert_eq!(format::write(&after), text);
+
+    let run = text
+        .lines()
+        .find(|l| l.starts_with("4,2f"))
+        .expect("the run's line");
+    assert_eq!(run, "4,2f 4,2 4,5 8,5 8,5f");
+
+    // AND THE FOOT IS LOWER THAN WHAT STANDS ON IT, which is the half
+    // of this the text cannot show: a round trip that read the letter
+    // and then ignored it would match every assert above.
+    let anchors = after.pipes()[0].anchors();
+    let height = |a: Anchor| after.anchor_height(a).expect("ground under the anchor");
+    assert!(
+        height(anchors[0]) < height(anchors[1]),
+        "the foot came back at {} against {} for the rail over it",
+        height(anchors[0]),
+        height(anchors[1])
     );
 }

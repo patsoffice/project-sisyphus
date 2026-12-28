@@ -31,7 +31,8 @@ with new_level {rows}, then lattice_info for the shape. Corners are named (row, 
 cells (row, col); cell_at reports a cell's four heights in word order, +$0 +$2 +$4 +$6, \
 which is north, east, south, west on screen. Rails are separate from the field: draw_rail \
 walks a fence from a cell along headings, and a rail reads its own height off the terrain \
-under it, so there is none to give.";
+under it, so there is none to give. Its posts option stands the run's ends on the ground, \
+which is what makes a rail read as fastened down rather than floating.";
 
 /// Level 1's own height, the header's +$18, as a default worth having.
 const DEFAULT_ROWS: i32 = 0xA0;
@@ -183,7 +184,9 @@ impl LevelServer {
     /// THE HEIGHTS ARE THE ANSWER, not an echo of the request. Nothing
     /// in the file says how high a rail is, so a caller that lays one
     /// over the wrong platform has no other way to find out: a height
-    /// well under its neighbors' is a rail down a hole.
+    /// well under its neighbors' is a rail down a hole. A foot's
+    /// height is the ground's, and the gap to the anchor above it is
+    /// the post.
     fn rail_value(level: &Level) -> RailOut {
         RailOut {
             rails: level
@@ -196,7 +199,8 @@ impl LevelServer {
                         .map(|a| AnchorOut {
                             row: a.cell.row,
                             col: a.cell.col,
-                            height: level.rail_height(a.cell),
+                            foot: a.foot,
+                            height: level.anchor_height(*a),
                         })
                         .collect(),
                 })
@@ -616,13 +620,23 @@ impl LevelServer {
     }
 
     #[tool(
-        description = "Fence a course with a rail: a run of pipe through the cells you name, bending at each one. A rail rides a little over the terrain under it and takes the slope of a ramp it crosses, so an anchor is a PLACE and carries no height: move the ground and the rail moves with it. Legs are straight, so name the corners and not every cell between them. Two runs that share an anchor merge there with no seam, and a free end is rounded, so a fence of several runs needs no special casing. Refused over void, where there is no terrain to fasten to."
+        description = "Fence a course with a rail: a run of pipe through the cells you name, bending at each one. A rail rides a little over the terrain under it and takes the slope of a ramp it crosses, so an anchor is a PLACE and carries no height: move the ground and the rail moves with it. Legs are straight, so name the corners and not every cell between them. Two runs that share an anchor merge there with no seam, and a free end is rounded, so a fence of several runs needs no special casing. Set foot on an anchor to put it on the ground instead of over it: name a cell twice, once with foot and once without, and the leg between them is the vertical post a fence stands on. Refused over void, where there is no terrain to fasten to."
     )]
     async fn add_rail(
         &self,
         Parameters(a): Parameters<RailArgs>,
     ) -> Result<CallToolResult, ErrorData> {
-        let anchors: Vec<Anchor> = a.anchors.iter().map(|p| Anchor::at(p.row, p.col)).collect();
+        let anchors: Vec<Anchor> = a
+            .anchors
+            .iter()
+            .map(|p| {
+                if p.foot.unwrap_or(false) {
+                    Anchor::foot(p.row, p.col)
+                } else {
+                    Anchor::at(p.row, p.col)
+                }
+            })
+            .collect();
         let pipe = Pipe::new(anchors).map_err(|e| ErrorData::invalid_params(e, None))?;
         let mut level = self.level.lock().unwrap();
         self.remember(&level);
@@ -633,7 +647,7 @@ impl LevelServer {
     }
 
     #[tool(
-        description = "Lay a rail by walking: start at a cell and give the legs as a heading and a distance in cells, the way a rail is read off a map. A heading is one of northeast, northwest, southeast and southwest, which are the four directions a run can go on the screen and the four world axes, so a run along one draws straight. Doing this by hand means a staircase, because a diagonal run advances its column every OTHER row. Same rail as add_rail once it is laid: this only works out the anchors."
+        description = "Lay a rail by walking: start at a cell and give the legs as a heading and a distance in cells, the way a rail is read off a map. A heading is one of northeast, northwest, southeast and southwest, which are the four directions a run can go on the screen and the four world axes, so a run along one draws straight. Doing this by hand means a staircase, because a diagonal run advances its column every OTHER row. Set posts to stand this run's two ends on the ground. Same rail as add_rail once it is laid: this only works out the anchors."
     )]
     async fn draw_rail(
         &self,
@@ -643,7 +657,7 @@ impl LevelServer {
             row: a.row,
             col: a.col,
         };
-        let mut anchors = vec![Anchor { cell: at }];
+        let mut anchors = vec![Anchor::at(at.row, at.col)];
         for leg in &a.legs {
             let heading = lattice::Heading::parse(&leg.heading).ok_or_else(|| {
                 ErrorData::invalid_params(
@@ -656,7 +670,17 @@ impl LevelServer {
                 )
             })?;
             at = lattice::cell_along(at, heading, leg.cells);
-            anchors.push(Anchor { cell: at });
+            anchors.push(Anchor::at(at.row, at.col));
+        }
+        // THIS RUN'S OWN ENDS, which is why it is asked for rather than
+        // worked out. A bent fence written as two runs has a shared
+        // anchor that is a free end of both, and posting free ends
+        // automatically would stand a post in the middle of it.
+        if a.posts.unwrap_or(false) {
+            let head = anchors[0].cell;
+            let tail = anchors[anchors.len() - 1].cell;
+            anchors.insert(0, Anchor::foot(head.row, head.col));
+            anchors.push(Anchor::foot(tail.row, tail.col));
         }
         let pipe = Pipe::new(anchors).map_err(|e| ErrorData::invalid_params(e, None))?;
         let mut level = self.level.lock().unwrap();
@@ -868,6 +892,10 @@ pub struct RingArgs {
 pub struct AnchorArg {
     pub row: i32,
     pub col: i32,
+    /// Stand this anchor on the ground rather than over it. Naming one
+    /// cell twice, with foot and without, draws the vertical post a
+    /// fence stands on.
+    pub foot: Option<bool>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -893,12 +921,20 @@ pub struct DrawRailArgs {
     pub col: i32,
     /// The legs, walked in order from the start.
     pub legs: Vec<LegArg>,
+    /// Stand the run's two ends on the ground with a short vertical
+    /// post each, the way the arcade's fences are footed. Off by
+    /// default, because an end shared with another run is not a free
+    /// end.
+    pub posts: Option<bool>,
 }
 
 #[derive(Serialize)]
 struct AnchorOut {
     row: i32,
     col: i32,
+    /// On the ground rather than over it, which is the bottom of a
+    /// post.
+    foot: bool,
     /// How high the rail came out here, read off the terrain. Null
     /// where the cell is void, which `add_pipe` refuses.
     height: Option<i16>,

@@ -822,9 +822,14 @@ fn build(level: &Level, opts: &Options) -> Vec<Tri> {
         // ground's own pitch. An anchor over void cannot happen here,
         // because `Level::add_pipe` refuses one; if a later edit hollows
         // the ground out from under a rail, it hangs where it was.
+        //
+        // A FOOT IS THE ONE ANCHOR THAT DOES NOT RIDE, and that is all
+        // a post is: the leg from a cell's foot to its ordinary anchor
+        // comes out vertical, and the tube below knows nothing about
+        // it.
         let at = |a: Anchor| {
             let (x, y) = lattice::cell_world(a.cell);
-            let h = level.rail_height(a.cell).unwrap_or(VOID);
+            let h = level.anchor_height(a).unwrap_or(VOID);
             Vec3::new(f64::from(x), f64::from(y), z_of(h))
         };
         for (from, to) in pipe.legs() {

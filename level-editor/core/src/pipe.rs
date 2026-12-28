@@ -32,6 +32,23 @@
 //! code for any of them. A free end gets the same ball, which rounds
 //! it off the way the art's ends are rounded.
 //!
+//! A POST IS A LEG, NOT A CASE. The art stands its fences on short
+//! vertical posts at the free ends, and without them a rail reads as a
+//! stripe floating over the floor rather than something fastened to
+//! it. The way to get one here is a FOOT: an anchor on the same cell
+//! that sits ON the ground instead of over it. The leg between a
+//! cell's foot and its ordinary anchor is vertical, and the caster
+//! lays a tube along it like any other leg, so a post costs no
+//! geometry of its own, no cap and no end detection.
+//!
+//! WHICH ENDS GET A POST IS NOT GUESSABLE, which is why nothing here
+//! guesses. Posting every free end automatically would be wrong for
+//! exactly the fences the merge above exists for: a bent fence written
+//! as two runs shares an anchor that is a free end of both halves, and
+//! a post would sprout from the middle of a straight rail. So the
+//! anchors say where the posts are, and splitting a run stays
+//! invisible.
+//!
 //! ANCHORED AT CELL CENTERS. A center is at integer world
 //! coordinates, and on the dual lattice it is a VERTEX of four surface
 //! facets rather than the middle of one, so a rail laid along cell
@@ -45,12 +62,26 @@ use crate::lattice::Cell;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Anchor {
     pub cell: Cell,
+    /// On the ground rather than over it. The leg from a cell's foot
+    /// to its ordinary anchor is the post a fence stands on.
+    pub foot: bool,
 }
 
 impl Anchor {
+    /// An anchor riding `RISE` over the terrain, which is where a rail
+    /// runs.
     pub fn at(row: i32, col: i32) -> Self {
         Self {
             cell: Cell { row, col },
+            foot: false,
+        }
+    }
+
+    /// An anchor on the ground, which is where a post ends.
+    pub fn foot(row: i32, col: i32) -> Self {
+        Self {
+            cell: Cell { row, col },
+            foot: true,
         }
     }
 }
@@ -95,12 +126,13 @@ impl Pipe {
         }
         // A LEG OF NO LENGTH HAS NO DIRECTION, and a tube built along
         // one comes out as a normal of zeros that lights black and
-        // shadows nothing. Two anchors on one cell are now the same
-        // point in every axis, heights included, so this catches the
-        // whole of it.
+        // shadows nothing. Two anchors on one cell are the same point
+        // only if they agree about the foot: a cell's foot and its
+        // ordinary anchor are a post, which has a direction, so
+        // comparing the whole anchor catches the whole of it.
         if let Some(i) = anchors.windows(2).position(|w| w[0] == w[1]) {
             return Err(format!(
-                "anchors {i} and {} are the same cell, so the leg between them has no direction",
+                "anchors {i} and {} are the same point, so the leg between them has no direction",
                 i + 1
             ));
         }

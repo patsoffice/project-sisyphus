@@ -2,7 +2,7 @@
 
 use level_editor_core::lattice::Cell;
 use level_editor_core::level::Level;
-use level_editor_core::pipe::{Anchor, Pipe};
+use level_editor_core::pipe::{self, Anchor, Pipe};
 use level_editor_core::raycast::{self, Options};
 
 const H: i16 = 16384;
@@ -155,8 +155,8 @@ fn a_rail_over_a_slope_takes_the_slope() {
         step(&mut ramp, row, H + 40 * i as i16);
     }
 
-    let low = ramp.rail_height(Cell { row: 4, col: 5 }).expect("ground");
-    let high = ramp.rail_height(Cell { row: 11, col: 5 }).expect("ground");
+    let low = ramp.anchor_height(Anchor::at(4, 5)).expect("ground");
+    let high = ramp.anchor_height(Anchor::at(11, 5)).expect("ground");
     assert!(
         high > low,
         "the ramp did not rise: {low} at its foot and {high} at its head"
@@ -192,4 +192,85 @@ fn a_run_that_cannot_be_drawn_is_refused() {
     // no shadow: a stripe of void in the middle of a rail.
     let e = Pipe::new(vec![Anchor::at(6, 4), Anchor::at(6, 4), Anchor::at(9, 4)]).unwrap_err();
     assert!(e.contains("no direction"), "unhelpful refusal: {e}");
+}
+
+#[test]
+fn a_foot_stands_a_rail_on_the_ground() {
+    // A POST IS A LEG, and this is the check that says so. The same
+    // run with a foot added reaches DOWN to the terrain from its end,
+    // so it draws rail pixels below everything the unfooted run drew.
+    // A foot read as an ordinary anchor would put both ends at the
+    // same height, the post would be a leg of no length, and the two
+    // renders would come out identical.
+    let run = |foot: bool| {
+        let mut level = plate();
+        let mut anchors = vec![Anchor::at(8, 4), Anchor::at(8, 11)];
+        if foot {
+            anchors.push(Anchor::foot(8, 11));
+        }
+        level
+            .add_pipe(Pipe::new(anchors).expect("a straight run"))
+            .expect("over the plate");
+        rail(&raycast::render(&level, &opts()))
+    };
+
+    let bare = run(false);
+    let footed = run(true);
+    assert!(!bare.is_empty(), "the rail drew nothing");
+
+    // The plate is flat, so the whole bare run is at one height and
+    // its lowest pixel is as far down the screen as a rail gets. The
+    // post hangs off the end, under that.
+    let lowest = |px: &[(u32, u32)]| px.iter().map(|p| p.1).max().expect("a lowest pixel");
+    assert!(
+        lowest(&footed) > lowest(&bare),
+        "the footed run reached down to {} against the bare run's {}, \
+         so the post has no length",
+        lowest(&footed),
+        lowest(&bare)
+    );
+
+    // AND IT IS A POST, not a rail going somewhere: the extra pixels
+    // are all in the columns the end anchor already occupied, give or
+    // take the tube's own width.
+    let end = bare.iter().map(|p| p.0).max().expect("a last column");
+    let below = lowest(&bare);
+    for (x, _) in footed.iter().filter(|p| p.1 > below) {
+        assert!(
+            *x + 8 >= end,
+            "a post pixel at column {x} is nowhere near the run's end at {end}"
+        );
+    }
+}
+
+#[test]
+fn a_foot_lands_on_the_ground_its_own_cell_has() {
+    // WHERE A POST STOPS. A cell center is a VERTEX of four facets, so
+    // a cell on a step has four corners that disagree and there is
+    // more than one answer here: the mean, the first word, or the
+    // highest. Only the highest keeps the post's foot out of the
+    // ground, and the other two pass every other check in this file.
+    let mut step = plate();
+    let cell = Cell { row: 6, col: 5 };
+    let corners = [H, H + 500, H + 200, H];
+    step.set_cell_heights(cell, corners)
+        .expect("a stepped cell");
+    assert!(
+        corners.iter().min() < corners.iter().max(),
+        "this cell was supposed to straddle a step, and its corners are {corners:?}"
+    );
+
+    let on = step
+        .anchor_height(Anchor::foot(cell.row, cell.col))
+        .expect("ground under the foot");
+    assert_eq!(
+        on,
+        *corners.iter().max().expect("a height"),
+        "the post stops at {on} where the corners under it are {corners:?}"
+    );
+    assert_eq!(
+        step.anchor_height(Anchor::at(cell.row, cell.col)),
+        Some(on + pipe::RISE),
+        "the rail over the post is not a rail's height above its foot"
+    );
 }

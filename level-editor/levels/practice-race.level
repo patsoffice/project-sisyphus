@@ -25,7 +25,7 @@
 # The third column is the entry's attr, which is a GROUP KEY and not an
 # attribute: sis_rnear matches it against a candidate record's respawn
 # group, so it decides which points that record may come back on.
-sisyphus-level 6
+sisyphus-level 7
 rows 160
 columns 22
 # respawn: <row> <col> <group>, in the ROM's order.
@@ -112,6 +112,9 @@ decal
 # pipe: <row>,<col> ..., one run a line. A run bends at each
 # anchor, and two runs sharing one join there. A rail rides
 # a little over the terrain, so no height is written here.
+# A pair ending in f is a foot: it sits on the ground, so the
+# leg into it from the same cell draws the post a fence
+# stands on.
 #
 # The three fences the arcade's upper field has, read off its own
 # art: a chevron round each of the two striped blocks, and a

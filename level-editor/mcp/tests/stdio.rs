@@ -783,3 +783,75 @@ fn a_rail_over_void_is_refused_with_the_cell_that_is_wrong() {
         "the refusal does not name the cell: {text}"
     );
 }
+
+#[test]
+fn posts_stand_a_runs_ends_on_the_ground() {
+    // A POST AT EACH FREE END, which is what the arcade's fences have
+    // and what makes a rail read as fastened down. Two anchors more
+    // than the walk itself, both on the cells the run already ends on,
+    // both at the ground rather than over it.
+    let mut s = Server::start();
+    s.call_ok("new_level", serde_json::json!({"rows": 32}));
+    s.call_ok(
+        "fill_cells",
+        serde_json::json!({"from_row": 2, "from_col": 1, "rows": 26, "cols": 18, "height": 16384}),
+    );
+    let run = serde_json::json!({
+        "row": 6, "col": 4,
+        "legs": [{"heading": "southeast", "cells": 4}],
+    });
+
+    let bare = s.call_ok("draw_rail", run.clone());
+    assert_eq!(
+        bare["rails"][0]["anchors"]
+            .as_array()
+            .expect("anchors")
+            .len(),
+        2,
+        "posts are off unless asked for"
+    );
+    s.call_ok("clear_rails", serde_json::json!({}));
+
+    let mut posted = run;
+    posted["posts"] = serde_json::json!(true);
+    let out = s.call_ok("draw_rail", posted);
+    let anchors = out["rails"][0]["anchors"].as_array().expect("anchors");
+    assert_eq!(
+        anchors.len(),
+        4,
+        "a one leg run with posts has four anchors"
+    );
+
+    let at = |i: usize| (anchors[i]["row"].as_i64(), anchors[i]["col"].as_i64());
+    assert_eq!(at(0), at(1), "the first post is not under the run's start");
+    assert_eq!(at(2), at(3), "the last post is not under the run's end");
+    assert_eq!(
+        at(1),
+        (Some(6), Some(4)),
+        "the run no longer starts where it was asked to"
+    );
+
+    // THE FEET ARE LOWER, and by the same amount at both ends. A post
+    // of no length is the failure this catches: the file would carry
+    // two extra anchors and the render would show nothing.
+    let foot = |i: usize| anchors[i]["foot"].as_bool().expect("a foot flag");
+    let height = |i: usize| anchors[i]["height"].as_i64().expect("a height");
+    assert_eq!(
+        [foot(0), foot(1), foot(2), foot(3)],
+        [true, false, false, true],
+        "the posts are not the two ends"
+    );
+    assert!(
+        height(0) < height(1) && height(3) < height(2),
+        "a foot came back at {} and {} against {} and {} for the rail over them",
+        height(0),
+        height(3),
+        height(1),
+        height(2)
+    );
+    assert_eq!(
+        height(1) - height(0),
+        height(2) - height(3),
+        "the two posts are different lengths on flat ground"
+    );
+}

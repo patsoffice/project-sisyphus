@@ -44,7 +44,7 @@
 
 use crate::decal::Decal;
 use crate::lattice::{self, Cell, Corner, Lattice};
-use crate::pipe::{self, Pipe};
+use crate::pipe::{self, Anchor, Pipe};
 
 /// A corner height of zero: the cell is not there.
 pub const VOID: i16 = 0;
@@ -190,8 +190,8 @@ impl Level {
         gone
     }
 
-    /// How high a rail rides over the cell it is anchored to, or
-    /// `None` where there is no terrain to fasten it to.
+    /// The ground a rail anchored here would stand on, or `None` where
+    /// there is no terrain to fasten one to.
     ///
     /// THE CELL'S HIGHEST CORNER, not its mean. A cell's four words
     /// are its own copies of its four corners and they disagree
@@ -202,13 +202,26 @@ impl Level {
     /// shows; taking the mean would bury it in the step. Over a
     /// uniform slope every cell's highest corner is the same corner,
     /// so the bias is constant and the pitch still comes out right.
-    pub fn rail_height(&self, cell: Cell) -> Option<i16> {
+    pub fn ground_height(&self, cell: Cell) -> Option<i16> {
         let heights = self.cell_heights(cell).ok()?;
-        heights
-            .into_iter()
-            .filter(|h| *h != VOID)
-            .max()
-            .map(|h| h.saturating_add(pipe::RISE))
+        heights.into_iter().filter(|h| *h != VOID).max()
+    }
+
+    /// How high the rail runs at an anchor, or `None` where the cell
+    /// under it is void.
+    ///
+    /// A FOOT SITS ON THE GROUND and every other anchor rides
+    /// `pipe::RISE` over it. That one difference is the whole of a
+    /// post: both ends name the same cell, so the leg between them is
+    /// vertical and as long as the rail is high, and the caster lays a
+    /// tube along it knowing nothing about posts.
+    pub fn anchor_height(&self, anchor: Anchor) -> Option<i16> {
+        let ground = self.ground_height(anchor.cell)?;
+        Some(if anchor.foot {
+            ground
+        } else {
+            ground.saturating_add(pipe::RISE)
+        })
     }
 
     /// Add a rail, refusing one that is not over the course.
@@ -236,7 +249,7 @@ impl Level {
                     cell.row, cell.col, self.lattice.rows, self.lattice.columns
                 ));
             }
-            if self.rail_height(cell).is_none() {
+            if self.ground_height(cell).is_none() {
                 return Err(format!(
                     "anchor (row {}, col {}) is over void, so there is nothing to fasten a rail to",
                     cell.row, cell.col

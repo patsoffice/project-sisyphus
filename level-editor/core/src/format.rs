@@ -66,8 +66,9 @@ use crate::pipe::{Anchor, Pipe};
 /// 2 moved the field from one height per shared corner to the ROM's
 /// four words per cell. 3 added the respawn section. 4 added the decal
 /// section. 5 added the pipe section. 6 took the height off a pipe's
-/// anchor, which now rides the terrain under it.
-pub const FORMAT_VERSION: u32 = 6;
+/// anchor, which now rides the terrain under it. 7 added the foot
+/// anchor a post stands on.
+pub const FORMAT_VERSION: u32 = 7;
 
 const MAGIC: &str = "sisyphus-level";
 const VOID_TOKEN: &str = ".";
@@ -75,6 +76,8 @@ const CELLS: &str = "cells";
 const RESPAWN: &str = "respawn";
 const DECAL: &str = "decal";
 const PIPE: &str = "pipe";
+/// Marks an anchor that sits on the ground rather than over it.
+const FOOT: &str = "f";
 const LIT: &str = "lit";
 const UNLIT: &str = "unlit";
 
@@ -185,14 +188,20 @@ pub fn write(level: &Level) -> String {
         out.push_str(
             "# pipe: <row>,<col> ..., one run a line. A run bends at each\n\
              # anchor, and two runs sharing one join there. A rail rides\n\
-             # a little over the terrain, so no height is written here.\n",
+             # a little over the terrain, so no height is written here.\n\
+             # A pair ending in f is a foot: it sits on the ground, so the\n\
+             # leg into it from the same cell draws the post a fence\n\
+             # stands on.\n",
         );
         out.push_str(&format!("{PIPE}\n"));
         for pipe in level.pipes() {
             let run: Vec<String> = pipe
                 .anchors()
                 .iter()
-                .map(|a| format!("{},{}", a.cell.row, a.cell.col))
+                .map(|a| {
+                    let foot = if a.foot { FOOT } else { "" };
+                    format!("{},{}{foot}", a.cell.row, a.cell.col)
+                })
                 .collect();
             out.push_str(&run.join(" "));
             out.push('\n');
@@ -447,7 +456,7 @@ fn build(
     Ok(level)
 }
 
-/// `<row>,<col> ...`, one run of pipe.
+/// `<row>,<col>[f] ...`, one run of pipe.
 ///
 /// A RUN A LINE, AND A PAIR A WORD, which is the same shape the cells
 /// section already uses: a line is one thing, and the comma groups
@@ -458,10 +467,21 @@ fn build(
 /// NO HEIGHT, because a rail takes it from the field it is fastened
 /// to. See `pipe.rs`: a height written down here would be right when
 /// it was typed and silently wrong the next time the terrain moved.
+///
+/// A TRAILING `f` IS THE ONE THING AN ANCHOR CARRIES BESIDES ITS CELL.
+/// It marks a foot, which sits on the ground rather than over it, so
+/// the leg from a cell's foot to its ordinary anchor is the post the
+/// fence stands on. A letter rather than a field of its own because
+/// the alternative is a column of `0`s and `1`s down every run, read
+/// by eye against a header that is not on the line.
 fn read_pipe_line(body: &str, line: usize) -> Result<Pipe, ParseError> {
     let mut anchors = Vec::new();
     for word in body.split_whitespace() {
-        let mut parts = word.split(',');
+        let (pair, foot) = match word.strip_suffix(FOOT) {
+            Some(pair) => (pair, true),
+            None => (word, false),
+        };
+        let mut parts = pair.split(',');
         let mut next = |what: &str| -> Result<i32, ParseError> {
             match parts.next() {
                 Some(t) => t.trim().parse::<i32>().map_err(|_| {
@@ -481,7 +501,11 @@ fn read_pipe_line(body: &str, line: usize) -> Result<Pipe, ParseError> {
                 format!("anchor `{word}` carries more than a row and a column"),
             ));
         }
-        anchors.push(Anchor::at(row, col));
+        anchors.push(if foot {
+            Anchor::foot(row, col)
+        } else {
+            Anchor::at(row, col)
+        });
     }
     Pipe::new(anchors).map_err(|e| err(line, e))
 }
