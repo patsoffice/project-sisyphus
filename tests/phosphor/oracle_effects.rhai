@@ -3421,6 +3421,37 @@ let rows = [
         "density": "40 probes from frame 410, none skipped as silent",
     },
     #{
+        // $1AD54, THE STRIP PAINTER, AND THE ONE CHECK ITS DIFFERENTIAL
+        // CANNOT BE. diff_1ad54.rhai stages the strip record, the stream
+        // table and the stream itself in RAM, which is what lets it
+        // sweep the nine quadrant cases and both clip arms; what it
+        // cannot stage is the REAL stream, which lives in the level ROM
+        // start region at $08xxxx behind the slapstic and is reached
+        // through a bank the previous strip's own tail call selected.
+        // This row plants the call from the ROM's own snapshot, so both
+        // runs read the real data through the real bank.
+        //
+        // THE FREE-RUNNING COMPARISON IS WHAT THIS REPLACES. Our painter
+        // runs at 0.78x, so at any given frame of attract it has painted
+        // MORE strips than Atari's: comparing the group block at frame
+        // 316 reports 21 words differing with a correct port and would
+        // report about the same with a wrong one. A plant from one
+        // snapshot is the only way to hand both sides the same input.
+        //
+        // FRAME 312 IS WHERE ATTRACT ENTERS IT, measured with a
+        // breakpoint rather than taken from the level-build windows in
+        // build/memmap.h's note: those are the full playthrough's, and
+        // attract's first strip is at 312 with the next three on
+        // consecutive frames.
+        "name": "1AD54",
+        "at": 0x1AD54,
+        "port": "sis_strip_paint",
+        "nargs": 5,
+        "from": 312,
+        "probes": 40,
+        "density": "40 probes from frame 312",
+    },
+    #{
         // $288F8, the three-way cue, AND THE ROUTINE THE WITNESS-SHARING
         // TEST TURNED DOWN. routines.rhai records it: Atari's copy
         // changes no work RAM at all, so an ab_sub row had nothing to

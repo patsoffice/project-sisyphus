@@ -210,7 +210,17 @@ fn record(set, r, shim, elf, calls, warmup, label) {
         }
         step_off(m, at);
         let back = true;
-        try { m.run_until(0, [ret], 60); } catch { back = false; }
+        // SIXTY FRAMES UNLESS THE ROW SAYS OTHERWISE, and $16EC6 is why
+        // the knob exists: that call spans about sixty frames on its own,
+        // so the default window ends within a frame or two of the return
+        // and which side of it a leg lands on is decided by cost. Both
+        // legs used to time out, both recorded an EMPTY `wrote`, and the
+        // row passed by comparing nothing - writing a wrong sis_camtotal
+        // at the top of sis_level_enter left it green. Substituting
+        // $1AD54 made our leg fast enough to return, which is what
+        // finally reported it.
+        let retwin = if r.retframes == () { 60 } else { r.retframes };
+        try { m.run_until(0, [ret], retwin); } catch { back = false; }
         // AFTER the return, so a region the routine writes is read in
         // the state the caller will see it, not mid-write.
         let wrote = [];
@@ -253,6 +263,22 @@ fn record(set, r, shim, elf, calls, warmup, label) {
         });
     }
     print("    " + out.len() + " calls, frame " + m.frame_count());
+    // A CALL THAT DID NOT RETURN RECORDED NO WINDOW, and a row that names
+    // windows then compares an empty list against an empty list. That is
+    // how $16EC6 passed for as long as both legs timed out. Fail here
+    // instead, naming the knob: a row whose call is genuinely longer than
+    // its window says so with `retframes`, and one whose call hangs is a
+    // broken measurement either way.
+    if r.outputs.len() > 0 || r.after.len() > 0 {
+        for x in out {
+            if !x.returned {
+                throw "$" + r.name + ": a call did not return within " +
+                      (if r.retframes == () { 60 } else { r.retframes }) +
+                      " frames, so its window is empty and the row would " +
+                      "compare nothing - widen it with `retframes`";
+            }
+        }
+    }
     out
 }
 

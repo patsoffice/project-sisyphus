@@ -235,6 +235,34 @@ let rows = [
         "arm": [[0x4003EA, 0x00], [0x4003EB, 0x0B]],
     },
     #{
+        // $1AD54, the strip painter. Five arguments: a strip record and
+        // the band's projection.
+        //
+        // THE RECORD IS ARMED, because the real ones live in the level
+        // blob at an address only the header carries and a row here
+        // cannot compute. These eight bytes are level 1's FIRST strip,
+        // 13 07 07 07 40 0C 41 0C, read from the blob and recorded in
+        // docs/level-format.md: a 7x7 square at column 19, row 7, with
+        // the samples NEGATED (dir bit 3) and walked columns-outside
+        // (dir & 7 is 4). So the cost below is the cost of real work
+        // rather than of a strip invented to be cheap.
+        //
+        // THEY GO IN sis_work_free's HIGH END, above what sys1.ld's
+        // .data and rom3.ld's .bss put at its start and below the stack
+        // at $401F00.
+        //
+        // THE PROJECTION IS BAND 0's, which is what sis_terrain_build
+        // passes first: rowbase and diagonal origin both $15, and a
+        // diagonal bound of 24. The strip lands inside the window, so
+        // every one of its 49 cells paints.
+        "name": "1AD54", "at": 0x1AD54, "shim": "rom3_1ad54",
+        "from": 370, "args": [0x401EC0, 0x15, 0x15, 24, 1],
+        "arm": [[0x401EC0, 0x13], [0x401EC1, 0x07],
+                [0x401EC2, 0x07], [0x401EC3, 0x07],
+                [0x401EC4, 0x40], [0x401EC5, 0x0C],
+                [0x401EC6, 0x41], [0x401EC7, 0x0C]],
+    },
+    #{
         // $1706C, the slope push. One argument, a slot record: the
         // first player's, which is where the caller's own record is.
         "name": "1706C", "at": 0x1706C, "shim": "rom3_1706c",

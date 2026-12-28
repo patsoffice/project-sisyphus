@@ -12,6 +12,8 @@
 
 #include <stdint.h>
 
+#include "level.h"   /* struct sis_strip_rec, the painter's argument */
+
 /* $12174. No arguments and no answer: zero all $800 longs of the
  * playfield. Three call sites, all of them level or attract entry, and
  * $121A6's clear of color RAM is its twin down to the instruction. */
@@ -26,5 +28,21 @@ void sis_paint_row(uint32_t dst, uint32_t src);
  * playfield, a band of 24 rows at a time, and leave the record block
  * zeroed behind it. */
 void sis_terrain_build(void);
+
+/* $1AD54. PAINT ONE STRIP of the height field into the group block and
+ * then ask sis_bank_select for the bank the next one reads from.
+ *
+ * rec:      the 8-byte strip record, from the level header's +$1C
+ * diag0:    subtracted from `row + col` to give the screen diagonal
+ * rowbase:  the column is subtracted from THIS to give the screen row
+ * diags:    the diagonal bound, exclusive
+ * visible:  its LOW WORD only. Zero paints nothing and still asks for
+ *           the bank, which is the whole of what a strip whose bit in
+ *           the band's mask word is clear does.
+ *
+ * The four after `rec` are longs because Atari's are: each is read as
+ * the low word of a pushed long, at (0xe,A6) through (0x1a,A6). */
+void sis_strip_paint(const struct sis_strip_rec *rec, int32_t diag0,
+                     int32_t rowbase, int32_t diags, int32_t visible);
 
 #endif /* SISYPHUS_DISPLAY_TILES_H */

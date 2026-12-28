@@ -1152,6 +1152,21 @@ __attribute__((section(".rom3_shim"))) void rom3_28db8(int32_t frames)
     sis_frame_hold(frames);
 }
 
+/* $1AD54: the strip record's address, then four longs the routine reads
+ * as their low words. */
+void rom3_1ad54(int32_t rec, int32_t diag0, int32_t rowbase, int32_t diags,
+                int32_t visible);
+
+__attribute__((section(".rom3_shim"))) void rom3_1ad54(int32_t rec,
+                                                       int32_t diag0,
+                                                       int32_t rowbase,
+                                                       int32_t diags,
+                                                       int32_t visible)
+{
+    sis_strip_paint((const struct sis_strip_rec *)SIS_AT((uint32_t)rec),
+                    diag0, rowbase, diags, visible);
+}
+
 /* $1A444: no arguments. */
 void rom3_1a444(void);
 

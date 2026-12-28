@@ -120,13 +120,25 @@ struct sis_level_header {
      * level. */
     uint8_t runs[2];        /* +$1A */
     /* +$1C, THE STRIP RECORDS THEMSELVES, eight bytes apiece, whose
-     * layout is in docs/level-format.md rather than in a C type here:
-     * $1AD54 reads them and nothing in this tree does. $1A4D0 re-reads
+     * layout is struct sis_strip_rec below, which $1AD54's port reads;
+     * docs/level-format.md carries the same table with the ROM address
+     * that settled each field. $1A4D0 re-reads
      * this pointer at the TOP OF EVERY BAND, so each band paints the
      * same records from the start; it is the bit stream at +$08 that
      * carries the per-band difference. */
     uint8_t runs_ptr[4];    /* +$1C */
-    uint8_t res_20[4];      /* +$20..$23 */
+    /* +$20, THE TABLE OF HEIGHT STREAMS, which a strip's `top & $1F`
+     * indexes. $1AE44 adds this long to a register ALREADY HOLDING the
+     * scaled index, so the field is the table's ADDRESS and the shape is
+     * `tab + idx * 4` rather than `base + bias`; docs/level-format.md
+     * records that the same instruction, read once without its other
+     * operand, had it the other way round.
+     *
+     * THE MASK IS WIDER THAN THE DATA. Level 1's table holds 12 longs,
+     * all that the $30 bytes between it and that level's strip records
+     * allow, and `top & $1F` reaches 32. What a strip with a `top` above
+     * 11 selects is not known; no level read so far has one. */
+    uint8_t streams_ptr[4]; /* +$20 */
     /* +$24, HOW MANY ENTRIES THE TERRAIN CLASS TABLE HOLDS. $1A470
      * doubles it, adds sis_tsearch_bounds[0] (which $16F34 copied from
      * classtab_ptr below) and subtracts two, which lands on the LAST
@@ -173,10 +185,45 @@ SIS_CT_ASSERT(offsetof(struct sis_level_header, extra) == 0x12);
 SIS_CT_ASSERT(offsetof(struct sis_level_header, classtab_ptr) == 0x26);
 SIS_CT_ASSERT(offsetof(struct sis_level_header, colbits) == 0x2E);
 
-/* THE STRIP RECORDS the header's +$1C used to point at are gone with
- * it: eight bytes apiece, and not one of their fields had a reader
- * here. Their layout is in docs/level-format.md, where it is prose
- * about ROM rather than a C type claiming our code reads it. */
+/* THE 8-BYTE STRIP RECORD the header's +$1C points at, one per painter
+ * call. IT WAS DELETED FROM HERE once, with the note that not one of its
+ * fields had a reader; $1AD54's port is that reader, so it is back.
+ *
+ * FOUR OF THE SIX FIELDS ARE BYTES INSIDE WORDS, and two of those four
+ * are SIGNED while the other two are not. $1AD6C and $1AD94 sign-extend
+ * col0 and cspan with `ext.w`; $1AD8A and $1ADA2 mask row0 and rspan
+ * with `andi.w #$FF`. Reading all four the same way is the mistake this
+ * layout invites, and it stays invisible until a strip runs negative.
+ *
+ * THE SPANS ARE INCLUSIVE COUNTS. $1ADC8 and $1ADD8 compute the far end
+ * as `(start - 1) + span`, so a span of 1 is a single cell and a span of
+ * 0 sends the walk off the end of its axis - which is why
+ * diff_1a444.rhai stages a real span rather than zero.
+ *
+ * BYTE PAIRS AND NOT AN int16_t for `base`, like every field of the
+ * header above and for the same reason: neither struct carries
+ * scalar_storage_order. */
+struct sis_strip_rec {
+    int8_t col0;            /* +$00, SIGNED */
+    uint8_t row0;           /* +$01 */
+    int8_t cspan;           /* +$02, SIGNED */
+    uint8_t rspan;          /* +$03 */
+    /* +$04, the height added to every sample of this strip, carrying
+     * three flag bits with it: bit 1 asks sis_bank_select for an arm and
+     * brings bits 2 and 3 along as the bank number. */
+    uint8_t base[2];        /* +$04 */
+    /* +$06, SIGNED. Bit 7 is a flag bit of its own, the low five bits
+     * select the stream out of the header's +$20 table, and bits 5 and 6
+     * pass into the bank request untouched. */
+    int8_t top;             /* +$06 */
+    /* +$07, read as the low byte of the same word: `& 7` is the walk
+     * direction into sis_steps and `& 8` negates every sample. */
+    uint8_t dir;            /* +$07 */
+};
+
+SIS_CT_ASSERT(sizeof(struct sis_strip_rec) == 8);
+SIS_CT_ASSERT(offsetof(struct sis_strip_rec, base) == 0x04);
+SIS_CT_ASSERT(offsetof(struct sis_strip_rec, dir) == 0x07);
 
 /* THE SPAWN DIRECTORY, the same shape as the level directory: six
  * pointers, one per race, each to that race's spawn-point list, and in

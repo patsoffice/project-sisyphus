@@ -395,7 +395,8 @@ TESTS = test_acid test_actor test_anim test_spawnpoint test_attract test_enemy t
 	test_marble test_setup test_heightfield test_orient test_proximity \
         test_region test_tilt test_credits test_sight test_sndcue test_rng test_score test_drive \
         test_mini test_script test_palette test_rlink test_bump \
-        test_display_mob test_input test_countdown test_tsearch test_trackball
+        test_display_mob test_input test_countdown test_tsearch test_trackball \
+        test_strip
 
 check: $(MEMMAP_C) $(addprefix run-,$(TESTS))
 ifeq ($(strip $(TESTS)),)
@@ -564,6 +565,14 @@ $(BUILD)/test_drive: tests/test_drive.c src/drive.c src/display_mob.c \
 # $1B12A this suite does not enter.
 $(BUILD)/test_display_mob: tests/test_display_mob.c src/display_mob.c \
 	src/romdata.c | $(BUILD) $(ROMDATA_SRC)
+	$(call hostlink)
+
+# THE STRIP PAINTER reaches the group block and the level record by
+# address, so the test owns the host image. src/sysctl.c comes with it
+# for the bank request its tail makes; sis_terrain_build's own callees
+# are stubbed in the file, being nothing to do with one strip.
+$(BUILD)/test_strip: tests/test_strip.c src/display_tiles.c src/sysctl.c \
+	src/romdata.c src/scriptdata.c | $(BUILD) $(ROMDATA_SRC)
 	$(call hostlink)
 
 # THE SWITCH FOLD LINKS NOTHING ELSE: $2893C reads one board port and

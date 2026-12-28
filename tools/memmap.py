@@ -5554,6 +5554,16 @@ NO_ROW = {
         "$12DFA walks whichever the level word selects, ending on the "
         "$FF its first byte carries."
     ),
+    "sis_strip_rec": (
+        "NO SINGLE CELL HOLDS THESE EITHER, and for the same reason as "
+        "sis_spawn_rec above: the records sit in the level blob at the "
+        "address that level's header carries at +$1C, which is $02BFD2 "
+        "for level 1 and $02DF1A for level 5. A RECORDS row would have to "
+        "name one level's table and would then be wrong about the other "
+        "five. The binding is sis_level_header's own runs_ptr field, "
+        "which every reader arrives through: $1A4D0 re-reads it at the "
+        "top of every band and strides it by eight."
+    ),
     "sis_tilegroup": "OVERLAYS A BUFFER THE CALLER OWNS: $1AA38 is handed "
     "the first group as its third argument, and $1A5A2 strides whole rows "
     "of twenty-two through a base this map does not name, so there is no "

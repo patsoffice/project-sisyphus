@@ -112,7 +112,25 @@ fn routines(AT, LEN) {
         //
         // The access SEQUENCE is pinned in diff_2bc5c's J5 with a
         // read-watch, which is the only thing that can see it.
+        //
+        // RETIRED, AND PERMANENTLY. $2BC5C has exactly ONE caller in the
+        // cartridge - $1AD54, at $1B11A - and that routine is now
+        // sis_strip_paint, which calls this port directly. So the ROM
+        // entry at $2BC5C is not reached by anything, ever, and the shim
+        // reports zero calls rather than a smaller number. That is the
+        // gate working: a row naming a side nothing executes stops
+        // instead of quietly measuring less.
+        //
+        // WHAT CARRIES IT: diff_2bc5c, whose J5 read-watch pins the
+        // access sequence and which is the only check that could ever
+        // see inside the slapstic PAL anyway. The 200 attract calls this
+        // row compared were the flag word in and the bank word out, and
+        // diff_1ad54 now pins that same flag word, assembled from the
+        // strip record, on both images.
         "port": "sis_bank_select",
+        // Neither entry is executed, so ab_cycles skips this too, where
+        // a drift-retired row would still be costed.
+        "unreachable": true,
         "nargs": 1,
         "inputs": [],
         "outputs": [],
@@ -236,9 +254,27 @@ fn routines(AT, LEN) {
         // longs confirmed non-zero after a real call, spread across the
         // live region, plus two just outside it to catch a run that
         // paints where the ROM does not.
+        // RETIRED: ITS ONLY CALLER IS SUBSTITUTED. $1A444 is the one
+        // routine that calls $1AD54, at $1A53A, and it is
+        // sis_terrain_build in src/display_tiles.c; with the port
+        // calling sis_strip_paint directly the ROM never reaches $1AD54
+        // at all, so rom3_1ad54 reports zero calls however it is built.
+        //
+        // AND THE WATCH FALLBACK IS GONE, which is what makes this
+        // terminal rather than a `watch:` edit like $1ABD4's above. The
+        // body is ALWAYS_INLINE into both copies of the paint nest, for
+        // the 0.78x src/display_tiles.c records, so there is no symbol
+        // for the cell walk to break at either.
+        //
+        // WHAT CARRIES IT: diff_1ad54's 248 vectors on both images,
+        // which compare the WHOLE 528-group band buffer rather than the
+        // eight offsets this row watched; tests/test_strip.c for the
+        // nine quadrant cases read one at a time; and the
+        // cycles_planted row, which costs level 1's real first strip.
         "name": "1AD54",
         "control": 0x1AD54,
-        "port": "sis_1ad54",
+        "port": "sis_strip_paint",
+        "unreachable": true,
         "nargs": 5,
         "inputs": [],
         "outputs": [],
@@ -1237,6 +1273,32 @@ fn routines(AT, LEN) {
         "outputs": [[0, 12, 0x1E]],
         "after": [[AT.sis_pub_x, 2], [AT.sis_pub_y, 2],
                   [AT.sis_tile_x, 2], [AT.sis_tile_y, 2]],
+        // RETIRED TO A COST MEASUREMENT, THE THIRD TIME ATTRACT'S PHASE
+        // MOVED THIS PAIRING AND THE FIRST THAT NO WATCH CAN REPAIR.
+        // Substituting $1AD54 put the painter at 0.78x over 462 calls a
+        // level build, and the row went to 14 of 60 differing.
+        //
+        // IT IS PHASE AND THE VALUES SAY SO. The window at +$1E is a
+        // three-deep history of recent positions, and the two sides hold
+        // THE SAME SIX VALUES SHIFTED BY TWO ENTRIES: control reads
+        // $33/$67, $31/$68, $30/$68 where ours reads $35/$65, $34/$66,
+        // $33/$67 - control's newest is our oldest, because our build
+        // got two more scroll updates in by that call. Rebuilding the
+        // port out of line, at 1.26x instead of 0.78x, moves the count
+        // to 16 of 60 and leaves the control window unchanged, which is
+        // what a timing difference does and what a wrong answer does not.
+        //
+        // AND `before` CANNOT RE-PAIR IT, which is why this is terminal
+        // where the two earlier repairs were not. The routine CHASES the
+        // camera rather than being handed it, so re-staging its inputs
+        // re-stages the chase.
+        //
+        // WHAT CARRIES IT: oracle_effects' own $1B9CC row, 60 probes
+        // from frame 370, which plants the call from the ROM's snapshot
+        // so both sides read the same history and nothing downstream can
+        // drift it. That row reaches the level setup this one had to
+        // step over, and compares the publish as well.
+        "abtest": false,
         // WARMUP 600, AND IT WAS 370, WHICH MIS-PAIRED. At 370 the
         // window opened on $259B4's own call, and that call is the one
         // the substituted side cannot see: our setup.c reaches
@@ -3529,6 +3591,27 @@ fn routines(AT, LEN) {
            difference is. */
         "calls": 1,
         "ceiling": 8000000,
+        /* THE RETURN WINDOW, AND THE ROW WAS VACUOUS WITHOUT IT. The
+           sixty frames above are also what ab_sub allows by default for
+           the return, so both legs timed out, both recorded an empty
+           window, and comparing them compared nothing: a mutation
+           writing $1234 into sis_camtotal at the top of the port left
+           this row green, measured at HEAD before $1AD54 went in. Our
+           leg got fast enough to return and the row finally reported a
+           difference - between a real window and an empty one. 180
+           frames clears the return on both legs with room, and ab_sub
+           now throws rather than comparing an empty window, so this
+           cannot come back quietly.
+
+           TEETH, WITH THE WINDOW OPEN: a camera total off by one and an
+           access index read one entry along are both CAUGHT, where at
+           HEAD neither was. Not adding the extra total still passes,
+           which is the window and not the row - that line sits behind a
+           guard level 0 does not take, so group L in test_setup.c is
+           what covers it. A mutation at the TOP of the port is no test
+           of this row either way: the five fields are read after the
+           return, so the routine's own later writes bury it. */
+        "retframes": 180,
         "answer": false
     },
     #{

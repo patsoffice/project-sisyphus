@@ -24,7 +24,12 @@
 // observed mid-flight, which is what the run_until addresses below
 // are for:
 //
-//   $1AD54  one run is about to be painted (its args are on sp)
+//   sis_strip_paint  one run is about to be painted (its args are on
+//           sp). THIS USED TO BREAK AT $1AD54 and had to move when that
+//           routine was substituted: this file runs on the patched
+//           image, where sis_terrain_build calls the port directly and
+//           the ROM entry is never executed. The pushed layout is the
+//           same, a pointer then four longs, so only the address moved.
 //   $2FFB8  a bank arm is about to happen (its arg is on sp)
 //
 // THE TWO BANK ARMS ARE ALSO THE CLOCK. $1A4CE and $1A5A6 were the two
@@ -54,7 +59,7 @@ m.load_elf("build/rom3.elf");
 // $1AA38 AND $1A9CC WERE SUBSTITUTED BEFORE THIS ROUTINE WAS, so the C
 // calls sis_tclassify and sis_paint_row by name and their ROM entries
 // are never reached. Nothing here breaks on either - what the vectors
-// below watch is the bank arms, $1AD54 and the block itself - but both
+// below watch is the bank arms, the painter and the block itself - but both
 // still RUN, which is why the key table and the search bounds are
 // staged as carefully as they are. $1AD54 and $2FFB8 are Atari's.
 
@@ -283,7 +288,7 @@ vectors += 2;
 // plus 21, half the top plus 21, the band height, and the run's
 // bit.
 stage(m, 24, 1, 2, [0x0001, 0xFFFF]);
-m.run_until(0, 0x1AD54, 60);
+m.run_until(0, m.address(0, "sis_strip_paint"), 60);
 let s4 = m.regs(0)["A7"];
 want(h::rd32(m, s4 + 4), 0x401D80, "1a444 passes the run header");
 want(h::rd32(m, s4 + 8), 0 + 0x15, "1a444 passes the band top plus 21");
@@ -295,7 +300,7 @@ vectors += 5;
 // A run whose bit is CLEAR gets a zero, which is what gates the
 // paint. Bit 0 of the word is run 0's.
 stage(m, 24, 1, 2, [0x0000, 0xFFFF]);
-m.run_until(0, 0x1AD54, 60);
+m.run_until(0, m.address(0, "sis_strip_paint"), 60);
 let s5 = m.regs(0)["A7"];
 want(h::rd32(m, s5 + 20), 0, "1a444 a clear bit passes zero");
 vectors += 1;
@@ -303,8 +308,8 @@ vectors += 1;
 // Run 1 takes bit 1 of the same word, and the header advances by
 // eight.
 stage(m, 24, 2, 2, [0x0002, 0xFFFF]);
-m.run_until(0, 0x1AD54, 60);
-m.run_until(0, 0x1AD54, 60);
+m.run_until(0, m.address(0, "sis_strip_paint"), 60);
+m.run_until(0, m.address(0, "sis_strip_paint"), 60);
 let s6 = m.regs(0)["A7"];
 want(h::rd32(m, s6 + 4), 0x401D80 + 8, "1a444 the header advances by eight");
 want(h::rd32(m, s6 + 20), 1, "1a444 and run 1 takes bit 1");
@@ -312,8 +317,8 @@ vectors += 2;
 
 // The second band's row arguments come from a top of 24.
 stage(m, 48, 1, 2, [0x0001, 0xFFFE, 0x0001, 0xFFFF]);
-m.run_until(0, 0x1AD54, 60);
-m.run_until(0, 0x1AD54, 60);
+m.run_until(0, m.address(0, "sis_strip_paint"), 60);
+m.run_until(0, m.address(0, "sis_strip_paint"), 60);
 let s7 = m.regs(0)["A7"];
 want(h::rd32(m, s7 + 8), 24 + 0x15, "1a444 band 1 passes a top of 24 plus 21");
 want(h::rd32(m, s7 + 12), 12 + 0x15, "1a444 and half of it plus 21");
@@ -323,10 +328,10 @@ vectors += 2;
 
 // A level of 30 rows gives a full band then a remainder of 6.
 stage(m, 30, 1, 2, [0x0001, 0xFFFE, 0x0001, 0xFFFF]);
-m.run_until(0, 0x1AD54, 60);
+m.run_until(0, m.address(0, "sis_strip_paint"), 60);
 let s8 = m.regs(0)["A7"];
 want(h::rd32(m, s8 + 16), 24, "1a444 a 30-row level starts with a full band");
-m.run_until(0, 0x1AD54, 60);
+m.run_until(0, m.address(0, "sis_strip_paint"), 60);
 let s9 = m.regs(0)["A7"];
 want(h::rd32(m, s9 + 16), 6, "1a444 and the last band is the remainder");
 vectors += 2;
@@ -494,7 +499,7 @@ let want_bits = [0, 0, 1, 0, 1];
 let at_runs = [0, 1, 8, 16, 17];
 let seen = 0;
 for j in 0..18 {
-    m.run_until(0, 0x1AD54, 60);
+    m.run_until(0, m.address(0, "sis_strip_paint"), 60);
     let a = args_over(m, 5);
     for k in 0..5 {
         if at_runs[k] == j {

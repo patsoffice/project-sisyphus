@@ -13,7 +13,8 @@
 /* What the terrain build reaches. */
 #include "level.h"    /* struct sis_level_header, the band's shape */
 #include "recmap.h"   /* sis_lvlrec, sis_refs and sis_tsearch_bounds */
-#include "romcall.h"  /* $1AD54 and $2FFB8, Atari's still */
+#include "romcall.h"  /* $2FFB8, Atari's still */
+#include "sysctl.h"   /* sis_bank_select, which $1AD54 tails into */
 #include "romdata.h"  /* sis_pf_rowbase, the playfield's row bases */
 #include "tsearch.h"  /* sis_tclassify and struct sis_tilegroup */
 
@@ -187,6 +188,330 @@ void sis_paint_row(uint32_t dst, uint32_t src)
 #define TILEBUF_ROW_BYTES ((uint32_t)SIS_TCLASS_GROUPS \
                            * sizeof(struct sis_tilegroup))
 
+/* ATARI'S OWN LINK FRAME, and that is the justification for gathering
+ * these rather than passing them. $1AD54 opens with `link.w A6,-0x1c`
+ * and keeps exactly this set in those 28 bytes, because two copies of
+ * the paint nest read them; the alternatives here are a helper with
+ * twelve parameters or the same forty lines transcribed twice.
+ *
+ * NOT A CONTEXT STRUCT. Nothing in it is an address the caller chose:
+ * the group block is a map cell the body reaches directly, and `sbase`
+ * and `sp` are the height stream this strip's own `top` selected. */
+struct strip_frame {
+    int16_t col0;               /* A6-$02 */
+    int16_t col1;               /* A6-$04, (col0 - 1) + cspan */
+    int16_t row0;               /* A6-$08 */
+    int16_t row1;               /* A6-$06, (row0 - 1) + rspan */
+    int16_t diag0;              /* D5, the caller's second argument */
+    int16_t rowbase;            /* D4, its third */
+    int16_t diags;              /* its fourth, the diagonal bound */
+    int16_t base;               /* A6-$0C */
+    int16_t negate;             /* A6-$0A, `dir & 8` */
+    const uint8_t *sbase;       /* A6-$1C, for the wrap */
+    const uint8_t *sp;          /* A2 */
+};
+
+/* $1AD54. PAINT ONE STRIP OF THE HEIGHT FIELD, then ask for the bank the
+ * next one reads from.
+ *
+ * A STRIP IS A RECTANGLE IN (column, row) AND A DIAGONAL BAND ON SCREEN.
+ * The walk covers col0..colN by row0..rowN, and each cell is projected:
+ * the DIAGONAL is `row + col - diag0` and the SCREEN ROW is
+ * `(diag >> 1) + (rowbase - col)`. Both are clipped, and a clipped cell
+ * is skipped but STILL CONSUMES ITS SAMPLE - see strip_cell.
+ *
+ * EACH SAMPLE LANDS IN ONE, TWO OR ALL FOUR of a group's corner words,
+ * by where the cell sits in the strip. The nine cases are a 3x3 over
+ * (first column, interior, last column) x (first row, interior, last
+ * row), and the corner the sample takes is the one FACING INTO the
+ * strip: a cell on the first column writes the two corners on that side
+ * and leaves its neighbor's, which is what makes adjacent strips meet
+ * rather than overwrite. A single-cell strip is first and last on both
+ * axes, so it writes corner[2] alone.
+ *
+ * THE FOUR CORNERS WIND. corner[0] is the high-column high-row corner
+ * and the indices go round the group, not across it: the ROW half of the
+ * index FLIPS with the column, which is why the nine cases are written
+ * out rather than computed from two booleans. Reading them as a
+ * (col,row) pair gets four of the nine wrong and all four are interior
+ * edges, where a wrong corner is a seam one tile wide.
+ *
+ * THE WALK HAS TWO ORDERS and the direction picks which. $1AECE sends
+ * directions 4 to 7 into a second copy of the whole nest with the loops
+ * swapped. Atari's two copies are the same forty instructions twice,
+ * which is a compiler unswitching one loop; what differs is the axis the
+ * STREAM advances along, and that is observable in the paint, so the
+ * order is kept rather than collapsed.
+ *
+ * THE LOOPS END ON INEQUALITY. $1AFDE and $1AFEA are `bne`, not a
+ * comparison, so a step that misses the end walks forever. That is safe
+ * only because every entry of sis_steps is +1 or -1 and the end is set
+ * exactly one step past: colN + 1 going up, col0 - 1 going down. It is
+ * also why the step pair is READ rather than derived from the direction
+ * bits - directions 1 and 5 share their low two bits and do not share
+ * their steps.
+ *
+ * THE FLAG WORD IS A BANK REQUEST. The tail hands it to $2BC5C, whose
+ * port is sis_bank_select: bit 0 from the start column's parity, bit 1
+ * from the spans, $10 and a bank number from `base`, $80 and the table
+ * index from `top`. It is assembled even when nothing is painted, which
+ * is the whole of what a strip with its visibility bit clear does.
+ *
+ * NO `mem` AND NO BASE. The group block is SIS_DRIVEREC_ADDR, which the
+ * builder borrows for the whole of a level build; build/memmap.h's note
+ * on that cell has the frame windows.
+ *
+ * ONE FIELD'S SIGNEDNESS CANNOT BE OBSERVED, and this was measured on
+ * the board rather than argued. `cspan` is read SIGNED, by the `ext.w`
+ * at $1AD94, and a port reading it unsigned agrees with this one on
+ * every vector diff_1ad54.rhai carries. The reason is that Atari's own
+ * walk cannot survive a negative span: the loops end on inequality, so a
+ * `cspan` of -1 puts colN two below col0 and neither step direction ever
+ * lands on the end. Measured at directions 0 and 2, spans of -1 and -128
+ * both take the watchdog where +4 returns. The signed reading is kept
+ * because it is Atari's; the honest statement is that no call which
+ * returns can tell the two readings apart.
+ *
+ * EVERYTHING ELSE IN HERE IS COVERED. diff_1ad54.rhai reports a
+ * difference for each of the nine quadrant cases taken on its own, for
+ * either clip arm skipping the stream, for the loop orders exchanged,
+ * for the step pair computed from the direction bits instead of read,
+ * and for the `& 1` missing from the row bound.
+ *
+ * 0.78x, 22,365 cycles against the ROM's 28,563, planted on level 1's
+ * first strip: a 7x7 square, so 49 cells through the body below.
+ *
+ * ALWAYS_INLINE IS WHAT BOUGHT THAT, and it is not a flourish. As an
+ * out-of-line static this measured 1.26x, 36,269 cycles, because every
+ * cell paid a jsr, three pushed arguments and an rts that Atari's code
+ * does not: its two copies of the nest have the body INSIDE them, which
+ * is a compiler unswitching one loop. Inlining here puts the body in
+ * both copies the same way, so the attribute restores the ROM's shape
+ * rather than overriding the compiler's judgment about this one. */
+static inline __attribute__((always_inline))
+void strip_cell(struct strip_frame *f, int16_t col,
+                           int16_t row)
+{
+    /* $1AEE4: the diagonal, and $1AEEA/$1AEF4 clip it at both ends. The
+     * bound test is `cmpa.w` then `bge`, so it is SIGNED and excludes
+     * the bound itself. */
+    const int16_t diag = (int16_t)((int16_t)(row + col) - f->diag0);
+
+    if (diag >= 0 && diag < f->diags) {
+        /* $1AEFC: `asr.w #1` on the diagonal, so it rounds toward
+         * MINUS infinity on an odd negative - which the clip above has
+         * already ruled out, and the shift is kept signed anyway. */
+        const int16_t srow = (int16_t)((int16_t)(diag >> 1)
+                                       + (int16_t)(f->rowbase - col));
+
+        /* $1AF16: 22 rows, one fewer on an ODD diagonal. The ROM builds
+         * that bound in LONG arithmetic from `moveq #$16` and compares
+         * with `cmp.l`, which is why the row is widened here too. */
+        if (srow >= 0
+            && (int32_t)srow < (int32_t)0x16 - (int32_t)(diag & 1)) {
+            /* Through void *, like sis_terrain_build's own cast below:
+             * SIS_AT is a cast on m68k and an offset into the image on
+             * the host, and -Wcast-align objects to the direct form. */
+            struct sis_tilegroup *const grp =
+                &((struct sis_tilegroup *)(void *)SIS_AT(TILEBUF_ADDR))
+                     [(int32_t)diag * SIS_TCLASS_GROUPS + (int32_t)srow];
+            /* $1AF40: the negate arm computes `base - sample` rather
+             * than `base + -sample`. The two agree on every value a
+             * byte can hold, including $80, because the subtraction is
+             * done at word width. */
+            /* THROUGH uint16_t BOTH WAYS, because the wrap is the
+             * behavior: $1AF4E and $1AF56 are `sub.w` and `add.w`, so a
+             * base near a word's end and a sample of 127 wrap rather
+             * than widen. Signed overflow in C is undefined and
+             * clang-tidy objects to the bare narrowing, which is the
+             * same objection spelled twice. */
+            // NOLINTNEXTLINE(bugprone-signed-char-misuse,cert-str34-c)
+            const uint16_t s = (uint16_t)(int16_t)(int8_t)*f->sp;
+            const int16_t v =
+                (int16_t)(f->negate != 0
+                              ? (uint16_t)((uint16_t)f->base - s)
+                              : (uint16_t)(s + (uint16_t)f->base));
+
+            if (col == f->col0) {
+                if (row == f->row0) {
+                    grp->corner[2] = v;                 /* $1AF66 */
+                } else if (row == f->row1) {
+                    grp->corner[3] = v;                 /* $1AF7C */
+                } else {
+                    grp->corner[2] = v;                 /* $1AF74 */
+                    grp->corner[3] = v;
+                }
+            } else if (col != f->col1) {
+                if (row == f->row0) {
+                    grp->corner[1] = v;                 /* $1AF8E */
+                    grp->corner[2] = v;
+                } else if (row != f->row1) {
+                    grp->corner[0] = v;                 /* $1AF9C */
+                    grp->corner[1] = v;
+                    grp->corner[2] = v;
+                    grp->corner[3] = v;
+                } else {
+                    grp->corner[0] = v;                 /* $1AFA6 */
+                    grp->corner[3] = v;
+                }
+            } else {
+                if (row == f->row0) {
+                    grp->corner[1] = v;                 /* $1AFB4 */
+                } else if (row != f->row1) {
+                    grp->corner[0] = v;                 /* $1AFC0 */
+                    grp->corner[1] = v;
+                } else {
+                    grp->corner[0] = v;                 /* $1AFC6 */
+                }
+            }
+        }
+    }
+
+    /* $1AFC8, AND EVERY CLIP ARM ABOVE BRANCHES HERE. A cell outside the
+     * window still consumes its byte, so a port that returned early from
+     * the clip would paint the next in-range cell from the wrong sample
+     * - and would agree with this one on any strip that never leaves the
+     * window. The sentinel is tested AFTER the step and compared as a
+     * zero-extended long against $80, so the sentinel byte is never used
+     * as a sample and a sample of -128 is the terminator. */
+    ++f->sp;
+    if (*f->sp == 0x80u) {
+        f->sp = f->sbase;
+    }
+}
+
+/* $1AD54's own body, tagged for tools/audit.py (FUN_0001ad54). */
+void sis_strip_paint(const struct sis_strip_rec *rec, int32_t diag0,
+                     int32_t rowbase, int32_t diags, int32_t visible)
+{
+    /* SIGN-EXTENDED, by the `ext.w` at $1AE08. clang-tidy asks for a
+     * cast through unsigned char here, which would be the one thing this
+     * must not do; src/bios.c suppresses the same check for the same
+     * reason at three descriptor reads. */
+    // NOLINTNEXTLINE(bugprone-signed-char-misuse,cert-str34-c)
+    const int16_t top = rec->top;
+    const int16_t base = (int16_t)rd_be16(rec->base);
+    uint16_t flags = 0;
+
+    /* $1AD7A tests bit 0 of the RAW byte, before the sign extension that
+     * follows it, and sets the bit when the column is EVEN. */
+    if ((rec->col0 & 1) == 0) {
+        flags |= 1u;
+    }
+    /* $1ADB8 adds the two spans as LONGS, after sign-extending cspan and
+     * zero-extending rspan, and takes bit 2 of the sum. At byte width
+     * the carry out of bit 7 would be lost; the operands cannot reach
+     * that far, so the width is Atari's rather than required. */
+    if ((((int32_t)rec->rspan + (int32_t)rec->cspan) & 4) != 0) {
+        flags |= 2u;
+    }
+    /* $1ADEC: bit 1 of `base` brings in $10 AND its own bits 2 and 3,
+     * which sis_bank_select reads as the bank number. */
+    if ((base & 2) != 0) {
+        flags |= (uint16_t)((base & 0xC) + 0x10);
+    }
+    /* $1AE0A and $1AE1A, both off the sign-extended `top`. */
+    if ((top & 0x80) != 0) {
+        flags |= 0x80u;
+    }
+    flags |= (uint16_t)(top & 0x60);
+
+    /* $1AE24 reads the LOW WORD of the fifth argument. The caller pulls
+     * one bit out of a mask word per strip, so a strip whose bit is
+     * clear paints nothing and asks for its bank anyway. */
+    if ((int16_t)visible != 0) {
+        const uint16_t dir = (uint16_t)(rec->dir & 7u);
+        /* $1AE64: the direction indexes sis_steps by four, as a pair of
+         * words. READ, NOT DERIVED: directions 1 and 5 share their low
+         * two bits and hold different pairs. */
+        const int16_t stepc = at_s16(SIS_STEPS_ADDR + (uint32_t)dir * 4u);
+        const int16_t stepr = at_s16(SIS_STEPS_ADDR + (uint32_t)dir * 4u
+                                     + 2u);
+        /* $1AE3E: two dereferences, the header's +$20 table and then the
+         * entry `top & $1F` picks out of it. */
+        const uint32_t tab = rd_be32(sis_lvlrec->streams_ptr);
+        const uint8_t *const sbase =
+            SIS_AT(at_u32(tab + (uint32_t)(top & 0x1F) * 4u));
+        struct strip_frame f;
+        int16_t cstart;
+        int16_t cend;
+        int16_t rstart;
+        int16_t rend;
+        int16_t col;
+        int16_t row;
+
+        /* Sign-extended by $1AD6C's `ext.w`, where row0 below is masked
+         * to a byte by $1AD8E. The suppression is the same one as on
+         * `top` above. */
+        // NOLINTNEXTLINE(bugprone-signed-char-misuse,cert-str34-c)
+        f.col0 = rec->col0;
+        f.row0 = rec->row0;
+        f.col1 = (int16_t)((int16_t)(f.col0 - 1) + rec->cspan);
+        f.row1 = (int16_t)((int16_t)(f.row0 - 1) + rec->rspan);
+        f.diag0 = (int16_t)diag0;
+        f.rowbase = (int16_t)rowbase;
+        f.diags = (int16_t)diags;
+        f.base = base;
+        f.negate = (int16_t)(rec->dir & 8u);
+        f.sbase = sbase;
+        f.sp = sbase;
+
+        /* $1AE7C and $1AEA4: a negative step starts at the FAR end and
+         * stops one past the near one. */
+        if (stepc < 0) {
+            cstart = f.col1;
+            cend = (int16_t)(f.col0 - 1);
+        } else {
+            cstart = f.col0;
+            cend = (int16_t)(f.col1 + 1);
+        }
+        if (stepr < 0) {
+            rstart = f.row1;
+            rend = (int16_t)(f.row0 - 1);
+        } else {
+            rstart = f.row0;
+            rend = (int16_t)(f.row1 + 1);
+        }
+
+        /* $1AECE is `moveq #4,D2; cmp.w D3w,D2w; ble`, so four and above
+         * take the column-outer nest. */
+        /* BOTH BOUNDS ARE TESTED BEFORE THE FIRST PASS. $1AED8 and
+         * $1AEE0 branch straight to their tests, so a span of ZERO puts
+         * start and end together and paints nothing at all. A do-while
+         * here would paint a whole row instead, and it agrees with this
+         * on every strip the game actually carries; measured on the
+         * board, a 1x1 strip paints its corner and a 0x0 strip paints
+         * nothing, both reaching the bank request.
+         *
+         * WHAT DOES RUN AWAY IS A NEGATIVE COLUMN SPAN. `cspan` of -1
+         * puts colN two below col0, a +1 step never lands on the end,
+         * and the walk leaves the block: on the board that one takes
+         * the watchdog. diff_1a444.rhai's fixture avoids it by staging
+         * a real span, though the note there names a zero span as the
+         * cause. */
+        if (dir < 4u) {
+            for (row = rstart; row != rend; row = (int16_t)(row + stepr)) {
+                for (col = cstart; col != cend;
+                     col = (int16_t)(col + stepc)) {
+                    strip_cell(&f, col, row);
+                }
+            }
+        } else {
+            for (col = cstart; col != cend; col = (int16_t)(col + stepc)) {
+                for (row = rstart; row != rend;
+                     row = (int16_t)(row + stepr)) {
+                    strip_cell(&f, col, row);
+                }
+            }
+        }
+    }
+
+    /* $1B114: the bank request, sign-extended to a long. $2BC5C's answer
+     * is discarded here and at $1A53A above, which sis_bank_select's own
+     * comment records. */
+    (void)sis_bank_select((int16_t)flags);
+}
+
 /* $1A444, tagged for tools/audit.py (FUN_0001a444).
  *
  * THE TERRAIN BUILD, BAND BY BAND. Each pass of the outer loop clears
@@ -281,9 +606,11 @@ void sis_terrain_build(void)
                 word = (int16_t)rd_be16(bits);
                 bits += 2;
             }
-            sis_rom_1ad54((int32_t)SIS_OFF(runs), (int32_t)paint_row,
-                          (int32_t)paint_col, (int32_t)height,
-                          ((int32_t)word >> (i & 0xF)) & 1);
+            sis_strip_paint((const struct sis_strip_rec *)(const void *)
+                                runs,
+                            (int32_t)paint_row, (int32_t)paint_col,
+                            (int32_t)height,
+                            ((int32_t)word >> (i & 0xF)) & 1);
             runs += 8;
         }
 
