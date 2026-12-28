@@ -258,7 +258,11 @@ UNTAGGED_OK = {
     "sis_main_frame",
     "sis_deadman",
     "sis_halt",
-    "sis_irq_mask",
+    # sis_irq_mask is gone from here because src/sysctl.c's comment tags
+    # $10110 (FUN_00010110), which claims it: the ratchet below reported
+    # the entry as stale and this is that report being acted on. Its
+    # partner stays, the same comment's $1010A tag binding to only one
+    # function.
     "sis_irq_unmask",
     "sis_stack_mark",
     "sis_watchdog_pet",
