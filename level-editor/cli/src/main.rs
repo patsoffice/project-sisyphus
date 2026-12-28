@@ -37,6 +37,31 @@ enum Command {
     Stamps(StampsArgs),
     /// Decode the cartridge's tile art and draw a sheet of it.
     Tilesheet(TilesheetArgs),
+    /// Draw a board's playfield tilemap with the cartridge's own art.
+    Tilemap(TilemapArgs),
+}
+
+#[derive(Args)]
+struct TilemapArgs {
+    /// A MAME style romset directory holding the loose chips.
+    #[arg(long)]
+    roms: PathBuf,
+    /// A hexdump of consecutive $80 rows of playfield RAM.
+    #[arg(long)]
+    dump: PathBuf,
+    /// A hexdump of palette RAM. Without one the pens are drawn as
+    /// grays, which says what the chips hold and not what was shown.
+    #[arg(long)]
+    palette: Option<PathBuf>,
+    /// The palette index the palette dump starts at. $B00200 is $100.
+    #[arg(long, default_value = "0x100")]
+    palette_base: String,
+    /// Where to write the PNG.
+    #[arg(long)]
+    out: PathBuf,
+    /// The $860001 latch's bit 2, which picks the tile bank half.
+    #[arg(long, default_value_t = 0)]
+    tile_bank: usize,
 }
 
 #[derive(Args)]
@@ -222,6 +247,7 @@ fn run() -> Result<(), String> {
         }
         Command::Stamps(args) => stamps(&args)?,
         Command::Tilesheet(args) => tilesheet(&args)?,
+        Command::Tilemap(args) => tilemap(&args)?,
     }
     Ok(())
 }
@@ -551,4 +577,105 @@ fn tilesheet(args: &TilesheetArgs) -> Result<(), String> {
         bank.bpp
     );
     Ok(())
+}
+
+/// Draw a board's playfield tilemap with the cartridge's own art.
+///
+/// THE WHOLE PIXEL PATH IN ONE COMMAND: the chips give the pens, the
+/// PROM says which bank and which palette color a word selects, the
+/// palette turns a pen into a color, and the tilemap says which word
+/// goes where. If this matches a screenshot, every one of those is
+/// right; if it does not, the one that is wrong is usually obvious
+/// from HOW it is wrong.
+fn tilemap(args: &TilemapArgs) -> Result<(), String> {
+    let gfx = tiles::build(&args.roms)?;
+    let dump =
+        std::fs::read_to_string(&args.dump).map_err(|e| format!("{}: {e}", args.dump.display()))?;
+    let bytes = playfield::parse_hexdump(&dump)?;
+
+    let row_bytes = playfield::PAIR_STRIDE as usize;
+    let rows = bytes.len() / row_bytes;
+    if rows == 0 {
+        return Err(format!(
+            "{} bytes is under one ${row_bytes:X} byte row",
+            bytes.len()
+        ));
+    }
+
+    let palette = match &args.palette {
+        Some(path) => {
+            let text =
+                std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
+            let raw = playfield::parse_hexdump(&text)?;
+            let base = parse_num(&args.palette_base)?;
+            let mut pal = vec![0u16; 0x400];
+            for (i, w) in raw.as_chunks::<2>().0.iter().enumerate() {
+                let at = base + i;
+                if at < pal.len() {
+                    pal[at] = u16::from_be_bytes(*w);
+                }
+            }
+            Some(pal)
+        }
+        None => None,
+    };
+
+    let width = (playfield::TILES_PER_ROW * tiles::TILE_W) as u32;
+    let height = (rows * tiles::TILE_H) as u32;
+    let mut pixels = vec![0u8; width as usize * height as usize * 3];
+
+    let mut blanks = 0usize;
+    for r in 0..rows {
+        let row = &bytes[r * row_bytes..(r + 1) * row_bytes];
+        for (c, &word) in playfield::row_tiles(row)?.iter().enumerate() {
+            let sel = gfx.select(word, args.tile_bank);
+            let Some(bank) = gfx.banks.get(sel.bank) else {
+                blanks += 1;
+                continue;
+            };
+            for y in 0..tiles::TILE_H {
+                let line = bank.row(sel.code, y);
+                for x in 0..tiles::TILE_W {
+                    // Bit 15 mirrors the tile, so the source column
+                    // runs backwards without moving the destination.
+                    let pen = line[if sel.hflip { 7 - x } else { x }];
+                    let rgb = match &palette {
+                        Some(pal) => tiles::irgb4444(pal[(sel.pal_base + pen as usize) & 0x3FF]),
+                        None => {
+                            let g = (u32::from(pen) * 255 / 31) as u8;
+                            [g, g, g]
+                        }
+                    };
+                    let px = c * tiles::TILE_W + x;
+                    let py = r * tiles::TILE_H + y;
+                    let at = (py * width as usize + px) * 3;
+                    pixels[at..at + 3].copy_from_slice(&rgb);
+                }
+            }
+        }
+    }
+
+    let out = png::rgb(width, height, &pixels);
+    std::fs::write(&args.out, &out).map_err(|e| format!("{}: {e}", args.out.display()))?;
+    println!(
+        "{}: {width}x{height}, {rows} rows of {} tiles{}",
+        args.out.display(),
+        playfield::TILES_PER_ROW,
+        if blanks > 0 {
+            format!(", {blanks} unmapped")
+        } else {
+            String::new()
+        }
+    );
+    Ok(())
+}
+
+/// A decimal or `0x`/`$` prefixed number.
+fn parse_num(text: &str) -> Result<usize, String> {
+    let t = text.trim();
+    let (digits, radix) = match t.strip_prefix("0x").or_else(|| t.strip_prefix('$')) {
+        Some(d) => (d, 16),
+        None => (t, 10),
+    };
+    usize::from_str_radix(digits, radix).map_err(|e| format!("{text:?}: {e}"))
 }

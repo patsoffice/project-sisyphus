@@ -104,3 +104,55 @@ pub fn pack(values: &[u16]) -> Result<Vec<u8>, String> {
     }
     Ok(out)
 }
+
+/// Bytes out of a phosphor hexdump.
+///
+/// Reading a board's RAM means pasting what the debugger printed, so
+/// the parser takes that format directly rather than asking anyone to
+/// strip it: `$A00400  26 89 ... |&..h|`. The address column is
+/// dropped and so is the ASCII gutter, which is the part that matters:
+/// the gutter is full of characters that look like hex.
+pub fn parse_hexdump(text: &str) -> Result<Vec<u8>, String> {
+    let mut out = Vec::new();
+    for (n, line) in text.lines().enumerate() {
+        let body = line.split('|').next().unwrap_or("").trim();
+        if body.is_empty() {
+            continue;
+        }
+        let mut tokens = body.split_whitespace();
+        // The address, which may or may not carry a $.
+        let head = tokens.next().unwrap_or("");
+        if !head.starts_with('$') && u32::from_str_radix(head, 16).is_err() {
+            return Err(format!("line {}: {head:?} is not an address", n + 1));
+        }
+        for tok in tokens {
+            out.push(
+                u8::from_str_radix(tok, 16).map_err(|e| format!("line {}: {tok:?}: {e}", n + 1))?,
+            );
+        }
+    }
+    Ok(out)
+}
+
+/// The hardware tilemap words in one `$80` row of playfield RAM.
+///
+/// 36 words at `+$06`. The bytes on either side are the packed terrain
+/// and a zero word, NOT tiles: handing the whole row to a renderer
+/// draws the terrain store as if it were art, which comes out as
+/// plausible looking noise down both edges.
+pub const TILES_AT: usize = 0x06;
+pub const TILES_PER_ROW: usize = 36;
+
+/// Read one row's tilemap words.
+pub fn row_tiles(row: &[u8]) -> Result<Vec<u16>, String> {
+    let end = TILES_AT + TILES_PER_ROW * 2;
+    if row.len() < end {
+        return Err(format!("a row is {} bytes, needs {end}", row.len()));
+    }
+    Ok(row[TILES_AT..end]
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|w| u16::from_be_bytes(*w))
+        .collect())
+}

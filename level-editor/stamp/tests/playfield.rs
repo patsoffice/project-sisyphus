@@ -122,3 +122,48 @@ fn the_row_table_jumps_bands_at_pair_sixty_three() {
     assert_eq!(playfield::block_addr(64), 0x00A0_2436);
     assert_eq!(playfield::block_addr(79), 0x00A0_2400 + 16 * 0x36);
 }
+
+#[test]
+fn a_hexdump_keeps_its_bytes_and_drops_its_gutter() {
+    // THE ASCII GUTTER IS FULL OF HEX-LOOKING CHARACTERS, which is the
+    // whole reason this is parsed rather than split on whitespace:
+    // `|&..h...b.D.E.F.c|` has `D`, `E`, `F` and `c` sitting in it. A
+    // parser that took every token would swallow them and shift every
+    // byte after the first line.
+    let text = "\
+$A00400  26 89 A2 68 00 00 00 62  00 44 00 45 00 46 00 63  |&..h...b.D.E.F.c|
+$A00410  00 64 00 65 00 66 00 67  00 68 00 69 00 6A 00 62  |.d.e.f.g.h.i.j.b|
+";
+    let bytes = playfield::parse_hexdump(text).expect("parse");
+    assert_eq!(bytes.len(), 32, "the gutter leaked into the bytes");
+    assert_eq!(&bytes[..4], &[0x26, 0x89, 0xA2, 0x68]);
+    assert_eq!(bytes[16], 0x00);
+    assert_eq!(bytes[17], 0x64);
+}
+
+#[test]
+fn a_row_yields_its_tilemap_words_and_not_its_terrain() {
+    // The row's first six bytes are packed terrain and a zero word.
+    // Reading from +$00 would hand a renderer `$2689` as a tile, which
+    // resolves through the PROM and draws something, so the mistake
+    // shows up as plausible noise down the left edge rather than as a
+    // failure.
+    let mut row = vec![0u8; playfield::PAIR_STRIDE as usize];
+    row[0..4].copy_from_slice(&[0x26, 0x89, 0xA2, 0x68]);
+    row[playfield::TILES_AT] = 0x00;
+    row[playfield::TILES_AT + 1] = 0x62;
+    row[playfield::TILES_AT + 2] = 0x00;
+    row[playfield::TILES_AT + 3] = 0x44;
+
+    let words = playfield::row_tiles(&row).expect("tiles");
+    assert_eq!(words.len(), playfield::TILES_PER_ROW);
+    assert_eq!(words[0], 0x0062, "the first tile is at +$06, not +$00");
+    assert_eq!(words[1], 0x0044);
+
+    // And the 36 words stop before the packed block at +$4E.
+    assert_eq!(
+        playfield::TILES_AT + playfield::TILES_PER_ROW * 2,
+        0x4E,
+        "the tiles must end exactly where the packed block begins"
+    );
+}
