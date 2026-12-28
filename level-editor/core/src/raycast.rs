@@ -216,9 +216,14 @@ pub fn render(level: &Level, opts: &Options) -> Image {
     // Frame the geometry in the camera's own basis. A world bounding
     // box badly overestimates what an orthographic camera must fit for
     // a long diagonal field, which is the shape a level is.
+    //
+    // THE TERRAIN FRAMES THE PICTURE, NOT THE SKIRT. The walls now run
+    // off the bottom deliberately, so fitting them too would shrink
+    // the course to whatever fraction of the image the terrain is and
+    // defeat the thing they were lengthened for.
     let mut lo = (f64::MAX, f64::MAX);
     let mut hi = (f64::MIN, f64::MIN);
-    for t in &tris {
+    for t in tris.iter().filter(|t| t.face == Face::Top) {
         for p in [t.a, t.a.add(t.ab), t.a.add(t.ac)] {
             let u = p.dot(cam.right);
             let v = p.dot(cam.up);
@@ -592,7 +597,32 @@ fn build(level: &Level, opts: &Options) -> Vec<Tri> {
     }
 
     // The skirt: a wall under every edge only one polygon names.
-    let base = lowest - opts.skirt;
+    //
+    // IT RUNS OFF THE BOTTOM OF THE PICTURE, as the arcade's does.
+    // Atari never ends a wall in mid air: a platform's side descends
+    // past the edge of the screen, which is why the reference panel is
+    // 92 per cent course by area. Dropping a fixed distance instead
+    // left every platform floating over background, and it is most of
+    // what the parity diff still disagreed about: the bottom eighth of
+    // race 1 scored 0.599 where every other band scored 0.986.
+    //
+    // The drop is the surface's own world extent plus the margin,
+    // which is certainly enough to leave a frame fitted to that
+    // surface however the camera is angled, and costs two triangles an
+    // edge whatever its value.
+    let reach = {
+        let (mut lo, mut hi) = ([f64::MAX; 3], [f64::MIN; 3]);
+        for poly in &faces {
+            for (_, p) in poly {
+                for (i, c) in [p.x, p.y, p.z].into_iter().enumerate() {
+                    lo[i] = lo[i].min(c);
+                    hi[i] = hi[i].max(c);
+                }
+            }
+        }
+        (0..3).map(|i| (hi[i] - lo[i]).max(0.0)).sum::<f64>()
+    };
+    let base = lowest - reach - opts.skirt;
     for poly in &faces {
         for i in 0..poly.len() {
             let (ka, a) = poly[i];

@@ -113,19 +113,30 @@ fn a_taller_level_is_not_clipped_by_the_framing() {
         .unwrap();
     let img = raycast::render(&level, &small());
     let background = img.pixels[0..3].to_vec();
-
-    // Nothing drawn in the outermost ring, so the geometry fits.
     let w = 120usize;
-    let edge: Vec<&[u8]> = (0..w)
-        .map(|x| &img.pixels[x * 3..x * 3 + 3])
-        .chain((0..w).map(|x| {
-            let at = (89 * w + x) * 3;
-            &img.pixels[at..at + 3]
-        }))
-        .collect();
+    let row = |y: usize| -> Vec<&[u8]> {
+        (0..w)
+            .map(|x| &img.pixels[(y * w + x) * 3..][..3])
+            .collect()
+    };
+
+    // THE TERRAIN FITS, so the top row is clear. This is the framing
+    // check: a camera that fits a world bounding box instead of its
+    // own basis cuts the ends off a long diagonal field.
     assert!(
-        edge.iter().all(|p| *p == background.as_slice()),
-        "geometry touches the top or bottom edge"
+        row(0).iter().all(|p| *p == background.as_slice()),
+        "terrain is clipped at the top edge"
+    );
+
+    // AND THE SKIRT DOES NOT, so the bottom row is not. Atari never
+    // ends a wall in mid air: a platform's side descends past the
+    // edge of the screen, which is why the reference panel is 92 per
+    // cent course by area. The corners stay background, since nothing
+    // of the course is above them, so this asks only that some wall
+    // reaches the edge.
+    assert!(
+        row(89).iter().any(|p| *p != background.as_slice()),
+        "the skirt stops short of the bottom edge instead of running off it"
     );
 }
 
