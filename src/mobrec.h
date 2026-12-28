@@ -414,6 +414,43 @@ SIS_CT_ASSERT(offsetof(struct sis_marble_rec, bound_lo) == 0x76);
 SIS_CT_ASSERT(offsetof(struct sis_marble_rec, bound_hi) == 0x78);
 SIS_MOB_HEAD_AGREES(sis_marble_rec);
 
+/* THE DRAW REQUEST'S RECORD, two longs, which $13456 and $13FB6 both
+ * reach with `movea.l` off one of the three draw globals. $13334 posts
+ * one from a drive record's +$3E, $1344C consumes it and $13FB0 reads
+ * the frame last drawn, so the same two longs are what sis_draw_frame
+ * and sis_drawn_frame point AT. project-sisyphus-vmdr wants this type
+ * before those three cells can become declared C variables.
+ *
+ * `block` IS THE STRIP, AND ITS HEADER IS TWO BYTES, not two words:
+ * $13490 reads the width with `move.b (A2),D3b` and the span with
+ * `move.b (A5),D4b` where A5 is A2 + 1, then `addq.l #2,A2` puts the
+ * image words at +$02. Reading the pair as one word sees $0221 where
+ * the ROM sees 2 and $21, which is the divergence
+ * project-sisyphus-y30z was opened for.
+ *
+ * `tail` IS AN INDEX, A COUNT, THEN THE WORDS, copied into sis_rlinks
+ * at the index once the strip is painted: $13620 takes the index word
+ * and doubles it, $13630 takes the count, and $13636 copies with
+ * `move.w (A2)+,(A4)+`. A null tail means no copy, not an empty one -
+ * $1361A tests the long before reading either header word.
+ *
+ * Byte pairs rather than `sis_ptr` because this struct carries no
+ * scalar_storage_order, the same reason struct sis_level_header
+ * spells all of its pointers out.
+ *
+ * NOT `struct sis_frame`, WHICH IS TAKEN: project-sisyphus-vmdr asks
+ * for that name, but mobrec.h:59 already spends it on the ANIMATION
+ * frame, the record with the position bases and the part list that
+ * $1A8D2 walks. Two unrelated things both called a frame is what the
+ * ROM's own naming leaves behind; `drawreq` says which one this is. */
+struct sis_drawreq {
+    uint8_t block[4];       /* +$00 -> width byte, span byte, words */
+    uint8_t tail[4];        /* +$04 -> index word, count word, words */
+};
+
+SIS_CT_ASSERT(offsetof(struct sis_drawreq, tail) == 0x04);
+SIS_CT_ASSERT(sizeof(struct sis_drawreq) == 0x08);
+
 /* Types $03, $05, $06, $0A, $0B, $0C and $0D: the drive records,
  * $400A9C on a $56 stride, twenty-five of them. SEVEN KINDS SHARE ONE
  * ARRAY, which is why the kind byte and not the array decides the box:
@@ -491,10 +528,18 @@ struct sis_drive_rec {
     uint8_t loop_n;          /* +$24 */
     uint8_t loop2_n;         /* +$25 */
     /* +$26 AND +$28, WRITTEN ONLY BY THE draw_as 1 ARM of opcode 0:
-     * $1296C and $12978 take two words from the script into them, and
-     * what reads them is not established here. */
-    int16_t unk_26 SIS_BE;   /* +$26 */
-    int16_t unk_28 SIS_BE;   /* +$28 */
+     * $1296C and $12978 take two words from the script into them.
+     *
+     * $1344C READS BOTH, which this entry used to say was "not
+     * established here". They are the placement of the strip that the
+     * draw request paints: $134F6 takes +$26 as a word, doubles it and
+     * adds it to $A00000, so it is a COLUMN in playfield words, and
+     * $134B4 subtracts +$28 from the shifted scroll delta before the
+     * row window is clamped, so it is a ROW OFFSET that slides the
+     * strip against the scroll. Both are signed and both are read at
+     * word width. */
+    int16_t draw_col SIS_BE;   /* +$26 */
+    int16_t draw_rowoff SIS_BE; /* +$28 */
     sis_ptr loop_at SIS_BE;  /* +$2A  opcode 4's top */
     sis_ptr loop2_at SIS_BE; /* +$2E  opcode 6's top */
     /* WHERE A CALL RETURNS TO, and opcode $11 parks a RETRY here rather
@@ -583,7 +628,7 @@ SIS_CT_ASSERT(offsetof(struct sis_drive_rec, move_tick) == 0x20);
 SIS_CT_ASSERT(offsetof(struct sis_drive_rec, anim_rate) == 0x23);
 SIS_CT_ASSERT(offsetof(struct sis_drive_rec, loop_n) == 0x24);
 SIS_CT_ASSERT(offsetof(struct sis_drive_rec, loop2_n) == 0x25);
-SIS_CT_ASSERT(offsetof(struct sis_drive_rec, unk_26) == 0x26);
+SIS_CT_ASSERT(offsetof(struct sis_drive_rec, draw_col) == 0x26);
 SIS_CT_ASSERT(offsetof(struct sis_drive_rec, loop_at) == 0x2A);
 SIS_CT_ASSERT(offsetof(struct sis_drive_rec, loop2_at) == 0x2E);
 SIS_CT_ASSERT(offsetof(struct sis_drive_rec, script_ret) == 0x32);

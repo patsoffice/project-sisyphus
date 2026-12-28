@@ -4249,6 +4249,39 @@ fn routines(AT, LEN) {
         "answer": false
     },
     #{
+        // $1344C is the pending-draw commit: it paints a strip into
+        // the tile layer, copies the word run behind it into
+        // sis_rlinks, publishes sis_drawn_frame and clears the head.
+        //
+        // COST ONLY, AND abtest IS OFF ON A MEASUREMENT. Over the
+        // first 1170 frames of attract sis_upload is entered 400 times
+        // and the request is live on EXACTLY ONE of them, gate 1 with
+        // flavor $11. An A/B of the state would therefore agree that a
+        // null stayed null 399 times out of 400 and would keep
+        // agreeing if both painting arms were deleted outright - the
+        // shape AGENTS.md calls a check that cannot fail. The cost is
+        // a different question and a fair one: the null path is the
+        // hot path at 400 calls, and this gate measures it.
+        //
+        // WHAT PINS THE BEHAVIOR INSTEAD is diff_1344c.rhai, which
+        // stages a request rather than waiting for one. It is
+        // teeth-tested: reading the two-byte header as a word reddens
+        // its first vector at once.
+        //
+        // WATCH AND NOT PORT, for the reason $283C2 above gives. The
+        // single xref is $10564, inside $10504, which is ours, so our
+        // C calls sis_upload directly and the patched entry is never
+        // executed.
+        "name": "1344C",
+        "control": 0x1344C,
+        "watch": "sis_upload",
+        "nargs": 0,
+        "inputs": [],
+        "outputs": [],
+        "abtest": false,
+        "answer": false
+    },
+    #{
         // $15A12 plants the steel marbles this level calls for and
         // then sweeps away the one the marble has left behind. Two
         // byte arguments, a class pair the caller derives from the

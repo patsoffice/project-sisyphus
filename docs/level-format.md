@@ -390,12 +390,28 @@ read so far gives a header its own length field.
 It begins exactly where the six-long directory ends, `$2BE00 + 6*4`,
 and runs to the first header. What can be said about it:
 
-**No instruction in the ROM names any address in it.** Checked at
-`$2BE18`, `$2BE40`, `$2BEC0` and the directory base itself - the
-latter has exactly two readers, `$1A260` and `$16EE6`, and both
-compute `$2BE00 + level*4` with the level word, so neither reaches
-past `$2BE17`. Either the region is dead, or it is reached through a
-pointer no scan can attribute to it.
+**It is the pen table for `$1344C`'s `$19` upload path.** `$1358C`
+reads a byte from the level header's `+$2A` stream and `$1358E` adds
+it to `$2BE18` with `addi.l #$2be18,D1`, handing the sum to `$1A668`
+as its pen argument. So the stream's bytes are indices into this
+region and this region is what they index. See `sis_tile_pens` in
+`tools/memmap.py`.
+
+This entry used to read "**No instruction in the ROM names any
+address in it**", checked at `$2BE18`, `$2BE40` and `$2BEC0`, and
+concluded the region was either dead or reached through a pointer no
+scan could attribute. The conclusion was wrong and the check was the
+reason: **Ghidra does not report an xref for an address used as an
+immediate operand.** `$1353E`'s `movea.l ($0002be14).l,A0` shows two
+xrefs; `$1358E`'s `addi.l #$2be18,D1`, eighty bytes later in the same
+function, shows none. A scan that trusts the xref list cannot see the
+second one, so "nothing names it" meant "nothing dereferences it",
+which is a different claim.
+
+The directory base itself does have exactly two readers, `$1A260` and
+`$16EE6`, both computing `$2BE00 + level*4`, so neither reaches past
+`$2BE17` - that part held up. `$1353E` is a third reader and takes
+the last entry as a literal rather than by index.
 
 **Its shape is uniform but its unit is not settled.** Every second
 byte is `$00`, `$10`, `$20` or `$30` - low nibble always zero - and

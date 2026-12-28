@@ -475,8 +475,8 @@ int main(void)
         r = stage();
         RUN(r, 0, 0, 0, 0, 0x0001, 0x0000,
             0x1234, 0x5678, 0x0001, 0x2345);
-        assert(r->unk_26 == 0x1234);
-        assert(r->unk_28 == 0x5678);
+        assert(r->draw_col == 0x1234);
+        assert(r->draw_rowoff == 0x5678);
         assert(r->anim_a == 0x12345u);
         assert(r->anim == 0x12345u);
         assert(n_13334 == 1);

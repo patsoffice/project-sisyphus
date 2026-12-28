@@ -32,6 +32,7 @@
 #include "countdown.h"
 #include "display_list.h"
 #include "display_mob.h"
+#include "upload.h"
 #include "drive.h"
 #include "input.h"
 #include "membus.h"
@@ -185,7 +186,7 @@ void sis_border_draw(void) { tr('a'); n_283c2++; }
 void sis_records_free(void) { tr('f'); }
 void sis_rlink_seed(void) { tr('l'); n_seed++; }
 void sis_drive_tick(void) { tr('t'); }
-void sis_rom_1344c(void) { tr('c'); }
+void sis_upload(void) { tr('c'); }
 void sis_rom_16f6c(void) { tr('b'); }
 /* MODE 6 IS GONE BY THE TIME THE ROUTINE RETURNS, because $10F42's
  * tail clears +$1A on every slot it finds alive. $259B4 at $10EEA is

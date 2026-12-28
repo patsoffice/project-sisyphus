@@ -59,6 +59,7 @@
 #include "display_mob.h"
 #include "display_alpha.h"
 #include "display_tiles.h"
+#include "upload.h"
 #include "text.h"
 #include "orient.h"
 #include "screenpos.h"
@@ -234,6 +235,7 @@ void rom3_285b0(struct sis_player_rec *rec, int32_t award);
 void rom3_28624(void);
 void rom3_283c2(void);
 void rom3_286ee(const struct sis_timer *t, int32_t slot);
+void rom3_1344c(void);
 int32_t rom3_175c8(struct sis_player_rec *rec);
 void rom3_19a40(void);
 void rom3_19e42(struct sis_bird_rec *rec);
@@ -348,6 +350,13 @@ __attribute__((section(".rom3_shim"))) void
 rom3_286ee(const struct sis_timer *t, int32_t slot)
 {
     sis_timer_show(t, slot);
+}
+
+/* $1344C. */
+__attribute__((section(".rom3_shim"))) void
+rom3_1344c(void)
+{
+    sis_upload();
 }
 
 /* $28E3C, $28F28 and $28F62: the number printer and the two routines

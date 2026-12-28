@@ -67,7 +67,13 @@ typedef uint8_t sis_level_dir[6][4];
 /* The header a directory entry points at. */
 struct sis_level_header {
     uint8_t keytab_ptr[4];  /* +$00 -> a long -> the tile-class table  */
-    uint8_t res_04[4];      /* +$04..$07 */
+    /* +$04, THE TILE-INDEX SOURCE for the $19 upload path, walked a
+     * WORD at a time, one per painted row: $13552 adds this long to
+     * the doubled index and $13596 then reads `move.w (A2)+,D1w` from
+     * it. It was res_04 until $1344C was read. Only level 6's header
+     * is ever used for it, because $1353E fetches the directory's
+     * last long as an instruction literal rather than by index. */
+    uint8_t tilesrc_ptr[4]; /* +$04 -> a word per row, the tile index */
     /* +$08, THE RUN BITS, one per strip record per band, sixteen to a
      * word. $1A462 reads this pointer ONCE, before the band loop, and
      * the stream then runs on across bands: every band consumes its
@@ -152,8 +158,12 @@ struct sis_level_header {
      * other field here is one: the struct carries no
      * scalar_storage_order. */
     uint8_t classtab_ptr[4];/* +$26 */
-    uint8_t res_2A[4];      /* +$2A..$2D  a pointer $16F76 walks a byte
-                             * at a time, one per painted column */
+    /* +$2A, THE PEN SOURCE, walked a BYTE at a time: $16F76 takes one
+     * per painted column, and $1344C's $19 path one per painted row,
+     * from this base plus $4E plus the row. $1358C reads the byte and
+     * $1358E adds it to $2BE18, the pen table just past the level
+     * directory, so the byte is an INDEX and not a pen. */
+    uint8_t pensrc_ptr[4];  /* +$2A -> a byte per row or column */
     /* +$2E, THE PER-COLUMN ROW BITS, and a field rather than `+ 0x2e`
      * because $266EE reaches it off this same base: `movea.l
      * ($400474),A0` then `lea ($2e,A0),A0` then `adda.w D1w,A0` with
@@ -183,6 +193,8 @@ SIS_CT_ASSERT(offsetof(struct sis_level_header, rows) == 0x18);
  * nothing else asserts and the struct's size still agrees. */
 SIS_CT_ASSERT(offsetof(struct sis_level_header, extra) == 0x12);
 SIS_CT_ASSERT(offsetof(struct sis_level_header, classtab_ptr) == 0x26);
+SIS_CT_ASSERT(offsetof(struct sis_level_header, tilesrc_ptr) == 0x04);
+SIS_CT_ASSERT(offsetof(struct sis_level_header, pensrc_ptr) == 0x2A);
 SIS_CT_ASSERT(offsetof(struct sis_level_header, colbits) == 0x2E);
 
 /* THE 8-BYTE STRIP RECORD the header's +$1C points at, one per painter

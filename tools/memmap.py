@@ -392,6 +392,48 @@ CELLS = [
         "instruction literal.",
     ),
     (
+        "sis_tile_pens",
+        0x2BE18,
+        202,
+        ROM,
+        "THE PEN TABLE FOR THE $19 UPLOAD PATH, and the answer to the "
+        "202 bytes docs/level-format.md could say nothing about. "
+        "$1358C reads a byte from the level header's +$2A stream and "
+        "$1358E adds it to this base with `addi.l #$2BE18,D1`, so the "
+        "stream's bytes are INDICES into here and this is what they "
+        "index. The result is handed to $1A668 as its third argument.\n"
+        "THE LENGTH IS THE GAP AND IT IS EXACT: the directory above "
+        "ends at $2BE17 and sis_level_dir's own note settles that the "
+        "sixth long is the last, while the first header begins at "
+        "$2BEE2, which that same note reads off the ROM. $2BEE2 minus "
+        "$2BE18 is 202.\n"
+        "GHIDRA REPORTS NO XREFS TO IT, which is why the doc said no "
+        "instruction named it. An address used as an `addi.l` "
+        "immediate is not an xref to the tool: $1353E's "
+        "`movea.l ($2BE14),A0` eighty bytes earlier shows two, and "
+        "$1358E shows none.",
+    ),
+    (
+        "sis_tile_bits",
+        0x800E4,
+        2,
+        HARD,
+        "THE TILE BITMAPS the $19 upload path decodes, INSIDE THE "
+        "SLAPSTIC WINDOW: $13596 reads a word from the level header's "
+        "+$04 stream and $1359A adds it to this base, handing the sum "
+        "to $1A668 as its second argument.\n"
+        "A BASE AND NOT A RUN, the same shape as sis_slap_window "
+        "above, because the extent cannot be measured from here: "
+        "$080000-$087FFF is four banks the Slapstic gates and it reads "
+        "$FFFF throughout in the emulator, so neither end can be read "
+        "off. The index is a SIGNED word, so the run reaches both ways "
+        "from this address and a length would be a guess in two "
+        "directions at once.\n"
+        "THIS IS WHY diff_1344c.rhai PINS ONLY THE RAW PATH. The $19 "
+        "path's source is open bus on the board, so a differential "
+        "cannot stage it; the host test covers the arithmetic.",
+    ),
+    (
         "sis_spawndir",
         0x1DEC0,
         24,
@@ -6047,6 +6089,14 @@ NO_ROW = {
     "sis_mob_head above, an overlay rather than an embedding, but for a "
     "different reason: that one has no array anywhere, this one has an array "
     "whose extent is a byte in RAM",
+    "sis_drawreq": "REACHED ONLY THROUGH A POINTER, so there is no address "
+    "to bind: $13334 posts one from a drive record's +$3E and $1344C reads it "
+    "back out of sis_draw_frame with `movea.l`. The record itself lives "
+    "wherever the script that queued it put it, which differs per request and "
+    "per level, and nothing walks an array of them. The two offsetof asserts "
+    "in mobrec.h are what pin the layout, and diff_1344c.rhai stages one at "
+    "an address of its own choosing - which is the point: any address works, "
+    "so no cell can claim it",
     "sis_script_stream": "MIGRATED: the whole $1D40C..$1DEC0 script region is "
     "one C object, emitted by tools/scriptgen.py and checked byte for byte "
     "by `make check-scriptdata`. Its three internal jumps are real pointers "

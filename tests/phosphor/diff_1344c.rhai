@@ -22,8 +22,12 @@
 // The row offset is 16-bit. $134B2 moves the shifted scroll
 // delta into D6w and the rest of the arithmetic is word wide.
 //
-// Scope: the entry opens and closes with the Slapstic bank calls
-// $2FFB8 and $2FF40, which touch $080000-$087FFF. That window
+// Scope: the entry opens and closes with the SAME bank call, $2FFB8,
+// off two different cells - sis_access_fixed_arg at $13466 and
+// sis_access_idx_arg at $1364E. This header used to name $2FF40 as
+// the second; the disassembly has `jsr $0002ffb8.l` at both sites and
+// $2FF40 appears nowhere in the routine. Those calls touch
+// $080000-$087FFF. That window
 // reads $FFFF throughout in this machine, and
 // docs/hw-seam-audits.md forbids any ported module from reading
 // it, so the raw path (which copies from the request's own data
@@ -163,6 +167,12 @@ fn check(m, label, width, span, col, rowoff, scroll, lvlscroll, page) {
     }
     print(label + " ok: " + rows + " rows of " + width + " from " + first);
 }
+
+// OPEN THE PATCHED SET EXPLICITLY. $1344C is substituted now, and the
+// set --machine loads is Atari's own, so without this line every
+// vector below plants into the ROM and reports a port check it never
+// made. tools/audit.py keeps it true from here on.
+let m = open_lenient("marblemadness", "build/romset-mod");
 
 h::arm_trap(m);
 

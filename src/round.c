@@ -36,6 +36,7 @@
 #include "cpuops.h"   /* asl_l and divs_w */
 #include "display_list.h" /* sis_display_build, $26F3E */
 #include "display_mob.h"  /* sis_mob_pageflip, $26E14 */
+#include "upload.h"   /* sis_upload, $1344C */
 #include "drive.h"    /* sis_drive_tick, $12FD0 */
 #include "input.h"    /* struct sis_dbnc, for the edge byte */
 #include "membus.h"
@@ -46,7 +47,7 @@
 #include "recmap.h"
 #include "rlink.h"    /* sis_rlink_seed, $11AC2 */
 #include "rng.h"      /* sis_rand, $13A98 */
-#include "romcall.h"  /* the three callees still Atari's */
+#include "romcall.h"  /* $16E8E, the one callee still Atari's */
 #include "score.h"    /* sis_score_upload and sis_glyph_print */
 #include "scroll.h"   /* sis_scroll_cross, $144E4 */
 #include "setup.h"    /* sis_records_free and sis_setup */
@@ -171,7 +172,7 @@ void sis_round_start(void)
     sis_drive_tick();
     sis_frame_latch = 1;
     sis_frame_wait();
-    sis_rom_1344c();
+    sis_upload();
 
     /* $1061A. The attract demo starts the camera 240 rows above the
      * course and scrolls down into it; a real game does not. The pair

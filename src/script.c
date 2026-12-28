@@ -139,8 +139,8 @@ void sis_script_run(struct sis_drive_rec *rec)
                  * OPERANDS and publishes at once. It does NOT go into
                  * the motion list, which is the whole of what draw_as
                  * selects. */
-                rec->unk_26 = (int16_t)sis_script_word(rec);
-                rec->unk_28 = (int16_t)sis_script_word(rec);
+                rec->draw_col = (int16_t)sis_script_word(rec);
+                rec->draw_rowoff = (int16_t)sis_script_word(rec);
                 rec->anim_a = sis_script_long(rec);
                 rec->anim = rec->anim_a;
                 sis_drive_project(rec);
