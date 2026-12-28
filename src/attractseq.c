@@ -25,6 +25,7 @@
 #include "recmap.h"
 #include "rng.h"
 #include "romcall.h"
+#include "round.h"   /* sis_round_start, the $10504 driver */
 #include "score.h"
 #include "setup.h"
 #include "sndcue.h"
@@ -194,7 +195,7 @@ void sis_attract_step(void)
         sis_level_enter();
 
         if (at_s16(SIS_MASTER_ADDR) == 1) {
-            sis_rom_10504();
+            sis_round_start();
         }
         break;
     }

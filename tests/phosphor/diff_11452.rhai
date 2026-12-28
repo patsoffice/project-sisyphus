@@ -101,6 +101,10 @@ let SYM_LEVEL = m.address(0, "sis_level_enter");
 // entry, which is what made this script time out at frame 5 the
 // first run after it landed.
 let SYM_LVLPAL = m.address(0, "sis_lvlpal_load");
+// AND $10504 IS OURS NOW, the same story one routine later:
+// our $11452 calls sis_round_start as a C function, so the
+// break below has to name the port and not the ROM entry.
+let SYM_ROUND = m.address(0, "sis_round_start");
 
 const STK = 0x401280;
 
@@ -376,7 +380,7 @@ through1(m, SYM_SOUND, 1, "11452 state0 sound");
 through(m, SYM_BLANK, "11452 state0 clear-down");
 through(m, SYM_START, "11452 state0 slot reset");
 through(m, SYM_LEVEL, "11452 state0 level setup");
-through(m, 0x10504, "11452 state0 round prep");
+through(m, SYM_ROUND, "11452 state0 round prep");
 tail(m, "11452 state0");
 want(m.read(0, COUNT), 7, "11452 state 0 bumps the pass count");
 want(m.read(0, E2), 0, "11452 state 0 clears 4003E2");

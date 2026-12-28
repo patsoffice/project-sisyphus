@@ -4016,7 +4016,12 @@ fn routines(AT, LEN) {
         "name": "12FD0",
         "control": 0x12FD0,
         // IT WOKE UP STALE, naming the port that left with the others.
-        "port": "sis_drive_tick",
+        //
+        // AND THEN THE SHIM STOPPED BEING ENTERED. $12FD0 has exactly
+        // two callers, $10504 and $10FCE, and both are ports now, so
+        // rom3_12fd0 is reached by nothing and `port` timed out. The
+        // key has to be `watch`, which breaks at our own symbol.
+        "watch": "sis_drive_tick",
         "nargs": 0,
         "inputs": [[AT.sis_level, 2]],
         "outputs": [],
@@ -4081,7 +4086,10 @@ fn routines(AT, LEN) {
         // with no note behind them.
         "name": "28624",
         "control": 0x28624,
-        "port": "sis_score_upload",
+        // SAME TWO CALLERS AS $12FD0 AND THE SAME COLLAPSE: $106E2 is
+        // in $10504 and $11016 in $10FCE, both ports, so the shim is
+        // entered by nothing and this must watch our symbol.
+        "watch": "sis_score_upload",
         "nargs": 0,
         "inputs": [[AT.sis_score_request, 1], [AT.sis_nslots, 2]],
         "outputs": [],
@@ -4385,7 +4393,14 @@ fn routines(AT, LEN) {
         // $14500's shift and $144FE's origin subtraction.
         "name": "144E4",
         "control": 0x144E4,
-        "port": "sis_scroll_cross",
+        // AND NOW IT HAS LOST ITS OWN SHIM THE SAME WAY, one level
+        // up: $10504 is a port, and our sis_round_start calls
+        // sis_scroll_cross directly at both $105DC and $105F8. The
+        // third caller, $14460 in $13EE6, is still Atari's and does
+        // enter rom3_144e4, so `watch` is not merely a repair: it is
+        // the only key that covers BOTH paths, since the shim jumps
+        // to this same symbol.
+        "watch": "sis_scroll_cross",
         "nargs": 2,
         "inputs": [[AT.sis_level, 2], [AT.sis_lvlrec, 4]],
         "outputs": [],

@@ -18,6 +18,7 @@
 #include "players.h"
 #include "recmap.h"
 #include "romcall.h"
+#include "round.h"   /* sis_round_start, the $10504 driver */
 #include "score.h"
 #include "setup.h"
 #include "sndcue.h"
@@ -278,7 +279,7 @@ void sis_game_step(void)
         sis_mob_reset();
 
         if ((int16_t)sis_level <= 5) {
-            sis_rom_10504();
+            sis_round_start();
             sis_master = 0;
         } else {
             sis_master = 6;
@@ -321,7 +322,7 @@ void sis_game_step(void)
         sis_level = (uint16_t)(int16_t)(int8_t)at_b(SIS_STARTLEVEL_ADDR);
         sis_game_start();
         sis_level_enter();
-        sis_rom_10504();
+        sis_round_start();
         sis_master = 0;
         break;
 

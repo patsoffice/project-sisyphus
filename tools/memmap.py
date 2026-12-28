@@ -429,6 +429,21 @@ CELLS = [
         "that indexing's reach, not a measured extent.",
     ),
     (
+        "sis_contstr",
+        0x22EB2,
+        20,
+        ROM,
+        "FIVE POINTERS TO THE CONTINUE SCREEN'S LINES, handed to $286B0 "
+        "by address rather than by value: that routine takes the "
+        "ADDRESS OF THE POINTER and reads the string through it, which "
+        "is why $10BB8 pushes $22EB2 and not $23928. The five are 18 "
+        "characters each, space padded and NUL terminated: blank, "
+        '"TO", "CONTINUE RACE", "WITH" and "sec", at $23928, '
+        "$2393C, $23950, $23964 and $23978. "
+        "sis_hiroller is the same kind of cell sixteen bytes below, and "
+        "the four longs between them are reached by neither.",
+    ),
+    (
         "sis_support_rank",
         0x2398C,
         6,
@@ -822,6 +837,38 @@ CELLS = [
         "sis_level is zero based, so the word here is 0 through 5.",
     ),
     (
+        "sis_roundlabel",
+        0x22B16,
+        48,
+        ROM,
+        "FOUR BLIT DESCRIPTORS, TWO PER PLAYER SLOT, which $10504 "
+        "registers at $10690 onward as the round comes up: +$00 and "
+        "+$0C at banks $1C00 and $2000 for slot 0, +$18 and +$24 at "
+        "$1C00 and $2400 for slot 1 and only when sis_nslots is 2. Each "
+        "is a single record with a zero link. The positions are the "
+        "evidence they pair off: columns 3 and $20 with rows 0 and 1, "
+        "which is a label above a figure at each end of the top line. "
+        "Never retired: these stay up for the whole round.",
+    ),
+    (
+        "sis_contbonus",
+        0x22B46,
+        48,
+        ROM,
+        "TWO DESCRIPTOR CHAINS OF TWO RECORDS EACH, one per player "
+        "slot, which $10504 puts up for the per-player bonus countdown "
+        "and retires at $1091A. +$00 chains to +$0C and +$18 chains to "
+        "+$24, each pair sitting at rows 3 and 4 of columns 3 and $17. "
+        "ONE BANK PER SLOT AND NOT ONE PER CHAIN: $107D4 picks $2C00 "
+        "for slot 1 and $107DC picks $2800 for slot 0, and that word "
+        "goes to the register, the digits and the retire alike. "
+        "THE REGISTER AT $10806 PUSHES A THIRD LONG, $5A, AND $2572 "
+        "NEVER READS IT: that routine takes the descriptor at $18(SP) "
+        "and the bank's low word at $1E(SP) and touches nothing above, "
+        "so the port's two-argument call is the same call. "
+        "It ends at $22B76, where sis_bonuspanel's own pair begins.",
+    ),
+    (
         "sis_bonuspanel",
         0x22B82,
         48,
@@ -1027,6 +1074,26 @@ CELLS = [
         "lets a compiler lift the spin's read out of the loop hangs.",
     ),
     (
+        "sis_bios_stamp",
+        0x401F82,
+        16,
+        RAM,
+        "THE PLAYTIME ACCOUNTING BLOCK: a timestamp long and the three "
+        "counters behind it. $43D6 replaces the long at +$0 with "
+        "sis_bios_ticks, takes the difference, and adds it to +$4 when "
+        "bit 0 of the flag byte is set, to +$8 when bit 1 is set and to "
+        "+$C always, then answers +$4. Sixteen bytes is those four "
+        "longs and nothing beyond: $4416 answers +$4 as the FIRST of "
+        "them, which is what says the three are a run. "
+        "THE FLAG BYTE IS NOT IN HERE, and that is the awkward part of "
+        "this block rather than an omission: it is $401F81, which is "
+        "the last byte of sis_bios_hirec, where the high score record's "
+        "unwritten pad sits. The BIOS owns both and overlays them; a "
+        "caller reaches it as SIS_BIOS_HIREC_ADDR + 7. "
+        "NOTHING IN THE CARTRIDGE READS THE COUNTERS, so this is the "
+        "operator's accounting and not game state.",
+    ),
+    (
         "sis_bios_hirec",
         0x401F7A,
         8,
@@ -1039,6 +1106,39 @@ CELLS = [
         "block and leaves it so. One record, overwritten by every call, "
         "which is why $11FF8 reads each entry out before asking for the "
         "next.",
+    ),
+    (
+        "sis_bios_credits",
+        0x401FF4,
+        4,
+        RAM,
+        "THE TWO CREDIT BYTES, AT +$1 AND +$3, and they are one cell "
+        "because neither is at an even address: this file's own rule is "
+        "that a cell carries aligned(2), so $401FF5 and $401FF7 cannot "
+        "each have one and the pair is named from the word below them. "
+        "+$3 ($401FF7) IS SPENT FIRST, one at a time, while $4008's "
+        "request is still positive SIGNED and the byte still non-zero: "
+        "$403E is tst.b then bls, and tst.b clears the carry, so that "
+        "test reduces to a zero test and $80 is spent like any other "
+        "value. +$1 ($401FF5) takes whatever is left, in one "
+        "subtraction narrowed to a byte at $4048, so a request over 255 "
+        "wraps rather than carrying. $3F88 drains +$3 into +$1 instead, "
+        "unsigned, and caps +$1 at 25; $3FF6 charges a whole game "
+        "against +$1 alone. "
+        "+$0 AND +$2 ARE NOT ACCOUNTED FOR. Nothing this tree has read "
+        "touches either, so the span is the two bytes' alignment and "
+        "not a measured record.",
+    ),
+    (
+        "sis_bios_ticks",
+        0x401FF8,
+        4,
+        RAM,
+        "THE RUNNING TICK COUNT $43D6 DIFFERENCES against the timestamp "
+        "in sis_bios_stamp. A long, from $43DE's move.l, and it abuts "
+        "sis_bios_hictl at $401FFC exactly. Nothing in the cartridge "
+        "writes it: the motherboard does, and the cartridge only ever "
+        "sees it through $43D6's subtraction.",
     ),
     (
         "sis_bios_hictl",
@@ -1683,6 +1783,21 @@ CELLS = [
         "UNLIKE THE OTHERS THIS ONE DOES NOT ABUT: board_19baa's pairs "
         "table is at $244F6, $60 further on, so $24496 to $244F5 belongs "
         "to something nothing here reaches.",
+    ),
+    (
+        "sis_roundcol",
+        0x1D362,
+        2,
+        ROM,
+        "A BYTE PER PLAYER SLOT, the column $10504 prints that player's "
+        "round count at: $0D for slot 0 and $21 for slot 1. The twin of "
+        "sis_bonuscol twelve bytes further on, which holds $0E and $21 "
+        "for the bonus figure, and the pair is why neither is folded "
+        "into the other: two columns that nearly agree are two tables. "
+        "TWO XREFS AND BOTH ARE $10504's, at $10828 and $10892, both "
+        "indexing with sis_ram_3a4 on an arm that has already ruled out "
+        "-1, so the reachable subscripts are 0 and 1. The bytes after "
+        "it are sis_chasetab's and are not a continuation.",
     ),
     (
         "sis_bonuscol",
@@ -2842,6 +2957,57 @@ CELLS = [
         "from here too.",
     ),
     (
+        "sis_roundhud",
+        0x1F15E,
+        24,
+        ROM,
+        "SIX BLIT DESCRIPTORS, ONE PER LEVEL, which $10504 registers at "
+        "bank $3000 on its way into the round and retires at $10AA0 on "
+        "the way out. Pointers and not descriptors themselves: $10956 "
+        "reads `(level * 4)(A0)` and pushes what it finds, which is "
+        "$22966 through $229A2 on a twelve-byte stride. Those six are "
+        "single-record descriptors with a zero link, so nothing here "
+        "names them: the pointer table is the whole interface.",
+    ),
+    (
+        "sis_roundbonus",
+        0x1F176,
+        24,
+        ROM,
+        "The second six, registered at bank $3400 in the same breath as "
+        "sis_roundhud and retired beside it at $10AB6. $2296C reads it "
+        "the same way and the targets are $229AE through $229EA, "
+        "adjacent to the first table's. TWO TABLES AND NOT ONE OF "
+        "TWELVE: the banks differ, which is what keeps them apart.",
+    ),
+    (
+        "sis_bonusrow",
+        0x1F1AC,
+        8,
+        ROM,
+        "WHICH DIFFICULTY ROW THE LEVEL BONUS COMES FROM: eight bytes, "
+        "0, 1, 2, 3, 4, 2, 2, 2, indexed by the low three bits of "
+        "sis_ram_3dc at $10992. The repeated 2 in the top half is "
+        "Atari's, not a transcription slip - five rows exist and the "
+        "three settings above 4 all take the middle one.",
+    ),
+    (
+        "sis_bonustab",
+        0x1F1B4,
+        20,
+        ROM,
+        "FIVE POINTERS TO THE BONUS ROWS, picked by sis_bonusrow's "
+        "answer at $1099C and then indexed by the level. What they "
+        "point at is the run from $1F18E, five rows of six bytes, which "
+        "nothing here names because nothing reaches it except through "
+        "these pointers: row 0 is 60, 65, 45, 40, 30, 25 seconds and "
+        "row 4 is 60, 50, 30, 20, 20, 20, so the rows get harsher and "
+        "the first level is 60 seconds in all of them. "
+        "FIVE AND NOT MORE, which sis_bonusrow sets: its largest entry "
+        "is 4, and the longs after this table ($00000100, $00020004) "
+        "are not pointers at all.",
+    ),
+    (
         "sis_startlevel",
         0x1F1C8,
         1,
@@ -3025,6 +3191,22 @@ CELLS = [
         "port to call bios_register. The cartridge does not touch them "
         "itself: the BIOS writes all six and bios_register models that "
         "write for the host.",
+    ),
+    (
+        "sis_roundbanner",
+        0x2291E,
+        72,
+        ROM,
+        "TWO DESCRIPTOR CHAINS OF THREE RECORDS EACH, the level banner "
+        "$10504 raises before the bonus payout and retires once it is "
+        "paid. +$00 is taken below level 2 and +$24 from level 2 up, "
+        "both at bank $3000: $1092C is a `moveq #2` against the level "
+        "word with a `ble`, so the fork is at the level and not at the "
+        "player count. Each chain is rows 8, 9 and $0B of column 8, "
+        "which is three lines of a centered caption. "
+        "THE SIX DESCRIPTORS AFTER IT ARE sis_roundhud's TARGETS and "
+        "are reached only through that pointer table, which is why the "
+        "length stops at $22966 rather than running on.",
     ),
     (
         "sis_faultdesc",
@@ -3467,6 +3649,22 @@ CELLS = [
         "Loaded as a long immediate at $1A7B2.",
     ),
     (
+        "sis_roundcue",
+        0x1EF7A,
+        24,
+        ROM,
+        "SIX LONGS, ONE SOUND CUE PER LEVEL: 8, 10, 12, 14, 20 and 24. "
+        "The round driver's own cue table, read at $1073C with the level "
+        "known to be zero and at $10F16 with `level * 4` on the arm "
+        "where it is not, so the two sites together reach entries 0 to "
+        "5 and no more. TWO XREFS, both $10504's. "
+        "IT TILES EXACTLY AGAINST sis_levelcue, which begins at $1EF92: "
+        "six longs from $1EF7A end there to the byte, and that is what "
+        "sets the length rather than a reader's bound alone. The two "
+        "tables are a pair, and the values say so - this one is even "
+        "throughout where sis_levelcue's first three are one higher.",
+    ),
+    (
         "sis_levelcue",
         0x1EF92,
         40,
@@ -3799,6 +3997,36 @@ CELLS = [
         "not a string: it is the heading $11FF8 shows while the high "
         "score table still holds Atari's own defaults, whose initials "
         "are the development team's.",
+    ),
+    (
+        "sis_contframe",
+        0x22DF2,
+        36,
+        ROM,
+        "THE CONTINUE RACE FRAME: three chained records at rows $18, "
+        "$19 and $1A of column 6, registered at $10B48 at bank $3400 "
+        "and never retired by name - $10E92 retires the heading "
+        "instead, and this one goes with the screen. One chain and not "
+        "two, so both players see the same box.",
+    ),
+    (
+        "sis_contmsg",
+        0x22E16,
+        120,
+        ROM,
+        "TEN BLIT DESCRIPTORS, FIVE PER PLAYER SLOT, which $10504's "
+        "continue screen swaps between as the offer is accepted, "
+        "refused or run down. Column 6 is slot 0 and column $12 is "
+        "slot 1, which is what pairs them off, and the pairing is NOT "
+        "a clean two-dimensional table: the heading pair at row $0C is "
+        "stored slot 1 first (+$30 then +$3C) where the four row-$0E "
+        "pairs are stored slot 0 first. The port reaches all ten by "
+        "constant offset for that reason rather than indexing. "
+        "+$00/+$0C is the standing line, +$18/+$24 the line shown with "
+        "one unit left, +$30/+$3C the heading, +$48/+$54 the line the "
+        "80-frame tick swaps in and +$60/+$6C the line shown when more "
+        "than one unit is short. It ends at $22E8E, where a five-long "
+        "pointer table begins that nothing here reads.",
     ),
     (
         "sis_hiroller",

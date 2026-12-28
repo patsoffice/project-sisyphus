@@ -34,12 +34,19 @@
 // h::plant_live boots first and leaves interrupts on, which releases
 // the $28DEA spin and lets the real handler pet the watchdog;
 // measured, $10504 then runs its full seven frames and reaches
-// $1079C, the target this file could not get to. What stops the
-// extension is not the machine any more: $10504 IS NOT SUBSTITUTED.
-// sis_round_prep went to old-ports/round.c with the port it belonged
-// to, so every assertion past here would compare Atari against
-// Atari and pass for that reason. The stretch above still pins what
-// the ROM does; widening it waits on the routine being ported again.
+// $1079C, the target this file could not get to.
+//
+// STOCK SET ON PURPOSE (project-sisyphus-54rm). What used to stop the
+// extension was that $10504 was not substituted; it is now, as
+// sis_round_start in src/round.c, so this file has stopped being a
+// differential and says so rather than pretending. Everything below
+// still pins what ATARI'S code does, read off the board's own ROM,
+// which is worth keeping either way: a two-leg version replaces it
+// rather than editing it, because the comparison point moves from
+// $10600 to the routine's return and the staging has to survive a
+// boot. That issue carries the design and the two traps, the VBLANK
+// handler's writes landing inside a live plant and the tail's
+// rand($100) moving with them.
 
 import "mach" as h;
 

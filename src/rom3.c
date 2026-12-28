@@ -43,6 +43,7 @@
 #include "region.h"
 #include "tilt.h"
 #include "roll.h"
+#include "round.h"
 #include "setup.h"
 #include "sight.h"
 #include "acid.h"
@@ -775,6 +776,27 @@ __attribute__((section(".rom3_shim")))
 void rom3_29cce(struct sis_player_rec *rec)
 {
     sis_proxwalk(rec);
+}
+
+/* $10504, the round driver: no arguments and no answer. ITS CALL
+ * REACHES SEVERAL SECONDS DEEP, which is unlike every other shim here;
+ * src/round.h says what runs inside it.
+ *
+ * NEVER ENTERED, AND KEPT ANYWAY. Its only three callers are $11452 at
+ * $1155C and $1101E at $110DE and $113C6, and both of those are
+ * substituted above, so our C reaches sis_round_start as an ordinary
+ * call and the entry patch here is dead the moment it is written. The
+ * shim stays because it is what COUNTS the routine: tools/coverage.py
+ * reads the substituted set off these symbols, and without one
+ * make audit reports $10504 as unported and every romcall.h
+ * declaration only round.c uses as stale. Deleting it saved eight
+ * bytes and cost three findings. */
+void rom3_10504(void);
+
+__attribute__((section(".rom3_shim")))
+void rom3_10504(void)
+{
+    sis_round_start();
 }
 
 /* $1706C, the slope push: one record, no answer. */

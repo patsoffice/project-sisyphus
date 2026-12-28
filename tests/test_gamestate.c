@@ -29,6 +29,7 @@
 #include "players.h"
 #include "recmap.h"
 #include "romcall.h"
+#include "round.h"
 #include "score.h"
 #include "setup.h"
 #include "sndcue.h"
@@ -81,7 +82,7 @@ void sis_alpha_clear(int32_t row) { note("alpha", row); }
 void sis_mob_reset(void) { note("mob", 0); }
 void sis_tiles_clear(void) { note("tiles", 0); }
 void sis_frame_hold(int32_t frames) { note("hold", frames); }
-void sis_rom_10504(void) { note("r10504", 0); }
+void sis_round_start(void) { note("r10504", 0); }
 void sis_rom_16a20(void) { note("r16a20", 0); }
 void sis_rom_12186(void) { note("r12186", 0); }
 void sis_rom_18a88(void) { note("r18a88", 0); }

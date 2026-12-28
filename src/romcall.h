@@ -261,9 +261,58 @@ static inline void sis_rom_17044(void)
     SIS_ROM_FN(0x17044u, void (*)(void))();
 }
 
-static inline void sis_rom_10504(void)
+/* $283C2, $1344C and $16E8E: the three callees of $10504 that are
+ * still Atari's. None takes a record and only $16E8E takes anything.
+ *
+ * $283C2, 166 bytes, blanks the alpha layer's top three and bottom
+ * three rows on all thirty lines through $37E4 and then prints the
+ * coinage message through $3784, twelve entries on one player and
+ * twenty-four on two.
+ *
+ * $1344C, 528 bytes, is the PENDING-DRAW COMMIT, and it is why $10504
+ * clears sis_draw_frame, sis_draw_rec and sis_drawn_frame before
+ * calling it: the routine returns at once when sis_draw_frame is null,
+ * and otherwise paints that record's strip into the tile layer, copies
+ * the queued word list behind it, publishes sis_drawn_frame and clears
+ * the head again.
+ *
+ * $16E8E, 56 bytes, clears text rows from the argument up to row $1E,
+ * $24 words each, through BIOS $224. It takes ONE LONG and reads only
+ * its low word: $16E90 is `move.w ($a,SP),D0w` past the single
+ * register it saves. */
+/* $118, THE DESCRIPTOR RETIRE, which is the trampoline to $2678: clear
+ * the descriptor from all four registration slots and then erase the
+ * glyphs it drew. There is a MODELED form of the same service in
+ * src/bios.h, bios_dereg, and it still has no caller for the reason
+ * src/gamestate.c gives at its own three sites: filling its nested
+ * bios_erase needs $72A0 and $401F00, and the map names neither.
+ *
+ * REACHED BY A DIRECT jsr LIKE $23C AND NOT THROUGH bios_perform, and
+ * the difference is which routines honor the C ABI. bios_perform's
+ * broad clobber list is for the staged services in bios.c; $2678 is
+ * compiled C that saves D2 at $2678 and reads its one long at $8(SP),
+ * so an ordinary call through the trampoline is what the ROM's own
+ * sites at $1091A and $10E92 compile to.
+ *
+ * Answers 1 always and no caller reads it, so it is void here. */
+static inline void sis_rom_118(uint32_t desc)
 {
-    SIS_ROM_FN(0x10504u, void (*)(void))();
+    SIS_ROM_FN(0x118u, void (*)(uint32_t))(desc);
+}
+
+static inline void sis_rom_283c2(void)
+{
+    SIS_ROM_FN(0x283C2u, void (*)(void))();
+}
+
+static inline void sis_rom_1344c(void)
+{
+    SIS_ROM_FN(0x1344Cu, void (*)(void))();
+}
+
+static inline void sis_rom_16e8e(int32_t from)
+{
+    SIS_ROM_FN(0x16E8Eu, void (*)(int32_t))(from);
 }
 
 /* $16A20, $11B18, $12186 and $18A88: the four callees of $1101E that are
@@ -529,7 +578,10 @@ void sis_rom_1605c(int32_t rec);
 void sis_rom_15d10(struct sis_marble_rec *rec);
 void sis_rom_2ff40(int16_t sel);
 void sis_rom_17044(void);
-void sis_rom_10504(void);
+void sis_rom_118(uint32_t desc);
+void sis_rom_283c2(void);
+void sis_rom_1344c(void);
+void sis_rom_16e8e(int32_t from);
 void sis_rom_16a20(void);
 int32_t sis_rom_11b18(struct sis_player_rec *rec);
 void sis_rom_12186(void);

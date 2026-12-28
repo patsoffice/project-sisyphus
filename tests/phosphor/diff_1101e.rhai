@@ -23,7 +23,7 @@
 //
 // WHY IT STEPS OVER EVERY CALLEE. project-sisyphus-fjs6's wall:
 // $28DEA and $28DB8 pace on the $400016 VBLANK spin, $11428 and
-// $10504 wait too, and eight of the callees are not ported at all.
+// $10504 wait too, and seven of the callees are not ported at all.
 // Breaking at each one and returning from it by hand -
 // diff_11428.rhai's technique - makes the dispatch, the call order
 // and the arguments the observable, which is what this routine
@@ -98,14 +98,15 @@ let vectors = 0;
 
 // WHICH ADDRESS A CALLEE IS AT, AND IT DEPENDS ON THE LEG. On the
 // stock image every callee is Atari's, at the ROM address this script
-// has always used. On the patched image nineteen of them are OURS, and
+// has always used. On the patched image twenty of them are OURS, and
 // our $1101E calls them as C functions: the patched ROM entry is never
-// executed, so a break there never fires. The remaining four - $10504,
-// $11B18, $12186 and $18A88 - are still Atari's, reached through a shim
+// executed, so a break there never fires. The remaining three - $11B18,
+// $12186 and $18A88 - are still Atari's, reached through a shim
 // that jumps to the ROM address, so those breaks work unchanged on both
 // legs. So do the four BIOS routines, which this script breaks at the
 // SERVICE ($2678, $4686, $3F78, $4790) rather than at the thunk.
 fn port_sym(rom) {
+    if rom == 0x10504 { return "sis_round_start"; }
     if rom == 0x10FCE { return "sis_frame_drive"; }
     if rom == 0x158AC { return "sis_sound_request"; }
     if rom == 0x11428 { return "sis_screen_blank"; }

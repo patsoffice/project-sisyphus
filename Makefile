@@ -396,7 +396,8 @@ TESTS = test_acid test_actor test_anim test_spawnpoint test_attract test_enemy t
         test_region test_tilt test_credits test_sight test_sndcue test_rng test_score test_drive \
         test_mini test_script test_palette test_rlink test_bump \
         test_display_mob test_input test_countdown test_tsearch test_trackball \
-        test_strip test_gamestate test_playerstate test_boot test_proxwalk
+        test_strip test_gamestate test_playerstate test_boot test_proxwalk \
+        test_round
 
 check: $(MEMMAP_C) $(addprefix run-,$(TESTS))
 ifeq ($(strip $(TESTS)),)
@@ -484,6 +485,9 @@ $(BUILD)/test_credits: tests/test_credits.c src/credits.c \
 
 $(BUILD)/test_boot: tests/test_boot.c src/boot.c \
 	src/bios.c src/romdata.c src/scriptdata.c | $(BUILD) $(ROMDATA_SRC)
+	$(call hostlink)
+
+$(BUILD)/test_round: tests/test_round.c src/round.c | $(BUILD)
 	$(call hostlink)
 
 $(BUILD)/test_gamestate: tests/test_gamestate.c src/gamestate.c \
@@ -832,7 +836,7 @@ ROM3_SRCS = src/rom3.c src/roll.c src/attractseq.c src/drivetab.c src/mathops.c 
 	src/tilt.c src/credits.c src/gamestate.c \
 	src/playerstate.c \
 	src/scroll.c src/coinage.c src/display_tiles.c src/display_alpha.c src/text.c \
-	src/blank.c src/boot.c src/sysctl.c src/proxwalk.c
+	src/blank.c src/boot.c src/sysctl.c src/proxwalk.c src/round.c
 # src/biosabi.S comes with it: bios.c's staged services call
 # bios_perform on m68k, and a blit nobody performs draws nothing.
 # --gc-sections keeps only what the shims reach, as above.

@@ -116,6 +116,13 @@ BIOS_THUNK_RE = re.compile(r"#define\s+BIOS_THUNK_[0-9A-Fa-f]+\s+0x([0-9A-Fa-f]+
 BIOS_MODELED = {
     0x13C: "$255A, the three descriptor bytes, modeled by bios_desc",
     0x178: "$4D68, the event-ring pop, modeled by bios_popev",
+    # The three credit services, which src/bios.h modeled on both
+    # targets and nothing called until $10504's port arrived. They are
+    # listed by hand for the reason the comment above gives: a service
+    # with no caller has no BIOS_THUNK_ constant to be derived from.
+    0x1BA: "$43D6, the play-time accounting, modeled by bios_account",
+    0x230: "$4008, spending a continue's credits, modeled by bios_spend",
+    0x236: "$3F3E, the credit count and free play, modeled by bios_classify",
 }
 
 
