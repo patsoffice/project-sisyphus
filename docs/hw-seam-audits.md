@@ -41,6 +41,17 @@ banked read is an ordinary read, the emulator's mapper resolves it, and
 no port has ever been blocked by it. It does not need auditing per
 module and it should not be raised as a risk on a new routine.
 
+**THE SELECTOR ITSELF IS NOW C**, which is the strongest form that claim
+can take: `$2BC5C` was substituted on 2026-12-27 as `sis_bank_select` in
+`src/sysctl.c`, and it is the routine whose whole body is reads into the
+window. Each one is an `at_rd16_io`, a volatile access so the compiler
+cannot drop or reorder a read whose only purpose is its side effect on
+the mapper, and `diff_2bc5c` pins the exact sequence of addresses with
+read-watches on a fresh machine per vector. 60 paired live calls agree
+and the row is in `make check-sub`. If the FSM were going to need
+modeling, this is the routine that would have needed it, and it did
+not.
+
 ## The watchdog
 
 A missed pet resets the machine. Two addresses:
@@ -55,8 +66,18 @@ orphaned cartridge start-up the pets sit in `src/crt0.S` at `_reset`,
 `halt`, `_vblank` and `trap_loop`, with `_vblank` acking `$8A0000` by
 `clr.w` and bumping `$400016` so that a port using the board's pacer
 cells can complete a frame wait. None of that runs today, since the
-substituted C is entered from Atari's own code and Atari's own handler
-pets.
+substituted C is entered from Atari's own code.
+
+**THE HANDLER IS OURS NOW, AND NEITHER HANDLER EVER PETTED.** This
+paragraph used to end "and Atari's own handler pets", which was wrong
+about Atari's code before `$10116` was substituted on 2026-12-27:
+disassembled, `$10116` acks `$8A0000`, bumps `$400016` and `$400014`,
+calls `$28788` and stores SP. There is no write to `$880001` in it. The
+pet is inside `$28788`, which is `sis_frame_service` in `src/pace.c`
+and calls `sis_watchdog_pet` once a frame. So the whole chain from the
+interrupt to the pet is C today, `sis_vblank_isr` into
+`sis_frame_service`, and the thing to keep intact is that one call and
+not anything in the handler.
 
 It is recorded because it is the shape a standalone image needs if one
 is ever built again, and because `$400016` being the cell `$28DEA`

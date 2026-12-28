@@ -845,6 +845,15 @@ reverse query, walking the live records asking whether a tile falls
 inside that span. `def` is stored at BOTH `+$6E` and `+$72`, which
 reads as a fixed base and a moving cursor. `attr` lands in `+$1B`.
 
+**WHICH IS WHICH, SETTLED, AND THE OTHER WAY ROUND FROM THE GUESS
+BELOW.** `$15A78` writes both and reads neither, so the spawner cannot
+say. `$160AE` can, and it is the only routine that does: it reads
+`+$6E`, takes a link byte from inside the node it points at, and
+rewrites `+$6E` as `+$72` plus six times that byte. So `+$6E` is the
+CURSOR and `+$72` the BASE. The acid record agrees in order, `def_cur`
+before `def_base`; the actor record's `way_head`/`way_cur` labels were
+not re-examined and are still the spawner's reading.
+
 `$15B08` then sets `+$18` to 1, `+$1A` to `$20`, clears `+$36`,
 `+$56`, `+$58` and `+$67`, zeroes **five slots of stride 6** at
 `+$38`, and calls `$18E6C` with `(2, +$19)`: the type and index.
@@ -874,7 +883,7 @@ at: `records.h` spells that tie as `SIS_NODE_STRIDE`.
 
 | type | struct | stride | the spawner's own fields |
 |---|---|---|---|
-| 2 | `sis_marble_rec` | `$7C` | `def_base` +$6E, `def_cur` +$72, `span_lo` +$76, `span_hi` +$78, `trail` +$38 |
+| 2 | `sis_marble_rec` | `$7C` | `def_cur` +$6E, `def_base` +$72, `span_lo` +$76, `span_hi` +$78, `trail` +$38 |
 | 4 | `sis_actor_rec` | `$60` | `way_head` +$4A, `way_cur` +$4E, `span_lo` +$52, `span_hi` +$54, `trail` +$2C |
 | `$0E` | `sis_acid_rec` | `$42` | `def_cur` +$2C, `def_base` +$30, `span_lo` +$34, `span_hi` +$36, NO trail |
 
@@ -1260,6 +1269,20 @@ xrefs up to one of those two before choosing a type.
   unconditionally on both, with no test to hang that on. It is the
   one routine the current types cannot express, which is the argument
   for a shared body wider than the prefix.
+
+  **IT LANDED ANYWAY, AND THE CAST IS WHAT IT COST.** `sis_mark_footing`
+  in `src/roll.c` takes `struct sis_player_rec *`, and the marble
+  walker's body in `src/marble.c` reaches it as
+  `(struct sis_player_rec *)(void *)rec`, which is the third of four such
+  casts in that one function: `sis_anim_step`, `sis_screen_track`,
+  `sis_gate` and this. The casts are sound at these offsets and not by
+  luck: every field the routine touches is either shared with the marble
+  record at the same offset (`pos_x` `+$0C`, `ground` `+$14`, `region`
+  `+$1B`, `support_state` `+$36`) or lands inside `res_1D` and
+  `res_2A[$0C]`, which `struct sis_marble_rec` reserves and nothing else
+  reads. So this paragraph's argument stands as an argument: four casts
+  in a row are what a type system says when the shared body is real and
+  unnamed.
 
 ### "record" and "slot" mean the same thing
 

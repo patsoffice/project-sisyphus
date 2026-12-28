@@ -36,7 +36,7 @@ second timeline to diverge from.
 differ, so the two runs separate and call N in one stops being call N in
 the other.
 
-Of 73 rows today, 34 pair and agree, 17 have no port in `src/` yet, 15
+Of 75 rows today, 37 pair and agree, 15 have no port in `src/` yet, 16
 are retired as not ab-testable with the reason written into the row, and
 7 stopped being reachable once a caller landed. `make check-sub` prints
 that split, which is the number to read rather than this sentence.

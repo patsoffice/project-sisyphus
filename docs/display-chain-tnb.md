@@ -62,12 +62,12 @@ was living it, twice now.
 
 ## Feeders (callers and siblings that drive the chain)
 
-**Six of these eight are substituted now**, which is why the heading no
-longer says "unported": `$17934`, `$13068`, `$150D0`, `$19E42`,
-`$19A40` and `$19BAA` have all landed, and only `$1BBAA` and `$132E0`
-are still Atari's, both sitting on the frontier as routines our C
-enters. The slice letters are kept as the planning record they were;
-they do not describe work outstanding.
+**Seven of these eight are substituted now**, which is why the heading
+no longer says "unported": `$17934`, `$13068`, `$150D0`, `$19E42`,
+`$19A40`, `$19BAA` and `$132E0` have all landed, and only `$1BBAA` is
+still Atari's, sitting on the frontier as a routine our C enters. The
+slice letters are kept as the planning record they were; they do not
+describe work outstanding.
 
 | Function | Verified callees | Known static callers | Slice |
 |---|---|---|---|
@@ -89,10 +89,15 @@ should cover the shared-word shapes each caller relies on).
 - `$121B8` (the per-frame marble worker), `$29CCE`, `$253EC`
   (mode switch), `$251DE` (player loop), `$25E7C`/`$25DF6`
   (mode-character tail): upstream drivers or separate workers,
-  tracked by their own slices.
+  tracked by their own slices. FOUR OF THESE SIX HAVE SINCE LANDED
+  from those other slices, `$121B8`, `$251DE`, `$25E7C` and `$25DF6`,
+  which is what "tracked by their own slices" was for. `$29CCE` and
+  `$253EC` are Atari's, `$29CCE` on the frontier below `$121B8`.
 - `$1A444`/`$1A9CC`/`$1AA38`/`$1AD54`/`$1ACE0` (bank-window
   upload path): display-adjacent but not publish-chain; needs
-  its own survey before slicing.
+  its own survey before slicing. Three are substituted now
+  (`$1A444`, `$1A9CC`, `$1AA38`); `$1AD54` and `$1ACE0` are not, and
+  `$1AD54` is the top-ranked candidate `make candidates` prints.
 - `$150D0`/`$19E42` sit upstream of `$264AA`, not behind
   `$1BAB2`; they land in slice E only because the ported
   `$1281C` is their only covered sibling and the slice keeps

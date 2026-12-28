@@ -45,7 +45,7 @@ out of its own documentation - see the README's "ELF symbols" section
 for the four shapes and the three self-checks - and `make check-calls`
 ran the call trace it unblocked: 216 of 221 cartridge routines mapped,
 the three unattributed being the three unported ones. `make callmap`
-still builds the map and now reports 172 tagged functions with 50
+still builds the map and now reports 183 tagged functions with 39
 cartridge entries unattributed, this port being an earlier way along
 the same road. The two reports
 answer different questions and both are worth running:
@@ -178,6 +178,10 @@ no amount of RAM diffing would have said so. `main()` not running
 `$117B2`'s per-frame loop is the thing to fix; `$11452` (arm 1's
 `setupm`) is second.
 
+Both have landed since, `$11452` on 2026-12-27 as `sis_attract_step`.
+The finding above is kept at its date rather than rewritten: what it
+names is the chain, and the chain is what outlived the two ports.
+
 ### Following one chain to its root, 2026-12-13
 
 After `$117B2` and `$11452` landed, the FSM block's writer diff came
@@ -204,9 +208,11 @@ written once by `$1815A`, which our side never does. From there:
 
 `$17F66` and `$1815A` are both substituted. `$17F66`'s only ROM caller
 is `$253EC`, which was **not** ported when this was written and still
-is not: it sits on the frontier, and at net +6 with 10 boundaries closed
+is not: it sits on the frontier, and at net +8 with 11 boundaries closed
 it is one of the better picks left, barred from an `ab_sub` row only
-because attract never enters it.
+because attract never enters it. Those two figures were +6 and 10 when
+this paragraph was written; both moved because the routines below it
+landed, which is the same arithmetic the README's frontier row explains.
 
 So the single thing holding attract at state 1 was one unported
 routine, reached by following writers rather than by reading flow. That

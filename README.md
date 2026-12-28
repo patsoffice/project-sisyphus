@@ -335,8 +335,8 @@ The closure is what `--gc-sections` had to keep. Equal to the shim
 count means every substituted routine is still a true leaf; the two
 numbers diverge once a substituted routine calls a ported one, which
 is the normal state now that the frontier has moved inward. That
-example is from when there were two shims. There are 146 now, with
-156 in the closure: the gap is the ported routines a substituted one
+example is from when there were two shims. There are 161 now, with
+170 in the closure: the gap is the ported routines a substituted one
 calls, which is the normal state once the frontier has moved inward.
 
 No assembly is needed for the hand-off: the ROM passes arguments as
@@ -385,7 +385,7 @@ and answer
 ```
 
 That block is a two-routine run kept for its shape. The current summary
-reads 34 routines and 1,284 calls, plus three tallies the example
+reads 37 routines and 1,413 calls, plus three tallies the example
 predates: rows whose port is still in `old-ports/`, rows retired as not
 ab-testable with the reason in the row, and rows whose routine stopped
 being reachable once its caller landed.
@@ -479,21 +479,24 @@ and the function share a name), a tag in the file header, and the
 `sis_<hex>` name itself. It then checks itself three ways: every
 mapped address must be a real entry in `tools/rom_functions.txt`,
 one routine gets one function, and every port named for its own
-address must agree with its own tag. That last one is the strong
-check - 108 of 108 agree.
+address must agree with its own tag. That last one USED TO BE the
+strong check at 108 of 108, and it is down to 2 agreeing and 0
+differing, which is not a regression: a port named `sis_1464a` is one
+whose subject nobody has read yet, and the cross-check can only speak
+about those. Two are left.
 
 ```
-callmap: 172 ported functions tagged, 172 distinct ROM addresses,
+callmap: 183 ported functions tagged, 183 distinct ROM addresses,
          0 shared entries
-callmap: 192 dropped - a second name for the same routine
+callmap: 208 dropped - a second name for the same routine
 callmap: 60 dropped - the tagged address is not a ROM function entry
 callmap: self-named cross-check 2 agree, 0 differ
-callmap: 50 cartridge entries unattributed
+callmap: 39 cartridge entries unattributed
 ```
 
 It scans `src/*.[ch]` only, so the tally is this port's and not the
-abandoned one's: 172 tagged functions across 146 substituted routines,
-the surplus being helpers that carry a `FUN_` tag of their own. The 50
+abandoned one's: 183 tagged functions across 161 substituted routines,
+the surplus being helpers that carry a `FUN_` tag of their own. The 39
 unattributed are cartridge entries nothing in `src/` claims yet.
 
 **This block used to read 216 tagged with 3 unattributed, and said the
@@ -891,30 +894,40 @@ a source file.
 
 ## Status
 
-**The game runs on Atari's ROM with 146 routines replaced by ours.**
+**The game runs on Atari's ROM with 161 routines replaced by ours.**
 Every number below is printed by a command, named beside it, because a
 count written into a document is wrong by the next commit. These were
-read on 2026-12-27.
+read on 2026-12-28.
 
 | what | now | command |
 |---|---|---|
-| cartridge routines | 222, of which 146 substituted | `make frontier` |
-| ROM3 closure | 156 routines | `make rom3` |
-| frontier | 31 cartridge routines our C still enters, plus 15 motherboard entries | `make frontier` |
-| substitutable, not done | 72 | `make candidates MAME_ROMS=...` |
-| ROM3 image | 52,230 bytes of text, 84 of bss | `m68k-none-elf-size build/rom3.elf` |
+| cartridge routines | 222, of which 161 substituted | `make frontier` |
+| ROM3 closure | 170 routines | `make rom3` |
+| frontier | 34 cartridge routines our C still enters, plus 16 motherboard entries | `make frontier` |
+| substitutable, not done | 58 | `make candidates MAME_ROMS=...` |
+| ROM3 image | 54,896 bytes of text, 162 of bss | `m68k-none-elf-size build/rom3.elf` |
 | host tests | 28 binaries | `make check` |
 | ROM differentials | 224 scripts, 217 of them differentials | `make check-phosphor MAME_ROMS=...` |
-| snapshot-call oracle | 84 routines, 1,944 probes | `make check-effects MAME_ROMS=...` |
-| paired live calls | 34 routines, 1,284 calls | `make check-sub MAME_ROMS=...` |
-| planted cost rows | 106 routines | `make check-cycles-planted MAME_ROMS=...` |
+| snapshot-call oracle | 86 routines, 2,004 probes | `make check-effects MAME_ROMS=...` |
+| paired live calls | 37 routines, 1,413 calls | `make check-sub MAME_ROMS=...` |
+| planted cost rows | 119 routines | `make check-cycles-planted MAME_ROMS=...` |
 
 The frontier row is the one that moved in a direction worth reading.
-It was 6 routines when 93 were substituted and is 31 at 146, because
-substituting a routine inherits its callees: closing a boundary and
-opening several at once is the normal shape of a commit here, and a
+It was 6 routines when 93 were substituted, 31 at 146 and is 34 at 161,
+because substituting a routine inherits its callees: closing a boundary
+and opening several at once is the normal shape of a commit here, and a
 growing frontier alongside a growing substituted count is the metric
 working rather than failing.
+
+THE DIFFERENTIAL COUNT DID NOT MOVE while fifteen routines landed, and
+that is worth reading too. Most of those commits ACTIVATED a differential
+that already existed and had never run against our code: a `diff_<addr>`
+file bound by `--machine` opens the stock set, so its vectors compared
+Atari's routine with a reading of Atari's routine and would have passed
+whatever a port did. THIRTEEN of the last fifteen were that shape, by
+`git log --grep='stock set'`, which is how this number was read rather
+than remembered. The scripts were counted all along; what changed is
+that they now test something.
 
 **It plays through to the final level, on a human playthrough and not
 on a gate.** 2026-12-27, at 146 substituted routines: played to the
