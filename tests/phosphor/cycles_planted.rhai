@@ -189,6 +189,13 @@ let rows = [
         "from": 400, "args": [],
     },
     #{
+        // $1B5A6, the magnitude of a long at Atari's second copy. No
+        // ROM caller reaches the patched entry - $1B5C2 is ours - so
+        // planting is the only way to cost it.
+        "name": "1B5A6", "at": 0x1B5A6, "shim": "rom3_1b5a6",
+        "from": 370, "args": [0xFFE00000],
+    },
+    #{
         // $1216A, the magnitude of a long: four instructions, measured
         // because a leaf this small is where a shim's own cost shows.
         "name": "1216A", "at": 0x1216A, "shim": "rom3_1216a",

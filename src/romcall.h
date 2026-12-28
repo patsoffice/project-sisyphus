@@ -458,21 +458,19 @@ static inline void sis_rom_286ee(struct sis_timer *t, int32_t slot)
     SIS_ROM_FN(0x286EEu, void (*)(struct sis_timer *, int32_t))(t, slot);
 }
 
-/* $1B5A6 AND $1B5B4, AN ABSOLUTE VALUE AND A NEGATIVE ABSOLUTE VALUE.
- * One long each at $4(SP), answered in D0: $1B5A6 is `tst.l`, `bge`,
- * `neg.l` and $1B5B4 is the same with `ble`, so each forces a sign
- * rather than reversing one and $80000000 stays itself in both.
+/* $1B5B4, A NEGATIVE ABSOLUTE VALUE: one long at $4(SP) answered in
+ * D0, `tst.l`, `ble`, `neg.l`, so it forces a sign rather than
+ * reversing one and $80000000 stays itself.
  *
- * THEY ARE $1B5C2's ALONE, six call sites between them and no other
- * caller in the ROM, so they are declared here rather than ported with
- * it: our $1B5C2 makes exactly the `jsr` Atari's did and costs what it
- * cost. cpuops.h's absl_l is the same arithmetic inline, and swapping
- * to it is a separate change with a cycle count to measure. */
-static inline int32_t sis_rom_1b5a6(int32_t v)
-{
-    return SIS_ROM_FN(0x1B5A6u, int32_t (*)(int32_t))(v);
-}
-
+ * ITS TWIN $1B5A6 IS PORTED, as sis_abs32 in src/mathops.c, and this
+ * one is next by the same argument. Both are $1B5C2's alone, six call
+ * sites each and no other caller in the ROM.
+ *
+ * PORTING THE TWIN BOUGHT NO CYCLES, which is worth knowing before
+ * doing this one for speed: $1B5C2 planted at 821 cycles against the
+ * ROM's 857 both before and after, to the cycle. A local `jsr` into our
+ * own leaf is the same shape as Atari's `jsr` into theirs. What it buys
+ * is a frontier entry closed. */
 static inline int32_t sis_rom_1b5b4(int32_t v)
 {
     return SIS_ROM_FN(0x1B5B4u, int32_t (*)(int32_t))(v);
@@ -567,7 +565,6 @@ void sis_rom_160d4(int32_t rec);
 void sis_rom_180be(void);
 void sis_rom_17346(int32_t from, int32_t to);
 void sis_rom_286ee(struct sis_timer *t, int32_t slot);
-int32_t sis_rom_1b5a6(int32_t v);
 int32_t sis_rom_1b5b4(int32_t v);
 struct sis_marble_rec;
 struct sis_actor_rec;

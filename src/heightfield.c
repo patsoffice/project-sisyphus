@@ -1253,7 +1253,7 @@ void sis_bounce(struct sis_marble_rec *rec)
     if (((int8_t)sis_dir0 != 0 && (int8_t)sis_dir0 < 3 && sub_x < 4
          && sis_height0 >= 4)
         || ((int8_t)sis_dir2 > 2 && dx == 1 && sis_height2 >= 4)) {
-        vx = sis_rom_1b5a6(vx);
+        vx = sis_abs32(vx);
     }
 
     /* 2: and to one side of y. */
@@ -1275,7 +1275,7 @@ void sis_bounce(struct sis_marble_rec *rec)
     if (((int8_t)sis_dir3 != 0 && (int8_t)sis_dir3 < 3 && sub_y < 4
          && sis_height3 >= 4)
         || ((int8_t)sis_dir1 > 2 && dy == 1 && sis_height1 >= 4)) {
-        vy = sis_rom_1b5a6(vy);
+        vy = sis_abs32(vy);
     }
 
     /* 5: the first diagonal. The primary wants the record still inside
@@ -1286,7 +1286,7 @@ void sis_bounce(struct sis_marble_rec *rec)
         || (((mask & 0x40u) != 0u) && dx != 0 && dy != 0
             && sis_height6 >= 4)) {
         vy = sis_rom_1b5b4(vy);
-        vx = sis_rom_1b5a6(vx);
+        vx = sis_abs32(vx);
     }
 
     /* 6: the second, pushing both components negative. */
@@ -1304,7 +1304,7 @@ void sis_bounce(struct sis_marble_rec *rec)
          && sub_y < 4 && sis_height6 >= 4)
         || (((mask & 0x10u) != 0u) && dx != 0 && dy != 0
             && sis_height4 >= 4)) {
-        vy = sis_rom_1b5a6(vy);
+        vy = sis_abs32(vy);
         vx = sis_rom_1b5b4(vx);
     }
 
@@ -1313,8 +1313,8 @@ void sis_bounce(struct sis_marble_rec *rec)
          && sub_y < 4 && sis_height7 >= 4)
         || (((mask & 0x20u) != 0u) && dx != 0 && dy != 0
             && sis_height5 >= 4)) {
-        vy = sis_rom_1b5a6(vy);
-        vx = sis_rom_1b5a6(vx);
+        vy = sis_abs32(vy);
+        vx = sis_abs32(vx);
     }
 
     if ((uint32_t)vx != rec->vel_x.all) {

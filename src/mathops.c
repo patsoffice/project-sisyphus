@@ -36,3 +36,30 @@ int32_t sis_labs(int32_t v)
 {
     return (int32_t)absl_l((uint32_t)v);
 }
+
+/* $1B5A6 (FUN_0001b5a6): `move.l $4(SP),D0`, `tst.l`, `bge`, `neg.l`,
+ * `nop`, `rts`. The same operation as $1216A above, reached by a
+ * different test, with a `nop` where the compiler padded the branch.
+ *
+ * TWO C FUNCTIONS FOR ONE OPERATION, because each ROM address needs its
+ * own port: `make audit` wants one port per routine and an exported
+ * function whose subject is nowhere written is a finding. Atari emitted
+ * the sequence twice and we carry it twice; the names come from where
+ * each was first read, sis_labs from the disassembly and sis_abs32 from
+ * our own earlier transcription, which diff_1b5a6 still names.
+ *
+ * ITS SIX CALL SITES ARE ALL $1B5C2's, which is ours, so no ROM caller
+ * reaches the patched entry: substituting it is what lets our C call C
+ * here. Leaving it unported and switching the call sites to cpuops.h's
+ * inline is the thing that does NOT work - the frontier check reads the
+ * ROM's call graph, where $1B5C2 still calls $1B5A6, and reports the
+ * missing wrapper.
+ *
+ * AND IT IS NOT FOR SPEED. $1B5C2 costs 821 cycles planted against the
+ * ROM's 857 both before and after this change, to the cycle: a local
+ * `jsr` into our leaf is the same shape as Atari's `jsr` into theirs.
+ * Planted on its own the leaf is 1.08x, 53 cycles against 49. */
+int32_t sis_abs32(int32_t v)
+{
+    return (int32_t)absl_l((uint32_t)v);
+}

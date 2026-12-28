@@ -36,27 +36,34 @@
 #include "mobrec.h"   /* struct sis_enemy_rec, the type $29 tile pair */
 #include "players.h"
 #include "recmap.h"   /* the typed cells: sis_pub_x, sis_heightgrid */
-#include "romcall.h" /* sis_rom_1b5a6 and sis_rom_1b5b4, stubbed below */
+#include "romcall.h" /* sis_rom_1b5b4, stubbed below */
+#include "mathops.h" /* sis_abs32, stubbed below */
 #include "marble.h"  /* sis_marble_despawn, stubbed below */
 #include "setup.h"   /* sis_rspawn, stubbed below */
 #include "sndcue.h"  /* sis_sound_request and sis_15884, stubbed below */
 #include "romdata.h"
 
 /* THE TWO SIGN FORCES sis_bounce CALLS, which close the link and do
- * nothing more. They are four instructions each in the ROM and the
- * arithmetic is written out here rather than returned as a constant,
+ * nothing more. $1B5A6 is ported now, as sis_abs32, and $1B5B4 is still
+ * a ROM call; both are stubbed here because this file links neither
+ * mathops.c nor the ROM. They are six instructions each in the ROM and
+ * the arithmetic is written out here rather than returned as a
+ * constant,
  * because a stub that answered wrongly would be a trap for whatever
  * host vector calls the bounce next; nothing in this file does today.
  * The bounce's own sixteen conditions are on the board, in
  * tests/phosphor/diff_1b5c2.rhai. */
-int32_t sis_rom_1b5a6(int32_t v)
+int32_t sis_abs32(int32_t v)
 {
-    return v < 0 ? -v : v;
+    /* Unsigned, like mathops.c: `-v` on INT32_MIN is undefined, and a
+     * stub spelling it the other way is a second reading of the
+     * routine. */
+    return (int32_t)((v < 0) ? (0u - (uint32_t)v) : (uint32_t)v);
 }
 
 int32_t sis_rom_1b5b4(int32_t v)
 {
-    return v > 0 ? -v : v;
+    return (int32_t)((v > 0) ? (0u - (uint32_t)v) : (uint32_t)v);
 }
 
 /* And the cue the bounce ends with, which has its own differential and

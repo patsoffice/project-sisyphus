@@ -28,4 +28,8 @@
  * which is a `ble`, rather than any vector. */
 int32_t sis_labs(int32_t v);
 
+/* $1B5A6: the same magnitude, at Atari's second copy of it. See
+ * mathops.c for why one operation is two exported functions. */
+int32_t sis_abs32(int32_t v);
+
 #endif /* SISYPHUS_MATHOPS_H */
