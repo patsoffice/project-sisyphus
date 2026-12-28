@@ -189,6 +189,22 @@ let rows = [
         "from": 400, "args": [],
     },
     #{
+        // $10110, the interrupt mask. Two instructions, so what this
+        // measures is almost entirely the harness: the entry JMP, the
+        // shim's jsr and its rts around one `move.w`.
+        "name": "10110", "at": 0x10110, "shim": "rom3_10110",
+        "from": 370, "args": [],
+    },
+    #{
+        // $1010A, the other half. It ADMITS interrupts before it
+        // returns, so the sentinel is reached with the mask at zero;
+        // the window is two instructions wide and a vblank landing
+        // inside it would show up as a wild figure rather than a
+        // quiet one.
+        "name": "1010A", "at": 0x1010A, "shim": "rom3_1010a",
+        "from": 370, "args": [],
+    },
+    #{
         // $160AE, the waypoint cursor step. The record argument is a
         // live marble record; index 0 reads the first link byte.
         "name": "160AE", "at": 0x160AE, "shim": "rom3_160ae",

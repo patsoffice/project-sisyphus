@@ -705,6 +705,21 @@ int32_t rom3_132e0(struct sis_drive_rec *rec)
     return sis_drive_advance(rec);
 }
 
+/* $1010A and $10110, the interrupt bracket: no arguments, no answer,
+ * and the whole effect is on a register C cannot name. */
+void rom3_1010a(void);
+void rom3_10110(void);
+
+__attribute__((section(".rom3_shim"))) void rom3_1010a(void)
+{
+    sis_irq_unmask();
+}
+
+__attribute__((section(".rom3_shim"))) void rom3_10110(void)
+{
+    sis_irq_mask();
+}
+
 /* $160AE, the waypoint cursor step: a record and a word index, the
  * word sitting in a long slot the way the ROM reads it. */
 void rom3_160ae(struct sis_marble_rec *rec, int16_t idx);

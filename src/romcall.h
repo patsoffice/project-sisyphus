@@ -224,29 +224,6 @@ static inline void sis_rom_26b2a(int32_t arg)
     SIS_ROM_FN(0x26B2Au, void (*)(int32_t))(arg);
 }
 
-/* $10110 and $1010A: `move.w #$2700,sr` and `move.w #$2000,sr`, one
- * instruction and an rts each, bracketing $2BC5C.
- *
- * THESE ARE CALLED AND NOT INLINED, though src/sysctl.h's sis_irq_mask
- * and sis_irq_unmask are the same two instructions and were what the
- * port reached for first. Inlining them is faster - 0.87x against
- * 1.15x, both measured with check-cycles rather than guessed - and it
- * takes the port's call graph away
- * from Atari's, which is what the frontier check reads: it reported
- * "$10110 is called by $2BC5C but src/romcall.h declares no
- * sis_rom_10110" and it was right to. The BIOS seam is the one
- * exemption that exists and it is for BIOS thunks, not for any leaf
- * small enough to retype. */
-static inline void sis_rom_10110(void)
-{
-    SIS_ROM_FN(0x10110u, void (*)(void))();
-}
-
-static inline void sis_rom_1010a(void)
-{
-    SIS_ROM_FN(0x1010Au, void (*)(void))();
-}
-
 /* $2FF40 (FUN_0002ff40): $2BC5C's only callee, and a leaf. It copies a
  * word from $87A28 to $87A48 + n * 2 with n the argument, which is a
  * write INTO the slapstic window and so another command to the PAL
@@ -527,8 +504,6 @@ void sis_rom_253ec(int32_t rec);
 void sis_rom_1605c(int32_t rec);
 void sis_rom_15d10(struct sis_marble_rec *rec);
 void sis_rom_26b2a(int32_t arg);
-void sis_rom_10110(void);
-void sis_rom_1010a(void);
 void sis_rom_2ff40(int16_t sel);
 void sis_rom_17044(void);
 void sis_rom_10504(void);

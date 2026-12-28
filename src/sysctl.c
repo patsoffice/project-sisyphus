@@ -43,14 +43,69 @@ void sis_stack_mark(uint32_t cell)
     stack_mark_with(cell, sp);
 }
 
-void sis_irq_mask(void)
+/* $10110 (FUN_00010110) and $1010A (FUN_0001010a), the interrupt
+ * bracket. Two instructions each, `move.w #imm,SR` and `rts`, six bytes
+ * each, which is exactly the size of the entry patch.
+ *
+ * THESE WERE WRITTEN AS HELPERS AND WERE ALWAYS THE PORT. The bodies
+ * below predate the substitution by months, spelled from the same two
+ * ROM instructions, and $2BC5C reached them through sis_rom_10110 and
+ * sis_rom_1010a while they sat here: a second pair under new names was
+ * drafted before a grep found these, which is the duplicate the audit's
+ * one-routine-one-port rule exists to stop. Tagging what was here is
+ * the whole of the change.
+ *
+ * THEY WRITE THE WHOLE STATUS REGISTER AND NOT JUST THE MASK. $2700 and
+ * $2000 both set S, clear T and clear all five condition codes; only
+ * the mask differs, 7 against 0. A port reaching for the mask alone,
+ * `ori.w #$0700,SR` or an and of $F8FF, would leave the caller's
+ * condition codes standing and no enable-and-disable test would see it.
+ * diff_1010a enters with every CCR bit set and requires the whole
+ * register back. That is also why "cc" joined the clobber list here: it
+ * was absent, and GCC was entitled to believe a flag set before the
+ * call was still good after it.
+ *
+ * THERE IS NO C FOR THIS. The status register has no name in the
+ * language and no builtin reaches it. "memory" is not decoration
+ * either: admitting interrupts is a barrier, and without it GCC may
+ * move a store from before the call to after it, where the handler it
+ * just let in could read the old value.
+ *
+ * 1.41x EACH, 41 cycles against 29, and all twelve of the difference
+ * are the harness: the entry JMP, the shim's jsr and its rts around a
+ * single instruction. There is no body to be slower at.
+ *
+ * NO ab_sub ROW, AND THAT IS NOT AN OVERSIGHT. These are called 243
+ * and 242 times in attract, so a row would pair plenty of calls, and it
+ * would compare nothing: no arguments, no answer, not one read or write
+ * to memory. The only effect either has is on a register ab_sub does
+ * not look at. A row here would agree with a port that did nothing at
+ * all, so the differential above is the whole gate by design.
+ *
+ * `noinline` IS HOLDING A LATENT FAULT SHUT AND IS NOT A STYLE CHOICE.
+ * Without it GCC inlines both into sis_bank_select, which is faster,
+ * 0.87x against 1.15x, and matches Atari's instruction order exactly:
+ * $2BC5C unmasks at $2BCBE and restores D2 at $2BCC4, after. It also
+ * makes diff_1a444 fault at frame 2, an address error on the `rte` in
+ * sis_vblank_isr with the interrupt frame's saved PC ODD, one byte
+ * below the instruction boundary it was taken at.
+ *
+ * THAT IS A TIMING TRIGGER AND THE FAULT IS SOMEBODY ELSE'S. Padding
+ * the inlined body with three nops, which is what the two jsr/rts pairs
+ * cost, makes it pass again; so do six and twelve. The semantics are
+ * identical in every variant, so what the inline form does is land the
+ * unmask on one particular cycle, and something in the VBLANK path
+ * mishandles an interrupt taken there. Keeping the call shape is the
+ * cheap half; the fault itself is project-sisyphus-mgd4, and this
+ * attribute should come off once it is found. */
+__attribute__((noinline)) void sis_irq_mask(void)
 {
-    __asm__ volatile("move.w #0x2700,%%sr" : : : "memory");
+    __asm__ volatile("move.w #0x2700,%%sr" : : : "cc", "memory");
 }
 
-void sis_irq_unmask(void)
+__attribute__((noinline)) void sis_irq_unmask(void)
 {
-    __asm__ volatile("move.w #0x2000,%%sr" : : : "memory");
+    __asm__ volatile("move.w #0x2000,%%sr" : : : "cc", "memory");
 }
 
 void sis_halt(void)
@@ -160,7 +215,7 @@ uint32_t sis_bank_select(int16_t flags)
 {
     uint32_t bank;
 
-    sis_rom_10110();
+    sis_irq_mask();
     at_rd16_io(SIS_SLAP_WINDOW_ADDR);
     if ((flags & 0x01) != 0) {
         at_rd16_io(SIS_SLAP_ALT_ADDR);
@@ -175,6 +230,7 @@ uint32_t sis_bank_select(int16_t flags)
         at_rd16_io(SIS_SLAP_WINDOW_ADDR);
     }
     bank = at_u16(SIS_SLAP_TABLE_ADDR + (uint32_t)(flags & 0x60));
-    sis_rom_1010a();
+    sis_irq_unmask();
     return bank;
 }
+
