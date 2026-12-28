@@ -11,6 +11,15 @@
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+mod parity;
+
+/// How many pixels wide the arcade draws one cell.
+///
+/// A cell is a diamond 16 across and 8 tall, which is the 2:1 ratio
+/// that fixes the caster's 30 degree elevation. A comparison against
+/// the reference map is only meaningful at this scale.
+const ARCADE_CELL_PIXELS: f64 = 16.0;
+
 use clap::{Args, Parser, Subcommand};
 use level_editor_core::level::Level;
 use level_editor_core::{format, png, raycast, render};
@@ -42,6 +51,29 @@ enum Command {
     /// Compare every row against a board's terrain store, and
     /// optionally correct the level to match it.
     Sweep(SweepArgs),
+    /// Compare a render's silhouette against the arcade's own art.
+    Parity(ParityArgs),
+}
+
+#[derive(Args)]
+struct ParityArgs {
+    /// The level file to render.
+    level: PathBuf,
+    /// A PNG of the arcade's course. Not in this repo: pass a path.
+    #[arg(long)]
+    reference: PathBuf,
+    /// Write the comparison picture here.
+    #[arg(long)]
+    overlay: Option<PathBuf>,
+    /// Fail unless the silhouettes agree at least this well.
+    #[arg(long)]
+    floor: Option<f64>,
+    /// The render to compare, which must be large enough to hold the
+    /// course at arcade scale.
+    #[arg(long, default_value_t = 420)]
+    width: u32,
+    #[arg(long, default_value_t = 780)]
+    height: u32,
 }
 
 #[derive(Args)]
@@ -293,6 +325,7 @@ fn run() -> Result<(), String> {
         Command::Tilesheet(args) => tilesheet(&args)?,
         Command::Tilemap(args) => tilemap(&args)?,
         Command::Sweep(args) => sweep(&args)?,
+        Command::Parity(args) => parity(&args)?,
     }
     Ok(())
 }
@@ -888,4 +921,139 @@ fn crop_zoom(
         }
     }
     Ok((ow, oh, out))
+}
+
+/// Render a level at arcade scale and diff its silhouette against the
+/// reference map.
+fn parity(args: &ParityArgs) -> Result<(), String> {
+    let level = load(&args.level)?;
+
+    let mut options = raycast::Options {
+        width: args.width,
+        height: args.height,
+        ..Default::default()
+    };
+    // THE WHOLE POINT OF THE COMPARISON. Scaled to fit, a render is at
+    // whatever size the course's own extent implies, and agreeing with
+    // the reference would then say nothing about scale.
+    options.cell_pixels = Some(ARCADE_CELL_PIXELS);
+    // The silhouette is a shape, and a cast shadow is not part of it.
+    options.shadows = false;
+    let image = raycast::render(&level, &options);
+
+    let (rw, rh, reference) = read_png(&args.reference)?;
+    let refs = parity::Silhouette::new(rw, rh, |x, y| {
+        let p = &reference[(y * rw + x) * 3..][..3];
+        let (r, g, b) = (i32::from(p[0]), i32::from(p[1]), i32::from(p[2]));
+        // THE SURROUND IS EXACTLY BLACK, and nothing dimmer counts.
+        //
+        // This read `max(r,g,b) < 40`, which looks safe and is not:
+        // the panel's 45 pens include a gray ramp running 21, 24, 30,
+        // 33, 42 and up, and those bottom shades are SHADOWED TERRAIN.
+        // Treating them as background let the flood fill eat every
+        // shadow that touched an edge, and a shadowed wall stripe runs
+        // the full height of the wall down to the surround, so it was
+        // eaten from the bottom up: no area to speak of and an immense
+        // perimeter, which is what wrecked the outline measure.
+        //
+        // Plus the blue the panel is bordered and captioned in.
+        let blue = b > 80 && b > r + 40 && b > g + 40;
+        (r | g | b) == 0 || blue
+    });
+
+    let ow = image.width as usize;
+    let bg = [image.pixels[0], image.pixels[1], image.pixels[2]];
+    let ours = parity::Silhouette::new(ow, image.height as usize, |x, y| {
+        let p = &image.pixels[(y * ow + x) * 3..][..3];
+        let d: i32 = (0..3)
+            .map(|i| (i32::from(p[i]) - i32::from(bg[i])).abs())
+            .sum();
+        d <= 12
+    });
+
+    println!("reference: {} px in {rw}x{rh}", refs.count());
+    println!("ours:      {} px in {}x{}", ours.count(), ow, image.height);
+
+    let Some(at) = parity::fit(&refs, &ours) else {
+        return Err("one of the two pictures has no course in it".into());
+    };
+    println!(
+        "IoU {:.4} at dx {}, dy {}: both {}, reference only {}, ours only {}",
+        at.iou, at.dx, at.dy, at.both, at.reference_only, at.ours_only
+    );
+
+    let bands = parity::bands(&refs, &ours, &at);
+    let worst = bands.iter().copied().fold(f64::MAX, f64::min);
+    println!(
+        "bands (top to bottom): {}",
+        bands
+            .iter()
+            .map(|b| format!("{b:.3}"))
+            .collect::<Vec<_>>()
+            .join(" ")
+    );
+    println!("worst band: {worst:.4}");
+
+    if let Some(path) = &args.overlay {
+        let pixels = parity::overlay(&refs, &ours, &at);
+        let bytes = png::rgb(rw as u32, rh as u32, &pixels);
+        std::fs::write(path, &bytes).map_err(|e| format!("{}: {e}", path.display()))?;
+        println!("wrote {}", path.display());
+    }
+
+    // THE FLOOR IS ON THE WORST BAND, not on the whole picture: see
+    // parity::bands for why area overlap of one near solid mass with
+    // another cannot gate this, and why an outline score, which would
+    // be the usual answer, is not available on this reference.
+    if let Some(floor) = args.floor
+        && worst < floor
+    {
+        return Err(format!(
+            "worst band {worst:.4} is below the floor of {floor}"
+        ));
+    }
+    Ok(())
+}
+
+/// Decode a PNG to 8-bit RGB.
+fn read_png(path: &Path) -> Result<(usize, usize, Vec<u8>), String> {
+    let file = std::fs::File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let mut decoder = ::png::Decoder::new(std::io::BufReader::new(file));
+    // The reference map is palette indexed, which is what a stitched
+    // arcade panel naturally is. EXPAND turns a palette into real RGB
+    // so the silhouette rule reads pens rather than indices.
+    decoder.set_transformations(::png::Transformations::EXPAND | ::png::Transformations::STRIP_16);
+    let mut reader = decoder
+        .read_info()
+        .map_err(|e| format!("{}: {e}", path.display()))?;
+    let mut buf = vec![0u8; reader.output_buffer_size().unwrap_or(0)];
+    let info = reader
+        .next_frame(&mut buf)
+        .map_err(|e| format!("{}: {e}", path.display()))?;
+    let (w, h) = (info.width as usize, info.height as usize);
+    let n = match info.color_type {
+        ::png::ColorType::Rgb => 3,
+        ::png::ColorType::Rgba => 4,
+        ::png::ColorType::Grayscale => 1,
+        other => {
+            return Err(format!(
+                "{}: unsupported color type {other:?}",
+                path.display()
+            ));
+        }
+    };
+    if info.bit_depth != ::png::BitDepth::Eight {
+        return Err(format!("{}: want 8 bits a channel", path.display()));
+    }
+    let mut out = vec![0u8; w * h * 3];
+    for i in 0..w * h {
+        let p = &buf[i * n..][..n];
+        let rgb = if n == 1 {
+            [p[0]; 3]
+        } else {
+            [p[0], p[1], p[2]]
+        };
+        out[i * 3..i * 3 + 3].copy_from_slice(&rgb);
+    }
+    Ok((w, h, out))
 }
