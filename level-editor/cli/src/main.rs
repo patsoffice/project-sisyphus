@@ -14,7 +14,7 @@ use std::process::ExitCode;
 use clap::{Args, Parser, Subcommand};
 use level_editor_core::level::Level;
 use level_editor_core::{format, png, raycast, render};
-use level_editor_stamp::{classify, romdata, tiles};
+use level_editor_stamp::{classify, playfield, romdata, tiles};
 
 #[derive(Parser)]
 #[command(
@@ -117,6 +117,14 @@ struct StampsArgs {
     /// the arcade's own layout, colored by which stamp the cell uses.
     #[arg(long)]
     map: Option<PathBuf>,
+    /// Compare one row pair against a block of packed bytes read from
+    /// a running board. Give the pair index; `--block` supplies the
+    /// bytes and `level-editor stamps --addr` says where to read them.
+    #[arg(long)]
+    pair: Option<u32>,
+    /// The 54 bytes of the pair's block, as hex. Spaces are ignored.
+    #[arg(long)]
+    block: Option<String>,
 }
 
 /// A stable color per stamp, so a repeated stamp reads as a repeat.
@@ -307,7 +315,130 @@ fn stamps(args: &StampsArgs) -> Result<(), String> {
         std::fs::write(path, &bytes).map_err(|e| format!("{}: {e}", path.display()))?;
         println!("{}: {width}x{height}", path.display());
     }
+
+    if let Some(pair) = args.pair {
+        compare_pair(&level, &rom, &tables, pair, args.block.as_deref())?;
+    }
     Ok(())
+}
+
+/// Our derived stamp indices for a row pair, against a board's.
+///
+/// THE WHOLE CHAIN IN ONE CHECK. Our side runs height field to class
+/// code to search index; the board's side is the ten bits it actually
+/// stored. They are computed from different things entirely, so
+/// agreement is evidence and disagreement names the cell.
+fn compare_pair(
+    level: &Level,
+    rom: &romdata::LevelTables,
+    tables: &classify::Tables,
+    pair: u32,
+    block: Option<&str>,
+) -> Result<(), String> {
+    let lattice = level.lattice();
+    let rows = [pair as i32 * 2, pair as i32 * 2 + 1];
+    if rows[1] >= lattice.rows {
+        return Err(format!(
+            "pair {pair} is rows {} and {}, past the lattice's {}",
+            rows[0], rows[1], lattice.rows
+        ));
+    }
+
+    // Ours, in the lattice's order: the even row's cells then the
+    // odd row's, which is 22 + 21 = the block's 43 fields.
+    let mut ours: Vec<(level_editor_core::lattice::Cell, u16, usize, bool)> = Vec::new();
+    for row in rows {
+        for col in 0..lattice.row_width(row) {
+            let cell = level_editor_core::lattice::Cell { row, col };
+            let corners = level
+                .cell_heights(cell)
+                .map_err(|e| format!("cell (row {row}, col {col}): {e}"))?;
+            let class = classify::classify(tables, rom.references[row as usize], corners);
+            let (index, found) = classify::search(&rom.search, class.code);
+            ours.push((cell, class.code, index, found));
+        }
+    }
+
+    println!(
+        "pair {pair} = rows {} and {}, {} cells, block at ${:06X}",
+        rows[0],
+        rows[1],
+        ours.len(),
+        playfield::block_addr(pair)
+    );
+
+    let Some(hex) = block else {
+        println!("ours (index, code):");
+        for chunk in ours.chunks(8) {
+            let line: Vec<String> = chunk
+                .iter()
+                .map(|(_, code, i, f)| format!("{i:>3}{}/${code:04X}", if *f { ' ' } else { '?' }))
+                .collect();
+            println!("  {}", line.join(" "));
+        }
+        println!("pass --block with the bytes at that address to compare");
+        return Ok(());
+    };
+
+    let bytes = parse_hex(hex)?;
+    let live = playfield::unpack(&bytes)?;
+    println!("board: {} fields", live.len());
+
+    let mut agree = 0usize;
+    let mut first_bad = None;
+    for (k, &got) in live.iter().enumerate() {
+        match ours.get(k) {
+            Some((_, _, want, _)) if usize::from(got) == *want => agree += 1,
+            Some((cell, code, want, _)) if first_bad.is_none() => {
+                // Say what the board's index MEANS, not just what it
+                // is: the table turns it back into a code, and that is
+                // what names the stamp it drew instead.
+                let theirs = rom
+                    .search
+                    .get(usize::from(got))
+                    .map_or("past the table".to_string(), |c| format!("${c:04X}"));
+                first_bad = Some(format!(
+                    "field {k} (row {}, col {}): board {got} = {theirs}, ours {want} for ${code:04X}",
+                    cell.row, cell.col
+                ));
+            }
+            Some(_) | None => {}
+        }
+    }
+    println!("agreed on {agree} of {} fields", ours.len().min(live.len()));
+    if let Some(bad) = first_bad {
+        println!("first disagreement: {bad}");
+        println!(
+            "board: {}",
+            live.iter()
+                .map(|v| v.to_string())
+                .collect::<Vec<_>>()
+                .join(" ")
+        );
+        println!(
+            "ours:  {}",
+            ours.iter()
+                .map(|(_, _, i, _)| i.to_string())
+                .collect::<Vec<_>>()
+                .join(" ")
+        );
+    }
+    Ok(())
+}
+
+/// Hex bytes, spaces and newlines ignored.
+fn parse_hex(text: &str) -> Result<Vec<u8>, String> {
+    let digits: String = text.chars().filter(|c| !c.is_whitespace()).collect();
+    if !digits.len().is_multiple_of(2) {
+        return Err(format!("{} hex digits is not whole bytes", digits.len()));
+    }
+    (0..digits.len())
+        .step_by(2)
+        .map(|i| {
+            u8::from_str_radix(&digits[i..i + 2], 16)
+                .map_err(|e| format!("{:?}: {e}", &digits[i..i + 2]))
+        })
+        .collect()
 }
 
 /// One diamond per cell, in the hardware's layout.

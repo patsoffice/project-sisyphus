@@ -1204,6 +1204,51 @@ at least one of those three is a window rather than an extent. Two
 rows agreeing says the LAYOUT is regular; it says nothing about the
 extent.
 
+### A block is a row PAIR, and the editor reproduces it
+
+54 bytes is 432 bits, which holds 43 complete ten-bit fields with two
+bits spare. **43 is 22 + 21**: an even row's cells and an odd row's.
+The lattice's own shape is what makes that the right reading rather
+than an arithmetic coincidence, and it is why `$1A9CC` takes `$160`
+of source records, 44 cells at 8 bytes, to emit one block.
+
+Field `k` is bits `[10k, 10k + 10)` from the top bit of byte 0. The
+last field therefore begins at bit 420, which is byte 52's bit 4, and
+the two spare bits are at the END of the block.
+
+The row table runs in two bands. Pairs 0 to 62 step `$80` from `$4E`,
+so pair 62's block is `$A01F4E` to `$A01F84`, inside the playfield.
+**Pair 63 is `$A02400`, not `$A01FCE`**: the table leaves for the
+unscanned motion-object banks and changes to a `$36` stride, packing
+blocks back to back. Carrying the `$80` arithmetic across that
+boundary reads somebody else's bytes and answers a height anyway.
+
+**THE EDITOR'S DERIVATION AGREES WITH THE BOARD.** Race 1 was traced
+by hand into `level-editor/levels/practice-race.level` and then run
+through the classifier and the search; the board's own stored indices
+were read out of a running machine at attract frame 400. Five pairs
+spanning the course and both bands of the row table:
+
+| Pair | Rows | Block | Fields agreed |
+| --- | --- | --- | --- |
+| 3 | 6, 7 | `$A001CE` | 43 of 43 |
+| 8 | 16, 17 | `$A0044E` | 42 of 43 |
+| 30 | 60, 61 | `$A00F4E` | 43 of 43 |
+| 60 | 120, 121 | `$A01E4E` | 43 of 43 |
+| 63 | 126, 127 | `$A02400` | 43 of 43 |
+
+214 of 215, and the one disagreement is the known patch cell: at row
+16 column 11 the board stored index 27, which the search table turns
+back into `$0810`. That is one of the nine entries the editor reports
+as "in the table and never needed", and `$7FC0` is what the editor
+derives there because a patch cell's `+$0` corner reads zero and the
+classifier sees a rim. So the nine unused entries and the twelve
+missing cells are the same fact from two directions, and 151 shared
+plus 9 unused is the table's 160 with nothing unexplained.
+
+Re-run it with `level-editor stamps <level> --pair N`, which prints
+the block's address, and `--block` with the bytes read from there.
+
 ## The layout as C
 
 Everything above, collected. **These are a DESCRIPTION and not usable
