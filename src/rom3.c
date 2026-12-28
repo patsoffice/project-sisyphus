@@ -705,6 +705,16 @@ int32_t rom3_132e0(struct sis_drive_rec *rec)
     return sis_drive_advance(rec);
 }
 
+/* $160AE, the waypoint cursor step: a record and a word index, the
+ * word sitting in a long slot the way the ROM reads it. */
+void rom3_160ae(struct sis_marble_rec *rec, int16_t idx);
+
+__attribute__((section(".rom3_shim"))) void rom3_160ae(
+    struct sis_marble_rec *rec, int16_t idx)
+{
+    sis_path_step(rec, idx);
+}
+
 /* $26B10, the palette table copy: no arguments, no answer. */
 void rom3_26b10(void);
 

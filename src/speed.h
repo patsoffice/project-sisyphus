@@ -58,4 +58,8 @@ void sis_roll_steer(struct sis_marble_rec *rec);
  * $15E2C takes it as a byte from the long $15DB6 pushes. */
 void sis_chase_mode(struct sis_marble_rec *rec, int32_t force);
 
+/* $160AE: step a marble's waypoint cursor to the link at `idx`. See
+ * speed.c for why a negative link byte steps forward. */
+void sis_path_step(struct sis_marble_rec *rec, int16_t idx);
+
 #endif /* SISYPHUS_SPEED_H */

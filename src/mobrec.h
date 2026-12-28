@@ -352,9 +352,15 @@ struct sis_marble_rec {
     /* +$6E and +$72. THE SAME POINTER STORED TWICE, into the waypoint
      * list the spawn entry named. $15A78 and $15A7E are both `move.l`,
      * so each is four bytes and not the flag bytes a player carries
-     * here. Which one of the two the rest of the game advances is not
-     * known from this routine: it writes both and reads +$72 once, to
-     * compare it against one particular list. */
+     * here. $15A78 and $15A7E write both and read +$72 once, to compare
+     * it against one particular list.
+     *
+     * $160AE SETTLES WHICH IS WHICH, and it is the only routine that
+     * does: it reads +$6E, takes a byte from inside the node it points
+     * at, and rewrites +$6E as +$72 plus six times that byte. So +$6E
+     * is a CURSOR and +$72 the BASE of a list of six-byte nodes, whose
+     * first two bytes $15DB6 reads as a stop coordinate and whose next
+     * four are link indices. */
     sis_ptr path SIS_BE;     /* +$6E */
     sis_ptr path_start SIS_BE; /* +$72 */
     int16_t bound_lo SIS_BE;  /* +$76  the entry's first region byte */

@@ -691,3 +691,41 @@ void sis_chase_mode(struct sis_marble_rec *rec, int32_t force)
         sis_rom_1605c((int32_t)SIS_OFF(rec));
     }
 }
+
+/* $160AE (FUN_000160ae): step a marble's waypoint cursor to the link
+ * the given index names.
+ *
+ * IT SETTLES WHICH OF THE TWO POINTERS IS THE CURSOR, which mobrec.h
+ * could not say from $15A78 alone: this routine READS +$6E, takes a
+ * byte from inside the node it points at, and REWRITES +$6E as +$72
+ * plus six times that byte. So path is the cursor and path_start is the
+ * base of a six-byte-per-node list, and the bytes at node +2 onwards
+ * are link indices rather than payload. $15DB6 reads the first two of a
+ * node as a stop coordinate; these are the four behind them.
+ *
+ * THE MULTIPLY IS UNSIGNED AND WORD WIDE AFTER TWO SIGN EXTENSIONS,
+ * which is not a contradiction and is the whole character of the
+ * routine. $160C2 and $160C4 widen the signed byte to a word and then
+ * to a long, and $160C6 is `mulu.w #6`, which looks at the LOW WORD
+ * only and treats it as unsigned. A byte of -1 therefore does not step
+ * backwards by six: it becomes $FFFF and steps FORWARD by $5FFFA. The
+ * cast chain below is written to say that, and diff_160ae pins it with
+ * three vectors either side of the sign bit.
+ *
+ * 1.15x, 193 cycles against 167, AND GCC DOES NOT EMIT THE MULTIPLY AT
+ * ALL. It reads the cast chain as `ext.w` then `andi.l #$FFFF`, and
+ * turns the times-six into four adds: d1=d0, d1+=d0, d0+=d1, d0+=d0.
+ * That is the same answer by a different route, which is the point of
+ * writing the semantics rather than the instruction. It also swaps the
+ * index and the cursor between A1 and D1, indexing `(2,A1,D1.l)` with
+ * the index in the base register.
+ *
+ * The 26 cycles are the `andi.l` immediate and the shim, not the
+ * arithmetic: the adds are cheaper than `mulu.w` on a 68010. */
+void sis_path_step(struct sis_marble_rec *rec, int16_t idx)
+{
+    const int8_t *const node = SIS_AS_CONST(int8_t, rec->path + 2u);
+    const int16_t link = (int16_t)node[idx];
+
+    rec->path = rec->path_start + (uint32_t)(uint16_t)link * 6u;
+}

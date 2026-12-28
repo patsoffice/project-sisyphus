@@ -189,6 +189,12 @@ let rows = [
         "from": 400, "args": [],
     },
     #{
+        // $160AE, the waypoint cursor step. The record argument is a
+        // live marble record; index 0 reads the first link byte.
+        "name": "160AE", "at": 0x160AE, "shim": "rom3_160ae",
+        "from": 370, "args": [0x4009A4, 0],
+    },
+    #{
         // $26B10, the palette table copy: 32 words, no arguments.
         "name": "26B10", "at": 0x26B10, "shim": "rom3_26b10",
         "from": 370, "args": [],
