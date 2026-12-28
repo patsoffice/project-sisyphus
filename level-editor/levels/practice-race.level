@@ -120,8 +120,11 @@ decal
 # art: a chevron round each of the two striped blocks, and a
 # smaller one over the pit between them. Ours land within three
 # pixels of theirs at the arcade's own scale.
+#
+# The first one is footed and the other two are not, which is a
+# comparison to look at rather than a finished course.
 pipe
-17,4 21,6 25,4
+17,4f 17,4 21,6 25,4 25,4f
 17,16 21,14 25,16
 31,9 29,10 31,11
 cells
