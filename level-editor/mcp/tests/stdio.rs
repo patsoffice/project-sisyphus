@@ -669,7 +669,7 @@ fn a_rail_walks_the_headings_it_is_given() {
     let out = s.call_ok(
         "draw_rail",
         serde_json::json!({
-            "row": 6, "col": 4,
+            "row": 6, "k": 4,
             "legs": [
                 {"heading": "southeast", "cells": 4},
                 {"heading": "southwest", "cells": 4},
@@ -678,7 +678,7 @@ fn a_rail_walks_the_headings_it_is_given() {
     );
     let anchors = out["rails"][0]["anchors"].as_array().expect("anchors");
     assert_eq!(anchors.len(), 3, "a two leg run has three anchors");
-    let at = |i: usize| (anchors[i]["row"].as_i64(), anchors[i]["col"].as_i64());
+    let at = |i: usize| (anchors[i]["row"].as_i64(), anchors[i]["k"].as_i64());
     assert_eq!(at(0), (Some(6), Some(4)));
     assert_eq!(
         at(1),
@@ -700,7 +700,7 @@ fn a_rail_walks_the_headings_it_is_given() {
     // A misspelled heading is refused, not read as north.
     let bad = s.call(
         "draw_rail",
-        serde_json::json!({"row": 6, "col": 4, "legs": [{"heading": "south", "cells": 2}]}),
+        serde_json::json!({"row": 6, "k": 4, "legs": [{"heading": "south", "cells": 2}]}),
     );
     assert!(
         bad.to_string().contains("not a heading"),
@@ -720,11 +720,11 @@ fn rails_are_added_cleared_and_undone_without_touching_the_field() {
 
     s.call_ok(
         "add_rail",
-        serde_json::json!({"anchors": [{"row": 6, "col": 4}, {"row": 10, "col": 6}]}),
+        serde_json::json!({"anchors": [{"row": 6, "k": 4}, {"row": 10, "k": 6}]}),
     );
     let two = s.call_ok(
         "add_rail",
-        serde_json::json!({"anchors": [{"row": 14, "col": 4}, {"row": 18, "col": 6}]}),
+        serde_json::json!({"anchors": [{"row": 14, "k": 4}, {"row": 18, "k": 6}]}),
     );
     assert_eq!(two["rails"].as_array().expect("rails").len(), 2);
 
@@ -753,7 +753,7 @@ fn rails_are_added_cleared_and_undone_without_touching_the_field() {
     s.call_ok("undo", serde_json::json!({}));
     let back = s.call_ok(
         "add_rail",
-        serde_json::json!({"anchors": [{"row": 20, "col": 4}, {"row": 24, "col": 6}]}),
+        serde_json::json!({"anchors": [{"row": 20, "k": 4}, {"row": 24, "k": 6}]}),
     );
     assert_eq!(
         back["rails"].as_array().expect("rails").len(),
@@ -763,7 +763,7 @@ fn rails_are_added_cleared_and_undone_without_touching_the_field() {
 }
 
 #[test]
-fn a_rail_over_void_is_refused_with_the_cell_that_is_wrong() {
+fn a_rail_over_void_is_refused_with_the_facet_that_is_wrong() {
     let mut s = Server::start();
     s.call_ok("new_level", serde_json::json!({"rows": 32}));
     s.call_ok(
@@ -774,13 +774,13 @@ fn a_rail_over_void_is_refused_with_the_cell_that_is_wrong() {
     // is the void check rather than the lattice one.
     let bad = s.call(
         "add_rail",
-        serde_json::json!({"anchors": [{"row": 4, "col": 4}, {"row": 20, "col": 4}]}),
+        serde_json::json!({"anchors": [{"row": 4, "k": 4}, {"row": 20, "k": 4}]}),
     );
     let text = bad.to_string();
     assert!(text.contains("void"), "unhelpful refusal: {text}");
     assert!(
         text.contains("20"),
-        "the refusal does not name the cell: {text}"
+        "the refusal does not name the facet: {text}"
     );
 }
 
@@ -797,7 +797,7 @@ fn posts_stand_a_runs_ends_on_the_ground() {
         serde_json::json!({"from_row": 2, "from_col": 1, "rows": 26, "cols": 18, "height": 16384}),
     );
     let run = serde_json::json!({
-        "row": 6, "col": 4,
+        "row": 6, "k": 4,
         "legs": [{"heading": "southeast", "cells": 4}],
     });
 
@@ -822,7 +822,7 @@ fn posts_stand_a_runs_ends_on_the_ground() {
         "a one leg run with posts has four anchors"
     );
 
-    let at = |i: usize| (anchors[i]["row"].as_i64(), anchors[i]["col"].as_i64());
+    let at = |i: usize| (anchors[i]["row"].as_i64(), anchors[i]["k"].as_i64());
     assert_eq!(at(0), at(1), "the first post is not under the run's start");
     assert_eq!(at(2), at(3), "the last post is not under the run's end");
     assert_eq!(

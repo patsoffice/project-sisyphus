@@ -67,8 +67,10 @@ use crate::pipe::{Anchor, Pipe};
 /// four words per cell. 3 added the respawn section. 4 added the decal
 /// section. 5 added the pipe section. 6 took the height off a pipe's
 /// anchor, which now rides the terrain under it. 7 added the foot
-/// anchor a post stands on.
-pub const FORMAT_VERSION: u32 = 7;
+/// anchor a post stands on. 8 moved an anchor from a cell to the facet
+/// it is in the middle of, so the pair names a corner and the same
+/// numbers mean a different place.
+pub const FORMAT_VERSION: u32 = 8;
 
 const MAGIC: &str = "sisyphus-level";
 const VOID_TOKEN: &str = ".";
@@ -186,12 +188,14 @@ pub fn write(level: &Level) -> String {
 
     if !level.pipes().is_empty() {
         out.push_str(
-            "# pipe: <row>,<col> ..., one run a line. A run bends at each\n\
-             # anchor, and two runs sharing one join there. A rail rides\n\
-             # a little over the terrain, so no height is written here.\n\
-             # A pair ending in f is a foot: it sits on the ground, so the\n\
-             # leg into it from the same cell draws the post a fence\n\
-             # stands on.\n",
+            "# pipe: <row>,<k> ..., one run a line. A run bends at each\n\
+             # anchor, and two runs sharing one join there. A pair names\n\
+             # the FACET an anchor stands in the middle of, which is the\n\
+             # diamond a render draws, not the height cell: the two sit\n\
+             # half a cell apart. A rail rides a little over the terrain,\n\
+             # so no height is written here. A pair ending in f is a\n\
+             # foot: it sits on the ground, so the leg into it from the\n\
+             # same facet draws the post a fence stands on.\n",
         );
         out.push_str(&format!("{PIPE}\n"));
         for pipe in level.pipes() {
@@ -200,7 +204,7 @@ pub fn write(level: &Level) -> String {
                 .iter()
                 .map(|a| {
                     let foot = if a.foot { FOOT } else { "" };
-                    format!("{},{}{foot}", a.cell.row, a.cell.col)
+                    format!("{},{}{foot}", a.facet.row, a.facet.k)
                 })
                 .collect();
             out.push_str(&run.join(" "));
@@ -456,7 +460,7 @@ fn build(
     Ok(level)
 }
 
-/// `<row>,<col>[f] ...`, one run of pipe.
+/// `<row>,<k>[f] ...`, one run of pipe.
 ///
 /// A RUN A LINE, AND A PAIR A WORD, which is the same shape the cells
 /// section already uses: a line is one thing, and the comma groups
@@ -464,16 +468,23 @@ fn build(
 /// read the same to a parser and tell a person nothing about where one
 /// anchor ends.
 ///
+/// A PAIR IS A FACET, NOT A CELL, and the pair looks identical either
+/// way: the same two numbers name a corner of the lattice and the
+/// diamond that corner indexes, half a cell from the cell of the same
+/// name. That is the whole reason the version went to 8 rather than
+/// this being read leniently. A file written against 7 parses here
+/// perfectly and draws its fences in the wrong place.
+///
 /// NO HEIGHT, because a rail takes it from the field it is fastened
 /// to. See `pipe.rs`: a height written down here would be right when
 /// it was typed and silently wrong the next time the terrain moved.
 ///
-/// A TRAILING `f` IS THE ONE THING AN ANCHOR CARRIES BESIDES ITS CELL.
-/// It marks a foot, which sits on the ground rather than over it, so
-/// the leg from a cell's foot to its ordinary anchor is the post the
-/// fence stands on. A letter rather than a field of its own because
-/// the alternative is a column of `0`s and `1`s down every run, read
-/// by eye against a header that is not on the line.
+/// A TRAILING `f` IS THE ONE THING AN ANCHOR CARRIES BESIDES ITS
+/// FACET. It marks a foot, which sits on the ground rather than over
+/// it, so the leg from a facet's foot to its ordinary anchor is the
+/// post the fence stands on. A letter rather than a field of its own
+/// because the alternative is a column of `0`s and `1`s down every
+/// run, read by eye against a header that is not on the line.
 fn read_pipe_line(body: &str, line: usize) -> Result<Pipe, ParseError> {
     let mut anchors = Vec::new();
     for word in body.split_whitespace() {
@@ -494,7 +505,7 @@ fn read_pipe_line(body: &str, line: usize) -> Result<Pipe, ParseError> {
             }
         };
         let row = next("a row")?;
-        let col = next("a column")?;
+        let k = next("a facet column")?;
         if parts.next().is_some() {
             return Err(err(
                 line,
@@ -502,9 +513,9 @@ fn read_pipe_line(body: &str, line: usize) -> Result<Pipe, ParseError> {
             ));
         }
         anchors.push(if foot {
-            Anchor::foot(row, col)
+            Anchor::foot(row, k)
         } else {
-            Anchor::at(row, col)
+            Anchor::at(row, k)
         });
     }
     Pipe::new(anchors).map_err(|e| err(line, e))

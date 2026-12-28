@@ -1,6 +1,6 @@
 //! Checks for the rails a course is fenced with.
 
-use level_editor_core::lattice::Cell;
+use level_editor_core::lattice::{self, Cell, Corner};
 use level_editor_core::level::Level;
 use level_editor_core::pipe::{self, Anchor, Pipe};
 use level_editor_core::raycast::{self, Options};
@@ -113,10 +113,10 @@ fn a_rails_end_is_round_and_not_cut_off() {
 }
 
 #[test]
-fn a_rail_draws_over_the_cells_its_anchors_name() {
+fn a_rail_draws_over_the_facets_its_anchors_name() {
     // MOVING AN ANCHOR MOVES THE RAIL, which is the check that fails
-    // if the anchor's cell were read as something else: a corner, or
-    // the other diagonal, or a cell center half a cell away.
+    // if the anchor's facet were read as something else: one of its
+    // cells, the other diagonal, or the facet half a cell away.
     let mut near = plate();
     near.add_pipe(Pipe::new(vec![Anchor::at(6, 4), Anchor::at(6, 9)]).expect("a run"))
         .expect("over the plate");
@@ -145,14 +145,18 @@ fn a_rail_over_a_slope_takes_the_slope() {
     // writes a height down. A rail at one fixed height would draw
     // level here, and the gap under its high end would be the only
     // sign.
-    let step = |level: &mut Level, row: i32, h: i16| {
-        level
-            .fill_cells(Cell { row, col: 2 }, 1, 16, h)
-            .expect("a terrace");
-    };
+    //
+    // A RAMP LINEAR IN THE WORLD ROW, which is what makes the answer
+    // something this test knows rather than something it reads back
+    // from the code. A lattice row IS a world row, and a facet's
+    // middle sits at the world row its corner is named for, so a ramp
+    // of `PITCH` a row puts a facet at `PITCH` over the facet one row
+    // up the course, exactly, whatever the four cells under it do.
+    const PITCH: i16 = 40;
     let mut ramp = plate();
-    for (i, row) in (4..12).enumerate() {
-        step(&mut ramp, row, H + 40 * i as i16);
+    for row in 3..13 {
+        ramp.fill_cells(Cell { row, col: 2 }, 1, 16, H + PITCH * (row as i16 - 4))
+            .expect("a terrace");
     }
 
     let low = ramp.anchor_height(Anchor::at(4, 5)).expect("ground");
@@ -161,22 +165,20 @@ fn a_rail_over_a_slope_takes_the_slope() {
         high > low,
         "the ramp did not rise: {low} at its foot and {high} at its head"
     );
-
-    // The rail's own rise is the same at both ends, so the difference
-    // between them is the GROUND's, which is what matching the slope
-    // means.
-    let ground = |level: &Level, row: i32| {
-        level
-            .cell_heights(Cell { row, col: 5 })
-            .expect("a cell")
-            .into_iter()
-            .max()
-            .expect("a height")
-    };
     assert_eq!(
         high - low,
-        ground(&ramp, 11) - ground(&ramp, 4),
-        "the rail's pitch is not the ground's"
+        PITCH * 7,
+        "seven rows up a ramp of {PITCH} a row, the rail rose {}",
+        high - low
+    );
+
+    // AND IT RIDES THE RAMP RATHER THAN STARTING FROM IT. The pitch
+    // alone would pass for a rail that sat in the ground, since both
+    // ends would sink by the same amount.
+    assert_eq!(
+        low,
+        H + pipe::RISE,
+        "the rail at the ramp's foot is not a rail's height over it"
     );
 }
 
@@ -244,32 +246,32 @@ fn a_foot_stands_a_rail_on_the_ground() {
 }
 
 #[test]
-fn a_foot_lands_on_the_ground_its_own_cell_has() {
-    // WHERE A POST STOPS. A cell center is a VERTEX of four facets, so
-    // a cell on a step has four corners that disagree and there is
-    // more than one answer here: the mean, the first word, or the
-    // highest. Only the highest keeps the post's foot out of the
-    // ground, and the other two pass every other check in this file.
+fn a_foot_lands_in_the_middle_of_its_facet() {
+    // WHERE A POST STOPS. A facet is one polygon with a height at each
+    // of its four corners, and when they disagree its middle is the
+    // average of them. The highest or the first would both pass every
+    // other check in this file, and both would stand the post somewhere
+    // the surface is not.
+    let facet = Corner { row: 7, k: 5 };
+    let heights = [H, H + 400, H + 800, H + 1200];
     let mut step = plate();
-    let cell = Cell { row: 6, col: 5 };
-    let corners = [H, H + 500, H + 200, H];
-    step.set_cell_heights(cell, corners)
-        .expect("a stepped cell");
-    assert!(
-        corners.iter().min() < corners.iter().max(),
-        "this cell was supposed to straddle a step, and its corners are {corners:?}"
-    );
+    for ((cell, word), h) in lattice::corner_cells(facet).into_iter().zip(heights) {
+        let mut words = step.cell_heights(cell).expect("a cell under the facet");
+        words[word] = h;
+        step.set_cell_heights(cell, words).expect("a stepped cell");
+    }
 
+    let mean = heights.iter().map(|h| i32::from(*h)).sum::<i32>() / 4;
     let on = step
-        .anchor_height(Anchor::foot(cell.row, cell.col))
+        .anchor_height(Anchor::foot(facet.row, facet.k))
         .expect("ground under the foot");
     assert_eq!(
-        on,
-        *corners.iter().max().expect("a height"),
-        "the post stops at {on} where the corners under it are {corners:?}"
+        i32::from(on),
+        mean,
+        "the post stops at {on} where the facet's corners are {heights:?}"
     );
     assert_eq!(
-        step.anchor_height(Anchor::at(cell.row, cell.col)),
+        step.anchor_height(Anchor::at(facet.row, facet.k)),
         Some(on + pipe::RISE),
         "the rail over the post is not a rail's height above its foot"
     );

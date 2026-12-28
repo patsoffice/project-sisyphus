@@ -14,7 +14,7 @@
 use std::collections::HashMap;
 
 use level_editor_core::lattice::{
-    self, Cell, Corner, Lattice, WORD_EAST, WORD_NORTH, WORD_SOUTH, WORD_WEST,
+    self, Cell, Corner, Heading, Lattice, WORD_EAST, WORD_NORTH, WORD_SOUTH, WORD_WEST,
 };
 
 /// Level 1's own height, the header's `+$18`. `docs/level-format.md`.
@@ -517,4 +517,45 @@ fn a_heading_walks_one_world_axis_and_not_the_other() {
     );
     assert_eq!(lattice::Heading::parse("south"), None);
     assert_eq!(lattice::Heading::parse(""), None);
+}
+
+#[test]
+fn a_facet_walks_the_same_world_axis_its_cell_does() {
+    // A FACET'S MIDDLE IS ITS CELL'S CENTER PLUS A CONSTANT, so
+    // walking the two along one heading has to keep them exactly that
+    // far apart. If `facet_along` ever stops agreeing with
+    // `cell_along`, a fence drawn by walking lands somewhere a fence
+    // laid by naming its anchors does not, and only a render says so.
+    let start = Corner { row: 10, k: 4 };
+    let cell = Cell {
+        row: start.row,
+        col: start.k,
+    };
+    for heading in [
+        Heading::Northeast,
+        Heading::Northwest,
+        Heading::Southeast,
+        Heading::Southwest,
+    ] {
+        for steps in [1, 4, 9] {
+            let facet = lattice::facet_along(start, heading, steps);
+            let walked = lattice::cell_along(cell, heading, steps);
+            let (fx, fy) = lattice::corner_world(facet);
+            let (cx, cy) = lattice::cell_world(walked);
+            assert_eq!(
+                (fx - f64::from(cx), fy - f64::from(cy)),
+                (0.5, -0.5),
+                "{heading:?} by {steps} put the facet somewhere other than over its cell"
+            );
+        }
+    }
+
+    // AND IT ACTUALLY MOVES, which the offset check alone would not
+    // catch: a `facet_along` that ignored its steps would hold the
+    // constant offset perfectly at every one of them.
+    assert_ne!(
+        lattice::facet_along(start, Heading::Southeast, 4),
+        start,
+        "walking four cells southeast left the facet where it was"
+    );
 }

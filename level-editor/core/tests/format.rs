@@ -3,7 +3,7 @@
 
 use level_editor_core::decal::{Art, Decal};
 use level_editor_core::format::{self, FORMAT_VERSION, ParseError};
-use level_editor_core::lattice::{Cell, Corner, WORD_EAST, WORD_WEST};
+use level_editor_core::lattice::{self, Cell, Corner, WORD_EAST, WORD_WEST};
 use level_editor_core::level::{Level, Respawn};
 use level_editor_core::pipe::{Anchor, Pipe};
 
@@ -420,15 +420,24 @@ fn a_pipe_survives_the_round_trip_with_its_anchors() {
 
 #[test]
 fn a_rail_rides_over_the_terrain_it_is_anchored_to() {
-    // THE WHOLE POINT OF DROPPING THE HEIGHT. An anchor names a cell
+    // THE WHOLE POINT OF DROPPING THE HEIGHT. An anchor names a facet
     // and the height comes from the field, so raising the ground
     // raises the rail with it and nothing in the file changes.
+    //
+    // ALL FOUR CELLS OF THE FACET, because its middle is their mean:
+    // raising one of them would lift the rail by a quarter of the
+    // step, which is right and tells a reader nothing.
+    let facet = Corner { row: 4, k: 2 };
     let mut level = railed();
-    let low = level.anchor_height(Anchor::at(4, 2)).expect("ground");
-    level
-        .fill_cells(Cell { row: 4, col: 2 }, 1, 1, H + 300)
-        .unwrap();
-    let high = level.anchor_height(Anchor::at(4, 2)).expect("ground");
+    let low = level
+        .anchor_height(Anchor::at(facet.row, facet.k))
+        .expect("ground");
+    for (cell, _) in lattice::corner_cells(facet) {
+        level.fill_cells(cell, 1, 1, H + 300).unwrap();
+    }
+    let high = level
+        .anchor_height(Anchor::at(facet.row, facet.k))
+        .expect("ground");
     assert_eq!(high - low, 300, "the rail did not follow the ground up");
 
     // And it rides OVER the ground rather than in it.
@@ -472,9 +481,9 @@ fn a_malformed_anchor_is_refused_rather_than_half_read() {
             .message
     };
     // ONE NUMBER IS NOT AN ANCHOR. Read as far as it goes and the
-    // column would default, putting a rail in a cell nobody named.
+    // column would default, putting a rail on a facet nobody named.
     assert!(
-        bad("0 1,1").contains("missing a column"),
+        bad("0 1,1").contains("missing a facet column"),
         "{}",
         bad("0 1,1")
     );
@@ -485,7 +494,7 @@ fn a_malformed_anchor_is_refused_rather_than_half_read() {
     );
     assert!(bad("0,x 1,1").contains("found `x`"), "{}", bad("0,x 1,1"));
     assert!(bad("0,0").contains("anchors"), "{}", bad("0,0"));
-    // Two anchors on one cell have no leg between them.
+    // Two anchors on one facet have no leg between them.
     assert!(
         bad("1,1 1,1 2,2").contains("no direction"),
         "{}",

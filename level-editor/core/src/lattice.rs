@@ -384,3 +384,26 @@ pub fn cell_along(cell: Cell, heading: Heading, steps: i32) -> Cell {
     let (dx, dy) = heading.step();
     cell_from_world(x + dx * steps, y + dy * steps)
 }
+
+/// The facet `steps` away from `facet` along `heading`.
+///
+/// THE SAME WALK AS `cell_along`, which is why this defers to it rather
+/// than repeating the arithmetic. A facet's middle is its index cell's
+/// center offset by a CONSTANT `(+1/2, -1/2)`, so moving the index cell
+/// by a whole number of world units moves the facet by the same amount
+/// and the half cancels. Were the offset not constant this would have
+/// to go through world space in its own right.
+pub fn facet_along(facet: Corner, heading: Heading, steps: i32) -> Corner {
+    let cell = cell_along(
+        Cell {
+            row: facet.row,
+            col: facet.k,
+        },
+        heading,
+        steps,
+    );
+    Corner {
+        row: cell.row,
+        k: cell.col,
+    }
+}

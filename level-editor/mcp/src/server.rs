@@ -30,9 +30,10 @@ over emptiness, new_level starts entirely void, and the author adds what exists.
 with new_level {rows}, then lattice_info for the shape. Corners are named (row, k) and \
 cells (row, col); cell_at reports a cell's four heights in word order, +$0 +$2 +$4 +$6, \
 which is north, east, south, west on screen. Rails are separate from the field: draw_rail \
-walks a fence from a cell along headings, and a rail reads its own height off the terrain \
+walks a fence from a facet along headings, and a rail reads its own height off the terrain \
 under it, so there is none to give. Its posts option stands the run's ends on the ground, \
-which is what makes a rail read as fastened down rather than floating.";
+which is what makes a rail read as fastened down rather than floating. An anchor names a \
+FACET, the diamond a render draws, which is half a cell off the cell of the same name.";
 
 /// Level 1's own height, the header's +$18, as a default worth having.
 const DEFAULT_ROWS: i32 = 0xA0;
@@ -197,8 +198,8 @@ impl LevelServer {
                         .anchors()
                         .iter()
                         .map(|a| AnchorOut {
-                            row: a.cell.row,
-                            col: a.cell.col,
+                            row: a.facet.row,
+                            k: a.facet.k,
                             foot: a.foot,
                             height: level.anchor_height(*a),
                         })
@@ -620,7 +621,7 @@ impl LevelServer {
     }
 
     #[tool(
-        description = "Fence a course with a rail: a run of pipe through the cells you name, bending at each one. A rail rides a little over the terrain under it and takes the slope of a ramp it crosses, so an anchor is a PLACE and carries no height: move the ground and the rail moves with it. Legs are straight, so name the corners and not every cell between them. Two runs that share an anchor merge there with no seam, and a free end is rounded, so a fence of several runs needs no special casing. Set foot on an anchor to put it on the ground instead of over it: name a cell twice, once with foot and once without, and the leg between them is the vertical post a fence stands on. Refused over void, where there is no terrain to fasten to."
+        description = "Fence a course with a rail: a run of pipe through the facets you name, bending at each one. An anchor stands in the MIDDLE OF A FACET, the diamond a render draws, which is half a cell off the height cell of the same name: a cell center is the seam where four facets meet, and a rail does not stand on a seam. A rail rides a little over the terrain under it and takes the slope of a ramp it crosses, so an anchor is a PLACE and carries no height: move the ground and the rail moves with it. Legs are straight, so name the bends and not every facet between them. Two runs that share an anchor merge there with no seam, and a free end is rounded, so a fence of several runs needs no special casing. Set foot on an anchor to put it on the ground instead of over it: name a facet twice, once with foot and once without, and the leg between them is the vertical post a fence stands on. Refused over void, where there is no terrain to fasten to."
     )]
     async fn add_rail(
         &self,
@@ -631,9 +632,9 @@ impl LevelServer {
             .iter()
             .map(|p| {
                 if p.foot.unwrap_or(false) {
-                    Anchor::foot(p.row, p.col)
+                    Anchor::foot(p.row, p.k)
                 } else {
-                    Anchor::at(p.row, p.col)
+                    Anchor::at(p.row, p.k)
                 }
             })
             .collect();
@@ -647,17 +648,14 @@ impl LevelServer {
     }
 
     #[tool(
-        description = "Lay a rail by walking: start at a cell and give the legs as a heading and a distance in cells, the way a rail is read off a map. A heading is one of northeast, northwest, southeast and southwest, which are the four directions a run can go on the screen and the four world axes, so a run along one draws straight. Doing this by hand means a staircase, because a diagonal run advances its column every OTHER row. Set posts to stand this run's two ends on the ground. Same rail as add_rail once it is laid: this only works out the anchors."
+        description = "Lay a rail by walking: start at a facet and give the legs as a heading and a distance in cells, the way a rail is read off a map. A heading is one of northeast, northwest, southeast and southwest, which are the four directions a run can go on the screen and the four world axes, so a run along one draws straight. Doing this by hand means a staircase, because a diagonal run advances its column every OTHER row. Set posts to stand this run's two ends on the ground. Same rail as add_rail once it is laid: this only works out the anchors."
     )]
     async fn draw_rail(
         &self,
         Parameters(a): Parameters<DrawRailArgs>,
     ) -> Result<CallToolResult, ErrorData> {
-        let mut at = Cell {
-            row: a.row,
-            col: a.col,
-        };
-        let mut anchors = vec![Anchor::at(at.row, at.col)];
+        let mut at = Corner { row: a.row, k: a.k };
+        let mut anchors = vec![Anchor::at(at.row, at.k)];
         for leg in &a.legs {
             let heading = lattice::Heading::parse(&leg.heading).ok_or_else(|| {
                 ErrorData::invalid_params(
@@ -669,18 +667,18 @@ impl LevelServer {
                     None,
                 )
             })?;
-            at = lattice::cell_along(at, heading, leg.cells);
-            anchors.push(Anchor::at(at.row, at.col));
+            at = lattice::facet_along(at, heading, leg.cells);
+            anchors.push(Anchor::at(at.row, at.k));
         }
         // THIS RUN'S OWN ENDS, which is why it is asked for rather than
         // worked out. A bent fence written as two runs has a shared
         // anchor that is a free end of both, and posting free ends
         // automatically would stand a post in the middle of it.
         if a.posts.unwrap_or(false) {
-            let head = anchors[0].cell;
-            let tail = anchors[anchors.len() - 1].cell;
-            anchors.insert(0, Anchor::foot(head.row, head.col));
-            anchors.push(Anchor::foot(tail.row, tail.col));
+            let head = anchors[0].facet;
+            let tail = anchors[anchors.len() - 1].facet;
+            anchors.insert(0, Anchor::foot(head.row, head.k));
+            anchors.push(Anchor::foot(tail.row, tail.k));
         }
         let pipe = Pipe::new(anchors).map_err(|e| ErrorData::invalid_params(e, None))?;
         let mut level = self.level.lock().unwrap();
@@ -890,10 +888,14 @@ pub struct RingArgs {
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct AnchorArg {
+    /// The facet the anchor stands in the middle of, named by the
+    /// lattice corner that indexes it. A facet is the diamond a render
+    /// draws, which sits half a cell off the height cell of the same
+    /// name, so these are NOT cell coordinates.
     pub row: i32,
-    pub col: i32,
+    pub k: i32,
     /// Stand this anchor on the ground rather than over it. Naming one
-    /// cell twice, with foot and without, draws the vertical post a
+    /// facet twice, with foot and without, draws the vertical post a
     /// fence stands on.
     pub foot: Option<bool>,
 }
@@ -916,9 +918,11 @@ pub struct LegArg {
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct DrawRailArgs {
-    /// Where the run starts.
+    /// The facet the run starts in the middle of, named by the lattice
+    /// corner that indexes it. Not a cell: the two sit half a cell
+    /// apart.
     pub row: i32,
-    pub col: i32,
+    pub k: i32,
     /// The legs, walked in order from the start.
     pub legs: Vec<LegArg>,
     /// Stand the run's two ends on the ground with a short vertical
@@ -930,8 +934,9 @@ pub struct DrawRailArgs {
 
 #[derive(Serialize)]
 struct AnchorOut {
+    /// The facet this anchor stands in the middle of.
     row: i32,
-    col: i32,
+    k: i32,
     /// On the ground rather than over it, which is the bottom of a
     /// post.
     foot: bool,

@@ -25,7 +25,7 @@
 # The third column is the entry's attr, which is a GROUP KEY and not an
 # attribute: sis_rnear matches it against a candidate record's respawn
 # group, so it decides which points that record may come back on.
-sisyphus-level 7
+sisyphus-level 8
 rows 160
 columns 22
 # respawn: <row> <col> <group>, in the ROM's order.
@@ -109,12 +109,14 @@ respawn
 # bottom of the stack first. Sizes are in cells.
 decal
 115 6 8 3 2 unlit art/goal.png
-# pipe: <row>,<col> ..., one run a line. A run bends at each
-# anchor, and two runs sharing one join there. A rail rides
-# a little over the terrain, so no height is written here.
-# A pair ending in f is a foot: it sits on the ground, so the
-# leg into it from the same cell draws the post a fence
-# stands on.
+# pipe: <row>,<k> ..., one run a line. A run bends at each
+# anchor, and two runs sharing one join there. A pair names
+# the FACET an anchor stands in the middle of, which is the
+# diamond a render draws, not the height cell: the two sit
+# half a cell apart. A rail rides a little over the terrain,
+# so no height is written here. A pair ending in f is a
+# foot: it sits on the ground, so the leg into it from the
+# same facet draws the post a fence stands on.
 #
 # The three fences the arcade's upper field has, read off its own
 # art: a chevron round each of the two striped blocks, and a
@@ -124,9 +126,9 @@ decal
 # The first one is footed and the other two are not, which is a
 # comparison to look at rather than a finished course.
 pipe
-17,4f 17,4 21,6 25,4 25,4f
-17,16 21,14 25,16
-31,9 29,10 31,11
+16,5f 16,5 20,7 24,5 24,5f
+16,17 20,15 24,17
+30,10 28,11 30,12
 cells
 0 . . . . . . . . . . . . . . . . . . . . . .
 1 . . . . . . . . . . . . . . . . . . . . .

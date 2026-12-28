@@ -824,13 +824,18 @@ fn build(level: &Level, opts: &Options) -> Vec<Tri> {
         // the ground out from under a rail, it hangs where it was.
         //
         // A FOOT IS THE ONE ANCHOR THAT DOES NOT RIDE, and that is all
-        // a post is: the leg from a cell's foot to its ordinary anchor
+        // a post is: the leg from a facet's foot to its ordinary anchor
         // comes out vertical, and the tube below knows nothing about
         // it.
+        //
+        // THE MIDDLE OF A FACET, not a cell center. `corner_world` is
+        // half a cell off the integer grid, which puts the rail across
+        // a tile's face instead of down the seam where four of them
+        // meet.
         let at = |a: Anchor| {
-            let (x, y) = lattice::cell_world(a.cell);
+            let (x, y) = lattice::corner_world(a.facet);
             let h = level.anchor_height(a).unwrap_or(VOID);
-            Vec3::new(f64::from(x), f64::from(y), z_of(h))
+            Vec3::new(x, y, z_of(h))
         };
         for (from, to) in pipe.legs() {
             tube(&mut tris, at(from), at(to), pipe::RADIUS);

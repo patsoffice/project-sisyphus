@@ -190,38 +190,61 @@ impl Level {
         gone
     }
 
-    /// The ground a rail anchored here would stand on, or `None` where
-    /// there is no terrain to fasten one to.
+    /// The ground in the middle of a facet, or `None` where the facet
+    /// has no terrain in it.
     ///
-    /// THE CELL'S HIGHEST CORNER, not its mean. A cell's four words
-    /// are its own copies of its four corners and they disagree
-    /// wherever the course steps, so there is no one height here to
-    /// read: a cell center is a VERTEX of four surface facets and the
-    /// surface is discontinuous across it. Taking the highest keeps
-    /// the rail clear of the terrain, which is a property a render
-    /// shows; taking the mean would bury it in the step. Over a
-    /// uniform slope every cell's highest corner is the same corner,
-    /// so the bias is constant and the pitch still comes out right.
-    pub fn ground_height(&self, cell: Cell) -> Option<i16> {
-        let heights = self.cell_heights(cell).ok()?;
-        heights.into_iter().filter(|h| *h != VOID).max()
+    /// THE MEAN OF THE VERTICES IT HAS, where a cell center had to take
+    /// the highest of four disagreeing words. The difference is that a
+    /// facet is ONE polygon: it carries a height at each of its four
+    /// corners and the surface across it is single valued, so its
+    /// middle is simply the average and no tie has to be broken.
+    ///
+    /// A VOID CELL CARRIES NO CORNER and is left out rather than
+    /// counted as zero. Averaging in a void would drag the ground to
+    /// the bottom of the world at exactly the facets a fence wants,
+    /// because the arcade runs its rails along platform EDGES, where
+    /// one or two of the four cells are always missing.
+    pub fn facet_height(&self, facet: Corner) -> Option<i16> {
+        let (mut sum, mut seated) = (0i32, 0i32);
+        for (cell, word) in lattice::corner_cells(facet) {
+            let Ok(heights) = self.cell_heights(cell) else {
+                continue;
+            };
+            if heights[word] != VOID {
+                sum += i32::from(heights[word]);
+                seated += 1;
+            }
+        }
+        (seated > 0).then(|| (sum / seated) as i16)
     }
 
-    /// How high the rail runs at an anchor, or `None` where the cell
+    /// How high the rail runs at an anchor, or `None` where the facet
     /// under it is void.
     ///
     /// A FOOT SITS ON THE GROUND and every other anchor rides
     /// `pipe::RISE` over it. That one difference is the whole of a
-    /// post: both ends name the same cell, so the leg between them is
+    /// post: both ends name the same facet, so the leg between them is
     /// vertical and as long as the rail is high, and the caster lays a
     /// tube along it knowing nothing about posts.
     pub fn anchor_height(&self, anchor: Anchor) -> Option<i16> {
-        let ground = self.ground_height(anchor.cell)?;
+        let ground = self.facet_height(anchor.facet)?;
         Some(if anchor.foot {
             ground
         } else {
             ground.saturating_add(pipe::RISE)
         })
+    }
+
+    /// Whether any of the four cells around a facet is on the lattice.
+    ///
+    /// SEPARATE FROM HAVING GROUND, so that `add_pipe` can tell a typo
+    /// from a placement: a facet off the end of the lattice is a number
+    /// somebody got wrong, and one over void is a fence somebody put in
+    /// the wrong place.
+    fn facet_on_lattice(&self, facet: Corner) -> bool {
+        lattice::corner_cells(facet)
+            .iter()
+            .any(|(cell, _)| self.lattice.cell_index(*cell).is_some())
     }
 
     /// Add a rail, refusing one that is not over the course.
@@ -242,17 +265,17 @@ impl Level {
     /// placed over void in the first place is a typo in a file.
     pub fn add_pipe(&mut self, pipe: Pipe) -> Result<(), String> {
         for anchor in pipe.anchors() {
-            let cell = anchor.cell;
-            if self.lattice.cell_index(cell).is_none() {
+            let facet = anchor.facet;
+            if !self.facet_on_lattice(facet) {
                 return Err(format!(
-                    "anchor (row {}, col {}) is not on a {}x{} lattice",
-                    cell.row, cell.col, self.lattice.rows, self.lattice.columns
+                    "anchor (row {}, k {}) is not on a {}x{} lattice",
+                    facet.row, facet.k, self.lattice.rows, self.lattice.columns
                 ));
             }
-            if self.ground_height(cell).is_none() {
+            if self.facet_height(facet).is_none() {
                 return Err(format!(
-                    "anchor (row {}, col {}) is over void, so there is nothing to fasten a rail to",
-                    cell.row, cell.col
+                    "anchor (row {}, k {}) is over void, so there is nothing to fasten a rail to",
+                    facet.row, facet.k
                 ));
             }
         }

@@ -49,20 +49,29 @@
 //! anchors say where the posts are, and splitting a run stays
 //! invisible.
 //!
-//! ANCHORED AT CELL CENTERS. A center is at integer world
-//! coordinates, and on the dual lattice it is a VERTEX of four surface
-//! facets rather than the middle of one, so a rail laid along cell
-//! centers runs down facet boundaries and sits where the terrain has
-//! a seam instead of across the face of a tile.
+//! ANCHORED AT FACET CENTERS. A facet is the diamond the caster draws:
+//! one polygon of the dual lattice, indexed by a lattice corner, with
+//! its four vertices at the surrounding cell centers. Its middle is
+//! `lattice::corner_world`, half a cell away from any cell center.
+//!
+//! A CELL CENTER WOULD BE A SEAM, which is what these were anchored to
+//! first and what the arcade's art says they are not. Four facets meet
+//! at a cell center and the surface is discontinuous across it wherever
+//! the course steps, so a rail laid along cell centers stands on
+//! creases and a post comes down on the one line where the ground has
+//! two heights at once. A facet center is in the middle of a face,
+//! where there is a single height and where the art's rails stand.
 
-use crate::lattice::Cell;
+use crate::lattice::Corner;
 
-/// A point a pipe passes through: a cell, whose terrain decides how
+/// A point a pipe passes through: a facet, whose terrain decides how
 /// high the rail is there.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Anchor {
-    pub cell: Cell,
-    /// On the ground rather than over it. The leg from a cell's foot
+    /// The facet this stands in the middle of, named by the lattice
+    /// corner that indexes it.
+    pub facet: Corner,
+    /// On the ground rather than over it. The leg from a facet's foot
     /// to its ordinary anchor is the post a fence stands on.
     pub foot: bool,
 }
@@ -70,17 +79,17 @@ pub struct Anchor {
 impl Anchor {
     /// An anchor riding `RISE` over the terrain, which is where a rail
     /// runs.
-    pub fn at(row: i32, col: i32) -> Self {
+    pub fn at(row: i32, k: i32) -> Self {
         Self {
-            cell: Cell { row, col },
+            facet: Corner { row, k },
             foot: false,
         }
     }
 
     /// An anchor on the ground, which is where a post ends.
-    pub fn foot(row: i32, col: i32) -> Self {
+    pub fn foot(row: i32, k: i32) -> Self {
         Self {
-            cell: Cell { row, col },
+            facet: Corner { row, k },
             foot: true,
         }
     }
@@ -126,8 +135,8 @@ impl Pipe {
         }
         // A LEG OF NO LENGTH HAS NO DIRECTION, and a tube built along
         // one comes out as a normal of zeros that lights black and
-        // shadows nothing. Two anchors on one cell are the same point
-        // only if they agree about the foot: a cell's foot and its
+        // shadows nothing. Two anchors on one facet are the same point
+        // only if they agree about the foot: a facet's foot and its
         // ordinary anchor are a post, which has a direction, so
         // comparing the whole anchor catches the whole of it.
         if let Some(i) = anchors.windows(2).position(|w| w[0] == w[1]) {
