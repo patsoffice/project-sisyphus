@@ -196,3 +196,73 @@ fn a_decal_covering_no_cells_is_refused() {
     let e = Decal::new("  ", art(), at, (2, 2)).unwrap_err();
     assert!(e.contains("source"), "unhelpful refusal: {e}");
 }
+
+#[test]
+fn the_arts_bottom_left_sits_at_the_origin_cell() {
+    // FOUR DISTINCT CORNERS, because a probe that is symmetric in
+    // either axis passes on a mapping that transposes or reflects.
+    // Red top left, green top right, blue bottom left, white bottom
+    // right, in the art's own row order.
+    let art = Art::new(
+        2,
+        2,
+        vec![
+            255, 0, 0, 255, 0, 255, 0, 255, // top row
+            0, 0, 255, 255, 255, 255, 255, 255, // bottom row
+        ],
+    )
+    .unwrap();
+    let origin = Cell { row: 8, col: 8 };
+    let (ox, oy) = level_editor_core::lattice::cell_world(origin);
+    let decal = Decal::new("corners", art, origin, (2, 2)).unwrap();
+
+    // A quarter of the way in from each corner of the two by two box.
+    let at = |fx: f64, fy: f64| {
+        decal
+            .paint(f64::from(ox) + fx * 2.0, f64::from(oy) + fy * 2.0)
+            .expect("inside the box")
+            .color
+            .map(|c| (c * 255.0).round() as u8)
+    };
+
+    // The art's BOTTOM row is at low world y, so world +y walks UP the
+    // art. Transposing u and v would swap green and blue and pass
+    // every symmetric check; this one fails.
+    assert_eq!(at(0.25, 0.25), [0, 0, 255], "bottom left of the art");
+    assert_eq!(at(0.75, 0.25), [255, 255, 255], "bottom right of the art");
+    assert_eq!(at(0.25, 0.75), [255, 0, 0], "top left of the art");
+    assert_eq!(at(0.75, 0.75), [0, 255, 0], "top right of the art");
+}
+
+#[test]
+fn a_half_turn_reads_the_art_from_the_other_end() {
+    // TWO QUARTER TURNS GET BACK TO THE START. A `turns` table whose
+    // entries are not each other's rotations would pass the check
+    // above, which only looks at turns 0.
+    let art = Art::new(
+        2,
+        2,
+        vec![
+            255, 0, 0, 255, 0, 255, 0, 255, //
+            0, 0, 255, 255, 255, 255, 255, 255,
+        ],
+    )
+    .unwrap();
+    let origin = Cell { row: 8, col: 8 };
+    let (ox, oy) = level_editor_core::lattice::cell_world(origin);
+    let half = Decal::new("corners", art, origin, (2, 2))
+        .unwrap()
+        .turned(2);
+    let at = |fx: f64, fy: f64| {
+        half.paint(f64::from(ox) + fx * 2.0, f64::from(oy) + fy * 2.0)
+            .expect("inside the box")
+            .color
+            .map(|c| (c * 255.0).round() as u8)
+    };
+
+    // Every corner swaps with the one across the box from it.
+    assert_eq!(at(0.25, 0.25), [0, 255, 0], "was the top right");
+    assert_eq!(at(0.75, 0.25), [255, 0, 0], "was the top left");
+    assert_eq!(at(0.25, 0.75), [255, 255, 255], "was the bottom right");
+    assert_eq!(at(0.75, 0.75), [0, 0, 255], "was the bottom left");
+}

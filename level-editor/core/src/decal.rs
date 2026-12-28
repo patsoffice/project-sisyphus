@@ -226,11 +226,24 @@ impl Decal {
         if !(0.0..1.0).contains(&u) || !(0.0..1.0).contains(&v) {
             return None;
         }
+        // THE ART'S BOTTOM ROW SITS AT THE ORIGIN, not its top, and
+        // this is the one place that decides it. World +y runs UP the
+        // art, the way it runs up a graph.
+        //
+        // The alternative looks tidier and cannot draw a sign. Put the
+        // art's top row at the origin and `turns` covers four
+        // orientations, none of which is text lying on the floor the
+        // way a floor reads: the camera sees world +x and +y as a
+        // clockwise pair, so pairing art +u with +x and art DOWN with
+        // +y is already a reflection, and no rotation undoes one. Every
+        // lettered decal would then have to be stored mirrored, which
+        // is a file nobody can proofread. Flipping v here costs a
+        // subtraction and makes all four turns honest.
         let (au, av) = match self.turns {
-            1 => (v, 1.0 - u),
-            2 => (1.0 - u, 1.0 - v),
-            3 => (1.0 - v, u),
-            _ => (u, v),
+            1 => (v, u),
+            2 => (1.0 - u, v),
+            3 => (1.0 - v, 1.0 - u),
+            _ => (u, 1.0 - v),
         };
         let rgba = self.art.at(au, av)?;
         let alpha = f64::from(rgba[3]) / 255.0;
