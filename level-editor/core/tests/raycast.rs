@@ -565,3 +565,50 @@ fn a_skirt_spends_a_quarter_of_a_band_on_its_line() {
         100.0 * share
     );
 }
+
+/// THE RAMP'S STOPS ARE WHERE THE LIGHT PUTS THEM.
+///
+/// WALL_RAMP maps a shade to one of the arcade's three skirt pens,
+/// and its stops were solved for one ambient and one sun. Move either
+/// and every wall state slides off them. The hue check above survives
+/// that, because it only asks which end is which: with the sun raised
+/// and the stops left behind it passed while a lit wall was coming
+/// out orange.
+///
+/// So this asks for the pens themselves, which ties the stops, the
+/// ambient and the light together. Change one alone and the wall
+/// facing the light stops short of the yellow.
+#[test]
+fn a_wall_reaches_the_pens_at_both_ends_of_its_ramp() {
+    let mut opts = small();
+    opts.pattern = false;
+    opts.samples = 1;
+    let img = raycast::render(&built(), &opts);
+
+    let background = &img.pixels[0..3];
+    let walls: Vec<&[u8]> = img
+        .pixels
+        .chunks(3)
+        .filter(|p| *p != background && p[0] != p[1])
+        .collect();
+    assert!(
+        walls.len() > 200,
+        "only {} wall pixels to read a ramp off",
+        walls.len()
+    );
+
+    let reached = |pen: [u8; 3]| walls.iter().any(|p| p[0] == pen[0] && p[1] == pen[1]);
+    let brightest = walls.iter().max_by_key(|p| p[0]).unwrap();
+    assert!(
+        reached([255, 238, 0]),
+        "no wall reaches the arcade's yellow; the brightest is \
+         {brightest:?}, so the ramp's top stop sits above anything \
+         this light puts on a wall"
+    );
+    let darkest = walls.iter().min_by_key(|p| p[0]).unwrap();
+    assert!(
+        reached([170, 51, 0]),
+        "no wall reaches the arcade's dark orange; the darkest is \
+         {darkest:?}, so the ramp's bottom stop sits below the ambient"
+    );
+}

@@ -61,15 +61,19 @@ pub const SAMPLE_GRID: u32 = 4;
 /// wall our caster finds an occluder for is the orange (87% of 4,099).
 /// So a shadow lands BETWEEN the other two, not on the bottom one.
 ///
-/// The value follows from the outlines, which are neutral and so can
-/// be read as lightness where the warm pens cannot. Orange sits at
-/// 33/70 of yellow, and solving our own lit wall for that ratio leaves
-/// this much of its diffuse term.
+/// THE AMBIENT FLOOR DECIDES HOW DARK A SHADOW CAN BE, not this. At
+/// an ambient of 0.2 nothing in the picture could fall below 51 of
+/// 255 whatever this held, and the arcade paints its cast shadows on
+/// the checkered ground at 24 and 33. The first value here was 0.23,
+/// solved off the wall outlines for a shadowed wall at 33/70 of a lit
+/// one, and it was right about the walls and still left the ground
+/// shadows at 80. They have to come down together: see the ambient in
+/// Options::default.
 ///
 /// Scaling the diffuse term rather than the whole shade is what keeps
 /// the picture monotone: a face barely turned toward the light fades
 /// into one turned away as it should, instead of dropping through it.
-pub const SHADOW: f64 = 0.23;
+pub const SHADOW: f64 = 0.08;
 
 /// How far a platform's side wall drops, in cells.
 ///
@@ -166,8 +170,18 @@ impl Default for Options {
         Self {
             width: 640,
             height: 480,
-            // Enough that a wall facing away still shows its edges.
-            ambient: 0.2,
+            // ENOUGH THAT A WALL FACING AWAY STILL SHOWS ITS EDGES,
+            // AND NO MORE. This is the floor under everything, so it
+            // is also the darkest the picture can go: at 0.2 a cast
+            // shadow could not fall below 51 of 255, and the arcade
+            // paints its ground shadows at 24 and 33.
+            //
+            // Dropping it alone darkens the lit ground with it, so
+            // the light stands a little higher to put back what the
+            // floor gave up. Over the pyramid field the pair of
+            // checker grays then comes out 150 and 183, against the
+            // 150 and 180 the art has.
+            ambient: 0.09,
             shadows: true,
             // MEASURED OFF THE ARCADE'S PYRAMIDS, which are the best
             // light gauge in the map: each has one face at full white
@@ -175,9 +189,17 @@ impl Default for Options {
             // sitting between them around 180.
             //
             // Solve those three for a lambert term over this ambient
-            // and the light stands 0.625 of the way up, about 39
-            // degrees, which fixes z at 1.13 against a horizontal of
-            // (1, -1). The azimuth is what puts the white on a
+            // and the light stands about 44 degrees up, which fixes z
+            // at 1.35 against a horizontal of (1, -1).
+            //
+            // It was 1.13 while the ambient was 0.2. Lowering that
+            // floor far enough to let a shadow reach the values the
+            // art uses took the lit ground down with it, and raising
+            // the sun is what puts that back: a flat top faces the
+            // light more squarely than anything else in the picture,
+            // so it gains the most from the climb.
+            //
+            // The azimuth is what puts the white on a
             // pyramid's LEFT face, as the arcade does.
             //
             // The old (-0.4, -0.5, 1.0) was nearly overhead: 0.84 of
@@ -186,7 +208,7 @@ impl Default for Options {
             // on. That is why this render had no contrast and no
             // shadow worth seeing, and it is the one thing the
             // arcade's art never does.
-            light: Vec3::new(1.0, -1.0, 1.13),
+            light: Vec3::new(1.0, -1.0, 1.35),
             height_unit: HEIGHT_UNIT,
             samples: SAMPLE_GRID,
             skirt: SKIRT,
@@ -573,14 +595,21 @@ const TOP_RAMP: [(f64, [f64; 3]); 2] = [(0.0, [0.0; 3]), (1.0, [1.0; 3])];
 /// Where the three stops sit comes from pairing our render against
 /// the map, which puts a wall turned away from the light on the dark
 /// orange, a wall in cast shadow on the orange, and a lit wall on the
-/// yellow. Under the default light those three states land at 0.20,
-/// 0.30 and 0.64 of full. A diagonal cut's wall falls between stops
+/// yellow. Under the default light those three states land at 0.090,
+/// 0.127 and 0.556 of full.
+///
+/// THE STOPS ARE WHERE THE LIGHT PUTS THEM, so they move when it
+/// does: these were 0.20, 0.30 and 0.64 under an ambient of 0.2 and
+/// a sun at 39 degrees. Lowering the floor and raising the sun shifts
+/// every wall state down, and a stop left behind paints a lit wall
+/// orange. Changing one without the other is what makes a skirt go
+/// brown. A diagonal cut's wall falls between stops
 /// and gets a blend, which is what keeps the skirt continuous rather
 /// than quantizing it into three bands of its own.
 const WALL_RAMP: [(f64, [f64; 3]); 3] = [
-    (0.20, [0.667, 0.200, 0.000]),
-    (0.30, [0.933, 0.467, 0.000]),
-    (0.64, [1.000, 0.933, 0.000]),
+    (0.090, [0.667, 0.200, 0.000]),
+    (0.127, [0.933, 0.467, 0.000]),
+    (0.556, [1.000, 0.933, 0.000]),
 ];
 
 /// A rail, on the arcade's own red.
