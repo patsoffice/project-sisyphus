@@ -143,11 +143,26 @@ impl Default for Options {
             width: 640,
             height: 480,
             // Enough that a wall facing away still shows its edges.
-            ambient: 0.35,
+            ambient: 0.2,
             shadows: true,
-            // High and over the viewer's left shoulder, which is where
-            // the reference art's own lighting reads from.
-            light: Vec3::new(-0.4, -0.5, 1.0),
+            // MEASURED OFF THE ARCADE'S PYRAMIDS, which are the best
+            // light gauge in the map: each has one face at full white
+            // and the opposite face near black, with flat ground
+            // sitting between them around 180.
+            //
+            // Solve those three for a lambert term over this ambient
+            // and the light stands 0.625 of the way up, about 39
+            // degrees, which fixes z at 1.13 against a horizontal of
+            // (1, -1). The azimuth is what puts the white on a
+            // pyramid's LEFT face, as the arcade does.
+            //
+            // The old (-0.4, -0.5, 1.0) was nearly overhead: 0.84 of
+            // the way up, so flat ground rendered at 84% and every
+            // slope could only come out DARKER than the ground it sat
+            // on. That is why this render had no contrast and no
+            // shadow worth seeing, and it is the one thing the
+            // arcade's art never does.
+            light: Vec3::new(1.0, -1.0, 1.13),
             height_unit: HEIGHT_UNIT,
             samples: SAMPLE_GRID,
             skirt: SKIRT,

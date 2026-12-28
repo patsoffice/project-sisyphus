@@ -313,3 +313,69 @@ fn sixteen_rays_a_pixel_puts_tones_on_an_edge_that_one_ray_cannot() {
         "16 rays a pixel added no tones: {flat} distinct with one ray, {smooth} with sixteen"
     );
 }
+
+#[test]
+fn flat_ground_leaves_room_for_a_slope_to_be_brighter() {
+    // THE DEFAULT LIGHT MUST NOT STAND OVERHEAD. With it near the
+    // zenith, a flat plate takes almost the full lambert term and
+    // every slope on the course can only come out DARKER than the
+    // ground around it. The arcade's art never does that: its
+    // pyramids put a white face against mid gray ground, so the
+    // light has to leave headroom above flat.
+    //
+    // This fails on the light this test was written against,
+    // (-0.4, -0.5, 1.0), which sat 0.84 of the way up and rendered
+    // flat ground at 84% with only 16% left for anything facing the
+    // light. It is the whole reason this render had no contrast.
+    let opts = small();
+    // Straight up dotted with the normalized light is just how far up
+    // the light stands, which is the whole quantity in question.
+    let l = opts.light;
+    let rise = l.z / (l.x * l.x + l.y * l.y + l.z * l.z).sqrt();
+    let flat = opts.ambient + (1.0 - opts.ambient) * rise.max(0.0);
+    assert!(
+        flat < 0.75,
+        "flat ground renders at {flat:.2} of full, leaving a slope \
+         facing the light only {:.2} to be brighter by",
+        1.0 - flat
+    );
+
+    // And the headroom has to be reachable: a face tilted toward the
+    // light by a cell's own slope must actually read brighter than
+    // the plate it sits on, not merely be allowed to.
+    let mut level = Level::new(24);
+    level
+        .fill_cells(Cell { row: 2, col: 2 }, 18, 16, H)
+        .unwrap();
+    let plate = raycast::render(&level, &opts);
+
+    // A TENT, NOT A BLOCK. Filling a rectangle at one height gives a
+    // flat top on vertical sides, and neither of those is tilted
+    // toward anything: the first draft of this check raised a 2x2
+    // block and compared equal, because a prism has no slope on it.
+    // A ridge that climbs and then falls across the columns has to
+    // put one of its two faces toward the light whichever way the
+    // light happens to point.
+    let mut tent = Level::new(24);
+    for c in 0..16i32 {
+        let rise = 8 * c.min(15 - c);
+        tent.fill_cells(Cell { row: 2, col: 2 + c }, 18, 1, H + rise as i16)
+            .unwrap();
+    }
+    let bumped = raycast::render(&tent, &opts);
+
+    let brightest = |img: &raycast::Image| {
+        img.pixels
+            .chunks(3)
+            .map(|p| u32::from(p[0]) + u32::from(p[1]) + u32::from(p[2]))
+            .max()
+            .unwrap_or(0)
+    };
+    assert!(
+        brightest(&bumped) > brightest(&plate),
+        "a raised bump's lit face is no brighter ({}) than the flat \
+         plate's ({})",
+        brightest(&bumped),
+        brightest(&plate)
+    );
+}

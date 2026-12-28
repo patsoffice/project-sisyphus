@@ -199,6 +199,13 @@ struct RenderArgs {
     /// Fraction of full brightness on a surface facing away.
     #[arg(long)]
     ambient: Option<f64>,
+    /// Where the light is, as `x,y,z` in world units. Its height
+    /// above the horizon is what decides the contrast: at `0,0,1`
+    /// flat ground is already fully lit and every slope can only be
+    /// darker than it, which is the one thing the arcade's art never
+    /// does.
+    #[arg(long)]
+    light: Option<String>,
     /// World units per height unit. The measured value is the
     /// default; raising it exaggerates relief for reading a trace.
     #[arg(long)]
@@ -336,6 +343,17 @@ fn run() -> Result<(), String> {
             };
             if let Some(a) = args.ambient {
                 options.ambient = a;
+            }
+            if let Some(spec) = &args.light {
+                let n: Vec<f64> = spec
+                    .split(',')
+                    .map(|p| p.trim().parse::<f64>())
+                    .collect::<Result<_, _>>()
+                    .map_err(|e| format!("--light wants x,y,z: {e}"))?;
+                let [x, y, z] = n[..] else {
+                    return Err(format!("--light wants three numbers, got {}", n.len()));
+                };
+                options.light = raycast::Vec3::new(x, y, z);
             }
             if let Some(u) = args.height_unit {
                 options.height_unit = u;
