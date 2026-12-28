@@ -235,6 +235,19 @@ let rows = [
         "arm": [[0x4003EA, 0x00], [0x4003EB, 0x0B]],
     },
     #{
+        // $253EC, THE SLOT STATE MACHINE. Planted on the stock set's own
+        // snapshot so both machines run the same arm on the same slot:
+        // ab_cycles cannot, because $251DE is ported and the two builds
+        // reach different frames of attract by the time a slot is live.
+        "name": "253EC",
+        "at": 0x253EC,
+        "port": "sis_player_step",
+        "shim": "rom3_253ec",
+        "nargs": 1,
+        "from": 400,
+        "calls": 12,
+    },
+    #{
         // $1AD54, the strip painter. Five arguments: a strip record and
         // the band's projection.
         //

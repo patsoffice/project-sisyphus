@@ -46,8 +46,11 @@
 // AND IT IS WRITTEN ONLY IF IT IS NOT ALREADY 1: a 1 there is
 // left alone, which is J7.
 //
-// $253EC is not ported, so it is stepped over and its argument
-// witnessed; the rest - $1BBAA, $2822E, $17934, $1BAB2, $1CC62,
+// $253EC IS PORTED NOW, so what gets stepped over is
+// sis_player_step: our $251DE reaches it as a C call and the patched
+// entry at $253EC is executed by nothing, which this script learned
+// the hard way - it ran off to $402000 and faulted on a line-F
+// opcode. Its argument is still the witness. The rest - $1BBAA, $2822E, $17934, $1BAB2, $1CC62,
 // $1B9CC, $158AC and $285B0 - all have their own differentials
 // and are stepped over too.
 
@@ -73,8 +76,10 @@ let SYM_GROUND = m.address(0, "sis_ground");
 let SYM_TRACK = m.address(0, "sis_screen_track");
 let SYM_SOUND = m.address(0, "sis_sound_request");
 let SYM_AWARD = m.address(0, "sis_award");
+let SYM_STEP = m.address(0, "sis_player_step");
 if SYM_PICK == () || SYM_QUERY == () || SYM_GROUND == ()
-   || SYM_TRACK == () || SYM_SOUND == () || SYM_AWARD == () {
+   || SYM_TRACK == () || SYM_SOUND == () || SYM_AWARD == ()
+   || SYM_STEP == () {
     throw "251de: a ported callee did not resolve, so the respawn arm " +
         "would read as no calls at all";
 }
@@ -159,9 +164,9 @@ print("j0 ok");
 // after $253EC has been given the slot. A score over $190 also
 // takes the deadman first, which is why this one stays under it.
 stage(m, 2, 0, 2, 0, 2, 1, 0);
-let a1 = pop_over(m, 0x253EC, 1);
+let a1 = pop_over(m, SYM_STEP, 1);
 want(a1[0], P0, "j1 the first slot reaches $253EC");
-let a2 = pop_over(m, 0x253EC, 1);
+let a2 = pop_over(m, SYM_STEP, 1);
 want(a2[0], P1, "j1 and so does the second");
 m.run_until(0, 0x400160, 200000);
 h::check_clean(m, "j1");
@@ -174,7 +179,7 @@ print("j1 ok");
 // a non-zero finished tally and an idle tally one less than the
 // count. Only the finished slot reaches $253EC.
 stage(m, 3, 0, 0, 0, 2, 1, 0);
-pop_over(m, 0x253EC, 1);
+pop_over(m, SYM_STEP, 1);
 m.run_until(0, 0x400160, 200000);
 h::check_clean(m, "j1b");
 want(h::rd16(m, STATE), 3, "j1 one of each ends the game");
@@ -184,8 +189,8 @@ print("j1b ok");
 // J2: a +0x18 of 3 is the OTHER tally. Both finished means every
 // player is done, which is the other way to the same word.
 stage(m, 3, 0, 3, 0, 2, 1, 0);
-pop_over(m, 0x253EC, 1);
-pop_over(m, 0x253EC, 1);
+pop_over(m, SYM_STEP, 1);
+pop_over(m, SYM_STEP, 1);
 m.run_until(0, 0x400160, 200000);
 h::check_clean(m, "j2");
 want(h::rd16(m, STATE), 3, "j2 two finished slots end it too");
@@ -196,15 +201,15 @@ print("j2 ok");
 // is the first call past the gate, so reaching it is the
 // witness.
 stage(m, 1, 0x100, 3, 0, 2, 1, 0);
-pop_over(m, 0x253EC, 1);
+pop_over(m, SYM_STEP, 1);
 let r3 = pop_over(m, SYM_PICK, 1);
 want(r3[0], P0, "j3 a word past $EC respawns off level 4");
 
 // And a word of 0 is skipped at that same level, which is what
 // makes this a threshold rather than a window.
 stage(m, 1, 0, 3, 0, 2, 1, 0);
-pop_over(m, 0x253EC, 1);
-pop_over(m, 0x253EC, 1);
+pop_over(m, SYM_STEP, 1);
+pop_over(m, SYM_STEP, 1);
 m.run_until(0, 0x400160, 200000);
 h::check_clean(m, "j3 a word of 0 is skipped");
 vectors += 1;
@@ -214,12 +219,12 @@ print("j3 ok");
 // a word below -8 - which every other level skips - goes
 // through.
 stage(m, 1, 0x100, 3, 0, 2, 4, 0);
-pop_over(m, 0x253EC, 1);
-pop_over(m, 0x253EC, 1);
+pop_over(m, SYM_STEP, 1);
+pop_over(m, SYM_STEP, 1);
 m.run_until(0, 0x400160, 200000);
 h::check_clean(m, "j4 level 4 skips a word past $EC");
 stage(m, 1, 0xFFF0, 3, 0, 2, 4, 0);
-pop_over(m, 0x253EC, 1);
+pop_over(m, SYM_STEP, 1);
 let r4 = pop_over(m, SYM_PICK, 1);
 want(r4[0], P0, "j4 and takes one below -8 instead");
 vectors += 1;
@@ -232,7 +237,7 @@ stage(m, 1, 0x100, 3, 0, 2, 1, 0);
 h::poke16(m, P0 + 0x6A, 3);
 h::poke8(m, P0 + 0x6C, 0x5A);
 h::poke8(m, P0 + 0x6E, 0x5A);
-pop_over(m, 0x253EC, 1);
+pop_over(m, SYM_STEP, 1);
 pop_over(m, SYM_PICK, 1);
 pop_over(m, SYM_QUERY, 1);
 pop_over(m, SYM_GROUND, 1);
@@ -262,8 +267,8 @@ print("j6 ok");
 // J7: a state word already 1 is LEFT ALONE even when the tallies
 // say the game is over.
 stage(m, 3, 0, 3, 0, 2, 1, 1);
-pop_over(m, 0x253EC, 1);
-pop_over(m, 0x253EC, 1);
+pop_over(m, SYM_STEP, 1);
+pop_over(m, SYM_STEP, 1);
 m.run_until(0, 0x400160, 200000);
 h::check_clean(m, "j7");
 want(h::rd16(m, STATE), 1, "j7 a state word of 1 is left alone");
@@ -284,13 +289,17 @@ print("j7 ok");
 // a finished walk lands, so a pc of `stop` means the call happened and
 // a pc of $400160 means it did not.
 //
-// $253EC IS STEPPED OVER ON THE WAY, and it has to be: it divides by
-// something in the slot and a fixture slot of mostly zeros takes a
-// zero-divide trap inside it. The arms below stage status 1, which is
+// THE PORT IS STEPPED OVER ON THE WAY, and it has to be: the chain
+// below sis_player_step divides by something in the slot and a fixture
+// slot of mostly zeros takes a zero-divide trap inside it. That trap is
+// how this script reported the substitution: three `run_until` lists
+// still named the ROM entry at $253EC, which our $251DE no longer
+// reaches, so the step-over stopped stopping and the fixture ran into
+// the divide at $34F54. The arms below stage status 1, which is
 // the one status that reaches it and then carries on.
-fn reached(m, stop) {
+fn reached(m, step, stop) {
     loop {
-        m.run_until(0, [stop, 0x253EC, 0x400160], 200000);
+        m.run_until(0, [stop, step, 0x400160], 200000);
         let at = m.pc(0);
         if at == stop { return true; }
         if at == 0x400160 { return false; }
@@ -302,12 +311,12 @@ fn reached(m, stop) {
 // take it and $191 does, which J6 above cannot tell apart.
 stage(m, 1, 0, 1, 0, 2, 1, 0);
 h::poke16(m, P0 + 0x6A, 0x190);
-if reached(m, 0x2822E) {
+if reached(m, SYM_STEP, 0x2822E) {
     throw "j8: a clock of exactly $190 took the deadman";
 }
 stage(m, 1, 0, 1, 0, 2, 1, 0);
 h::poke16(m, P0 + 0x6A, 0x191);
-m.run_until(0, [0x2822E, 0x253EC, 0x400160], 200000);
+m.run_until(0, [0x2822E, SYM_STEP, 0x400160], 200000);
 if m.pc(0) != 0x2822E {
     throw "j8: a clock of $191 did not take the deadman first";
 }
@@ -318,7 +327,7 @@ print("j8 ok");
 // to the end without looking, so a walk that called it for every slot
 // passed.
 stage(m, 0, 0, 0, 0, 2, 1, 0);
-if reached(m, 0x253EC) {
+if reached(m, SYM_STEP, SYM_STEP) {
     throw "j9: an idle slot was handed to $253EC";
 }
 vectors += 1;
@@ -327,7 +336,7 @@ print("j9 ok");
 // J10: THE RESPAWN NEEDS EXACTLY TWO SLOTS. One player with a fallen
 // marble is left where it is.
 stage(m, 1, 0x100, 0, 0, 1, 1, 0);
-if reached(m, SYM_PICK) {
+if reached(m, SYM_STEP, SYM_PICK) {
     throw "j10: a single player's fall respawned";
 }
 vectors += 1;
@@ -336,11 +345,11 @@ print("j10 ok");
 // J11: THE ROW THRESHOLD, ON BOTH SIDES OF ITSELF. $EC is skipped and
 // $ED is taken, off level 4.
 stage(m, 1, 0xEC, 3, 0, 2, 1, 0);
-if reached(m, SYM_PICK) {
+if reached(m, SYM_STEP, SYM_PICK) {
     throw "j11: a row of exactly $EC respawned";
 }
 stage(m, 1, 0xED, 3, 0, 2, 1, 0);
-if !reached(m, SYM_PICK) {
+if !reached(m, SYM_STEP, SYM_PICK) {
     throw "j11: a row of $ED did not respawn";
 }
 vectors += 2;
@@ -348,11 +357,11 @@ print("j11 ok");
 
 // J12: the same on level 4's own side. -8 is skipped and -9 is taken.
 stage(m, 1, 0xFFF8, 3, 0, 2, 4, 0);
-if reached(m, SYM_PICK) {
+if reached(m, SYM_STEP, SYM_PICK) {
     throw "j12: a row of exactly -8 respawned at level 4";
 }
 stage(m, 1, 0xFFF7, 3, 0, 2, 4, 0);
-if !reached(m, SYM_PICK) {
+if !reached(m, SYM_STEP, SYM_PICK) {
     throw "j12: a row of -9 did not respawn at level 4";
 }
 vectors += 2;
@@ -361,7 +370,7 @@ print("j12 ok");
 // J13: AND THE ROW IS SIGNED. $FFF0 off level 4 is -16, which is not
 // past $EC; read as an unsigned 65520 it would respawn every frame.
 stage(m, 1, 0xFFF0, 3, 0, 2, 1, 0);
-if reached(m, SYM_PICK) {
+if reached(m, SYM_STEP, SYM_PICK) {
     throw "j13: a negative row respawned off level 4";
 }
 vectors += 1;
@@ -371,17 +380,17 @@ print("j13 ok");
 // is one of the three that do not.
 stage(m, 1, 0x100, 3, 0, 2, 1, 0);
 h::poke8(m, P0 + 0x36, 2);
-if reached(m, SYM_PICK) {
+if reached(m, SYM_STEP, SYM_PICK) {
     throw "j14: a settled slot respawned";
 }
 stage(m, 1, 0x100, 3, 0, 2, 1, 0);
 h::poke8(m, P0 + 0x1A, 5);
-if !reached(m, SYM_PICK) {
+if !reached(m, SYM_STEP, SYM_PICK) {
     throw "j14: a slot in mode 5 did not respawn";
 }
 stage(m, 1, 0x100, 3, 0, 2, 1, 0);
 h::poke8(m, P0 + 0x1A, 3);
-if reached(m, SYM_PICK) {
+if reached(m, SYM_STEP, SYM_PICK) {
     throw "j14: a slot in mode 3 respawned";
 }
 vectors += 3;
@@ -406,14 +415,14 @@ h::poke32(m, P0 + 0x22, 0x5A5A5A5A);
 h::poke32(m, P0 + 0x26, 0x5A5A5A5A);
 h::poke16(m, P0 + 0xD2, 7);
 h::poke16(m, P0 + 0x6A, 20);
-pop_over(m, 0x253EC, 1);
+pop_over(m, SYM_STEP, 1);
 pop_over(m, SYM_PICK, 1);
 pop_over(m, SYM_QUERY, 1);
 pop_over(m, SYM_GROUND, 1);
 pop_over(m, SYM_TRACK, 2);
 pop_over(m, SYM_SOUND, 1);
 pop_over(m, SYM_AWARD, 2);
-pop_over(m, 0x253EC, 1);
+pop_over(m, SYM_STEP, 1);
 m.run_until(0, [0x400160], 200000);
 h::check_clean(m, "j15");
 want(h::rd32(m, P0 + 0x0C), 0x110000, "j15 the respawn x shifts up a word");
@@ -435,14 +444,14 @@ print("j15 ok");
 // leaves zero standing.
 stage(m, 1, 0x100, 3, 0, 2, 1, 0);
 h::poke16(m, P0 + 0x6A, 5);
-pop_over(m, 0x253EC, 1);
+pop_over(m, SYM_STEP, 1);
 pop_over(m, SYM_PICK, 1);
 pop_over(m, SYM_QUERY, 1);
 pop_over(m, SYM_GROUND, 1);
 pop_over(m, SYM_TRACK, 2);
 pop_over(m, SYM_SOUND, 1);
 pop_over(m, SYM_AWARD, 2);
-pop_over(m, 0x253EC, 1);
+pop_over(m, SYM_STEP, 1);
 m.run_until(0, [0x400160], 200000);
 want(h::rd16(m, P0 + 0x6A), 0, "j16 a clock of five lands on zero");
 vectors += 1;
@@ -453,7 +462,7 @@ print("j16 ok");
 // the slot count less one - and the word stays put, because the
 // finished tally is zero.
 stage(m, 0, 0, 1, 0, 2, 1, 0);
-pop_over(m, 0x253EC, 1);
+pop_over(m, SYM_STEP, 1);
 m.run_until(0, [0x400160], 200000);
 h::check_clean(m, "j17");
 want(h::rd16(m, STATE), 0,

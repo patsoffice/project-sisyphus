@@ -12,6 +12,7 @@
 #include "membus.h"
 #include "memmap.h"
 #include "players.h"
+#include "playerstate.h"
 #include "proximity.h"
 #include "recmap.h"
 #include "screenpos.h"
@@ -327,7 +328,7 @@ void sis_players_watch(void)
 
         if (p->timer.secs > 400)
             sis_rom_2822e();
-        sis_rom_253ec((int32_t)SIS_OFF(p));
+        sis_player_step(p);
 
         if (p->status == 2u) {
             idle = (int8_t)(idle + 1);

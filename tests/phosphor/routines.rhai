@@ -1165,6 +1165,17 @@ fn routines(AT, LEN) {
         // inside that span are deliberate: they catch a stray write.
         "name": "253BC",
         "control": 0x253BC,
+        /* WATCHED, NOT ENTERED, since $253EC was substituted. Four of
+           this routine's five call sites are inside $253EC - $25732,
+           $25756, $257C4 and $25814 - and that routine is
+           sis_player_step now, which reaches this port as a C call. The
+           fifth, $1597C in $158F6, is not entered in the window: the
+           substituted leg recorded ZERO calls against the control's 60
+           and failed with "never reached rom3_253bc".
+
+           THE CONTROL LEG IS UNCHANGED, so Atari's $253EC still enters
+           the ROM's $253BC and the 60 calls pair as before. */
+        "watch": "sis_mark_footing",
         "port": "sis_mark_footing",
         "nargs": 1,
         "inputs": [],
@@ -3123,6 +3134,83 @@ fn routines(AT, LEN) {
      * against the typed array and that the walk has no gate of its
      * own; and cycles_planted, which costs it at 0.99x. */
     #{
+        // $253EC, THE SLOT STATE MACHINE, watched rather than entered:
+        // its only cartridge caller is $251DE, which is
+        // src/spawnpoint.c now and reaches this port as a C call. The
+        // control leg is untouched, so Atari's $251DE still enters the
+        // ROM's own $253EC and the calls pair as usual.
+        //
+        // THE WINDOW IS THE REAL SLOT BLOCK AT $400018, not the $400800
+        // the differential stages one at: that address is sis_rlinks,
+        // scratch diff_253ec borrows because it is clear of every cell
+        // the callees name. A row written against it passed on sixty
+        // calls while comparing memory neither side writes.
+        //
+        // IT IS THE SLOT'S VELOCITIES, POSITIONS AND NEWEST SCREEN
+        // HISTORY ENTRY, which is where the
+        // three callees of arm 0 put their answers: the velocities, the
+        // positions, the ground and the packed screen history. Attract
+        // holds mode 0 on 752 of the 855 calls a breakpoint sees over
+        // frames 200 to 3152, so these sixty are arm 0 and the row is
+        // about arm 0's call sequence agreeing, not about the dispatch.
+        // The seven effects rows are what cover the other arms.
+        "name": "253EC",
+        "control": 0x253EC,
+        "watch": "sis_player_step",
+        "port": "sis_player_step",
+        /* RETIRED, AND THE MEASUREMENT IS WHY. The row was written,
+           run and read before being turned off, which is the only way
+           to tell a vacuous row from a drifted one.
+
+           OUR RUN IS EXACTLY TWO CALLS AHEAD by the time the window
+           opens. Call for call, the written region reads:
+
+             ours   call 0  $d925 $d925 $8e5b93 $8e5b93 $8800b6
+             control call 2  $d925 $d925 $8e5b93 $8e5b93 $8800b6
+             ours   call 1  $fc45 $fc45 $8f6007 $8f6007 $8800b5
+             control call 3  $fc45 $fc45 $8f6007 $8f6007 $8800b5
+
+           and so on for all sixty: 60 of 60 "differ" and every one of
+           ours is the control's two later. That is the 0.73x in
+           cycles_planted arriving as phase, not as a wrong answer.
+
+           `before` CANNOT RE-PAIR IT. The window is the marble's
+           accumulating position and velocity, so re-staging the four
+           compared fields would leave the other $B2 bytes of the slot
+           diverged and the callees would read those. A routine handed
+           its whole state can be re-paired; one that integrates its
+           own cannot.
+
+           WHAT COVERS IT INSTEAD: eight oracle_effects rows, which
+           plant from a snapshot so both runs see byte-identical input,
+           one per arm the game enters, plus diff_253ec for the staged
+           arms and test_playerstate for the four arms neither attract
+           nor the playthrough reaches. A teeth pass over those caught
+           7 of 7 arm mutations and 13 of 15 host ones; the two passes
+           were non-differences, recorded where they are claimed. */
+        "abtest": false,
+        "nargs": 1,
+        /* FIELDS, NOT A BLOCK: ab_sub's `rd` folds a window into one
+           integer, so a $30-byte window overflows the multiply rather
+           than comparing anything. */
+        "inputs": [
+            [AT.sis_slots + 0x1A, 1],
+            [AT.sis_slots + 0x18, 1],
+            [AT.sis_slots + 0x0C, 4],
+            [AT.sis_slots + 0x10, 4]
+        ],
+        "outputs": [],
+        "after": [
+            [AT.sis_slots + 0x00, 4],
+            [AT.sis_slots + 0x04, 4],
+            [AT.sis_slots + 0x0C, 4],
+            [AT.sis_slots + 0x10, 4],
+            [AT.sis_slots + 0x1E, 4]
+        ],
+        "warmup": 380,
+        "answer": false
+    },
+    #{
         // $28232, THE FRACTION BANNER: read the index word, blit two
         // table-chosen strings and two fixed ones, then render the
         // $4003EA word as N and N-twelfths into the buffer the
@@ -3984,6 +4072,16 @@ fn routines(AT, LEN) {
         // disagreement.
         "name": "17F66",
         "control": 0x17F66,
+        /* WATCHED, NOT ENTERED, since $253EC was substituted. EVERY
+           call site is inside $253EC - $2573A, $2575E and $257CC, arms
+           0, 1 and 5 - and that routine is sis_player_step now, which
+           reaches this port as a C call, so nothing executes the
+           patched entry and a `port` row fails with "never reached
+           rom3_17f66".
+
+           THE CONTROL LEG IS UNCHANGED, so Atari's $253EC still enters
+           the ROM's $17F66 and the 60 calls pair as before. */
+        "watch": "sis_roll_accel",
         "port": "sis_roll_accel",
         "nargs": 1,
         "inputs": [[AT.sis_effortpair, 4]],

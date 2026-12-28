@@ -308,11 +308,27 @@ static inline void sis_rom_2822e(void)
     SIS_ROM_FN(0x2822Eu, void (*)(void))();
 }
 
-/* $253EC, which $251DE runs on every live slot before deciding what to
- * do with it. One record long. */
-static inline void sis_rom_253ec(int32_t rec)
+/* $13ADE, THE REASSEMBLY, which cases 4 and $B of $253EC both ask
+ * whether the marble has finished re-forming after a fall. Its answer
+ * is a word in case 4 and a long in case $B: $255D6 is `move.w D0w,D2w`
+ * where $2590E tests the whole register, so a caller reading the long
+ * is reading whatever the high half held. */
+static inline int32_t sis_rom_13ade(struct sis_player_rec *rec)
 {
-    SIS_ROM_FN(0x253ECu, void (*)(int32_t))(rec);
+    return SIS_ROM_FN(0x13ADEu, int32_t (*)(struct sis_player_rec *))(rec);
+}
+
+/* $13D38, THE MARBLE BEING EATEN, which is a different event from
+ * $13ADE above and not its other half. Case $A tests the full long. */
+static inline int32_t sis_rom_13d38(struct sis_player_rec *rec)
+{
+    return SIS_ROM_FN(0x13D38u, int32_t (*)(struct sis_player_rec *))(rec);
+}
+
+/* $176D2, which case 9 runs ahead of the animation step. */
+static inline void sis_rom_176d2(struct sis_player_rec *rec)
+{
+    SIS_ROM_FN(0x176D2u, void (*)(struct sis_player_rec *))(rec);
 }
 
 /* $1605C, the mode dispatcher $15E24 runs once it has written the
@@ -477,7 +493,9 @@ void sis_rom_18dca(void);
 void sis_rom_26d8a(void);
 void sis_rom_28972(void);
 void sis_rom_2822e(void);
-void sis_rom_253ec(int32_t rec);
+int32_t sis_rom_13ade(struct sis_player_rec *rec);
+int32_t sis_rom_13d38(struct sis_player_rec *rec);
+void sis_rom_176d2(struct sis_player_rec *rec);
 void sis_rom_1605c(int32_t rec);
 void sis_rom_15d10(struct sis_marble_rec *rec);
 void sis_rom_2ff40(int16_t sel);

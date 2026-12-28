@@ -38,6 +38,7 @@
 #include "proximity.h"
 #include "credits.h"
 #include "gamestate.h"
+#include "playerstate.h"
 #include "region.h"
 #include "tilt.h"
 #include "roll.h"
@@ -747,6 +748,15 @@ void rom3_1101e(void);
 __attribute__((section(".rom3_shim"))) void rom3_1101e(void)
 {
     sis_game_step();
+}
+
+/* $253EC, the slot state machine: one record, no answer. */
+void rom3_253ec(struct sis_player_rec *rec);
+
+__attribute__((section(".rom3_shim")))
+void rom3_253ec(struct sis_player_rec *rec)
+{
+    sis_player_step(rec);
 }
 
 /* $1706C, the slope push: one record, no answer. */

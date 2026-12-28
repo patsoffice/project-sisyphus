@@ -12,6 +12,7 @@
 #include "membus.h"
 #include "memmap.h"
 #include "players.h"
+#include "playerstate.h"
 #include "proximity.h"
 #include "recmap.h"
 #include "romcall.h"   /* the three entries $251DE still reaches */
@@ -68,7 +69,11 @@ static int n_watch_calls;
 
 void sis_mark_regions(void) { n_watch_calls++; }
 void sis_rom_2822e(void) { n_watch_calls++; }
-void sis_rom_253ec(int32_t rec) { (void)rec; n_watch_calls++; }
+void sis_player_step(struct sis_player_rec *rec)
+{
+    (void)rec;
+    n_watch_calls++;
+}
 void sis_query_point(const struct sis_player_rec *rec)
 {
     (void)rec;

@@ -3421,6 +3421,160 @@ let rows = [
         "density": "40 probes from frame 410, none skipped as silent",
     },
     #{
+        // $253EC, THE SLOT STATE MACHINE, AND THE ARMS ITS DIFFERENTIAL
+        // CANNOT REACH. diff_253ec stages the slot and plants a call, so
+        // it sweeps the oscillator, the gate, the five skipping modes and
+        // arms 0, 1 and 5 exactly. What it cannot stage is a slot whose
+        // callees have real work to do: arms 2, 3, 8 and $A each end in
+        // three or four ported routines reading board state the
+        // differential leaves at zero, and arm $A reaches a DRIVE record
+        // through $1F016 that a staged slot does not point at.
+        //
+        // The snapshot plant is what covers those: both runs see the
+        // ROM's own slot, and the comparison is every write below the
+        // stack floor rather than the four bytes a vector names.
+        // ARM 0 ONLY, and a count that says so: a breakpoint over
+        // attract's frames 200 to 3152 enters this routine 855 times and
+        // the slot's mode is 0 on 752 of them, 4 on 48, 5 on 50 and 6 on
+        // 5. A 40-probe window from 378 is therefore arm 0 and nothing
+        // else, which a teeth pass proved the hard way: seven mutations
+        // through the other arms all passed it. The rows below are the
+        // answer, one per arm the game actually enters.
+        "name": "253EC",
+        "at": 0x253EC,
+        "port": "sis_player_step",
+        "nargs": 1,
+        "from": 378,
+        "probes": 40,
+        "density": "40 probes from frame 378, arm 0",
+    },
+    #{
+        // ARM 1, first entered at frame 5485 of the full playthrough:
+        // the four roll calls with the two counters chasing.
+        //
+        // ATTRACT CANNOT DRIVE THIS. The same breakpoint over the
+        // playthrough reaches modes 0 through 6 and 9; attract reaches
+        // only 0, 4, 5 and 6, and the three it shares it enters far
+        // later than the arm's own work begins.
+        "name": "253EC_ROLL",
+        "at": 0x253EC,
+        "port": "sis_player_step",
+        "shim": "rom3_253ec",
+        "nargs": 1,
+        "movie": "full_playthrough",
+        "from": 5485,
+        "probes": 6,
+        "density": "6 probes from frame 5485, mode 1",
+    },
+    #{
+        // ARM 2, first entered at frame 3633 of the full playthrough:
+        // the animation step and the shadow's own guard.
+        //
+        // ATTRACT CANNOT DRIVE THIS. The same breakpoint over the
+        // playthrough reaches modes 0 through 6 and 9; attract reaches
+        // only 0, 4, 5 and 6, and the three it shares it enters far
+        // later than the arm's own work begins.
+        "name": "253EC_SHADOW",
+        "at": 0x253EC,
+        "port": "sis_player_step",
+        "shim": "rom3_253ec",
+        "nargs": 1,
+        "movie": "full_playthrough",
+        "from": 3633,
+        "probes": 6,
+        "density": "6 probes from frame 3633, mode 2",
+    },
+    #{
+        // ARM 3, first entered at frame 2091 of the full playthrough:
+        // the class countdown and its award fork.
+        //
+        // ATTRACT CANNOT DRIVE THIS. The same breakpoint over the
+        // playthrough reaches modes 0 through 6 and 9; attract reaches
+        // only 0, 4, 5 and 6, and the three it shares it enters far
+        // later than the arm's own work begins.
+        "name": "253EC_CLASS",
+        "at": 0x253EC,
+        "port": "sis_player_step",
+        "shim": "rom3_253ec",
+        "nargs": 1,
+        "movie": "full_playthrough",
+        "from": 2091,
+        "probes": 6,
+        "density": "6 probes from frame 2091, mode 3",
+    },
+    #{
+        // ARM 4, first entered at frame 3760 of the full playthrough:
+        // the reassembly test, read as a WORD.
+        //
+        // ATTRACT CANNOT DRIVE THIS. The same breakpoint over the
+        // playthrough reaches modes 0 through 6 and 9; attract reaches
+        // only 0, 4, 5 and 6, and the three it shares it enters far
+        // later than the arm's own work begins.
+        "name": "253EC_FALL",
+        "at": 0x253EC,
+        "port": "sis_player_step",
+        "shim": "rom3_253ec",
+        "nargs": 1,
+        "movie": "full_playthrough",
+        "from": 3760,
+        "probes": 6,
+        "density": "6 probes from frame 3760, mode 4",
+    },
+    #{
+        // ARM 5, first entered at frame 3620 of the full playthrough:
+        // the single counter counting down to the orient.
+        //
+        // ATTRACT CANNOT DRIVE THIS. The same breakpoint over the
+        // playthrough reaches modes 0 through 6 and 9; attract reaches
+        // only 0, 4, 5 and 6, and the three it shares it enters far
+        // later than the arm's own work begins.
+        "name": "253EC_SETTLE",
+        "at": 0x253EC,
+        "port": "sis_player_step",
+        "shim": "rom3_253ec",
+        "nargs": 1,
+        "movie": "full_playthrough",
+        "from": 3620,
+        "probes": 6,
+        "density": "6 probes from frame 3620, mode 5",
+    },
+    #{
+        // ARM 6, first entered at frame 1033 of the full playthrough:
+        // the chase gate on the master word and the status.
+        //
+        // ATTRACT CANNOT DRIVE THIS. The same breakpoint over the
+        // playthrough reaches modes 0 through 6 and 9; attract reaches
+        // only 0, 4, 5 and 6, and the three it shares it enters far
+        // later than the arm's own work begins.
+        "name": "253EC_TIMEUP",
+        "at": 0x253EC,
+        "port": "sis_player_step",
+        "shim": "rom3_253ec",
+        "nargs": 1,
+        "movie": "full_playthrough",
+        "from": 1033,
+        "probes": 6,
+        "density": "6 probes from frame 1033, mode 6",
+    },
+    #{
+        // ARM 9, first entered at frame 4144 of the full playthrough:
+        // $176D2 ahead of the animation step.
+        //
+        // ATTRACT CANNOT DRIVE THIS. The same breakpoint over the
+        // playthrough reaches modes 0 through 6 and 9; attract reaches
+        // only 0, 4, 5 and 6, and the three it shares it enters far
+        // later than the arm's own work begins.
+        "name": "253EC_M9",
+        "at": 0x253EC,
+        "port": "sis_player_step",
+        "shim": "rom3_253ec",
+        "nargs": 1,
+        "movie": "full_playthrough",
+        "from": 4144,
+        "probes": 6,
+        "density": "6 probes from frame 4144, mode 9",
+    },
+    #{
         // $1101E, the master state machine. The differential drives all
         // seven arms by stepping over every callee; this drives the arm
         // ATTRACT ACTUALLY TAKES, with the callees running for real, and
