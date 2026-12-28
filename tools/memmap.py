@@ -3176,15 +3176,22 @@ CELLS = [
     (
         "sis_levelcue",
         0x1EF92,
-        28,
+        40,
         ROM,
         "SEVEN LONGS, ONE SOUND CUE PER RACE: 9, 11, 13, 18, 23, 25 and "
         "28. TWO READERS INDEX IT DIFFERENTLY, which is what sets the "
         "length. $11A08 in the bonus panel reads `(level - 1) * 4`, "
         "taking entries 0 to 5 for races 1 to 6; $16AD6 in $16A20 reads "
         "`level * 4` on the arm where the race is neither 3 nor 4, "
-        "taking entries 1 to 6. Seven entries is exactly the union and "
-        "an eighth is reachable by neither. "
+        "taking entries 1 to 6. "
+        "A THIRD READER TAKES ENTRIES 6 TO 9 and is what sets the "
+        "length at ten: $115F8 in $11452's state 2 reads "
+        "`$1EFAA + sis_rand(3) * 4`, which is this table's entry 6 and "
+        "the three after it, $1C through $1F. Four and not three, "
+        "because $13A98 advances once per bit of the bound and masks "
+        "with that many bits, so a bound of 3 answers 0 through 3. The "
+        "union of the three windows is entries 0 to 9 exactly; the "
+        "longs that follow, $22 and $20, are reached by none of them. "
         "IT SITS INSIDE THE SPAN $13966 READS, the 256-entry spawn-cue "
         "window romdata.h declares from $1ECCA, which runs off the end "
         "of its own table and over this one. That is Atari's packing, "
@@ -3673,6 +3680,52 @@ CELLS = [
         "section of its own, a macro in src/board.c, a bare literal in "
         "src/board_rsp.c that only a comment tied to it, and a "
         "hand-written ASSERT in sys1.ld.",
+    ),
+    (
+        "sis_attract_jingle",
+        0x4003E6,
+        1,
+        RAM,
+        "WHETHER THE NEXT PASS THROUGH STATE 2 PLAYS A JINGLE. Four "
+        "references and no more: $14752 clears it at boot, $11644 sets "
+        "it when $4003DC's bit 14 is found during the credits, and "
+        "$115D4 reads it and $115FE clears it again in state 2, which "
+        "is what makes it a one-shot handshake between the credits "
+        "page and the page after it rather than a mode byte.",
+    ),
+    (
+        "sis_chasetab",
+        0x1D364,
+        8,
+        ROM,
+        "The two chase scripts $11452 picks between, $2419E and $241F2, "
+        "indexed by sis_level's low bit after $1151C has flipped it and "
+        "stored into sis_chasecur. TWO ENTRIES, not more: $11534 scales "
+        "a word that $1151C has just reduced to 0 or 1, and the eight "
+        "bytes that follow the pair are not addresses.",
+    ),
+    (
+        "sis_creditsdesc_a",
+        0x22D26,
+        12,
+        ROM,
+        "The head of one of the two descriptor chains $11452 blits for "
+        "the credits page, passed to the BIOS word blitter at $11616 "
+        "with a mode of $3000. The chain is linked rather than packed: "
+        "the record is a column, a row, a string pointer and an "
+        "attribute, and the long at +8 names the next record. ONLY THE "
+        "HEAD IS NAMED HERE, because only the head's address is ever "
+        "passed; the BIOS walks the rest.",
+    ),
+    (
+        "sis_creditsdesc_b",
+        0x22D32,
+        12,
+        ROM,
+        "The head of the other credits chain, blitted at $11626 with a "
+        "mode of $3400. See sis_creditsdesc_a: the two interleave, "
+        "$22D26 linking to $22D3E and $22D32 to $22D4A, so neither "
+        "chain's records are contiguous with its own head.",
     ),
 ]
 

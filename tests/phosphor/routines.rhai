@@ -3385,7 +3385,12 @@ fn routines(AT, LEN) {
         "name": "10456",
         "control": 0x10456,
         // IT WOKE UP STALE, naming the port that left with the others.
-        "port": "sis_game_start",
+        /* WATCHED, NOT ENTERED. $11452 was substituted and calls this
+         * port directly, so the shim at the entry patch is reached
+         * by nothing: ab_sub reported "never reached rom3_10456".
+         * The row still compares the port against Atari's routine;
+         * what changes is where the comparison is taken. */
+        "watch": "sis_game_start",
         "nargs": 0,
         /* the count it branches on and the byte it masks into $400398 */
         "inputs": [[AT.sis_nslots, 2], [AT.sis_ram_3dc, 1]],
@@ -3539,7 +3544,12 @@ fn routines(AT, LEN) {
         // cannot spell them.
         "name": "16EC6",
         "control": 0x16EC6,
-        "port": "sis_level_enter",
+        /* WATCHED, NOT ENTERED. $11452 was substituted and calls this
+         * port directly, so the shim at the entry patch is reached
+         * by nothing: ab_sub reported "never reached rom3_16ec6".
+         * The row still compares the port against Atari's routine;
+         * what changes is where the comparison is taken. */
+        "watch": "sis_level_enter",
         "nargs": 0,
         "inputs": [[AT.sis_level, 2]],
         "outputs": [],

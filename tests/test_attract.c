@@ -10,6 +10,7 @@
 #include <string.h>
 
 #include "attract.h"
+#include "attractseq.h"  /* sis_attract_step, stubbed below */
 #include "boot.h"
 #include "display_list.h"
 #include "display_mob.h"
@@ -150,7 +151,7 @@ void sis_rom_1464a(void)
     boot_saw_master = sis_master;
     boot_saw_level = sis_level;
 }
-void sis_rom_11452(void) { logged(L_ARM); }
+void sis_attract_step(void) { logged(L_ARM); }
 /* THE STATE MACHINE IS WHERE A TICK CAN ARRIVE. The body clears the
  * tick at its top and tests it at the bottom, so on the board only the
  * VBLANK handler can set it in between; here the one callee that runs

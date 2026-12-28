@@ -54,6 +54,7 @@
 #include "orient.h"
 #include "screenpos.h"
 #include "drive.h"
+#include "attractseq.h"
 #include "drivetab.h"
 #include "script.h"
 #include "palette.h"
@@ -668,6 +669,14 @@ __attribute__((section(".rom3_shim"))) void rom3_1c676(void)
  * is what `candidates` means by PARTIAL on this routine, and it is
  * also why the port has to be right for a player slot and not only
  * for the two marble records. */
+/* $11452: no arguments. */
+void rom3_11452(void);
+
+__attribute__((section(".rom3_shim"))) void rom3_11452(void)
+{
+    sis_attract_step();
+}
+
 /* $15DB6: one record long at $4(SP). */
 void rom3_15db6(int32_t rec);
 

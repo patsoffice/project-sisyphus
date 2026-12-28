@@ -69,7 +69,33 @@
 // at $0115D6; state 3 does the same at $01163E. The stack grows
 // across the whole arm.
 
+// IT OPENS build/romset-mod. While this row was dormant it ran on the
+// stock machine --machine binds, so every vector below asserted Atari's
+// $11452 against the specification and would have passed whatever a
+// port did.
+//
+// AND THE BREAKPOINTS MOVED WITH THE PORTS. Eight of the thirteen
+// callees are ours, and sis_attract_step calls those directly rather
+// than through the entry patch, so a break at their ROM address would
+// never fire and every `through` would run to its frame limit. The
+// five still Atari's are reached through romcall.h, which calls the
+// literal address, so those breakpoints stay where they were; so do
+// $4790 and $2572, which bios_perform reaches through its thunks.
+
 import "mach" as h;
+
+let m = open_lenient("marblemadness", "build/romset-mod");
+m.load_elf("build/rom3.elf");
+
+let SYM_SOUND = m.address(0, "sis_sound_request");
+let SYM_BLANK = m.address(0, "sis_screen_blank");
+let SYM_PALQ = m.address(0, "sis_palette_push");
+let SYM_WAIT = m.address(0, "sis_frame_wait");
+let SYM_SCATTER = m.address(0, "sis_attract_spawn");
+let SYM_SCORES = m.address(0, "sis_scores_show");
+let SYM_RAND = m.address(0, "sis_rand");
+let SYM_START = m.address(0, "sis_game_start");
+let SYM_LEVEL = m.address(0, "sis_level_enter");
 
 const STK = 0x401280;
 
@@ -146,6 +172,12 @@ fn through1(m, callee, exp, what) {
     step_over(m);
 }
 
+// sis_palette_push's PARAMETER IS AN int16_t AND ITS ARGUMENT IS STILL
+// A LONG: GCC pads it to four bytes, emitting the same `pea 13` the
+// ROM has, so through1 reads it. Written down because the prototype
+// invites a word read, and a word read at SP+4 takes the high half and
+// reports 0.
+
 // Two long arguments.
 fn through2(m, callee, e0, e1, what) {
     m.run_until(0, callee, 5);
@@ -180,8 +212,17 @@ fn prologue(m, what) {
 // that every path makes.
 fn tail(m, what) {
     m.run_until(0, 0x11654, 5);
-    step_over(m);
-    m.run_until(0, 0x400160, 5);
+    let back = step_over(m);
+    // THE RETURN MAY ALREADY BE THE TRAP. The ROM reaches $11654 with
+    // a `jsr` and an `rts` after it, so the address under SP is inside
+    // $11452; the port tail-calls it, and both rom3_11452 and
+    // sis_attract_step are `jmp`, so the address under SP is the
+    // planted $400160 itself. Running on from there would execute the
+    // illegal word instead of stopping at it, and the fixture would
+    // report the trap it armed as a fault.
+    if back != 0x400160 {
+        m.run_until(0, 0x400160, 5);
+    }
     h::check_clean(m, what);
 }
 
@@ -221,12 +262,12 @@ vectors += 10;
 // The jingle flag is zero, so the tail after the timer is skipped.
 enter(m, 2, 0, 0, 1, 0);
 prologue(m, "11452 state2");
-through(m, 0x11428, "11452 state2 clear-down");
+through(m, SYM_BLANK, "11452 state2 clear-down");
 through1(m, 0x26B2A, 0, "11452 state2 level table");
-through1(m, 0x26B66, 0x13, "11452 state2 queue push");
-through(m, 0x28DEA, "11452 state2 frame wait");
-through2(m, 0x18CD2, 3, 0xFFFFFFFE, "11452 state2 scatter");
-through1(m, 0x11FF8, 0xFFFFFFFF, "11452 state2 high scores");
+through1(m, SYM_PALQ, 0x13, "11452 state2 queue push");
+through(m, SYM_WAIT, "11452 state2 frame wait");
+through2(m, SYM_SCATTER, 3, 0xFFFFFFFE, "11452 state2 scatter");
+through1(m, SYM_SCORES, 0xFFFFFFFF, "11452 state2 high scores");
 through(m, 0x17044, "11452 state2 row copy");
 tail(m, "11452 state2");
 want(h::rd16(m, TIMER), 300, "11452 state 2 arms the timer at 300");
@@ -244,15 +285,15 @@ vectors += 22;
 // is cleared afterwards.
 enter(m, 2, 0, 1, 1, 0);
 prologue(m, "11452 jingle");
-through(m, 0x11428, "11452 jingle clear-down");
+through(m, SYM_BLANK, "11452 jingle clear-down");
 through1(m, 0x26B2A, 0, "11452 jingle level table");
-through1(m, 0x26B66, 0x13, "11452 jingle queue push");
-through(m, 0x28DEA, "11452 jingle frame wait");
-through2(m, 0x18CD2, 3, 0xFFFFFFFE, "11452 jingle scatter");
-through1(m, 0x11FF8, 0xFFFFFFFF, "11452 jingle high scores");
+through1(m, SYM_PALQ, 0x13, "11452 jingle queue push");
+through(m, SYM_WAIT, "11452 jingle frame wait");
+through2(m, SYM_SCATTER, 3, 0xFFFFFFFE, "11452 jingle scatter");
+through1(m, SYM_SCORES, 0xFFFFFFFF, "11452 jingle high scores");
 through(m, 0x17044, "11452 jingle row copy");
-through1(m, 0x13A98, 3, "11452 jingle picks from three");
-m.run_until(0, 0x158AC, 5);
+through1(m, SYM_RAND, 3, "11452 jingle picks from three");
+m.run_until(0, SYM_SOUND, 5);
 let sp = m.regs(0)["A7"];
 let id = h::rd32(m, sp + 4);
 step_over(m);
@@ -260,13 +301,24 @@ tail(m, "11452 jingle");
 want(m.read(0, JINGLE), 0, "11452 the jingle clears its own flag");
 want(h::rd16(m, TIMER), 300, "11452 the jingle path still arms 300");
 // The id comes from the ROM table, so pin that it is one of the
-// three entries rather than hard-coding the RNG's choice.
-let t0 = h::rd32(m, 0x1EFAA);
-let t1 = h::rd32(m, 0x1EFAA + 4);
-let t2 = h::rd32(m, 0x1EFAA + 8);
-if id != t0 && id != t1 && id != t2 {
-    throw "11452 jingle id " + id + " is not one of the three " +
-        "1EFAA entries (" + t0 + ", " + t1 + ", " + t2 + ")";
+// entries rather than hard-coding the RNG's choice.
+//
+// FOUR ENTRIES AND NOT THREE. $13A98 advances once per bit of its
+// bound and masks with that many bits, so sis_rand(3) answers 0
+// through 3 and the fourth long is reachable. A three-entry check
+// would throw on a correct port one draw in four, which is the worst
+// kind of check: green most of the time.
+let ids = [];
+for q in 0..4 {
+    ids.push(h::rd32(m, 0x1EFAA + q * 4));
+}
+let seen = false;
+for q in 0..4 {
+    if id == ids[q] { seen = true; }
+}
+if !seen {
+    throw "11452 jingle id " + id + " is not one of the four " +
+        "1EFAA entries";
 }
 vectors += 21;
 
@@ -311,10 +363,10 @@ vectors += 15;
 // $0114E2 is a BLE, so the under path runs.
 enter(m, 0, 6, 0, 1, 0);
 prologue(m, "11452 state0");
-through1(m, 0x158AC, 1, "11452 state0 sound");
-through(m, 0x11428, "11452 state0 clear-down");
-through(m, 0x10456, "11452 state0 slot reset");
-through(m, 0x16EC6, "11452 state0 level setup");
+through1(m, SYM_SOUND, 1, "11452 state0 sound");
+through(m, SYM_BLANK, "11452 state0 clear-down");
+through(m, SYM_START, "11452 state0 slot reset");
+through(m, SYM_LEVEL, "11452 state0 level setup");
 through(m, 0x10504, "11452 state0 round prep");
 tail(m, "11452 state0");
 want(m.read(0, COUNT), 7, "11452 state 0 bumps the pass count");
@@ -331,16 +383,40 @@ vectors += 18;
 enter(m, 0, 0, 0, 2, 0);
 h::poke16(m, TOGGLE, 1);
 prologue(m, "11452 other");
-through1(m, 0x158AC, 1, "11452 other sound");
-through(m, 0x11428, "11452 other clear-down");
-through(m, 0x10456, "11452 other slot reset");
-through(m, 0x16EC6, "11452 other level setup");
+through1(m, SYM_SOUND, 1, "11452 other sound");
+through(m, SYM_BLANK, "11452 other clear-down");
+through(m, SYM_START, "11452 other slot reset");
+through(m, SYM_LEVEL, "11452 other level setup");
 tail(m, "11452 other");
 want(h::rd16(m, TOGGLE), 0, "11452 the toggle flips back to 0");
 want(h::rd32(m, PTRCELL), h::rd32(m, 0x1D364),
      "11452 a toggle of 0 pulls the first pointer");
 want(m.read(0, COUNT), 1, "11452 the pass count still bumped");
 vectors += 15;
+
+// A COUNT WITH ITS HIGH BIT SET TAKES THE UNDER PATH, because $114DC
+// is CMPI.B and $114E2 a BLE: $80 becomes $81, which is -127 as a
+// signed byte and therefore "7 or under", where an unsigned reading
+// would see 129 and tip over into the fill. Added after a teeth run
+// showed the three counts above - 0, 6 and 7 - left the signedness
+// unprobed, so a port written with an unsigned compare passed every
+// one of them.
+enter(m, 0, 0x80, 0, 2, 0);
+prologue(m, "11452 signed");
+through1(m, SYM_SOUND, 1, "11452 signed sound");
+through(m, SYM_BLANK, "11452 signed clear-down");
+through(m, SYM_START, "11452 signed slot reset");
+through(m, SYM_LEVEL, "11452 signed level setup");
+tail(m, "11452 signed");
+want(m.read(0, COUNT), 0x81, "11452 a high count still bumps");
+want(h::rd16(m, STATE), 0,
+     "11452 a high count does not tip the state over");
+// NOT ASSERTED HERE: that the fill did not run. The slot bytes read
+// back as 0 on this path whatever happens, because $10456 clears the
+// slots after the branch, so a sentinel check there would be of the
+// clear and not of the fill. The count and the untouched state are
+// what the under path leaves behind.
+vectors += 11;
 
 // ---------------- 6: state 0 past the limit, and the re-dispatch -
 
@@ -355,8 +431,8 @@ for j in 0..0x290 {
     h::poke8(m, 0x400018 + j, 0x5A);
 }
 prologue(m, "11452 over");
-through1(m, 0x158AC, 1, "11452 over sound");
-through(m, 0x11428, "11452 over clear-down");
+through1(m, SYM_SOUND, 1, "11452 over sound");
+through(m, SYM_BLANK, "11452 over clear-down");
 // No slot reset and no level setup on this path - straight into
 // state 3's arm by way of the re-dispatch.
 through1(m, 0x26B2A, 0, "11452 over level table");

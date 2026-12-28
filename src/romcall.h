@@ -208,6 +208,37 @@ static inline void sis_rom_1a41e(void)
  * `at_u16(0x80080u + (n << 5))` in our own image would be an identical
  * bus cycle, but the $2FFxx family is the one place where Atari's own
  * code is the specification of a ritual, and it stays whole. */
+/* $11452'S FIVE REMAINING CALLEES. Eight of its thirteen are ports
+ * already; these are what porting it adds. All five are called for
+ * effect and none of their answers is read at the call site.
+ *
+ * $26B2A takes one long, which $11452 passes as zero on both of its
+ * arms. $17044, $10504 and $11654 take none. $11654 is the tail every
+ * path runs, including the out-of-range one.
+ *
+ * FOUR AND NOT FIVE: $16EC6 looked like a sixth callee to port against
+ * and is sis_level_enter already, so $11452 calls it directly. The
+ * frontier check is what said so, and it is the reason it exists. */
+static inline void sis_rom_26b2a(int32_t arg)
+{
+    SIS_ROM_FN(0x26B2Au, void (*)(int32_t))(arg);
+}
+
+static inline void sis_rom_17044(void)
+{
+    SIS_ROM_FN(0x17044u, void (*)(void))();
+}
+
+static inline void sis_rom_10504(void)
+{
+    SIS_ROM_FN(0x10504u, void (*)(void))();
+}
+
+static inline void sis_rom_11654(void)
+{
+    SIS_ROM_FN(0x11654u, void (*)(void))();
+}
+
 /* $15D10, THE ARM $15DB6 TAKES WHEN A MODE OF $23 DID NOT MATCH, and
  * the only one of its two callees still Atari's: $15E24 is
  * sis_chase_mode. One record long and its answer is discarded at the
@@ -308,11 +339,6 @@ static inline void sis_rom_1605c(int32_t rec)
 static inline void sis_rom_1464a(void)
 {
     SIS_ROM_FN(0x1464Au, void (*)(void))();
-}
-
-static inline void sis_rom_11452(void)
-{
-    SIS_ROM_FN(0x11452u, void (*)(void))();
 }
 
 static inline void sis_rom_1101e(void)
@@ -497,8 +523,11 @@ void sis_rom_2822e(void);
 void sis_rom_253ec(int32_t rec);
 void sis_rom_1605c(int32_t rec);
 void sis_rom_15d10(struct sis_marble_rec *rec);
+void sis_rom_26b2a(int32_t arg);
+void sis_rom_17044(void);
+void sis_rom_10504(void);
+void sis_rom_11654(void);
 void sis_rom_1464a(void);
-void sis_rom_11452(void);
 void sis_rom_1101e(void);
 void sis_rom_2ffb8(int32_t bank);
 void sis_rom_12886(int32_t rec);

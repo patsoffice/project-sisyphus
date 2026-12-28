@@ -5,6 +5,8 @@
 
 #include "attract.h"
 
+#include "attractseq.h"  /* sis_attract_step, $11452 */
+
 #include "display_mob.h"
 #include "memmap.h"
 #include "recmap.h"
@@ -193,7 +195,7 @@ void sis_main_boot(void)
     sis_level = 1;
     sis_attract_page = 0;
 
-    sis_rom_11452();
+    sis_attract_step();
 }
 
 void sis_main_frame(void)

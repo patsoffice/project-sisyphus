@@ -66,6 +66,10 @@ let SYM_CUE = m.address(0, "sis_sound_request");
 let SYM_RAND = m.address(0, "sis_rand");
 let SYM_BUILD = m.address(0, "sis_display_build");
 let SYM_WAIT = m.address(0, "sis_frame_wait");
+// $11452 JOINED THE LIST. Its caller is a port and calls it directly,
+// so a break at the ROM entry waits for a call that never comes and
+// the watchdog resets the board instead.
+let SYM_SETUP = m.address(0, "sis_attract_step");
 for sym in [SYM_BOOT, SYM_FRAME, SYM_SCREEN, SYM_CUE, SYM_RAND,
             SYM_BUILD, SYM_WAIT] {
     if sym == () {
@@ -172,7 +176,7 @@ h::poke16(m, 0x400394, 0x5A5A);
 h::poke16(m, 0x400392, 0x5A5A);
 h::poke8(m, 0x4003E4, 0x5A);
 pop_here(m);
-m.run_until(0, 0x11452, 20000);
+m.run_until(0, SYM_SETUP, 20000);
 h::check_clean(m, "j1");
 want(h::rd16(m, 0x400390), 1, "j1 the attract word is armed");
 want(h::rd16(m, 0x400394), 1, "j1 and the round word");

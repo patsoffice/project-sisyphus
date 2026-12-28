@@ -785,7 +785,7 @@ probe: $(ROMSET_STOCK) $(ROMSET_MOD)
 #
 # A returning routine adds itself here along with its shim. See
 # old-ports/README.md for what is in there and the rule for reading it.
-ROM3_SRCS = src/rom3.c src/roll.c src/drivetab.c src/setup.c src/acid.c src/actor.c src/anim.c src/attract.c src/enemy.c src/birds.c \
+ROM3_SRCS = src/rom3.c src/roll.c src/attractseq.c src/drivetab.c src/setup.c src/acid.c src/actor.c src/anim.c src/attract.c src/enemy.c src/birds.c \
 	src/marble.c \
 	src/sight.c src/shadow.c src/display_mob.c src/display_list.c \
 	src/screenpos.c src/orient.c src/heightfield.c src/romdata.c \
