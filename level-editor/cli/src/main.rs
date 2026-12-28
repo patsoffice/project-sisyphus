@@ -95,6 +95,45 @@ struct StampsArgs {
     /// implies.
     #[arg(long)]
     codes: bool,
+    /// Draw the playfield to a PNG: one 16 by 8 diamond per cell, in
+    /// the arcade's own layout, colored by which stamp the cell uses.
+    #[arg(long)]
+    map: Option<PathBuf>,
+}
+
+/// A stable color per stamp, so a repeated stamp reads as a repeat.
+///
+/// Void is the background rather than a color: a cell with no stamp is
+/// not terrain, and giving it one would fill the holes the course is
+/// supposed to have. The rest is a hash spread around the hue circle,
+/// which is a legend nobody has to read: what matters in this picture
+/// is which cells MATCH, not what any one of them is.
+fn stamp_color(code: u16, road: classify::Road) -> [u8; 3] {
+    if road == classify::Road::Void {
+        return [10, 12, 18];
+    }
+    let h = u32::from(code).wrapping_mul(2_654_435_761) >> 8;
+    let hue = (h % 360) as f64;
+    let sat = 0.45 + f64::from((h >> 9) as u16 % 100) / 400.0;
+    let val = 0.55 + f64::from((h >> 17) as u16 % 100) / 280.0;
+
+    let c = val * sat;
+    let hp = hue / 60.0;
+    let x = c * (1.0 - (hp % 2.0 - 1.0).abs());
+    let (r, g, b) = match hp as u32 {
+        0 => (c, x, 0.0),
+        1 => (x, c, 0.0),
+        2 => (0.0, c, x),
+        3 => (0.0, x, c),
+        4 => (x, 0.0, c),
+        _ => (c, 0.0, x),
+    };
+    let m = val - c;
+    [
+        ((r + m) * 255.0) as u8,
+        ((g + m) * 255.0) as u8,
+        ((b + m) * 255.0) as u8,
+    ]
 }
 
 fn load(path: &Path) -> Result<Level, String> {
@@ -241,7 +280,71 @@ fn stamps(args: &StampsArgs) -> Result<(), String> {
             println!("  {}", line.join(" "));
         }
     }
+
+    if let Some(path) = &args.map {
+        let cells = classify::classes(&level, &rom.references, &tables)?;
+        let (width, height, pixels) = draw_playfield(&cells);
+        let bytes = png::rgb(width, height, &pixels);
+        std::fs::write(path, &bytes).map_err(|e| format!("{}: {e}", path.display()))?;
+        println!("{}: {width}x{height}", path.display());
+    }
     Ok(())
+}
+
+/// One diamond per cell, in the hardware's layout.
+///
+/// THIS IS THE PLAYFIELD AND NOT A RENDER OF IT. The pixels a stamp
+/// draws live in the graphics ROMs, which nothing here reads; what this
+/// shows is the DATA, one color per stamp, laid out where the hardware
+/// puts each cell. So terrain that repeats has to come out the same
+/// color in each copy, and the course's shape has to appear without
+/// anything here knowing its shape.
+fn draw_playfield(
+    cells: &[(level_editor_core::lattice::Cell, classify::Class)],
+) -> (u32, u32, Vec<u8>) {
+    const MARGIN: i32 = 8;
+    let xs: Vec<(i32, i32)> = cells
+        .iter()
+        .map(|(c, _)| classify::cell_pixel(*c))
+        .collect();
+    let min_x = xs.iter().map(|p| p.0).min().unwrap_or(0) - 8 - MARGIN;
+    let min_y = xs.iter().map(|p| p.1).min().unwrap_or(0) - 4 - MARGIN;
+    let max_x = xs.iter().map(|p| p.0).max().unwrap_or(0) + 8 + MARGIN;
+    let max_y = xs.iter().map(|p| p.1).max().unwrap_or(0) + 4 + MARGIN;
+
+    let width = (max_x - min_x) as u32;
+    let height = (max_y - min_y) as u32;
+    let mut pixels = vec![0u8; width as usize * height as usize * 3];
+    for p in pixels.chunks_mut(3) {
+        p.copy_from_slice(&[6, 7, 11]);
+    }
+
+    for ((cell, class), (px, py)) in cells.iter().zip(xs) {
+        let _ = cell;
+        let color = stamp_color(class.code, class.road);
+        // A 2:1 diamond: half the width falls away by two for every row
+        // off the middle, which is what makes neighbors tile without a
+        // gap or an overlap.
+        for dy in -4i32..=4 {
+            let half = 8 - dy.abs() * 2;
+            if half <= 0 {
+                continue;
+            }
+            let y = py + dy - min_y;
+            if y < 0 || y >= height as i32 {
+                continue;
+            }
+            for dx in -half..half {
+                let x = px + dx - min_x;
+                if x < 0 || x >= width as i32 {
+                    continue;
+                }
+                let at = (y as usize * width as usize + x as usize) * 3;
+                pixels[at..at + 3].copy_from_slice(&color);
+            }
+        }
+    }
+    (width, height, pixels)
 }
 
 fn main() -> ExitCode {

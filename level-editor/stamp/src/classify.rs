@@ -424,6 +424,67 @@ impl Library {
     }
 }
 
+/// Where the hardware puts a cell, in pixels, before any origin.
+///
+/// NOT A DRAWING CONVENTION. `docs/level-format.md` gives the
+/// projection as 2:1 isometric with a cell 16 by 8 pixels, reached
+/// from a published point as `pub_y - pub_x` across and
+/// `(pub_x + pub_y) / 2` down, and a tile is eight published units.
+/// The cell under a tile is `x = (row >> 1) + $15 - col` and
+/// `y = row - x + $15`, which race 1's 59 respawn points confirmed by
+/// landing every one of them on painted ground.
+///
+/// Substituting the one into the other collapses both to arithmetic on
+/// the cell:
+///
+/// ```text
+/// x + y = row + $15          y - x = (row & 1) + 2 * col - $15
+/// ```
+///
+/// so a column step is 16 across and nothing down, a row step is 8
+/// across and 4 down, and 22 columns span 352 pixels against the 336
+/// pixel display. The `- $15` and the `+ $15` are kept as the offsets
+/// they are rather than folded away, so the two halves stay readable
+/// against the document.
+pub fn cell_pixel(cell: Cell) -> (i32, i32) {
+    (
+        16 * cell.col + 8 * (cell.row & 1) - 0x15 * 8,
+        4 * cell.row + 0x15 * 4,
+    )
+}
+
+/// Every cell with its class, in `Lattice::cells` order.
+///
+/// THE PER-CELL ANSWER, which `library` then counts. Kept separate
+/// because a library says what a level needs and this says WHERE, and
+/// drawing the playfield needs the second.
+pub fn classes(
+    level: &Level,
+    references: &[i16],
+    tables: &Tables,
+) -> Result<Vec<(Cell, Class)>, String> {
+    let lattice = level.lattice();
+    if references.len() < lattice.rows as usize {
+        return Err(format!(
+            "{} height references for a {} row lattice",
+            references.len(),
+            lattice.rows
+        ));
+    }
+
+    let mut out = Vec::with_capacity(level.cell_count());
+    for cell in lattice.cells() {
+        let corners = level
+            .cell_heights(cell)
+            .map_err(|e| format!("cell (row {}, col {}): {e}", cell.row, cell.col))?;
+        out.push((
+            cell,
+            classify(tables, references[cell.row as usize], corners),
+        ));
+    }
+    Ok(out)
+}
+
 /// Classify every cell of a level and collect what it needs.
 ///
 /// `references` is one height reference per row, which the level
@@ -443,13 +504,7 @@ pub fn library(level: &Level, references: &[i16], tables: &Tables) -> Result<Lib
     }
 
     let mut out = Library::default();
-    for cell in lattice.cells() {
-        let Cell { row, .. } = cell;
-        let corners = level
-            .cell_heights(cell)
-            .map_err(|e| format!("cell (row {}, col {}): {e}", cell.row, cell.col))?;
-        let class = classify(tables, references[row as usize], corners);
-
+    for (_, class) in classes(level, references, tables)? {
         *out.demand.entry(class.code).or_insert(0) += 1;
         match class.road {
             Road::Literal => out.roads.literal += 1,

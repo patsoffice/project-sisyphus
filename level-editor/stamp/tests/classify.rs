@@ -330,3 +330,37 @@ fn a_library_needs_one_reference_per_row() {
     let e = classify::library(&level, &[REF; 4], &tables).expect_err("four for eight rows");
     assert!(e.contains("4 height references"), "{e}");
 }
+
+#[test]
+fn a_column_step_is_one_cell_across_and_a_row_step_is_half_of_one() {
+    // THE HARDWARE'S LAYOUT, and the two steps are what make it a
+    // staggered 2:1 grid rather than a square one. Folding the row
+    // parity out, or using 8 and 4 for a column, collapses the stagger
+    // and the diamonds stop tiling.
+    let at = classify::cell_pixel;
+    let origin = at(Cell { row: 0, col: 0 });
+
+    let across = at(Cell { row: 0, col: 1 });
+    assert_eq!(across.0 - origin.0, 16, "a column step is a whole cell");
+    assert_eq!(across.1 - origin.1, 0, "and stays on the same screen row");
+
+    let down = at(Cell { row: 1, col: 0 });
+    assert_eq!(down.0 - origin.0, 8, "a row step is half a cell across");
+    assert_eq!(down.1 - origin.1, 4, "and half a cell down");
+
+    // Two row steps return to the column's own x, which is the stagger
+    // closing: rows 0 and 2 line up and row 1 sits between them.
+    let two = at(Cell { row: 2, col: 0 });
+    assert_eq!(two.0, origin.0);
+    assert_eq!(two.1 - origin.1, 8);
+}
+
+#[test]
+fn twenty_two_columns_span_the_arcades_own_width() {
+    // 22 cells of 16 pixels is 352, which docs/level-format.md measures
+    // against a 336 pixel display: the field is wider than the screen
+    // and the ends are off it.
+    let left = classify::cell_pixel(Cell { row: 0, col: 0 }).0;
+    let right = classify::cell_pixel(Cell { row: 0, col: 21 }).0;
+    assert_eq!(right - left + 16, 352);
+}
