@@ -705,6 +705,14 @@ int32_t rom3_132e0(struct sis_drive_rec *rec)
     return sis_drive_advance(rec);
 }
 
+/* $1B5B4, minus the magnitude of a long. */
+int32_t rom3_1b5b4(int32_t v);
+
+__attribute__((section(".rom3_shim"))) int32_t rom3_1b5b4(int32_t v)
+{
+    return sis_negabs32(v);
+}
+
 /* $1B5A6, the magnitude of a long at Atari's second copy. */
 int32_t rom3_1b5a6(int32_t v);
 

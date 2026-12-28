@@ -189,6 +189,13 @@ let rows = [
         "from": 400, "args": [],
     },
     #{
+        // $1B5B4, minus the magnitude. Its twin's note applies: no ROM
+        // caller reaches the patched entry, so planting is the only
+        // way to cost it. A positive argument, so the neg.l runs.
+        "name": "1B5B4", "at": 0x1B5B4, "shim": "rom3_1b5b4",
+        "from": 370, "args": [0x00200000],
+    },
+    #{
         // $1B5A6, the magnitude of a long at Atari's second copy. No
         // ROM caller reaches the patched entry - $1B5C2 is ours - so
         // planting is the only way to cost it.

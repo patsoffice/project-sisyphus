@@ -1260,7 +1260,7 @@ void sis_bounce(struct sis_marble_rec *rec)
     if (((int8_t)sis_dir1 != 0 && (int8_t)sis_dir1 < 3 && sub_y > 4
          && sis_height1 >= 4)
         || ((int8_t)sis_dir3 > 2 && dy == -1 && sis_height3 >= 4)) {
-        vy = sis_rom_1b5b4(vy);
+        vy = sis_negabs32(vy);
     }
 
     /* 3: the other side of x, which reads dir2 where arm 1 read dir0
@@ -1268,7 +1268,7 @@ void sis_bounce(struct sis_marble_rec *rec)
     if (((int8_t)sis_dir2 != 0 && (int8_t)sis_dir2 < 3 && sub_x > 4
          && sis_height2 >= 4)
         || ((int8_t)sis_dir0 > 2 && dx == -1 && sis_height0 >= 4)) {
-        vx = sis_rom_1b5b4(vx);
+        vx = sis_negabs32(vx);
     }
 
     /* 4: and the other side of y. */
@@ -1285,7 +1285,7 @@ void sis_bounce(struct sis_marble_rec *rec)
          && sub_y > 4 && sis_height4 >= 4)
         || (((mask & 0x40u) != 0u) && dx != 0 && dy != 0
             && sis_height6 >= 4)) {
-        vy = sis_rom_1b5b4(vy);
+        vy = sis_negabs32(vy);
         vx = sis_abs32(vx);
     }
 
@@ -1294,8 +1294,8 @@ void sis_bounce(struct sis_marble_rec *rec)
          && sub_y > 4 && sis_height5 >= 4)
         || (((mask & 0x80u) != 0u) && dx != 0 && dy != 0
             && sis_height7 >= 4)) {
-        vy = sis_rom_1b5b4(vy);
-        vx = sis_rom_1b5b4(vx);
+        vy = sis_negabs32(vy);
+        vx = sis_negabs32(vx);
     }
 
     /* 7: the third. Its alternate bit is 4, not 3, and the height it
@@ -1305,7 +1305,7 @@ void sis_bounce(struct sis_marble_rec *rec)
         || (((mask & 0x10u) != 0u) && dx != 0 && dy != 0
             && sis_height4 >= 4)) {
         vy = sis_abs32(vy);
-        vx = sis_rom_1b5b4(vx);
+        vx = sis_negabs32(vx);
     }
 
     /* 8: the fourth, pushing both components positive. */

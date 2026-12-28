@@ -32,4 +32,8 @@ int32_t sis_labs(int32_t v);
  * mathops.c for why one operation is two exported functions. */
 int32_t sis_abs32(int32_t v);
 
+/* $1B5B4: minus the magnitude, Atari's sign force in the other
+ * direction. */
+int32_t sis_negabs32(int32_t v);
+
 #endif /* SISYPHUS_MATHOPS_H */

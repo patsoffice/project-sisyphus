@@ -63,3 +63,24 @@ int32_t sis_abs32(int32_t v)
 {
     return (int32_t)absl_l((uint32_t)v);
 }
+
+/* $1B5B4 (FUN_0001b5b4): the twin of $1B5A6, `ble` where that has `bge`,
+ * so it forces a sign NEGATIVE rather than positive. $80000000 stays
+ * itself here too, by the other route: it is already negative, so the
+ * branch skips the `neg.l` rather than wrapping through it.
+ *
+ * ALL SIX OF ITS CALL SITES ARE COMPUTED, `jsr` through a register
+ * inside $1B5C2, which is why `make candidates` never listed it: that
+ * filter wants one direct site. It ports anyway, the same way $1A8D2
+ * did, because an operand rewrite is not what reaches it. In this case
+ * nothing reaches the patched entry at all, Atari's $1B5C2 being
+ * replaced by ours.
+ *
+ * 1.16x planted, 57 cycles against 49, where the positive twin is
+ * 1.08x: the extra is the `0u -` that the negative form needs and the
+ * `bge` arm does not. Both leave $1B5C2 itself at 821 cycles against
+ * the ROM's 857, unchanged by either port. */
+int32_t sis_negabs32(int32_t v)
+{
+    return (int32_t)(0u - absl_l((uint32_t)v));
+}
