@@ -68,6 +68,11 @@ impl Art {
         self.width
     }
 
+    /// The bytes, four a pixel, in row order from the top left.
+    pub fn pixels(&self) -> &[u8] {
+        &self.pixels
+    }
+
     pub fn height(&self) -> u32 {
         self.height
     }
@@ -106,6 +111,7 @@ pub struct Paint {
 /// A piece of art laid flat on the level's surface.
 #[derive(Clone, Debug)]
 pub struct Decal {
+    source: String,
     art: Art,
     origin: Cell,
     span: (u32, u32),
@@ -127,7 +133,25 @@ impl Decal {
     /// one art pixel on one screen pixel. A cell draws as a diamond 16
     /// across and 8 tall, so it covers 64 pixels, and an 8 by 8 patch
     /// of art has 64 in it. Other sizes work and simply scale.
-    pub fn new(art: Art, origin: Cell, span: (u32, u32)) -> Result<Self, String> {
+    /// `source` NAMES THE ART AND IS NOT READ HERE. It is what a level
+    /// file writes down and what a caller hands back to its own
+    /// loader, so a level refers to its art by a name it chose rather
+    /// than by a path this crate would have to resolve. `core` reads
+    /// no files, and this is how it stays that way with the art kept
+    /// outside the level.
+    pub fn new(
+        source: impl Into<String>,
+        art: Art,
+        origin: Cell,
+        span: (u32, u32),
+    ) -> Result<Self, String> {
+        let source = source.into();
+        if source.trim().is_empty() {
+            return Err("a decal needs a source to name its art".into());
+        }
+        if source.contains('\n') {
+            return Err(format!("a decal's source spans lines: {source:?}"));
+        }
         if span.0 == 0 || span.1 == 0 {
             return Err(format!(
                 "a decal spanning {}x{} cells covers no surface",
@@ -135,12 +159,19 @@ impl Decal {
             ));
         }
         Ok(Self {
+            source,
             art,
             origin,
             span,
             turns: 0,
             lit: true,
         })
+    }
+
+    /// The name this decal's art is known by, as the level file spells
+    /// it.
+    pub fn source(&self) -> &str {
+        &self.source
     }
 
     /// Turn the art a quarter at a time inside its box, counting

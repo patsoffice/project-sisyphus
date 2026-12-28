@@ -56,19 +56,24 @@
 use std::collections::HashMap;
 use std::fmt;
 
+use crate::decal::{Art, Decal};
 use crate::lattice::{Cell, Lattice};
 use crate::level::{Level, Respawn, VOID};
 
 /// What this code reads and writes. Bumped by any grammar change.
 ///
 /// 2 moved the field from one height per shared corner to the ROM's
-/// four words per cell. 3 added the respawn section.
-pub const FORMAT_VERSION: u32 = 3;
+/// four words per cell. 3 added the respawn section. 4 added the decal
+/// section.
+pub const FORMAT_VERSION: u32 = 4;
 
 const MAGIC: &str = "sisyphus-level";
 const VOID_TOKEN: &str = ".";
 const CELLS: &str = "cells";
 const RESPAWN: &str = "respawn";
+const DECAL: &str = "decal";
+const LIT: &str = "lit";
+const UNLIT: &str = "unlit";
 
 /// Which block of data lines the reader is inside.
 ///
@@ -82,6 +87,19 @@ enum Section {
     None,
     Cells,
     Respawn,
+    Decal,
+}
+
+impl Section {
+    /// The section a head opens, or `None` if the word is not one.
+    fn of(head: &str) -> Option<(Section, &'static str)> {
+        match head {
+            CELLS => Some((Section::Cells, CELLS)),
+            RESPAWN => Some((Section::Respawn, RESPAWN)),
+            DECAL => Some((Section::Decal, DECAL)),
+            _ => None,
+        }
+    }
 }
 
 /// A refusal, with the line that caused it.
@@ -139,6 +157,25 @@ pub fn write(level: &Level) -> String {
         }
     }
 
+    if !level.decals().is_empty() {
+        out.push_str(
+            "# decal: <row> <col> <wide> <tall> <turns> lit|unlit <art>,\n\
+             # bottom of the stack first. Sizes are in cells.\n",
+        );
+        out.push_str(&format!("{DECAL}\n"));
+        for decal in level.decals() {
+            let (wide, tall) = decal.span();
+            out.push_str(&format!(
+                "{} {} {wide} {tall} {} {} {}\n",
+                decal.origin().row,
+                decal.origin().col,
+                decal.turns(),
+                if decal.is_lit() { LIT } else { UNLIT },
+                decal.source(),
+            ));
+        }
+    }
+
     out.push_str(&format!("{CELLS}\n"));
 
     for row in 0..lattice.rows {
@@ -160,7 +197,32 @@ pub fn write(level: &Level) -> String {
 }
 
 /// Read a level back, refusing anything it cannot account for.
+///
+/// REFUSES A DECAL rather than dropping one, because a level that
+/// quietly loads without its paint renders as a level that never had
+/// any, and the difference only shows up as a stamp count that moved.
+/// Callers that can reach the art use `parse_with_art`.
 pub fn parse(text: &str) -> Result<Level, ParseError> {
+    parse_with_art(text, |source| {
+        Err(format!(
+            "this level paints `{source}` on its surface, and it was \
+             read by a caller with no way to load art"
+        ))
+    })
+}
+
+/// Read a level back, asking `art` for each decal's art by the name
+/// the file gives it.
+///
+/// The loader is the caller's because `core` reads no files and holds
+/// no decoder: what a source name means, and whether it is a path, a
+/// key or something else, belongs to whoever wrote it down.
+pub fn parse_with_art(
+    text: &str,
+    mut art: impl FnMut(&str) -> Result<Art, String>,
+) -> Result<Level, ParseError> {
+    let art = &mut art;
+    let mut decals: Vec<Decal> = Vec::new();
     let mut rows: Option<i32> = None;
     let mut columns: Option<i32> = None;
     let mut seen_magic = false;
@@ -200,16 +262,12 @@ pub fn parse(text: &str) -> Result<Level, ParseError> {
         // REPEAT IS AN ERROR for the reason a repeated key is: two
         // `cells` blocks would merge, and the cell-written-twice check
         // would report the collision at a line that looks fine.
-        if head == CELLS || head == RESPAWN {
-            if opened.contains(&head) {
+        if let Some((opens, name)) = Section::of(head) {
+            if opened.contains(&name) {
                 return Err(err(line, format!("`{head}` is given twice")));
             }
-            opened.push(if head == CELLS { CELLS } else { RESPAWN });
-            section = if head == CELLS {
-                Section::Cells
-            } else {
-                Section::Respawn
-            };
+            opened.push(name);
+            section = opens;
             continue;
         }
 
@@ -220,6 +278,10 @@ pub fn parse(text: &str) -> Result<Level, ParseError> {
             }
             Section::Respawn => {
                 respawns.push(read_respawn_line(body, line)?);
+                continue;
+            }
+            Section::Decal => {
+                decals.push(read_decal_line(body, line, art)?);
                 continue;
             }
             Section::None => {}
@@ -273,7 +335,7 @@ pub fn parse(text: &str) -> Result<Level, ParseError> {
         ));
     }
 
-    build(rows, columns, values, respawns)
+    build(rows, columns, values, respawns, decals)
 }
 
 /// Turn the parsed cells into a level, checking them against the
@@ -288,6 +350,7 @@ fn build(
     columns: i32,
     values: HashMap<Cell, [i16; 4]>,
     respawns: Vec<Respawn>,
+    decals: Vec<Decal>,
 ) -> Result<Level, ParseError> {
     let lattice = Lattice { rows, columns };
 
@@ -331,7 +394,63 @@ fn build(
             )
         })?;
     }
+    // A DECAL'S ORIGIN IS NOT CHECKED AGAINST THE LATTICE, and that is
+    // deliberate rather than an omission. Paint that runs off the edge
+    // of a course is paint on nothing: the rays there hit no surface
+    // and the art never appears. A respawn point off the lattice is a
+    // level that cannot be played; a decal off it is one that draws
+    // what it drew before.
+    for decal in decals {
+        level.add_decal(decal);
+    }
     Ok(level)
+}
+
+/// `<row> <col> <span x> <span y> <turns> <lit|unlit> <source>`, one
+/// decal. The source is the rest of the line, so it may hold spaces.
+fn read_decal_line(
+    body: &str,
+    line: usize,
+    art: &mut impl FnMut(&str) -> Result<Art, String>,
+) -> Result<Decal, ParseError> {
+    let mut words = body.split_whitespace();
+    let row = parse_i32(words.next(), line, "a decal row")?;
+    let col = parse_i32(words.next(), line, "a decal column")?;
+    let wide = parse_u32(words.next(), line, "a decal width in cells")?;
+    let tall = parse_u32(words.next(), line, "a decal height in cells")?;
+    let turns = parse_u32(words.next(), line, "a decal's quarter turns")?;
+    if turns > 3 {
+        return Err(err(
+            line,
+            format!("a decal turns 0 to 3 quarters, not {turns}"),
+        ));
+    }
+    let lit = match words.next() {
+        Some(w) if w == LIT => true,
+        Some(w) if w == UNLIT => false,
+        Some(other) => {
+            return Err(err(
+                line,
+                format!("expected `{LIT}` or `{UNLIT}`, found `{other}`"),
+            ));
+        }
+        None => return Err(err(line, format!("expected `{LIT}` or `{UNLIT}`"))),
+    };
+
+    // THE REST OF THE LINE, not the next word. A name with a space in
+    // it is ordinary on every platform this runs on, and splitting at
+    // one would read half a file name and then refuse the other half
+    // as an unknown key, pointing at a line that looks correct.
+    let rest = words.collect::<Vec<_>>().join(" ");
+    if rest.is_empty() {
+        return Err(err(line, "a decal names no art"));
+    }
+
+    let art = art(&rest).map_err(|e| err(line, format!("art `{rest}`: {e}")))?;
+    let decal = Decal::new(&rest, art, Cell { row, col }, (wide, tall))
+        .map_err(|e| err(line, e))?
+        .turned(turns as u8);
+    Ok(if lit { decal } else { decal.unlit() })
 }
 
 /// `<row> <col> <group>`, one respawn point.

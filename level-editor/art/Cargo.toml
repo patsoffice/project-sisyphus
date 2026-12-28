@@ -1,0 +1,20 @@
+[package]
+name = "level-editor-art"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "level_editor_art"
+path = "src/lib.rs"
+
+[dependencies]
+# The Art type, which is raw RGBA and knows nothing about files. This
+# crate is the other half of that split: core promises no dependencies
+# at all, so the decoder has to sit outside it, and both the CLI and
+# the MCP server need the same one.
+level-editor-core = { path = "../core" }
+# Real inflate, for a real encoder's file. core's own PNG writer emits
+# STORED deflate blocks and so needs nothing, but that trick only works
+# when you choose the output.
+png = "0.18.1"

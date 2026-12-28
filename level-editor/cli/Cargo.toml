@@ -18,6 +18,10 @@ level-editor-core = { path = "../core" }
 # in core. It reads them at run time from a directory named on the
 # command line; no cartridge bytes are built into anything here.
 level-editor-stamp = { path = "../stamp" }
+# Turning an art file into an Art. Shared with the MCP server rather
+# than written twice, and it is what decides what a decal's source name
+# means; see art/src/lib.rs.
+level-editor-art = { path = "../art" }
 clap = { version = "4", features = ["derive"] }
 # READING a PNG, which core's hand rolled writer deliberately does not
 # do. That writer avoids a dependency by emitting STORED deflate

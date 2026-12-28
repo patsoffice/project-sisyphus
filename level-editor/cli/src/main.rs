@@ -308,8 +308,7 @@ fn stamp_color(code: u16, road: classify::Road) -> [u8; 3] {
 }
 
 fn load(path: &Path) -> Result<Level, String> {
-    let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    format::parse(&text).map_err(|e| format!("{}: {e}", path.display()))
+    level_editor_art::load_level(path)
 }
 
 /// How big the lattice is. Both commands print it, since it is the

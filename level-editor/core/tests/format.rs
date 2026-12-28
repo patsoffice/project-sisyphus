@@ -1,6 +1,7 @@
 //! Checks for the interchange format: the round trip, and the
 //! refusals that keep a half-understood file from loading quietly.
 
+use level_editor_core::decal::{Art, Decal};
 use level_editor_core::format::{self, FORMAT_VERSION, ParseError};
 use level_editor_core::lattice::{Cell, Corner, WORD_EAST, WORD_WEST};
 use level_editor_core::level::{Level, Respawn};
@@ -309,4 +310,71 @@ fn a_respawn_group_past_a_byte_is_refused() {
     text.push_str("respawn\n2 4 256\n");
     let e = format::parse(&text).expect_err("256 does not fit in a byte");
     assert!(e.message.contains("byte"), "{e}");
+}
+
+#[test]
+fn a_decal_survives_the_round_trip_with_its_placement() {
+    let mut before = built();
+    let art = |n: u8| Art::new(2, 2, vec![n; 2 * 2 * 4]).unwrap();
+    before.add_decal(Decal::new("banner.png", art(9), Cell { row: 4, col: 6 }, (3, 1)).unwrap());
+    before.add_decal(
+        Decal::new(
+            "a name with spaces.png",
+            art(7),
+            Cell { row: 9, col: 2 },
+            (2, 4),
+        )
+        .unwrap()
+        .turned(3)
+        .unlit(),
+    );
+
+    let text = format::write(&before);
+    // The loader is handed the name the file wrote, and nothing else:
+    // a mismatch here would mean the writer and the reader disagree
+    // about which field the source is.
+    let after = format::parse_with_art(&text, |source| match source {
+        "banner.png" => Ok(art(9)),
+        "a name with spaces.png" => Ok(art(7)),
+        other => Err(format!("asked for `{other}`, which was never written")),
+    })
+    .expect("parses");
+
+    assert_eq!(after.decals().len(), 2);
+    let second = &after.decals()[1];
+    assert_eq!(second.source(), "a name with spaces.png");
+    assert_eq!(second.origin(), Cell { row: 9, col: 2 });
+    assert_eq!(second.span(), (2, 4));
+    assert_eq!(second.turns(), 3);
+    assert!(!second.is_lit());
+    assert!(after.decals()[0].is_lit());
+    assert_eq!(format::write(&after), text);
+}
+
+#[test]
+fn a_reader_with_no_art_refuses_a_level_that_paints() {
+    // DROPPING THE DECAL WOULD LOAD AND RENDER. A level missing its
+    // paint looks like a level that never had any, and the only sign
+    // is a stamp count that moved, so the plain reader says no.
+    let mut level = built();
+    level.add_decal(
+        Decal::new(
+            "banner.png",
+            Art::new(1, 1, vec![0, 0, 0, 255]).unwrap(),
+            Cell { row: 4, col: 6 },
+            (1, 1),
+        )
+        .unwrap(),
+    );
+    let text = format::write(&level);
+    let e = format::parse(&text).unwrap_err();
+    assert!(
+        e.message.contains("banner.png"),
+        "the refusal does not name the art: {e}"
+    );
+    // And the same text loads once a loader is supplied, so what was
+    // refused is the missing loader and not the file.
+    assert!(
+        format::parse_with_art(&text, |_| Ok(Art::new(1, 1, vec![0, 0, 0, 255]).unwrap())).is_ok()
+    );
 }

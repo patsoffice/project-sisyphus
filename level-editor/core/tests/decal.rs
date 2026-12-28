@@ -56,7 +56,13 @@ fn a_decal_paints_the_ground_under_it() {
 
     let mut level = plate();
     level.add_decal(
-        Decal::new(solid(8, [0, 0, 255, 255]), Cell { row: 8, col: 8 }, (2, 2)).unwrap(),
+        Decal::new(
+            "blue",
+            solid(8, [0, 0, 255, 255]),
+            Cell { row: 8, col: 8 },
+            (2, 2),
+        )
+        .unwrap(),
     );
     let painted = raycast::render(&level, &opts());
 
@@ -93,7 +99,13 @@ fn terrain_in_front_of_a_decal_hides_it() {
     // not idle either way: 473 pixels unobstructed, 8 left showing.
     let mut open = plate();
     open.add_decal(
-        Decal::new(solid(8, [0, 0, 255, 255]), Cell { row: 6, col: 8 }, (3, 3)).unwrap(),
+        Decal::new(
+            "blue",
+            solid(8, [0, 0, 255, 255]),
+            Cell { row: 6, col: 8 },
+            (3, 3),
+        )
+        .unwrap(),
     );
     let seen = blue(&raycast::render(&open, &opts()));
     assert!(seen > 100, "the decal drew only {seen} pixels unobstructed");
@@ -115,7 +127,15 @@ fn terrain_in_front_of_a_decal_hides_it() {
 #[test]
 fn a_clear_pixel_leaves_the_ground_showing() {
     let mut level = plate();
-    level.add_decal(Decal::new(solid(8, [0, 0, 255, 0]), Cell { row: 8, col: 8 }, (2, 2)).unwrap());
+    level.add_decal(
+        Decal::new(
+            "clear",
+            solid(8, [0, 0, 255, 0]),
+            Cell { row: 8, col: 8 },
+            (2, 2),
+        )
+        .unwrap(),
+    );
     let img = raycast::render(&level, &opts());
     assert_eq!(
         blue(&img),
@@ -139,9 +159,9 @@ fn turning_a_decal_moves_its_art() {
 
     let at = Cell { row: 8, col: 8 };
     let mut flat = plate();
-    flat.add_decal(Decal::new(art.clone(), at, (2, 2)).unwrap());
+    flat.add_decal(Decal::new("half", art.clone(), at, (2, 2)).unwrap());
     let mut turned = plate();
-    turned.add_decal(Decal::new(art, at, (2, 2)).unwrap().turned(1));
+    turned.add_decal(Decal::new("half", art, at, (2, 2)).unwrap().turned(1));
 
     let a = raycast::render(&flat, &opts());
     let b = raycast::render(&turned, &opts());
@@ -165,6 +185,14 @@ fn art_refuses_a_size_its_bytes_do_not_match() {
 
 #[test]
 fn a_decal_covering_no_cells_is_refused() {
-    let e = Decal::new(solid(4, [1, 2, 3, 255]), Cell { row: 4, col: 4 }, (0, 2)).unwrap_err();
+    let art = || solid(4, [1, 2, 3, 255]);
+    let at = Cell { row: 4, col: 4 };
+    let e = Decal::new("flat", art(), at, (0, 2)).unwrap_err();
     assert!(e.contains("no surface"), "unhelpful refusal: {e}");
+
+    // A decal with no source could not be written down and read back:
+    // the line would name no art and the reader would refuse it, so
+    // the refusal belongs here where the mistake is made.
+    let e = Decal::new("  ", art(), at, (2, 2)).unwrap_err();
+    assert!(e.contains("source"), "unhelpful refusal: {e}");
 }

@@ -426,10 +426,12 @@ impl LevelServer {
         description = "Read a level file, replacing the level under edit. Refuses anything it cannot fully account for: a wrong format version, an unknown key, a corner the declared lattice does not have, or a corner the file omits. An omitted corner cannot default to void, because void is a height and not an absence. Undoable."
     )]
     async fn load(&self, Parameters(a): Parameters<PathArgs>) -> Result<CallToolResult, ErrorData> {
-        let text = std::fs::read_to_string(&a.path)
-            .map_err(|e| ErrorData::invalid_params(format!("{}: {e}", a.path), None))?;
-        let loaded = format::parse(&text)
-            .map_err(|e| ErrorData::invalid_params(format!("{}: {e}", a.path), None))?;
+        // THROUGH THE ART LOADER, so a level that paints loads here
+        // with its paint. The plain reader refuses one rather than
+        // dropping the decals, and a level editor that could not open
+        // the level it just saved would be the result.
+        let loaded = level_editor_art::load_level(std::path::Path::new(&a.path))
+            .map_err(|e| ErrorData::invalid_params(e, None))?;
 
         let mut level = self.level.lock().unwrap();
         self.remember(&level);

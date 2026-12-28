@@ -404,10 +404,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "level-editor-art"
+version = "0.1.0"
+dependencies = [
+ "level-editor-core",
+ "png",
+]
+
+[[package]]
 name = "level-editor-cli"
 version = "0.1.0"
 dependencies = [
  "clap",
+ "level-editor-art",
  "level-editor-core",
  "level-editor-stamp",
  "png",
@@ -423,6 +432,7 @@ version = "0.1.0"
 dependencies = [
  "base64",
  "clap",
+ "level-editor-art",
  "level-editor-core",
  "rmcp",
  "schemars",

@@ -17,6 +17,10 @@ path = "src/lib.rs"
 # phosphor-mcp sits over phosphor-debugger, so this crate holds the
 # protocol and nothing else.
 level-editor-core = { path = "../core" }
+# Loading a decal's art, so `load` opens a level that paints instead of
+# refusing it. Shared with the CLI; see art/src/lib.rs for why the
+# decoder is in neither this crate nor core.
+level-editor-art = { path = "../art" }
 # rmcp, tokio and their tree stay in THIS crate, so the core keeps
 # building for anything that wants the lattice without an async
 # runtime, the CLI included.
