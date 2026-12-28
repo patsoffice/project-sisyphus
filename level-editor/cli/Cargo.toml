@@ -1,0 +1,32 @@
+[package]
+name = "level-editor-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "level-editor"
+path = "src/main.rs"
+
+[dependencies]
+# The engine, same as the MCP server sits over. Nothing else: the
+# rmcp and tokio tree stays in that crate, so this one builds without
+# an async runtime, which is the arrangement mcp/Cargo.toml's own
+# comment anticipates.
+level-editor-core = { path = "../core" }
+# The stamp derivation, which needs Atari's tables and so cannot live
+# in core. It reads them at run time from a directory named on the
+# command line; no cartridge bytes are built into anything here.
+level-editor-stamp = { path = "../stamp" }
+# Turning an art file into an Art. Shared with the MCP server rather
+# than written twice, and it is what decides what a decal's source name
+# means; see art/src/lib.rs.
+level-editor-art = { path = "../art" }
+clap = { version = "4", features = ["derive"] }
+# READING a PNG, which core's hand rolled writer deliberately does not
+# do. That writer avoids a dependency by emitting STORED deflate
+# blocks, which is cheap because it chooses its own output; the
+# reference map is a real encoder's file and needs real inflate. The
+# tree lands here rather than in core, whose manifest promises no
+# dependencies at all, and nothing in core may reach for it.
+png = "0.18.1"

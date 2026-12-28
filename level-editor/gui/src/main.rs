@@ -1,0 +1,919 @@
+//! The level editor's window.
+//!
+//! WHAT THIS OWNS IS A LEVEL AND NOTHING ELSE. There is no second
+//! model of the course here, no scene graph and no display list: a
+//! frame is drawn from whatever the `Level` says now, and an edit is a
+//! call on it. That is what keeps this window, the CLI and the MCP
+//! server showing the same course, and it is why an immediate mode
+//! toolkit fits.
+//!
+//! A CLICK IS ANSWERED BY THE CASTER, NOT BY ARITHMETIC. The render
+//! hands back what the ray through each pixel struck, so turning a
+//! click into a facet is a lookup. Inverting the projection instead
+//! would be right about flat ground and wrong about everything that
+//! stands on it, because a facet, the skirt below it and a rail over
+//! it are at the same place on screen.
+
+mod render;
+
+use std::path::PathBuf;
+
+use eframe::egui;
+use level_editor_core::format;
+use level_editor_core::lattice::Corner;
+use level_editor_core::level::Level;
+use level_editor_core::pipe::{Anchor, Pipe};
+use level_editor_core::raycast::{self, Image, Options, Pick};
+
+use render::Renderer;
+
+/// The canvas the course is drawn on, with the course scaled to fit.
+///
+/// FIXED, AND NOT THE PANEL'S SIZE. Following the window would re-render
+/// the whole course on every pixel of a resize, and picking would have
+/// to cope with a buffer that changes shape under it. Zoom moves the
+/// picture; this decides how much of one there is.
+const CANVAS: [u32; 2] = [560, 900];
+
+/// Height words per pixel of drag, before the fine modifier.
+///
+/// ONE WORD IS ABOUT A PIXEL at the arcade's own scale, so dragging by
+/// one word a pixel would be exactly as coarse as the picture and no
+/// use for shaping. This is deliberately coarser, with shift for the
+/// fine pass.
+const DRAG_WORDS: f32 = 4.0;
+
+/// The options the window edits under: a draft, and picking on.
+fn draft() -> Options {
+    Options {
+        width: CANVAS[0],
+        height: CANVAS[1],
+        // A DRAFT WHILE EDITING. Sixteen rays a pixel is what the
+        // arcade's art is and what a judgment against it needs; it is
+        // ten times the wait and says nothing a placement decision
+        // wants.
+        samples: 1,
+        pick: true,
+        ..Options::default()
+    }
+}
+
+fn main() -> eframe::Result {
+    let mut args = std::env::args().skip(1);
+    let first = args.next();
+    if first.as_deref() == Some("--check") {
+        check(args.next().map(PathBuf::from));
+    }
+    let path = first.map(PathBuf::from);
+    eframe::run_native(
+        "Marble Madness level editor",
+        eframe::NativeOptions {
+            viewport: egui::ViewportBuilder::default().with_inner_size([1180.0, 940.0]),
+            ..Default::default()
+        },
+        Box::new(|cc| Ok(Box::new(App::new(cc, path)))),
+    )
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Mode {
+    Rails,
+    Terrain,
+}
+
+/// A terrain drag in progress.
+///
+/// THE HEIGHT IT STARTED AT, NOT THE LAST ONE WRITTEN. Accumulating a
+/// delta a frame drifts, because the frames are not evenly spaced and
+/// a dropped one is lost height; measuring the whole gesture from
+/// where it began means letting go at the same place puts the ground
+/// back exactly.
+struct Drag {
+    facet: Corner,
+    from: i16,
+    origin: egui::Pos2,
+}
+
+/// A finished picture, with what each of its pixels is.
+struct Shot {
+    texture: egui::TextureHandle,
+    picks: Vec<Option<Pick>>,
+    width: usize,
+    height: usize,
+}
+
+struct App {
+    level: Level,
+    path: Option<PathBuf>,
+    status: String,
+    mode: Mode,
+    renderer: Renderer,
+    shot: Option<Shot>,
+    opts: Options,
+    zoom: f32,
+    /// The run being laid, not yet part of the level.
+    run: Vec<Lay>,
+    /// Whether a freshly clicked anchor asks for a post. A default for
+    /// the next click and nothing more: each anchor carries its own.
+    posts: bool,
+    /// The run a click selected, by its index among the level's.
+    selected: Option<usize>,
+    /// What `Edit` pulled off the course, so `Discard` can put it back.
+    taken: Option<Pipe>,
+    drag: Option<Drag>,
+    under: Option<Pick>,
+    dirty: bool,
+}
+
+impl App {
+    fn new(cc: &eframe::CreationContext<'_>, path: Option<PathBuf>) -> Self {
+        let (level, status) = match &path {
+            Some(p) => match level_editor_art::load_level(p) {
+                Ok(level) => (level, format!("opened {}", p.display())),
+                Err(e) => (Level::new(24), e),
+            },
+            None => (
+                Level::new(24),
+                "no level given: pass one on the command line".to_string(),
+            ),
+        };
+        let mut app = Self {
+            level,
+            path,
+            status,
+            mode: Mode::Rails,
+            renderer: Renderer::new(cc.egui_ctx.clone()),
+            shot: None,
+            opts: draft(),
+            zoom: 1.0,
+            run: Vec::new(),
+            posts: true,
+            selected: None,
+            taken: None,
+            drag: None,
+            under: None,
+            dirty: false,
+        };
+        app.redraw();
+        app
+    }
+
+    fn redraw(&mut self) {
+        self.renderer.request(&self.level, &self.opts);
+    }
+
+    fn take(&mut self, ctx: &egui::Context, image: Image) {
+        let size = [image.width as usize, image.height as usize];
+        let color = egui::ColorImage::from_rgb(size, &image.pixels);
+        self.shot = Some(Shot {
+            texture: ctx.load_texture("course", color, egui::TextureOptions::NEAREST),
+            picks: image.picks,
+            width: size[0],
+            height: size[1],
+        });
+    }
+
+    /// What the picture holds at `pos`, if the picture reaches there.
+    fn pick_at(&self, rect: egui::Rect, pos: egui::Pos2) -> Option<Pick> {
+        let shot = self.shot.as_ref()?;
+        let rel = pos - rect.min;
+        let (x, y) = (rel.x / self.zoom, rel.y / self.zoom);
+        if x < 0.0 || y < 0.0 {
+            return None;
+        }
+        let (x, y) = (x as usize, y as usize);
+        if x >= shot.width || y >= shot.height {
+            return None;
+        }
+        shot.picks.get(y * shot.width + x).copied().flatten()
+    }
+
+    fn commit_run(&mut self) {
+        let plan = match plan(&self.run) {
+            Ok(plan) => plan,
+            Err(e) => {
+                self.status = e;
+                return;
+            }
+        };
+        // ALL OR NOTHING. A fence is its rail and its posts together,
+        // and half of one left on the course after a refusal is a
+        // worse state than the one the click started from.
+        let before = self.level.pipes().len();
+        for pipe in plan {
+            if let Err(e) = self.level.add_pipe(pipe) {
+                while self.level.pipes().len() > before {
+                    self.level.remove_pipe(before);
+                }
+                self.status = e;
+                return;
+            }
+        }
+        let laid = self.level.pipes().len() - before;
+        self.status = format!("laid {laid} run(s) from {} anchors", self.run.len());
+        self.run.clear();
+        self.taken = None;
+        self.dirty = true;
+        self.redraw();
+    }
+
+    fn discard_run(&mut self) {
+        self.run.clear();
+        // PUT BACK WHAT EDIT TOOK. Editing pulls a run off the course
+        // so there is one copy of it and not two; discarding then has
+        // to undo that, or the rail is simply gone.
+        if let Some(pipe) = self.taken.take() {
+            match self.level.add_pipe(pipe) {
+                Ok(()) => {
+                    self.status = "put the run back as it was".into();
+                    self.redraw();
+                }
+                Err(e) => self.status = e,
+            }
+        } else {
+            self.status = "discarded".into();
+        }
+    }
+
+    fn delete_selected(&mut self) {
+        let Some(i) = self.selected.take() else {
+            return;
+        };
+        match self.level.remove_pipe(i) {
+            Some(pipe) => {
+                self.status = format!("removed run {i}, {} anchors", pipe.anchors().len());
+                self.dirty = true;
+                self.redraw();
+            }
+            None => self.status = "that run is gone already".into(),
+        }
+    }
+
+    /// Pull the selected run onto the bench to work on.
+    ///
+    /// IT COMES OFF THE COURSE WHILE IT IS BEING EDITED, so there is
+    /// one copy of it rather than two, and `Discard` puts it back. Its
+    /// anchors arrive exactly as they were stored, feet included:
+    /// there is no second representation of a post to translate into.
+    ///
+    /// ITS POSTS COME BACK AS POSTS. A foot and the anchor over it are
+    /// one post on the bench, so committing writes back the pair it was
+    /// read from rather than a second foot beside the first.
+    fn edit_selected(&mut self) {
+        let Some(i) = self.selected.take() else {
+            return;
+        };
+        let Some(pipe) = self.level.remove_pipe(i) else {
+            self.status = "that run is gone already".into();
+            return;
+        };
+        self.run = unplan(pipe.anchors());
+        self.taken = Some(pipe);
+        self.status = format!(
+            "editing a run of {} anchors; commit to put it back",
+            self.run.len()
+        );
+        self.dirty = true;
+        self.redraw();
+    }
+
+    fn save(&mut self) {
+        let Some(path) = self.path.clone() else {
+            self.status = "no path to save to: this level was not opened from a file".into();
+            return;
+        };
+        match std::fs::write(&path, format::write(&self.level)) {
+            Ok(()) => {
+                self.dirty = false;
+                self.status = format!("wrote {}", path.display());
+            }
+            Err(e) => self.status = format!("{}: {e}", path.display()),
+        }
+    }
+}
+
+/// An anchor as the bench holds it: a facet, and whether it stands on
+/// a post.
+///
+/// NOT AN `Anchor`, DELIBERATELY. A post is two anchors on one facet,
+/// and a bench that held raw anchors let the hand write one of them
+/// without the other: an end turned into a foot and nothing left over
+/// it is a rail that starts on the ground, which is the very thing a
+/// post is there to prevent. Asking for the post and letting `plan`
+/// write both halves makes that state unreachable.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+struct Lay {
+    facet: Corner,
+    post: bool,
+}
+
+impl Lay {
+    fn foot(&self) -> Anchor {
+        Anchor::foot(self.facet.row, self.facet.k)
+    }
+
+    fn rail(&self) -> Anchor {
+        Anchor::at(self.facet.row, self.facet.k)
+    }
+}
+
+/// The runs the anchors on the bench are written as.
+///
+/// A POST IS A LEG AND NOT A CASE. A foot sits on the ground where
+/// every other anchor rides over it, so the leg from a facet's
+/// foot to its ordinary anchor IS the post, and the caster needs
+/// no cap, elbow or end detection to draw one. That is why a lone
+/// foot is useless: it gives a rail that dives into the ground
+/// instead of a rail standing on something.
+///
+/// A BEND'S POST IS ITS OWN RUN, sharing the bend's anchor. Written
+/// into the main run it would read `.. B Bf B ..`, which drops the
+/// rail to the ground at the bend and lifts it again. Two runs
+/// meeting at one anchor draw as one piece, so the separate run
+/// costs nothing and says what it means.
+fn plan(run: &[Lay]) -> Result<Vec<Pipe>, String> {
+    if run.is_empty() {
+        return Err("a run needs at least one anchor".into());
+    }
+    // A POST ON ITS OWN IS A WHOLE RUN. It is two anchors on one facet,
+    // which is all a leg needs, and it is how a bend's post is stored:
+    // editing one brings back a single anchor, and refusing to put it
+    // back would make a bend post a thing the window can delete but
+    // never lay.
+    if run.len() == 1 {
+        return if run[0].post {
+            Ok(vec![Pipe::new(vec![run[0].foot(), run[0].rail()])?])
+        } else {
+            Err("one anchor with no post under it draws nothing".into())
+        };
+    }
+
+    let mut main: Vec<Anchor> = Vec::new();
+    let mut posts: Vec<Pipe> = Vec::new();
+    for (i, lay) in run.iter().enumerate() {
+        let first = i == 0;
+        let last = i == run.len() - 1;
+        if lay.post && first {
+            main.push(lay.foot());
+        }
+        main.push(lay.rail());
+        if lay.post && last {
+            main.push(lay.foot());
+        }
+        // A BEND'S POST IS A RUN OF ITS OWN. Written into the main run
+        // it would read `B Bf B`, dropping the rail to the ground at
+        // the bend and lifting it again. Two runs meeting at one
+        // anchor draw as a single piece, so the separate run costs
+        // nothing and says what it means.
+        if lay.post && !first && !last {
+            posts.push(Pipe::new(vec![lay.foot(), lay.rail()])?);
+        }
+    }
+
+    let mut out = vec![Pipe::new(main)?];
+    out.extend(posts);
+    Ok(out)
+}
+
+/// Read a stored run back onto the bench.
+///
+/// A FOOT AND THE ANCHOR BESIDE IT ARE ONE POST, at either end of the
+/// run, so they come back as the one thing the hand asked for. Anything
+/// that does not pair up is taken as a plain anchor, which keeps a run
+/// written by hand in some other shape editable rather than refused.
+fn unplan(anchors: &[Anchor]) -> Vec<Lay> {
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < anchors.len() {
+        let a = anchors[i];
+        let pair = anchors
+            .get(i + 1)
+            .filter(|b| b.facet == a.facet && b.foot != a.foot);
+        match pair {
+            Some(_) => {
+                out.push(Lay {
+                    facet: a.facet,
+                    post: true,
+                });
+                i += 2;
+            }
+            None => {
+                out.push(Lay {
+                    facet: a.facet,
+                    post: a.foot,
+                });
+                i += 1;
+            }
+        }
+    }
+    out
+}
+
+impl eframe::App for App {
+    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        if let Some(image) = self.renderer.poll() {
+            self.take(ctx, image);
+        }
+        self.top_bar(ctx);
+        self.tools(ctx);
+        self.foot(ctx);
+        self.canvas(ctx);
+    }
+}
+
+impl App {
+    fn top_bar(&mut self, ctx: &egui::Context) {
+        egui::TopBottomPanel::top("bar").show(ctx, |ui| {
+            ui.horizontal(|ui| {
+                let save = ui
+                    .button(if self.dirty { "Save *" } else { "Save" })
+                    .on_hover_text(
+                        "Writes the level from the model. The comment block \
+                         above each section is kept as the file had it, so a \
+                         level nobody edited is saved back unchanged. A \
+                         comment among the data lines is not kept: those \
+                         lines are rebuilt.",
+                    );
+                if save.clicked() {
+                    self.save();
+                }
+                ui.separator();
+                ui.selectable_value(&mut self.mode, Mode::Rails, "Rails");
+                ui.selectable_value(&mut self.mode, Mode::Terrain, "Terrain");
+                ui.separator();
+                ui.label("zoom");
+                ui.add(egui::Slider::new(&mut self.zoom, 0.5..=4.0).step_by(0.5));
+                ui.separator();
+                let mut arcade = self.opts.cell_pixels.is_some();
+                if ui
+                    .checkbox(&mut arcade, "arcade scale")
+                    .on_hover_text(
+                        "Draw one cell 16 pixels across, which is the arcade's \
+                         own, instead of scaling the course to fit the canvas. \
+                         A course longer than the canvas then runs off it.",
+                    )
+                    .changed()
+                {
+                    self.opts.cell_pixels = arcade.then_some(16.0);
+                    self.redraw();
+                }
+                if ui
+                    .button("Final render")
+                    .on_hover_text("Sixteen rays a pixel, which is what Atari used. Once.")
+                    .clicked()
+                {
+                    let mut fine = self.opts;
+                    fine.samples = raycast::SAMPLE_GRID;
+                    self.renderer.request(&self.level, &fine);
+                }
+                if self.renderer.busy() {
+                    ui.spinner();
+                }
+            });
+        });
+    }
+
+    fn tools(&mut self, ctx: &egui::Context) {
+        egui::SidePanel::left("tools")
+            .default_width(260.0)
+            .show(ctx, |ui| match self.mode {
+                Mode::Rails => self.rail_tools(ui),
+                Mode::Terrain => self.terrain_tools(ui),
+            });
+    }
+
+    fn rail_tools(&mut self, ui: &mut egui::Ui) {
+        ui.heading("Rails");
+        ui.label(
+            "Click the ground to put an anchor in the middle of that facet. \
+             Click a rail to select it.",
+        );
+        ui.separator();
+
+        ui.checkbox(&mut self.posts, "new anchors stand on posts")
+            .on_hover_text(
+                "A post is a foot on the ground and the anchor riding over \
+             it, and the leg between them is what you see. Both halves go \
+             in together, because a foot on its own is a rail that starts \
+             in the ground. This sets what the next click asks for; every \
+             anchor below carries its own.",
+            );
+
+        ui.separator();
+        ui.label(format!("laying {} anchor(s)", self.run.len()));
+        let mut drop = None;
+        for (i, lay) in self.run.iter_mut().enumerate() {
+            ui.horizontal(|ui| {
+                ui.monospace(format!("{},{}", lay.facet.row, lay.facet.k));
+                ui.checkbox(&mut lay.post, "post");
+                if ui.small_button("remove").clicked() {
+                    drop = Some(i);
+                }
+            });
+        }
+        if let Some(i) = drop {
+            self.run.remove(i);
+        }
+        ui.horizontal(|ui| {
+            if ui
+                .add_enabled(!self.run.is_empty(), egui::Button::new("Commit"))
+                .clicked()
+            {
+                self.commit_run();
+            }
+            let undo = !self.run.is_empty();
+            if ui
+                .add_enabled(undo, egui::Button::new("Undo anchor"))
+                .clicked()
+            {
+                self.run.pop();
+            }
+            if ui
+                .add_enabled(undo || self.taken.is_some(), egui::Button::new("Discard"))
+                .clicked()
+            {
+                self.discard_run();
+            }
+        });
+
+        ui.separator();
+        let count = self.level.pipes().len();
+        ui.label(format!("{count} run(s) on the course"));
+        let chosen = self.selected.filter(|i| *i < count).map(|i| {
+            let spelled = self.level.pipes()[i]
+                .anchors()
+                .iter()
+                .map(|a| {
+                    format!(
+                        "{},{}{}",
+                        a.facet.row,
+                        a.facet.k,
+                        if a.foot { "f" } else { "" }
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join(" ");
+            (i, spelled)
+        });
+        match chosen {
+            Some((i, spelled)) => {
+                ui.monospace(format!("run {i}"));
+                ui.monospace(spelled);
+                ui.horizontal(|ui| {
+                    if ui.button("Delete").clicked() {
+                        self.delete_selected();
+                    }
+                    if ui
+                        .add_enabled(self.run.is_empty(), egui::Button::new("Edit"))
+                        .on_hover_text(
+                            "Takes the run off the course and onto the bench. \
+                             Discard puts it back.",
+                        )
+                        .clicked()
+                    {
+                        self.edit_selected();
+                    }
+                });
+            }
+            None => {
+                self.selected = None;
+                ui.label("click a rail to select it");
+            }
+        }
+
+        ui.separator();
+        if ui.button("Clear all rails").clicked() {
+            let n = self.level.clear_pipes();
+            self.status = format!("removed {n} run(s)");
+            self.selected = None;
+            self.dirty = true;
+            self.redraw();
+        }
+    }
+
+    fn terrain_tools(&mut self, ui: &mut egui::Ui) {
+        ui.heading("Terrain");
+        ui.label(
+            "Drag a facet up or down. Hold shift for a finer pass.\n\n\
+             A facet's height is kept four times over, once in each cell \
+             that carries its corner, so raising one writes all four and the \
+             copies stay in step.",
+        );
+        ui.separator();
+        match self.under {
+            Some(Pick::Top(f)) | Some(Pick::Wall(f)) => {
+                ui.monospace(format!("facet {},{}", f.row, f.k));
+                match self.level.height(f) {
+                    Ok(h) => ui.monospace(format!("height {h}")),
+                    Err(e) => ui.monospace(format!("{e}")),
+                };
+            }
+            Some(Pick::Rail(i)) => {
+                ui.monospace(format!("rail, run {i}"));
+            }
+            None => {
+                ui.monospace("nothing under the pointer");
+            }
+        }
+    }
+
+    fn foot(&mut self, ctx: &egui::Context) {
+        egui::TopBottomPanel::bottom("status").show(ctx, |ui| {
+            ui.horizontal(|ui| {
+                ui.label(&self.status);
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let what = match self.under {
+                        Some(Pick::Top(f)) => format!("surface {},{}", f.row, f.k),
+                        Some(Pick::Wall(f)) => format!("skirt of {},{}", f.row, f.k),
+                        Some(Pick::Rail(i)) => format!("rail {i}"),
+                        None => "void".to_string(),
+                    };
+                    ui.monospace(what);
+                });
+            });
+        });
+    }
+
+    fn canvas(&mut self, ctx: &egui::Context) {
+        egui::CentralPanel::default().show(ctx, |ui| {
+            let Some((id, w, h)) = self
+                .shot
+                .as_ref()
+                .map(|s| (s.texture.id(), s.width, s.height))
+            else {
+                ui.label("drawing the course");
+                return;
+            };
+            let size = egui::vec2(w as f32 * self.zoom, h as f32 * self.zoom);
+            egui::ScrollArea::both().show(ui, |ui| {
+                let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click_and_drag());
+                ui.painter().image(
+                    id,
+                    rect,
+                    egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+                    egui::Color32::WHITE,
+                );
+                self.interact(ui, rect, &response);
+            });
+        });
+    }
+
+    fn interact(&mut self, ui: &egui::Ui, rect: egui::Rect, response: &egui::Response) {
+        self.under = response.hover_pos().and_then(|p| self.pick_at(rect, p));
+        let shift = ui.input(|i| i.modifiers.shift);
+        match self.mode {
+            Mode::Rails => {
+                if response.clicked() {
+                    match self.under {
+                        Some(Pick::Top(facet)) => {
+                            self.run.push(Lay {
+                                facet,
+                                post: self.posts,
+                            });
+                            self.selected = None;
+                            self.status = format!("anchor at facet {},{}", facet.row, facet.k);
+                        }
+                        // A RAIL IS IN FRONT OF THE GROUND IT STANDS
+                        // ON, and the pick buffer holds what the ray
+                        // reached first, so there is no facet to take
+                        // from under one. Selecting is the useful
+                        // reading of a click that lands there.
+                        Some(Pick::Rail(i)) => {
+                            self.selected = Some(i);
+                            self.status = format!("run {i} selected");
+                        }
+                        _ => {
+                            self.status =
+                                "a rail fastens to the ground, so click the surface".into();
+                        }
+                    }
+                }
+            }
+            Mode::Terrain => {
+                if response.drag_started() {
+                    self.drag = match (self.under, response.interact_pointer_pos()) {
+                        (Some(Pick::Top(facet)), Some(origin)) => {
+                            self.level.height(facet).ok().map(|from| Drag {
+                                facet,
+                                from,
+                                origin,
+                            })
+                        }
+                        _ => None,
+                    };
+                }
+                if response.dragged()
+                    && let (Some(drag), Some(pos)) =
+                        (self.drag.as_ref(), response.interact_pointer_pos())
+                {
+                    let step = if shift { DRAG_WORDS / 8.0 } else { DRAG_WORDS };
+                    let up = (drag.origin.y - pos.y) / self.zoom * step;
+                    let want = (f32::from(drag.from) + up).round();
+                    let want = want.clamp(f32::from(i16::MIN), f32::from(i16::MAX)) as i16;
+                    let (facet, now) = (drag.facet, self.level.height(drag.facet).ok());
+                    // ONLY WHEN IT MOVED. A drag reports on every
+                    // frame, moving or not, and asking for a render
+                    // that would come out identical is a third of a
+                    // second of the worker spent on nothing.
+                    if now != Some(want) {
+                        match self.level.set_height(facet, want) {
+                            Ok(()) => {
+                                self.status = format!("facet {},{} at {want}", facet.row, facet.k);
+                                self.dirty = true;
+                                self.redraw();
+                            }
+                            Err(e) => self.status = format!("{e}"),
+                        }
+                    }
+                }
+                if response.drag_stopped() {
+                    self.drag = None;
+                }
+            }
+        }
+    }
+}
+
+/// Load a level, draw it once and say what came back, with no window.
+///
+/// EVERY PART OF THE WINDOW BUT THE WINDOW. What can be wrong here
+/// without a toolkit saying so is the path this all rests on: that the
+/// level loads with its art beside it, that the caster has something
+/// to draw at this canvas, and that the picks name what was drawn. A
+/// window that opens on an empty canvas looks exactly like one that
+/// opens on a course scaled off the edge of it, and neither is a crash.
+fn check(path: Option<PathBuf>) -> ! {
+    let Some(path) = path else {
+        eprintln!("--check wants a level file");
+        std::process::exit(2);
+    };
+    let level = match level_editor_art::load_level(&path) {
+        Ok(level) => level,
+        Err(e) => {
+            eprintln!("{e}");
+            std::process::exit(1);
+        }
+    };
+    let image = raycast::render(&level, &draft());
+
+    let (mut top, mut skirt, mut rail, mut void) = (0u32, 0u32, 0u32, 0u32);
+    for p in &image.picks {
+        match p {
+            Some(Pick::Top(_)) => top += 1,
+            Some(Pick::Wall(_)) => skirt += 1,
+            Some(Pick::Rail(_)) => rail += 1,
+            None => void += 1,
+        }
+    }
+    println!(
+        "{}: {} corners, {} run(s), {} decal(s)",
+        path.display(),
+        level.corner_count(),
+        level.pipes().len(),
+        level.decals().len()
+    );
+    println!(
+        "{}x{} canvas: {top} surface, {skirt} skirt, {rail} rail, {void} void",
+        image.width, image.height
+    );
+    if top == 0 {
+        eprintln!("the canvas came back with no surface on it");
+        std::process::exit(1);
+    }
+    std::process::exit(0);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Lay, plan, unplan};
+    use level_editor_core::lattice::Corner;
+    use level_editor_core::pipe::{Anchor, Pipe};
+
+    fn lay(row: i32, k: i32, post: bool) -> Lay {
+        Lay {
+            facet: Corner { row, k },
+            post,
+        }
+    }
+
+    /// How a run reads, in the spelling the level file uses.
+    fn spell(run: &[Anchor]) -> String {
+        run.iter()
+            .map(|a| {
+                format!(
+                    "{},{}{}",
+                    a.facet.row,
+                    a.facet.k,
+                    if a.foot { "f" } else { "" }
+                )
+            })
+            .collect::<Vec<_>>()
+            .join(" ")
+    }
+
+    fn spelled(run: &[Lay]) -> Vec<String> {
+        plan(run)
+            .expect("a plan")
+            .iter()
+            .map(|p| spell(p.anchors()))
+            .collect()
+    }
+
+    /// THE FENCE THE WINDOW COULD NOT PUT BACK. Two anchors, a post
+    /// under each, is the commonest shape on the course and the one
+    /// this is written from: `32,8f 32,8 36,6 36,6f` in the practice
+    /// race. A post is the FOOT AND THE ANCHOR OVER IT, so each end
+    /// contributes two anchors and not one.
+    #[test]
+    fn two_posted_anchors_give_the_shape_the_course_uses() {
+        let run = [lay(32, 8, true), lay(36, 6, true)];
+        assert_eq!(spelled(&run), vec!["32,8f 32,8 36,6 36,6f"]);
+    }
+
+    /// AN ANCHOR WITHOUT A POST CONTRIBUTES ONE ANCHOR. With no post
+    /// asked for anywhere, the run is exactly the facets clicked.
+    #[test]
+    fn a_run_without_posts_is_what_was_clicked() {
+        let run = [lay(16, 5, false), lay(20, 7, false), lay(24, 5, false)];
+        assert_eq!(spelled(&run), vec!["16,5 20,7 24,5"]);
+    }
+
+    /// A BEND'S POST IS A RUN OF ITS OWN, because written into the main
+    /// run it would read `B Bf B` and drop the rail to the ground at
+    /// the bend. Two runs sharing an anchor draw as one piece.
+    #[test]
+    fn a_bend_gets_a_post_of_its_own() {
+        let run = [lay(16, 5, true), lay(20, 7, true), lay(24, 5, true)];
+        assert_eq!(
+            spelled(&run),
+            vec!["16,5f 16,5 20,7 24,5 24,5f", "20,7f 20,7"]
+        );
+    }
+
+    /// A POST IS A WHOLE RUN BY ITSELF: two anchors on one facet is all
+    /// a leg needs. This is how a bend's post is stored, so editing one
+    /// brings back a single anchor, and refusing it would make a bend
+    /// post something the window can delete but never lay again.
+    #[test]
+    fn a_lone_post_is_a_run() {
+        assert_eq!(spelled(&[lay(20, 7, true)]), vec!["20,7f 20,7"]);
+        assert!(
+            plan(&[lay(20, 7, false)]).is_err(),
+            "one anchor with nothing under it drew something"
+        );
+        assert!(plan(&[]).is_err(), "an empty bench drew something");
+    }
+
+    /// WHAT COMES BACK IS WHAT WENT IN. Editing reads a stored run onto
+    /// the bench, and committing writes it out again: a fence that has
+    /// been picked up and put down unchanged has to be the same fence,
+    /// or every edit quietly rewrites its posts.
+    #[test]
+    fn a_run_survives_the_trip_to_the_bench_and_back() {
+        for spelling in [
+            "32,8f 32,8 36,6 36,6f",
+            "16,5f 16,5 20,7 24,5 24,5f",
+            "20,7f 20,7",
+            "16,5 20,7 24,5",
+        ] {
+            let anchors: Vec<Anchor> = spelling
+                .split(' ')
+                .map(|word| {
+                    let foot = word.ends_with('f');
+                    let (row, k) = word.trim_end_matches('f').split_once(',').expect("a pair");
+                    let (row, k) = (row.parse().expect("a row"), k.parse().expect("a k"));
+                    if foot {
+                        Anchor::foot(row, k)
+                    } else {
+                        Anchor::at(row, k)
+                    }
+                })
+                .collect();
+            Pipe::new(anchors.clone()).expect("a rail to start from");
+            assert_eq!(
+                spelled(&unplan(&anchors))[0],
+                spelling,
+                "a round trip changed the run"
+            );
+        }
+    }
+
+    /// A FOOT AND THE ANCHOR BESIDE IT ARE ONE POST, which is what the
+    /// bench holds. Reading them back as two anchors is what let an end
+    /// be turned into a bare foot, giving a rail that starts in the
+    /// ground with no post under it at all.
+    #[test]
+    fn a_stored_post_reads_back_as_one_anchor() {
+        let anchors = [
+            Anchor::foot(32, 8),
+            Anchor::at(32, 8),
+            Anchor::at(36, 6),
+            Anchor::foot(36, 6),
+        ];
+        assert_eq!(
+            unplan(&anchors),
+            vec![lay(32, 8, true), lay(36, 6, true)],
+            "a stored post did not read back as a post"
+        );
+    }
+}

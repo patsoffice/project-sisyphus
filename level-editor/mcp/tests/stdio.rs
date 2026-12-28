@@ -118,8 +118,11 @@ fn every_tool_registers() {
     assert_eq!(
         tools,
         vec![
+            "add_rail".to_string(),
             "cell_at".to_string(),
+            "clear_rails".to_string(),
             "connect".to_string(),
+            "draw_rail".to_string(),
             "fill_cells".to_string(),
             "get_heights".to_string(),
             "lattice_info".to_string(),
@@ -132,6 +135,7 @@ fn every_tool_registers() {
             "rim".to_string(),
             "ring".to_string(),
             "save".to_string(),
+            "set_cells".to_string(),
             "set_heights".to_string(),
             "undo".to_string(),
         ]
@@ -160,9 +164,11 @@ fn setting_a_shared_corner_moves_both_cells() {
 
     let cell = s.call_ok("cell_at", serde_json::json!({"row": 4, "col": 5}));
     assert_eq!(cell["occupied"], false);
-    // The east corner of (4,5) is the west corner of (4,6).
-    let east = &cell["corners"][3];
-    assert_eq!(east["word"], "+$6 east");
+    // The east corner of (4,5) is the west corner of (4,6). East is
+    // word +$2 and west is +$6, which the painter fixes: see
+    // `each_word_is_the_corner_the_painter_writes_there`.
+    let east = &cell["corners"][1];
+    assert_eq!(east["word"], "+$2 east");
 
     s.call_ok(
         "set_heights",
@@ -172,10 +178,10 @@ fn setting_a_shared_corner_moves_both_cells() {
     );
 
     let again = s.call_ok("cell_at", serde_json::json!({"row": 4, "col": 5}));
-    assert_eq!(again["heights"][3], 300);
+    assert_eq!(again["heights"][1], 300);
     assert_eq!(again["occupied"], true);
     let neighbor = s.call_ok("cell_at", serde_json::json!({"row": 4, "col": 6}));
-    assert_eq!(neighbor["heights"][1], 300, "the shared corner is its west");
+    assert_eq!(neighbor["heights"][3], 300, "the shared corner is its west");
 }
 
 #[test]
@@ -249,9 +255,11 @@ fn fill_cells_does_the_stagger_arithmetic_for_you() {
     );
     assert_eq!(out["filled_cells"], 16);
     assert_eq!(out["solid_cells"], 16, "exactly the cells asked for");
-    assert!(
-        out["edge_cells"].as_u64().unwrap() > 0,
-        "a platform has a rim"
+    assert_eq!(
+        out["edge_cells"].as_u64().unwrap(),
+        0,
+        "and no rim: a cell owns its four words, so filling one does \
+         not reach its neighbors"
     );
     assert_eq!(
         out["solid_cells"].as_u64().unwrap()
@@ -338,11 +346,18 @@ fn a_level_survives_save_and_load_through_a_file() {
     assert_eq!(after["edge_cells"], before["edge_cells"]);
     assert_eq!(after["void_cells"], before["void_cells"]);
 
-    // The file is text a human can read, one line per corner row.
+    // The file is text a human can read, one line per cell row.
     let text = std::fs::read_to_string(&path).unwrap();
-    assert!(text.contains("sisyphus-level 1"), "{text}");
+    // THE CONSTANT, not the number. Spelled out, this assertion fails
+    // on the version bump that is the one thing about it that is
+    // supposed to change, and says nothing about the grammar.
+    let magic = format!(
+        "sisyphus-level {}",
+        level_editor_core::format::FORMAT_VERSION
+    );
+    assert!(text.contains(&magic), "{text}");
     assert!(text.contains("rows 14"));
-    assert!(text.lines().any(|l| l.starts_with("2 0 ")), "a heights row");
+    assert!(text.lines().any(|l| l.starts_with("2 ")), "a cells row");
 
     std::fs::remove_dir_all(&dir).ok();
 }
@@ -444,7 +459,7 @@ fn connect_fits_a_run_and_reports_what_it_made() {
     );
     s.call_ok(
         "fill_cells",
-        serde_json::json!({"from_row": 22, "from_col": 3, "rows": 5, "cols": 6, "height": 16544}),
+        serde_json::json!({"from_row": 22, "from_col": 3, "rows": 5, "cols": 6, "height": 16404}),
     );
 
     let made = s.call_ok(
@@ -454,7 +469,7 @@ fn connect_fits_a_run_and_reports_what_it_made() {
         }),
     );
     assert_eq!(made["from_height"], 16384);
-    assert_eq!(made["to_height"], 16544);
+    assert_eq!(made["to_height"], 16404);
     assert_eq!(made["width"], 3);
     assert!(made["grade"].as_f64().unwrap() > 0.0);
 
@@ -474,7 +489,7 @@ fn a_run_that_will_not_fit_says_why_and_by_how_much() {
     );
     s.call_ok(
         "fill_cells",
-        serde_json::json!({"from_row": 8, "from_col": 2, "rows": 3, "cols": 4, "height": 20384}),
+        serde_json::json!({"from_row": 8, "from_col": 2, "rows": 3, "cols": 4, "height": 16584}),
     );
 
     let reply = s.call(
@@ -584,4 +599,259 @@ fn ring_frames_a_rectangle_and_mirror_is_idempotent() {
     assert_eq!(before["solid_cells"], after["solid_cells"]);
     assert_eq!(before["edge_cells"], after["edge_cells"]);
     assert_eq!(before["void_cells"], after["void_cells"]);
+}
+
+#[test]
+fn set_cells_writes_a_wall_that_set_heights_cannot() {
+    // The tool that matches the ROM's storage. Two neighboring cells
+    // hold their own height for the edge between them, so the edge is
+    // a wall; set_heights keeps the copies in step and would level it.
+    let mut s = Server::start();
+    s.call_ok("new_level", serde_json::json!({"rows": 12}));
+    s.call_ok(
+        "set_cells",
+        serde_json::json!({"cells": [
+            {"row": 4, "col": 8, "heights": [16384, 16384, 16384, 16384]},
+            {"row": 4, "col": 9, "heights": [16340, 16340, 16340, 16340]}
+        ]}),
+    );
+
+    let west = s.call_ok("cell_at", serde_json::json!({"row": 4, "col": 8}));
+    let east = s.call_ok("cell_at", serde_json::json!({"row": 4, "col": 9}));
+    // +$2 is east on the west cell, +$6 is west on the east cell, and
+    // they name the same corner.
+    assert_eq!(west["heights"][1], 16384);
+    assert_eq!(east["heights"][3], 16340);
+
+    // set_heights over that corner levels it, which is the difference.
+    let k = east["corners"][3]["k"].as_i64().unwrap();
+    let row = east["corners"][3]["row"].as_i64().unwrap();
+    s.call_ok(
+        "set_heights",
+        serde_json::json!({"corners": [{"row": row, "k": k, "height": 16300}]}),
+    );
+    let west = s.call_ok("cell_at", serde_json::json!({"row": 4, "col": 8}));
+    let east = s.call_ok("cell_at", serde_json::json!({"row": 4, "col": 9}));
+    assert_eq!(west["heights"][1], 16300);
+    assert_eq!(east["heights"][3], 16300);
+}
+
+#[test]
+fn set_cells_refuses_the_whole_call_for_one_bad_cell() {
+    let mut s = Server::start();
+    s.call_ok("new_level", serde_json::json!({"rows": 12}));
+    let bad = s.call(
+        "set_cells",
+        serde_json::json!({"cells": [
+            {"row": 4, "col": 8, "heights": [16384, 16384, 16384, 16384]},
+            {"row": 1, "col": 21, "heights": [16384, 16384, 16384, 16384]}
+        ]}),
+    );
+    assert!(bad.get("error").is_some(), "a narrowed odd row: {bad}");
+
+    // And the good cell in the same call was not written.
+    let cell = s.call_ok("cell_at", serde_json::json!({"row": 4, "col": 8}));
+    assert_eq!(cell["heights"][0], 0);
+}
+
+#[test]
+fn a_rail_walks_the_headings_it_is_given() {
+    // THE STAIRCASE IS THE WHOLE REASON THIS TOOL EXISTS. A southeast
+    // run advances its column every OTHER row, so walking it by adding
+    // to the row and the column lands somewhere else and draws a rail
+    // nobody asked for. These landings are what that mistake changes.
+    let mut s = Server::start();
+    s.call_ok("new_level", serde_json::json!({"rows": 32}));
+    s.call_ok(
+        "fill_cells",
+        serde_json::json!({"from_row": 2, "from_col": 1, "rows": 26, "cols": 18, "height": 16384}),
+    );
+    let out = s.call_ok(
+        "draw_rail",
+        serde_json::json!({
+            "row": 6, "k": 4,
+            "legs": [
+                {"heading": "southeast", "cells": 4},
+                {"heading": "southwest", "cells": 4},
+            ],
+        }),
+    );
+    let anchors = out["rails"][0]["anchors"].as_array().expect("anchors");
+    assert_eq!(anchors.len(), 3, "a two leg run has three anchors");
+    let at = |i: usize| (anchors[i]["row"].as_i64(), anchors[i]["k"].as_i64());
+    assert_eq!(at(0), (Some(6), Some(4)));
+    assert_eq!(
+        at(1),
+        (Some(10), Some(6)),
+        "southeast four from row 6 col 4"
+    );
+    assert_eq!(at(2), (Some(14), Some(4)), "southwest four from there");
+
+    // THE HEIGHT COMES BACK, and it is the terrain's rather than the
+    // caller's, because the caller never gave one.
+    for a in anchors {
+        assert!(
+            a["height"].as_i64().expect("a height") > 16384,
+            "an anchor on ground of 16384 reported {}",
+            a["height"]
+        );
+    }
+
+    // A misspelled heading is refused, not read as north.
+    let bad = s.call(
+        "draw_rail",
+        serde_json::json!({"row": 6, "k": 4, "legs": [{"heading": "south", "cells": 2}]}),
+    );
+    assert!(
+        bad.to_string().contains("not a heading"),
+        "a bad heading went through: {bad}"
+    );
+}
+
+#[test]
+fn rails_are_added_cleared_and_undone_without_touching_the_field() {
+    let mut s = Server::start();
+    s.call_ok("new_level", serde_json::json!({"rows": 32}));
+    s.call_ok(
+        "fill_cells",
+        serde_json::json!({"from_row": 2, "from_col": 1, "rows": 26, "cols": 18, "height": 16384}),
+    );
+    let before = s.call_ok("lattice_info", serde_json::json!({}));
+
+    s.call_ok(
+        "add_rail",
+        serde_json::json!({"anchors": [{"row": 6, "k": 4}, {"row": 10, "k": 6}]}),
+    );
+    let two = s.call_ok(
+        "add_rail",
+        serde_json::json!({"anchors": [{"row": 14, "k": 4}, {"row": 18, "k": 6}]}),
+    );
+    assert_eq!(two["rails"].as_array().expect("rails").len(), 2);
+
+    // THE FIELD IS UNTOUCHED. A rail is drawn over the terrain and
+    // never written into it, and the cell counts are what would move
+    // if it were. Not the whole report: laying a rail IS an edit, so
+    // undo_depth is meant to change and comparing it would just make
+    // this fail for the one reason it does not care about.
+    let after = s.call_ok("lattice_info", serde_json::json!({}));
+    for key in ["solid_cells", "edge_cells", "void_cells", "corners"] {
+        assert_eq!(
+            after[key], before[key],
+            "laying a rail changed {key} in the height field"
+        );
+    }
+    assert!(
+        after["undo_depth"].as_i64() > before["undo_depth"].as_i64(),
+        "laying a rail did not record anything to undo"
+    );
+
+    let cleared = s.call_ok("clear_rails", serde_json::json!({}));
+    assert_eq!(cleared["removed"].as_i64(), Some(2));
+    assert!(cleared["rails"].as_array().expect("rails").is_empty());
+
+    // Undo puts them back, so a fence can be tried and taken out.
+    s.call_ok("undo", serde_json::json!({}));
+    let back = s.call_ok(
+        "add_rail",
+        serde_json::json!({"anchors": [{"row": 20, "k": 4}, {"row": 24, "k": 6}]}),
+    );
+    assert_eq!(
+        back["rails"].as_array().expect("rails").len(),
+        3,
+        "undo did not bring the cleared rails back"
+    );
+}
+
+#[test]
+fn a_rail_over_void_is_refused_with_the_facet_that_is_wrong() {
+    let mut s = Server::start();
+    s.call_ok("new_level", serde_json::json!({"rows": 32}));
+    s.call_ok(
+        "fill_cells",
+        serde_json::json!({"from_row": 2, "from_col": 1, "rows": 8, "cols": 18, "height": 16384}),
+    );
+    // Row 20 is inside the lattice and outside the platform, so this
+    // is the void check rather than the lattice one.
+    let bad = s.call(
+        "add_rail",
+        serde_json::json!({"anchors": [{"row": 4, "k": 4}, {"row": 20, "k": 4}]}),
+    );
+    let text = bad.to_string();
+    assert!(text.contains("void"), "unhelpful refusal: {text}");
+    assert!(
+        text.contains("20"),
+        "the refusal does not name the facet: {text}"
+    );
+}
+
+#[test]
+fn posts_stand_a_runs_ends_on_the_ground() {
+    // A POST AT EACH FREE END, which is what the arcade's fences have
+    // and what makes a rail read as fastened down. Two anchors more
+    // than the walk itself, both on the cells the run already ends on,
+    // both at the ground rather than over it.
+    let mut s = Server::start();
+    s.call_ok("new_level", serde_json::json!({"rows": 32}));
+    s.call_ok(
+        "fill_cells",
+        serde_json::json!({"from_row": 2, "from_col": 1, "rows": 26, "cols": 18, "height": 16384}),
+    );
+    let run = serde_json::json!({
+        "row": 6, "k": 4,
+        "legs": [{"heading": "southeast", "cells": 4}],
+    });
+
+    let bare = s.call_ok("draw_rail", run.clone());
+    assert_eq!(
+        bare["rails"][0]["anchors"]
+            .as_array()
+            .expect("anchors")
+            .len(),
+        2,
+        "posts are off unless asked for"
+    );
+    s.call_ok("clear_rails", serde_json::json!({}));
+
+    let mut posted = run;
+    posted["posts"] = serde_json::json!(true);
+    let out = s.call_ok("draw_rail", posted);
+    let anchors = out["rails"][0]["anchors"].as_array().expect("anchors");
+    assert_eq!(
+        anchors.len(),
+        4,
+        "a one leg run with posts has four anchors"
+    );
+
+    let at = |i: usize| (anchors[i]["row"].as_i64(), anchors[i]["k"].as_i64());
+    assert_eq!(at(0), at(1), "the first post is not under the run's start");
+    assert_eq!(at(2), at(3), "the last post is not under the run's end");
+    assert_eq!(
+        at(1),
+        (Some(6), Some(4)),
+        "the run no longer starts where it was asked to"
+    );
+
+    // THE FEET ARE LOWER, and by the same amount at both ends. A post
+    // of no length is the failure this catches: the file would carry
+    // two extra anchors and the render would show nothing.
+    let foot = |i: usize| anchors[i]["foot"].as_bool().expect("a foot flag");
+    let height = |i: usize| anchors[i]["height"].as_i64().expect("a height");
+    assert_eq!(
+        [foot(0), foot(1), foot(2), foot(3)],
+        [true, false, false, true],
+        "the posts are not the two ends"
+    );
+    assert!(
+        height(0) < height(1) && height(3) < height(2),
+        "a foot came back at {} and {} against {} and {} for the rail over them",
+        height(0),
+        height(3),
+        height(1),
+        height(2)
+    );
+    assert_eq!(
+        height(1) - height(0),
+        height(2) - height(3),
+        "the two posts are different lengths on flat ground"
+    );
 }

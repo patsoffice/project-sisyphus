@@ -22,18 +22,18 @@ fn an_empty_level_is_all_void() {
 }
 
 #[test]
-fn a_filled_block_is_solid_with_a_rim_around_it() {
-    // THE FINDING THAT PROMPTED ALL THIS. Filling a 4x4 leaves 16
-    // solid cells and a rim of edge cells, because the boundary
-    // corners are shared outward. Counting them together reported 42
-    // and answered nothing.
+fn a_filled_block_is_solid_with_no_rim() {
+    // Filling used to leave a ring of edge cells, because the corners
+    // were shared storage and writing the block's wrote its neighbors'
+    // too. A cell owns its four words now, so the caller gets the 16
+    // it asked for and nothing else.
     let mut level = Level::new(12);
     let filled = level.fill_cells(Cell { row: 4, col: 8 }, 4, 4, H).unwrap();
     assert_eq!(filled, 16);
 
     let counts = level.counts();
     assert_eq!(counts.solid, 16, "the cells asked for");
-    assert!(counts.edge > 0, "a platform has a rim");
+    assert_eq!(counts.edge, 0, "and no rim around them");
     assert_eq!(
         counts.solid + counts.edge + counts.void,
         level.cell_count(),
@@ -47,14 +47,39 @@ fn a_filled_block_is_solid_with_a_rim_around_it() {
     assert!(level.is_flat(Cell { row: 5, col: 9 }).unwrap());
     assert_eq!(
         level.cell_kind(Cell { row: 4, col: 7 }).unwrap(),
-        CellKind::Edge
+        CellKind::Void
     );
 }
 
 #[test]
-fn the_map_shows_the_block_its_rim_and_the_legend() {
+fn a_cell_holding_some_of_its_words_is_an_edge_cell() {
+    // How the ROM's own rim arrives: the strip painter writes a cell
+    // only the corners the strip owns, so a cell on the course
+    // boundary carries two or three real heights and zeros elsewhere.
+    // 482 of race 1's 2009 painted cells are these. The kind has to
+    // survive the move to per-cell storage or the import loses the rim.
+    let mut level = Level::new(12);
+    let cell = Cell { row: 5, col: 9 };
+    level.set_cell_heights(cell, [H, H, 0, 0]).unwrap();
+
+    assert_eq!(level.cell_kind(cell).unwrap(), CellKind::Edge);
+    assert!(!level.is_flat(cell).unwrap());
+    let counts = level.counts();
+    assert_eq!(counts.edge, 1);
+    assert_eq!(counts.solid, 0);
+}
+
+#[test]
+fn the_map_shows_the_block_its_edges_and_the_legend() {
     let mut level = Level::new(12);
     level.fill_cells(Cell { row: 4, col: 8 }, 4, 4, H).unwrap();
+    // A half written cell beside the block, which is the shape the
+    // strip painter leaves on a course boundary. Without one there is
+    // no edge cell on the map at all, since filling no longer makes a
+    // rim, and the ':' check below would be asserting nothing.
+    level
+        .set_cell_heights(Cell { row: 4, col: 12 }, [H, H, 0, 0])
+        .unwrap();
     let map = render::ascii(&level);
 
     assert!(
@@ -62,7 +87,7 @@ fn the_map_shows_the_block_its_rim_and_the_legend() {
         "legend names the height:\n{map}"
     );
     assert!(map.contains('0'), "a flat cell shows its legend char");
-    assert!(body(&map).contains(':'), "the rim shows:\n{map}");
+    assert!(body(&map).contains(':'), "the edge cell shows:\n{map}");
     assert!(map.contains('.'), "void shows");
     assert!(map.contains("16 solid"), "{map}");
 

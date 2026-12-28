@@ -1,7 +1,9 @@
 //! The cell and corner lattice a level is authored on.
 //!
-//! Everything here is derived from `paint_cell` in `src/terrain.c`,
-//! which is the routine that decides where a height lands:
+//! Everything here is derived from `paint_cell` in the strip painter
+//! (`$1AD54`), which is the routine that decides where a height
+//! lands. Our transcription of it is `old-ports/terrain.c`, which
+//! `AGENTS.md` allows citing and warns may be wrong:
 //!
 //! ```text
 //! sum = x + y - origin
@@ -20,11 +22,27 @@
 //! x == colN && y == rowN   ->  +$0 alone
 //! x == colN && y == row0   ->  +$2 alone
 //! x == col0 && y == rowN   ->  +$6 alone
+//! x interior, y interior   ->  all four
 //! ```
 //!
-//! Reading those as (low, high) on each axis puts `+$4` and `+$0` on
-//! opposite corners and `+$2` and `+$6` on the other two, which makes
-//! a cell a DIAMOND on screen with one word per point.
+//! THOSE SINGLE-CORNER CASES DO NOT NAME THE CORNER'S DIRECTION, and
+//! reading them as (low, high) on each axis is how this module held
+//! all four rotated by half a turn. At the strip's `(col0, row0)`
+//! cell the one word written is the corner pointing INTO the strip,
+//! not the one at the low end of both axes.
+//!
+//! Taking every branch together gives the rule that does name it: a
+//! word is written exactly when all four cells sharing the corner it
+//! names lie inside the strip. `+$4` goes down whenever
+//! `x != colN && y != rowN`, which is the condition for the
+//! `(+1/2, +1/2)` corner to be interior, so that is the corner it is;
+//! `+$0` goes down whenever `x != col0 && y != row0`, so it is
+//! `(-1/2, -1/2)`.
+//!
+//! The seam agrees from the other side. Where two strips share a
+//! column, the lower-x strip writes `+$0` and `+$2` there and the
+//! upper writes `+$4` and `+$6`, and each writes only the corners on
+//! its own side of the seam.
 //!
 //! CORNERS ARE SHARED, which is why overlapping strips build a
 //! continuous surface: a strip writes only the corners it owns and its
@@ -40,16 +58,28 @@
 
 use std::collections::HashMap;
 
-/// Cells in an even row. `src/terrain.c`'s `r < 22 - (sum & 1)`.
+/// Cells in an even row. `paint_cell`'s `r < 22 - (sum & 1)`.
 pub const COLUMNS: i32 = 22;
 
-/// The four words of a cell, in the order `src/terrain.c` writes them.
-/// Index 0 is `+$0` and index 3 is `+$6`, so a caller writing heights
-/// back into a cell can use the position directly.
-pub const WORD_SOUTH: usize = 0;
-pub const WORD_WEST: usize = 1;
-pub const WORD_NORTH: usize = 2;
-pub const WORD_EAST: usize = 3;
+/// The four words of a cell, in the order `old-ports/terrain.c` lays
+/// them out. Index 0 is `+$0` and index 3 is `+$6`, so a caller
+/// writing heights back into a cell can use the position directly.
+///
+/// The compass names are this module's own; the offsets are the ROM's,
+/// and the pairing between them is what the painter fixes. See the
+/// module header for the derivation.
+///
+/// TWO CHECKS, and the second is the one that cannot be argued with.
+/// `each_word_is_the_corner_the_painter_writes_there` compares these
+/// against the painter as this repo reads it, so a misreading would
+/// rotate the test and the constants together and they would agree.
+/// `the_rom_agrees_that_a_strips_first_cell_writes_its_south_corner`
+/// compares them against words captured out of the cells buffer while
+/// the ROM painted race 1, which no reading of ours can move.
+pub const WORD_NORTH: usize = 0;
+pub const WORD_EAST: usize = 1;
+pub const WORD_SOUTH: usize = 2;
+pub const WORD_WEST: usize = 3;
 
 /// Walking the diamond's rim, for anything that needs a polygon rather
 /// than word order.
@@ -146,6 +176,66 @@ impl Lattice {
             .map(|(i, c)| (c, i))
             .collect()
     }
+
+    /// A cell's position in `cells` order, which is storage order.
+    ///
+    /// Summed rather than multiplied, because odd rows are narrowed:
+    /// `row * columns` would drift by one per odd row above the cell
+    /// and index a neighbor's words.
+    pub fn cell_index(&self, cell: Cell) -> Option<usize> {
+        if cell.row < 0 || cell.row >= self.rows || cell.col < 0 {
+            return None;
+        }
+        if cell.col >= self.row_width(cell.row) {
+            return None;
+        }
+        let before: i32 = (0..cell.row).map(|row| self.row_width(row)).sum();
+        Some((before + cell.col) as usize)
+    }
+}
+
+/// The cells that name a corner, and which word of each one it is.
+///
+/// The inverse of `cell_corners`: up to four cells share a corner, and
+/// each holds its OWN height for it. Some of the four fall off the
+/// lattice at an edge, so a caller filters by `Level::has_cell`.
+///
+/// Derived by solving each arm of `cell_corners` for the cell, so
+/// `every_corner_cell_names_the_corner_back` can fail if either side
+/// moves without the other.
+pub fn corner_cells(corner: Corner) -> [(Cell, usize); 4] {
+    let north_row = corner.row + 1;
+    let south_row = corner.row - 1;
+    [
+        (
+            Cell {
+                row: north_row,
+                col: corner.k - north_row.rem_euclid(2),
+            },
+            WORD_NORTH,
+        ),
+        (
+            Cell {
+                row: corner.row,
+                col: corner.k - 1,
+            },
+            WORD_EAST,
+        ),
+        (
+            Cell {
+                row: south_row,
+                col: corner.k - south_row.rem_euclid(2),
+            },
+            WORD_SOUTH,
+        ),
+        (
+            Cell {
+                row: corner.row,
+                col: corner.k,
+            },
+            WORD_WEST,
+        ),
+    ]
 }
 
 /// A cell's four corners, in WORD order.
@@ -210,4 +300,110 @@ pub fn corner_world(corner: Corner) -> (f64, f64) {
         col: corner.k,
     });
     (f64::from(cx) + 0.5, f64::from(cy) - 0.5)
+}
+
+/// The cell whose center is at these world coordinates.
+///
+/// THE INVERSE OF `cell_world`, and exact rather than a search,
+/// because both halves of that map are divisions by two. Adding the
+/// two world coordinates cancels the column and leaves the row
+/// outright: `row/2 + (row+1)/2` is `row` for every sign, which is why
+/// the floor division has to be Euclidean. The column then falls out
+/// of either coordinate.
+///
+/// WHAT A GUI NEEDS TO TURN A CLICK INTO A CELL, by way of the screen
+/// projection, and what any run along a world axis needs: a diagonal
+/// across the course is a staircase in cell coordinates, where in
+/// world coordinates it is one number going up.
+pub fn cell_from_world(x: i32, y: i32) -> Cell {
+    let row = x + y;
+    Cell {
+        row,
+        col: y - (row + 1).div_euclid(2),
+    }
+}
+
+/// Which way a run goes across the course.
+///
+/// COMPASS NAMES, because the camera never moves and the course is
+/// always seen from the same corner: a direction on the screen is a
+/// direction on the course, and the person laying a rail is reading a
+/// picture rather than a coordinate system. Each one is a WORLD AXIS,
+/// so a run along it is a straight line rather than the staircase the
+/// same run is in cell coordinates.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Heading {
+    /// World `-x`: up and to the right on screen.
+    Northeast,
+    /// World `-y`: up and to the left.
+    Northwest,
+    /// World `+y`: down and to the right.
+    Southeast,
+    /// World `+x`: down and to the left.
+    Southwest,
+}
+
+impl Heading {
+    /// The step this heading takes in world coordinates.
+    pub fn step(self) -> (i32, i32) {
+        match self {
+            Heading::Northeast => (-1, 0),
+            Heading::Northwest => (0, -1),
+            Heading::Southeast => (0, 1),
+            Heading::Southwest => (1, 0),
+        }
+    }
+
+    /// Read a heading by name, or `None`.
+    ///
+    /// BY NAME AND NOT BY NUMBER, and refused rather than defaulted: a
+    /// run laid in the wrong direction is a shape nobody asked for,
+    /// and it draws without complaint.
+    pub fn parse(word: &str) -> Option<Self> {
+        match word.trim().to_ascii_lowercase().as_str() {
+            "northeast" | "ne" => Some(Heading::Northeast),
+            "northwest" | "nw" => Some(Heading::Northwest),
+            "southeast" | "se" => Some(Heading::Southeast),
+            "southwest" | "sw" => Some(Heading::Southwest),
+            _ => None,
+        }
+    }
+
+    pub const NAMES: [&'static str; 4] = ["northeast", "northwest", "southeast", "southwest"];
+}
+
+/// The cell `steps` away from `cell` along `heading`.
+///
+/// Through world coordinates rather than by adding to the row and the
+/// column, because a world axis is not a cell axis: the column of a
+/// run going southeast advances every OTHER row, which is the
+/// lattice's stagger and the thing nobody should have to work out by
+/// hand.
+pub fn cell_along(cell: Cell, heading: Heading, steps: i32) -> Cell {
+    let (x, y) = cell_world(cell);
+    let (dx, dy) = heading.step();
+    cell_from_world(x + dx * steps, y + dy * steps)
+}
+
+/// The facet `steps` away from `facet` along `heading`.
+///
+/// THE SAME WALK AS `cell_along`, which is why this defers to it rather
+/// than repeating the arithmetic. A facet's middle is its index cell's
+/// center offset by a CONSTANT `(+1/2, -1/2)`, so moving the index cell
+/// by a whole number of world units moves the facet by the same amount
+/// and the half cancels. Were the offset not constant this would have
+/// to go through world space in its own right.
+pub fn facet_along(facet: Corner, heading: Heading, steps: i32) -> Corner {
+    let cell = cell_along(
+        Cell {
+            row: facet.row,
+            col: facet.k,
+        },
+        heading,
+        steps,
+    );
+    Corner {
+        row: cell.row,
+        k: cell.col,
+    }
 }

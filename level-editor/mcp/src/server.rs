@@ -11,6 +11,7 @@ use base64::Engine as _;
 use level_editor_core::format;
 use level_editor_core::lattice::{self, Cell, Corner};
 use level_editor_core::level::Level;
+use level_editor_core::pipe::{Anchor, Pipe};
 use level_editor_core::{png, raycast, render, shapes};
 use rmcp::handler::server::router::tool::ToolRouter;
 use rmcp::handler::server::wrapper::Parameters;
@@ -28,12 +29,18 @@ strips build one continuous surface. ZERO MEANS VOID, not ground: a level is pla
 over emptiness, new_level starts entirely void, and the author adds what exists. Start \
 with new_level {rows}, then lattice_info for the shape. Corners are named (row, k) and \
 cells (row, col); cell_at reports a cell's four heights in word order, +$0 +$2 +$4 +$6, \
-which is south, west, north, east on screen.";
+which is north, east, south, west on screen. Rails are separate from the field: draw_rail \
+walks a fence from a facet along headings, and a rail reads its own height off the terrain \
+under it, so there is none to give. Its posts option stands the run's ends on the ground, \
+which is what makes a rail read as fastened down rather than floating. An anchor names a \
+FACET, the diamond a render draws, which is half a cell off the cell of the same name.";
 
 /// Level 1's own height, the header's +$18, as a default worth having.
 const DEFAULT_ROWS: i32 = 0xA0;
 
-const WORD_NAMES: [&str; 4] = ["+$0 south", "+$2 west", "+$4 north", "+$6 east"];
+/// Indexed by word, so the compass name follows `lattice`'s constants
+/// rather than being spelled twice.
+const WORD_NAMES: [&str; 4] = ["+$0 north", "+$2 east", "+$4 south", "+$6 west"];
 
 /// How many edits `undo` can walk back.
 ///
@@ -74,6 +81,21 @@ pub struct CornerHeight {
 pub struct SetHeightsArgs {
     /// Corners to write, each as row, k and height. Zero is void.
     pub corners: Vec<CornerHeight>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct CellWords {
+    pub row: i32,
+    pub col: i32,
+    /// The cell's four words, `+$0 +$2 +$4 +$6`, north east south
+    /// west. Zero is void.
+    pub heights: [i16; 4],
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct SetCellsArgs {
+    /// Cells to write, each with its own four words.
+    pub cells: Vec<CellWords>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -157,6 +179,41 @@ impl LevelServer {
         history.push(level.clone());
     }
 
+    /// What every rail tool answers with: where the rails are, and how
+    /// high each anchor came out once the terrain was read.
+    ///
+    /// THE HEIGHTS ARE THE ANSWER, not an echo of the request. Nothing
+    /// in the file says how high a rail is, so a caller that lays one
+    /// over the wrong platform has no other way to find out: a height
+    /// well under its neighbors' is a rail down a hole. A foot's
+    /// height is the ground's, and the gap to the anchor above it is
+    /// the post.
+    fn rail_value(level: &Level) -> RailOut {
+        RailOut {
+            rails: level
+                .pipes()
+                .iter()
+                .map(|p| RailInfo {
+                    anchors: p
+                        .anchors()
+                        .iter()
+                        .map(|a| AnchorOut {
+                            row: a.facet.row,
+                            k: a.facet.k,
+                            foot: a.foot,
+                            height: level.anchor_height(*a),
+                        })
+                        .collect(),
+                })
+                .collect(),
+            removed: None,
+        }
+    }
+
+    fn rail_report(level: &Level) -> Result<CallToolResult, ErrorData> {
+        Self::json(&Self::rail_value(level))
+    }
+
     fn info(&self, level: &Level) -> LatticeInfo {
         let corners = level.corners();
         let counts = level.counts();
@@ -211,7 +268,7 @@ impl LevelServer {
     }
 
     #[tool(
-        description = "One cell: its four heights in word order (+$0, +$2, +$4, +$6 = south, west, north, east), the corners they come from, its world position, and whether any corner is non-void."
+        description = "One cell: its four heights in word order (+$0, +$2, +$4, +$6 = north, east, south, west), the corners they come from, its world position, and whether any corner is non-void."
     )]
     async fn cell_at(
         &self,
@@ -275,7 +332,40 @@ impl LevelServer {
     }
 
     #[tool(
-        description = "Set corner heights. Zero is VOID. Corners are SHARED, so one write moves every cell that uses that corner; this is the format's behavior, not a side effect. All or nothing: a corner outside the lattice fails the whole call and writes none of it."
+        description = "Set a cell's four words outright: +$0, +$2, +$4, +$6, which are its north, east, south and west corners. Zero is VOID. This is the setter that matches the ROM, where every cell holds its own four heights: give two neighboring cells different heights for the edge between them and that edge is a WALL. set_heights cannot express that, since it keeps the copies in step. All or nothing: a cell outside the lattice fails the whole call and writes none of it."
+    )]
+    async fn set_cells(
+        &self,
+        Parameters(a): Parameters<SetCellsArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        let mut level = self.level.lock().unwrap();
+
+        // CHECK BEFORE WRITING, as set_heights does: a partial write
+        // leaves the level in a state the caller did not ask for.
+        for c in &a.cells {
+            let cell = Cell {
+                row: c.row,
+                col: c.col,
+            };
+            level
+                .cell_heights(cell)
+                .map_err(|e| ErrorData::invalid_params(e.to_string(), None))?;
+        }
+        self.remember(&level);
+        for c in &a.cells {
+            let cell = Cell {
+                row: c.row,
+                col: c.col,
+            };
+            level
+                .set_cell_heights(cell, c.heights)
+                .map_err(|e| ErrorData::internal_error(e.to_string(), None))?;
+        }
+        Self::json(&self.info(&level))
+    }
+
+    #[tool(
+        description = "Set corner heights, moving every cell that touches each corner so they stay in step. Zero is VOID. A CONVENIENCE OVER THE STORAGE, not a property of it: a cell owns its own four words, so this is the right tool for sculpting a continuous surface and the wrong one for a step. Use set_cells for a wall. All or nothing: a corner outside the lattice fails the whole call and writes none of it."
     )]
     async fn set_heights(
         &self,
@@ -313,7 +403,7 @@ impl LevelServer {
     }
 
     #[tool(
-        description = "Set every corner named by the cells in a rectangle, which makes those cells solid. Works in CELL space, so the caller does not do the stagger arithmetic. A rim of edge cells necessarily appears around the rectangle, because boundary corners are shared outward: that is the format's behavior and a platform has a rim. Clipped to the lattice rather than refused, so a rectangle running off a narrowed odd row does the sensible thing. Height zero clears to void."
+        description = "Set every cell in a rectangle to one height, which makes exactly those cells solid. Works in CELL space, so the caller does not do the stagger arithmetic. No rim: a cell owns its four words, so filling does not reach the neighbors and the block comes out hard edged. Clipped to the lattice rather than refused, so a rectangle running off a narrowed odd row does the sensible thing. Height zero clears to void."
     )]
     async fn fill_cells(
         &self,
@@ -376,10 +466,12 @@ impl LevelServer {
         description = "Read a level file, replacing the level under edit. Refuses anything it cannot fully account for: a wrong format version, an unknown key, a corner the declared lattice does not have, or a corner the file omits. An omitted corner cannot default to void, because void is a height and not an absence. Undoable."
     )]
     async fn load(&self, Parameters(a): Parameters<PathArgs>) -> Result<CallToolResult, ErrorData> {
-        let text = std::fs::read_to_string(&a.path)
-            .map_err(|e| ErrorData::invalid_params(format!("{}: {e}", a.path), None))?;
-        let loaded = format::parse(&text)
-            .map_err(|e| ErrorData::invalid_params(format!("{}: {e}", a.path), None))?;
+        // THROUGH THE ART LOADER, so a level that paints loads here
+        // with its paint. The plain reader refuses one rather than
+        // dropping the decals, and a level editor that could not open
+        // the level it just saved would be the result.
+        let loaded = level_editor_art::load_level(std::path::Path::new(&a.path))
+            .map_err(|e| ErrorData::invalid_params(e, None))?;
 
         let mut level = self.level.lock().unwrap();
         self.remember(&level);
@@ -526,6 +618,87 @@ impl LevelServer {
             corners_written: wrote,
             info,
         })
+    }
+
+    #[tool(
+        description = "Fence a course with a rail: a run of pipe through the facets you name, bending at each one. An anchor stands in the MIDDLE OF A FACET, the diamond a render draws, which is half a cell off the height cell of the same name: a cell center is the seam where four facets meet, and a rail does not stand on a seam. A rail rides a little over the terrain under it and takes the slope of a ramp it crosses, so an anchor is a PLACE and carries no height: move the ground and the rail moves with it. Legs are straight, so name the bends and not every facet between them. Two runs that share an anchor merge there with no seam, and a free end is rounded, so a fence of several runs needs no special casing. Set foot on an anchor to put it on the ground instead of over it: name a facet twice, once with foot and once without, and the leg between them is the vertical post a fence stands on. Refused over void, where there is no terrain to fasten to."
+    )]
+    async fn add_rail(
+        &self,
+        Parameters(a): Parameters<RailArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        let anchors: Vec<Anchor> = a
+            .anchors
+            .iter()
+            .map(|p| {
+                if p.foot.unwrap_or(false) {
+                    Anchor::foot(p.row, p.k)
+                } else {
+                    Anchor::at(p.row, p.k)
+                }
+            })
+            .collect();
+        let pipe = Pipe::new(anchors).map_err(|e| ErrorData::invalid_params(e, None))?;
+        let mut level = self.level.lock().unwrap();
+        self.remember(&level);
+        level
+            .add_pipe(pipe)
+            .map_err(|e| ErrorData::invalid_params(e, None))?;
+        Self::rail_report(&level)
+    }
+
+    #[tool(
+        description = "Lay a rail by walking: start at a facet and give the legs as a heading and a distance in cells, the way a rail is read off a map. A heading is one of northeast, northwest, southeast and southwest, which are the four directions a run can go on the screen and the four world axes, so a run along one draws straight. Doing this by hand means a staircase, because a diagonal run advances its column every OTHER row. Set posts to stand this run's two ends on the ground. Same rail as add_rail once it is laid: this only works out the anchors."
+    )]
+    async fn draw_rail(
+        &self,
+        Parameters(a): Parameters<DrawRailArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        let mut at = Corner { row: a.row, k: a.k };
+        let mut anchors = vec![Anchor::at(at.row, at.k)];
+        for leg in &a.legs {
+            let heading = lattice::Heading::parse(&leg.heading).ok_or_else(|| {
+                ErrorData::invalid_params(
+                    format!(
+                        "`{}` is not a heading; use one of {}",
+                        leg.heading,
+                        lattice::Heading::NAMES.join(", ")
+                    ),
+                    None,
+                )
+            })?;
+            at = lattice::facet_along(at, heading, leg.cells);
+            anchors.push(Anchor::at(at.row, at.k));
+        }
+        // THIS RUN'S OWN ENDS, which is why it is asked for rather than
+        // worked out. A bent fence written as two runs has a shared
+        // anchor that is a free end of both, and posting free ends
+        // automatically would stand a post in the middle of it.
+        if a.posts.unwrap_or(false) {
+            let head = anchors[0].facet;
+            let tail = anchors[anchors.len() - 1].facet;
+            anchors.insert(0, Anchor::foot(head.row, head.k));
+            anchors.push(Anchor::foot(tail.row, tail.k));
+        }
+        let pipe = Pipe::new(anchors).map_err(|e| ErrorData::invalid_params(e, None))?;
+        let mut level = self.level.lock().unwrap();
+        self.remember(&level);
+        level
+            .add_pipe(pipe)
+            .map_err(|e| ErrorData::invalid_params(e, None))?;
+        Self::rail_report(&level)
+    }
+
+    #[tool(
+        description = "Take every rail off the level, leaving the terrain alone. Undoable, like any other edit: this is for trying a fence, looking at it, and laying it again somewhere else."
+    )]
+    async fn clear_rails(&self) -> Result<CallToolResult, ErrorData> {
+        let mut level = self.level.lock().unwrap();
+        self.remember(&level);
+        let gone = level.clear_pipes();
+        let mut out = Self::rail_value(&level);
+        out.removed = Some(gone);
+        Self::json(&out)
     }
 
     #[tool(
@@ -711,4 +884,75 @@ pub struct RingArgs {
     /// Height for the band. Zero clears it to void, which is how a
     /// moat or a gap in a floor gets cut.
     pub height: i16,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct AnchorArg {
+    /// The facet the anchor stands in the middle of, named by the
+    /// lattice corner that indexes it. A facet is the diamond a render
+    /// draws, which sits half a cell off the height cell of the same
+    /// name, so these are NOT cell coordinates.
+    pub row: i32,
+    pub k: i32,
+    /// Stand this anchor on the ground rather than over it. Naming one
+    /// facet twice, with foot and without, draws the vertical post a
+    /// fence stands on.
+    pub foot: Option<bool>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct RailArgs {
+    /// The cells the run passes through, in order. Two at least, and
+    /// the legs between them are straight.
+    pub anchors: Vec<AnchorArg>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct LegArg {
+    /// northeast, northwest, southeast or southwest. These are the
+    /// four directions a run goes on the screen.
+    pub heading: String,
+    /// How far to go, in cells.
+    pub cells: i32,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct DrawRailArgs {
+    /// The facet the run starts in the middle of, named by the lattice
+    /// corner that indexes it. Not a cell: the two sit half a cell
+    /// apart.
+    pub row: i32,
+    pub k: i32,
+    /// The legs, walked in order from the start.
+    pub legs: Vec<LegArg>,
+    /// Stand the run's two ends on the ground with a short vertical
+    /// post each, the way the arcade's fences are footed. Off by
+    /// default, because an end shared with another run is not a free
+    /// end.
+    pub posts: Option<bool>,
+}
+
+#[derive(Serialize)]
+struct AnchorOut {
+    /// The facet this anchor stands in the middle of.
+    row: i32,
+    k: i32,
+    /// On the ground rather than over it, which is the bottom of a
+    /// post.
+    foot: bool,
+    /// How high the rail came out here, read off the terrain. Null
+    /// where the cell is void, which `add_pipe` refuses.
+    height: Option<i16>,
+}
+
+#[derive(Serialize)]
+struct RailInfo {
+    anchors: Vec<AnchorOut>,
+}
+
+#[derive(Serialize)]
+struct RailOut {
+    rails: Vec<RailInfo>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    removed: Option<usize>,
 }

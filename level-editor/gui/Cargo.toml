@@ -1,0 +1,23 @@
+[package]
+name = "level-editor-gui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "level-editor-gui"
+path = "src/main.rs"
+
+[dependencies]
+# The engine. The GUI owns no model of its own: it edits a Level and
+# asks raycast to draw it, which is what keeps the CLI, the MCP server
+# and this window showing the same thing.
+level-editor-core = { path = "../core" }
+# Immediate mode, which suits an editor whose state already lives in
+# Level: there is no second copy of the model to keep in step, and a
+# frame is drawn from whatever the Level says now.
+eframe = "0.32"
+# Loading a decal's art from beside the level file. core reads no
+# files on purpose, so what a decal's source name means lives here,
+# shared with the CLI rather than written a second time.
+level-editor-art = { path = "../art" }

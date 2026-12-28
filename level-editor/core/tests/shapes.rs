@@ -2,10 +2,13 @@
 
 use level_editor_core::lattice::{self, Cell, Corner};
 use level_editor_core::level::{CellKind, Level};
-use level_editor_core::shapes::{Axis, Region};
+use level_editor_core::shapes::{Axis, MAX_GRADE, Region};
 
 const LOW: i16 = 16384;
-const HIGH: i16 = 16704;
+/// Five cells above LOW, since eight height units make one cell.
+/// This was 320, which is five cells only under the ratio of 64 these
+/// tests were written against.
+const HIGH: i16 = 16424;
 
 fn heights_at(level: &Level, row: i32) -> Vec<i16> {
     level
@@ -212,14 +215,14 @@ fn connect_fits_a_run_between_two_platforms() {
             Cell { row: 4, col: 4 },
             Cell { row: 22, col: 4 },
             3,
-            level_editor_core::shapes::MAX_GRADE,
+            MAX_GRADE,
         )
         .expect("the run fits");
 
     assert_eq!(made.width, 3);
     assert_eq!(made.from_height, LOW);
     assert_eq!(made.to_height, HIGH);
-    assert!(made.grade > 0.0 && made.grade <= 64.0);
+    assert!(made.grade > 0.0 && made.grade <= MAX_GRADE);
 
     // The gap between them is now solid ground the whole way.
     for row in 8..18 {
@@ -244,7 +247,12 @@ fn connect_takes_the_endpoints_own_heights() {
         .unwrap();
 
     level
-        .connect(Cell { row: 3, col: 3 }, Cell { row: 17, col: 3 }, 1, 64.0)
+        .connect(
+            Cell { row: 3, col: 3 },
+            Cell { row: 17, col: 3 },
+            1,
+            MAX_GRADE,
+        )
         .unwrap();
 
     // The platforms kept their own heights, so nothing was flattened.
@@ -268,17 +276,22 @@ fn a_run_that_is_too_steep_is_refused_with_the_numbers() {
         .fill_cells(Cell { row: 2, col: 2 }, 3, 4, LOW)
         .unwrap();
     level
-        .fill_cells(Cell { row: 7, col: 2 }, 3, 4, LOW + 4000)
+        .fill_cells(Cell { row: 7, col: 2 }, 3, 4, LOW + 200)
         .unwrap();
 
     let before = level.counts();
     let err = level
-        .connect(Cell { row: 3, col: 3 }, Cell { row: 8, col: 3 }, 1, 64.0)
+        .connect(
+            Cell { row: 3, col: 3 },
+            Cell { row: 8, col: 3 },
+            1,
+            MAX_GRADE,
+        )
         .unwrap_err();
     match err {
         ConnectError::TooSteep { needed, allowed } => {
             assert!(needed > allowed, "{needed} is not steeper than {allowed}");
-            assert_eq!(allowed, 64.0);
+            assert_eq!(allowed, MAX_GRADE);
         }
         other => panic!("expected TooSteep, got {other:?}"),
     }
@@ -292,6 +305,50 @@ fn a_run_that_is_too_steep_is_refused_with_the_numbers() {
 }
 
 #[test]
+fn the_default_grade_is_the_forty_five_degree_ceiling() {
+    // MAX_GRADE is a number in a header, so something has to hold it
+    // to a meaning: eight height units per cell is one tile of rise
+    // per tile of run, and the default must sit exactly there. The
+    // two cases bracket it, so moving the constant either way breaks
+    // one of them. Raising it back to the 64 it read before the
+    // height ratio was measured lets the steep run through.
+    use level_editor_core::shapes::ConnectError;
+
+    // Platforms at rows 2..=6 and 20..=24. connect walks out to their
+    // facing edges, rows 6 and 20, so the run spans 15 cells and
+    // climbs across 14 gaps.
+    let laid = |rise: i16| {
+        let mut level = Level::new(30);
+        level
+            .fill_cells(Cell { row: 2, col: 2 }, 5, 6, LOW)
+            .unwrap();
+        level
+            .fill_cells(Cell { row: 20, col: 2 }, 5, 6, LOW + rise)
+            .unwrap();
+        level.connect(
+            Cell { row: 4, col: 4 },
+            Cell { row: 22, col: 4 },
+            3,
+            MAX_GRADE,
+        )
+    };
+
+    // 112 over 14 gaps is 8.0: the ceiling itself, which is allowed.
+    let made = laid(112).expect("a run at exactly 45 degrees is allowed");
+    assert_eq!(made.grade, 8.0, "the geometry is not 14 gaps");
+
+    // 280 over the same 14 gaps is 20.0: past 45 degrees, and well
+    // short of the old 64, which is what gives this test its teeth.
+    match laid(280).unwrap_err() {
+        ConnectError::TooSteep { needed, allowed } => {
+            assert_eq!(needed, 20.0);
+            assert_eq!(allowed, 8.0, "MAX_GRADE is no longer 45 degrees");
+        }
+        other => panic!("a 20.0 run was not refused: {other:?}"),
+    }
+}
+
+#[test]
 fn connect_refuses_what_it_cannot_fit() {
     use level_editor_core::shapes::ConnectError;
     let mut level = Level::new(20);
@@ -301,7 +358,12 @@ fn connect_refuses_what_it_cannot_fit() {
 
     // Nothing at the far end to connect to.
     let err = level
-        .connect(Cell { row: 3, col: 3 }, Cell { row: 15, col: 3 }, 1, 64.0)
+        .connect(
+            Cell { row: 3, col: 3 },
+            Cell { row: 15, col: 3 },
+            1,
+            MAX_GRADE,
+        )
         .unwrap_err();
     assert!(matches!(err, ConnectError::NotSolid(_)), "{err:?}");
 
@@ -310,12 +372,22 @@ fn connect_refuses_what_it_cannot_fit() {
         .fill_cells(Cell { row: 12, col: 12 }, 4, 4, LOW)
         .unwrap();
     let err = level
-        .connect(Cell { row: 3, col: 3 }, Cell { row: 13, col: 13 }, 1, 64.0)
+        .connect(
+            Cell { row: 3, col: 3 },
+            Cell { row: 13, col: 13 },
+            1,
+            MAX_GRADE,
+        )
         .unwrap_err();
     assert!(matches!(err, ConnectError::NotAligned { .. }), "{err:?}");
 
     let err = level
-        .connect(Cell { row: 3, col: 3 }, Cell { row: 3, col: 3 }, 1, 64.0)
+        .connect(
+            Cell { row: 3, col: 3 },
+            Cell { row: 3, col: 3 },
+            1,
+            MAX_GRADE,
+        )
         .unwrap_err();
     assert_eq!(err, ConnectError::Degenerate);
 }
@@ -337,10 +409,10 @@ fn mirroring_makes_an_asymmetric_region_symmetric() {
 
     // Mirroring again must change nothing: a symmetric field is a
     // fixed point of its own reflection.
-    let before: Vec<i16> = level.heights().to_vec();
+    let before: Vec<[i16; 4]> = level.words().to_vec();
     level.mirror(region).unwrap();
     assert_eq!(
-        level.heights(),
+        level.words(),
         before.as_slice(),
         "not symmetric after one pass"
     );

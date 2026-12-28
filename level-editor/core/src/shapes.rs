@@ -225,15 +225,28 @@ impl Level {
             if ours == 0 || ours == all {
                 continue;
             }
-            let now = self.height(corner)?;
             // A void corner stays void: a rim is a lip on terrain that
             // exists, and raising nothing would conjure a cell out of
             // the surrounding emptiness.
-            if now == VOID {
-                continue;
+            //
+            // PER COPY, not per corner. Each cell holds its own height
+            // for a shared corner now, so a rim corner on the boundary
+            // is real in the cells inside the region and void in the
+            // ones outside. Lifting the corner wholesale raised the
+            // void copies too and turned 38 empty cells into rim.
+            let mut lifted = false;
+            for (cell, word) in self.corner_copies(corner) {
+                let mut heights = self.cell_heights(cell)?;
+                if heights[word] == VOID {
+                    continue;
+                }
+                heights[word] = heights[word].saturating_add(delta);
+                self.set_cell_heights(cell, heights)?;
+                lifted = true;
             }
-            self.set_height(corner, now.saturating_add(delta))?;
-            raised += 1;
+            if lifted {
+                raised += 1;
+            }
         }
         Ok(raised)
     }
@@ -303,12 +316,24 @@ pub struct Connection {
 
 /// The steepest run worth laying by default, in height per cell.
 ///
-/// TIED TO THE FORMAT, not picked: the classifier bands a corner
-/// within 64 of its row's reference, so a step beyond that leaves the
-/// band and takes a different path through the tile vocabulary. It is
-/// a plausible ceiling rather than a measured one, and a caller can
-/// override it.
-pub const MAX_GRADE: f64 = 64.0;
+/// FORTY FIVE DEGREES: one tile of rise per tile of run. A cell is
+/// eight published units across and a corner height is one published
+/// unit, so eight is the grade at which a ramp stands as tall as it
+/// is long.
+///
+/// GEOMETRIC, NOT MEASURED, and the difference is worth keeping in
+/// view. Nothing has been read off Atari's six races about what they
+/// actually use, and a marble ramp is likely far shallower than this;
+/// 45 degrees is the angle past which a run stops being a ramp at
+/// all, which makes it a ceiling rather than a recommendation. A
+/// caller overrides it.
+///
+/// It read 64 until the height ratio was measured, justified by the
+/// classifier banding a corner within 64 of its row's reference. That
+/// is a span of tile CODES and says nothing about elevation; in the
+/// ratio `docs/level-format.md` settles, 64 is eight tiles of rise
+/// per tile of run, so the old default refused almost nothing.
+pub const MAX_GRADE: f64 = 8.0;
 
 impl Level {
     /// The mean height of a cell's four corners.

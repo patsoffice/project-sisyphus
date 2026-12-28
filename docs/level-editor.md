@@ -1,9 +1,31 @@
 # A level editor: Blender models, Rust compiles
 
 The design for authoring new levels, and the reasoning behind each
-decision rather than just its conclusion. Nothing here is built yet.
-`docs/level-format.md` is the prerequisite: it says what a level IS in
-data, and this document says how one gets made.
+decision rather than just its conclusion. `docs/level-format.md` is
+the prerequisite: it says what a level IS in data, and this document
+says how one gets made.
+
+PART OF IT IS BUILT. `level-editor/` holds a Rust workspace: a `core`
+crate with the lattice, the level model, the text interchange format,
+a primitive library and a ray-cast preview; a `stamp` crate with the
+cell classifier and the stamp derivation; an `mcp` crate that drives
+`core` as tools; and a `cli` crate whose `level-editor` binary reads a
+level file back, where `map` prints it, `render` draws it to a PNG and
+`stamps` derives the library it needs. Both shells hold protocol or
+argument parsing and no geometry. What is NOT built is the rest of the
+way to a cartridge: no Blender plugin, no compiler to strips and
+streams, no tile art. So the build order below is still the plan.
+
+**WHY `stamp` IS NOT PART OF `core`.** That crate's own doc promises it
+holds no ROM addresses and no classifier behavior, which is what keeps
+the lattice and the level model arithmetic over bytes. Everything
+Atari-specific sits in `stamp` instead, and that includes the two
+tables the classifier reads: they are cartridge data, `atari-assets/`
+is gitignored, and so `stamp::romdata` reads them at run time from a
+directory the caller names. The editor carries the algorithm and never
+the bytes, which is why the comparison against race 1 is an `#[ignore]`
+test taking `SIS_ATARI_ASSETS=`, the same arrangement as
+`check-phosphor` and its `MAME_ROMS=`.
 
 The short version: Blender models the map and renders it, Rust turns
 the model into level data and the render into tile art, and the
@@ -18,7 +40,15 @@ constraint below.
 **A level carries a height field, not pixels.** The cartridge holds
 rows, strips, spans and corner heights; the graphics ROMs hold the
 tile art; neither holds the other. So the authored product is integer
-corner heights on a lattice.
+corner heights on a lattice: eight bytes a cell, four `int16_t` words,
+which the painter writes and the editor now stores the same way.
+
+**A cell owns its four corners.** It does not share them with the
+cells beside it, even though they name the same points. That is how
+the ROM writes a wall, by letting the two cells along an edge disagree
+about it, and how it leaves a half painted cell on a course boundary.
+Race 1 disagrees across 596 east/west edges, and 494 of its 2009
+painted cells carry only some of their four words.
 
 **The lattice is 22 wide and parity-narrowed**, 21 columns on an odd
 row, which makes it a quincunx rather than a square grid. A band is 24
@@ -143,9 +173,11 @@ reading Atari's own six levels.
 
 ## What the model has to respect
 
-- **Heightfield only.** One Z per lattice vertex, no overhangs, no
-  undercuts. Vertical walls are fine as adjacent vertices at different
-  heights.
+- **Heightfield only.** No overhangs, no undercuts. Not one Z per
+  lattice vertex, though: a vertex carries one Z PER CELL THAT TOUCHES
+  IT, up to four, and a vertical wall is two of those copies
+  disagreeing rather than two adjacent vertices at different heights.
+  A model that samples one Z per vertex cannot export a wall.
 - **Integer Z on the lattice.** Corner heights are bytes. Sculpting
   smooth and quantizing afterward renders the smooth surface while the
   physics uses the stair-stepped one, so the marble will not go where
@@ -197,10 +229,18 @@ blob is that machinery pointed the other way.
 ## Build order, each stage gated by something that already exists
 
 1. **The C host oracle.** A `tools/` binary exposing the classifier
-   and the painter over a supplied blob and memory image.
+   and the painter over a supplied blob and memory image. HALF DONE,
+   and from the other end: the classifier is in `level-editor/stamp`
+   in Rust rather than exposed from C, and it is checked against the
+   cartridge instead of against a port, which is the stronger
+   comparison. Race 1's captured field needs 152 stamps, 151 of them
+   in Atari's own 160-entry table, and the difference is the twelve
+   patch-list cells the capture excludes. The painter is still only
+   in C.
 2. **Extract Atari's six levels** into the text height field format
    with it. Ground truth, and six worked examples of the real visual
-   language to author against.
+   language to author against. Race 1 is done and committed at
+   `level-editor/levels/practice-race.level`; the other five are not.
 3. **The Rust compiler**, gated by byte-identical re-encode of those
    six. A tool that cannot reproduce level 1 exactly does not
    understand the format.
@@ -255,18 +295,23 @@ strips got wrong.
   appearance, since we would control both ends, but not for physics:
   The height walker adds the per-row value to a per-cell delta in the
   height query, so it decides where the marble actually sits.
-- **How many 8x8 playfield tiles one terrain cell occupies**, and how
-  the isometric stagger aligns to the tile grid. Tiles are 8 pixels
-  (`docs/decomp-inventory.md:383`).
-  `sis_1a9cc` packs the 44 cells of a row pair into 54 bytes, which
-  reads like about ten bits and one playfield entry per cell, but that
-  is arithmetic and not a measurement. It is directly measurable:
-  screenshot a known level on the board, read the cell block at
-  `$400A9C`, correlate. The number sets the render resolution and the
-  slice origin, and everything downstream inherits it.
-- **Whether band codes collide.** They carry corner flags at `$1000`
-  through `$8000`, above a ten-bit field, so either the pack truncates
-  them or they are consumed before packing. A collision means two
+- ~~**How many 8x8 playfield tiles one terrain cell occupies.**~~
+  SETTLED, and `docs/level-format.md` carries it. A playfield entry is
+  TEN BITS, measured rather than inferred: the height walker
+  (`$1CABA`) reads one back through a precomputed byte offset and
+  shift per column, and the field's bit position relative to the row
+  base comes out 0, 10, 20, 30 and on. Verified live at frame 600.
+  So it is one entry per cell, the 54 bytes for 44 cells are not a
+  coincidence, and the class table it indexes has 1024 entries. What
+  remains open here is only how the isometric stagger aligns to the
+  tile grid.
+- **Whether band codes collide.** The dilemma this bullet used to
+  pose, that the `$1000` through `$8000` corner flags sit above a ten
+  bit field so either the pack truncates them or they are consumed
+  first, is answered: they are consumed. A search sits between the
+  classifier and the playfield, the wide code is its KEY and the
+  narrow index is what gets stored. What is still open is whether two
+  distinct codes can search to the same index. A collision means two
   different cell shapes drawing the same tile, so this has to be
   pinned before any art layout is committed.
 - **The GCS bank mapping**, which sizes the art budget and says
