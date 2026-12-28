@@ -1,5 +1,5 @@
 [workspace]
-members = ["art", "cli", "core", "mcp", "stamp"]
+members = ["art", "cli", "core", "gui", "mcp", "stamp"]
 resolver = "2"
 
 [workspace.package]
