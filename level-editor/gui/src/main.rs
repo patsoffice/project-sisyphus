@@ -20,7 +20,7 @@ use std::path::PathBuf;
 
 use eframe::egui;
 use level_editor_core::format;
-use level_editor_core::lattice::Corner;
+use level_editor_core::lattice::{self, Cell, Corner};
 use level_editor_core::level::Level;
 use level_editor_core::pipe::{Anchor, Pipe};
 use level_editor_core::raycast::{self, Image, Options, Pick};
@@ -98,6 +98,7 @@ struct Drag {
 struct Shot {
     texture: egui::TextureHandle,
     picks: Vec<Option<Pick>>,
+    spots: Vec<Option<(f32, f32)>>,
     width: usize,
     height: usize,
 }
@@ -122,6 +123,10 @@ struct App {
     taken: Option<Pipe>,
     drag: Option<Drag>,
     under: Option<Pick>,
+    /// The cell the pointer is over, which is what a decal is placed
+    /// by. NOT DERIVABLE FROM `under`: a facet's middle is a cell's
+    /// corner, so the facet leaves the cell a four way tie.
+    cell: Option<Cell>,
     dirty: bool,
 }
 
@@ -147,6 +152,7 @@ impl App {
             opts: draft(),
             zoom: 1.0,
             run: Vec::new(),
+            cell: None,
             posts: true,
             selected: None,
             taken: None,
@@ -168,13 +174,14 @@ impl App {
         self.shot = Some(Shot {
             texture: ctx.load_texture("course", color, egui::TextureOptions::NEAREST),
             picks: image.picks,
+            spots: image.spots,
             width: size[0],
             height: size[1],
         });
     }
 
     /// What the picture holds at `pos`, if the picture reaches there.
-    fn pick_at(&self, rect: egui::Rect, pos: egui::Pos2) -> Option<Pick> {
+    fn pixel_at(&self, rect: egui::Rect, pos: egui::Pos2) -> Option<usize> {
         let shot = self.shot.as_ref()?;
         let rel = pos - rect.min;
         let (x, y) = (rel.x / self.zoom, rel.y / self.zoom);
@@ -185,7 +192,19 @@ impl App {
         if x >= shot.width || y >= shot.height {
             return None;
         }
-        shot.picks.get(y * shot.width + x).copied().flatten()
+        Some(y * shot.width + x)
+    }
+
+    fn pick_at(&self, rect: egui::Rect, pos: egui::Pos2) -> Option<Pick> {
+        let at = self.pixel_at(rect, pos)?;
+        self.shot.as_ref()?.picks.get(at).copied().flatten()
+    }
+
+    /// The cell under the pointer, from where the ray actually landed.
+    fn cell_at(&self, rect: egui::Rect, pos: egui::Pos2) -> Option<Cell> {
+        let at = self.pixel_at(rect, pos)?;
+        let (x, y) = self.shot.as_ref()?.spots.get(at).copied().flatten()?;
+        Some(lattice::cell_at(f64::from(x), f64::from(y)))
     }
 
     fn commit_run(&mut self) {
@@ -622,13 +641,30 @@ impl App {
             ui.horizontal(|ui| {
                 ui.label(&self.status);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    // BOTH ADDRESSES, BECAUSE THE FILE USES BOTH. A
+                    // rail anchors on a FACET and a decal is placed at
+                    // a CELL, and the two grids sit half a cell apart,
+                    // so one readout alone is the wrong number for
+                    // half the work done in here.
                     let what = match self.under {
-                        Some(Pick::Top(f)) => format!("surface {},{}", f.row, f.k),
-                        Some(Pick::Wall(f)) => format!("skirt of {},{}", f.row, f.k),
+                        Some(Pick::Top(f)) => format!("surface  facet {},{}", f.row, f.k),
+                        Some(Pick::Wall(f)) => format!("skirt    facet {},{}", f.row, f.k),
                         Some(Pick::Rail(i)) => format!("rail {i}"),
                         None => "void".to_string(),
                     };
-                    ui.monospace(what);
+                    let cell = match self.cell {
+                        Some(c) => format!("   cell {},{}", c.row, c.col),
+                        None => String::new(),
+                    };
+                    let height = match self.under {
+                        Some(Pick::Top(f) | Pick::Wall(f)) => self
+                            .level
+                            .facet_height(f)
+                            .map(|h| format!("   h {h}"))
+                            .unwrap_or_default(),
+                        _ => String::new(),
+                    };
+                    ui.monospace(format!("{what}{cell}{height}"));
                 });
             });
         });
@@ -660,6 +696,7 @@ impl App {
 
     fn interact(&mut self, ui: &egui::Ui, rect: egui::Rect, response: &egui::Response) {
         self.under = response.hover_pos().and_then(|p| self.pick_at(rect, p));
+        self.cell = response.hover_pos().and_then(|p| self.cell_at(rect, p));
         let shift = ui.input(|i| i.modifiers.shift);
         match self.mode {
             Mode::Rails => {
@@ -755,6 +792,34 @@ fn check(path: Option<PathBuf>) -> ! {
         }
     };
     let image = raycast::render(&level, &draft());
+
+    // THE CELL READOUT, CHECKED WHERE IT IS KNOWN. The GOAL decal is
+    // laid at a cell read off the arcade's map by hand, and the art
+    // under its middle has to come back as a cell inside its span. A
+    // readout that is half a cell out answers a neighbor here, which
+    // is the whole failure this guards: a decal placed from it would
+    // be laid half a cell off and look almost right.
+    if let Some(decal) = level.decals().first() {
+        let origin = decal.origin();
+        let (wide, tall) = decal.span();
+        let mut inside = 0u32;
+        for (at, spot) in image.spots.iter().enumerate() {
+            let Some((x, y)) = spot else { continue };
+            if !matches!(image.picks[at], Some(Pick::Top(_))) {
+                continue;
+            }
+            let c = lattice::cell_at(f64::from(*x), f64::from(*y));
+            let dr = c.row - origin.row;
+            let dc = c.col - origin.col;
+            if (0..tall as i32).contains(&dr) && (0..wide as i32).contains(&dc) {
+                inside += 1;
+            }
+        }
+        println!(
+            "decal at cell {},{} spanning {wide}x{tall}: {inside} surface pixels resolve inside it",
+            origin.row, origin.col
+        );
+    }
 
     let (mut top, mut skirt, mut rail, mut void) = (0u32, 0u32, 0u32, 0u32);
     for p in &image.picks {

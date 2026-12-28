@@ -559,3 +559,50 @@ fn a_facet_walks_the_same_world_axis_its_cell_does() {
         "walking four cells southeast left the facet where it was"
     );
 }
+
+/// EVERY CELL'S OWN WORLD POINT NAMES IT BACK, which is the only
+/// claim `cell_at` makes and the one a decal placed from a cursor
+/// rests on. Off by one in the stagger term would answer a neighbor
+/// on every odd row, and odd rows are half the course.
+#[test]
+fn a_cell_world_point_names_the_cell_back() {
+    for row in -4..40 {
+        for col in -4..26 {
+            let cell = Cell { row, col };
+            let (x, y) = lattice::cell_world(cell);
+            let back = lattice::cell_at(f64::from(x), f64::from(y));
+            assert_eq!(
+                back, cell,
+                "{cell:?} went to ({x},{y}) and came back {back:?}"
+            );
+        }
+    }
+}
+
+/// AND A POINT INSIDE A CELL STILL NAMES IT.
+///
+/// A CELL IS A DIAMOND IN WORLD SPACE, not an axis aligned square:
+/// the row walks the `(1, 1)` diagonal and the column walks
+/// `(-1, 1)`, so stepping a fraction in both x and y leaves the cell
+/// rather than moving about inside it. The interior is named in the
+/// coordinates the mapping is actually built on, `sum = x + y` across
+/// one row and `diff = y - x` across two columns, which is the whole
+/// reason this is a second test and not more offsets in the first.
+#[test]
+fn a_point_inside_a_cell_names_that_cell() {
+    for row in 0..24 {
+        for col in 0..20 {
+            let cell = Cell { row, col };
+            let (x, y) = lattice::cell_world(cell);
+            let (sum0, diff0) = (f64::from(x + y), f64::from(y - x));
+            for (ds, dd) in [(0.1, 0.1), (0.5, 1.0), (0.9, 1.9), (0.5, 0.1)] {
+                let (sum, diff) = (sum0 + ds, diff0 + dd);
+                let back = lattice::cell_at((sum - diff) / 2.0, (sum + diff) / 2.0);
+                assert_eq!(
+                    back, cell,
+                    "{cell:?} at sum+{ds} diff+{dd} came back {back:?}"
+                );
+            }
+        }
+    }
+}

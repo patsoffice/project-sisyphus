@@ -231,6 +231,15 @@ pub struct Image {
     /// What the ray through each pixel's center struck, in the same
     /// order as `pixels`. Empty unless `Options::pick` asked for it.
     pub picks: Vec<Option<Pick>>,
+    /// WHERE on the course that ray landed, in world units, for the
+    /// same pixels as `picks`.
+    ///
+    /// THE FACET CANNOT ANSWER THIS. A facet's middle is a CELL'S
+    /// CORNER, equidistant from the four cells that seat it, so a pick
+    /// naming the facet leaves the cell a four way tie. Anything
+    /// addressed by cell, which is every decal, needs the point the
+    /// ray actually reached.
+    pub spots: Vec<Option<(f32, f32)>>,
 }
 
 /// What a ray struck, named as something a level can be edited
@@ -334,6 +343,7 @@ pub fn render(level: &Level, opts: &Options) -> Image {
             height: opts.height,
             pixels,
             picks: Vec::new(),
+            spots: Vec::new(),
         };
     }
 
@@ -402,6 +412,11 @@ pub fn render(level: &Level, opts: &Options) -> Image {
     } else {
         Vec::new()
     };
+    let mut spots = if opts.pick {
+        vec![None; opts.width as usize * opts.height as usize]
+    } else {
+        Vec::new()
+    };
     for py in 0..opts.height {
         for px in 0..opts.width {
             let mut acc = [0.0f64; 3];
@@ -423,6 +438,7 @@ pub fn render(level: &Level, opts: &Options) -> Image {
                     if opts.pick && sx == center && sy == center {
                         let at = py as usize * opts.width as usize + px as usize;
                         picks[at] = hit.as_ref().map(|(t, _)| tris[*t].pick);
+                        spots[at] = hit.as_ref().map(|(_, p)| (p.x as f32, p.y as f32));
                     }
                     let color = match hit {
                         Some((t, point)) => shade(&tris[t], point, cam.forward, opts, &scene),
@@ -447,6 +463,7 @@ pub fn render(level: &Level, opts: &Options) -> Image {
         height: opts.height,
         pixels,
         picks,
+        spots,
     }
 }
 

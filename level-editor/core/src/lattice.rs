@@ -288,6 +288,24 @@ pub fn cell_world(cell: Cell) -> (i32, i32) {
     )
 }
 
+/// The cell a world point falls in: `cell_world` run backwards.
+///
+/// SOLVED, NOT SEARCHED. `cell_world` is
+/// `(row/2 - col, (row+1)/2 + col)`, and the two halves of a row sum
+/// back to the row itself however it rounds, so `x + y` IS the row.
+/// The column then falls out of `y - x`, with the odd row's half cell
+/// stagger taken off first.
+///
+/// THIS IS WHAT A DECAL NEEDS AND A FACET CANNOT GIVE. A facet's
+/// middle is a cell's corner, so naming the facet under a cursor
+/// leaves the cell a four way tie; the point the ray reached settles
+/// it.
+pub fn cell_at(x: f64, y: f64) -> Cell {
+    let row = (x + y).floor() as i32;
+    let col = ((y - x - f64::from(row.rem_euclid(2))) / 2.0).floor() as i32;
+    Cell { row, col }
+}
+
 /// A corner's position in world space, in cell units.
 ///
 /// A corner is named for the cell whose WEST corner it is, so this is
