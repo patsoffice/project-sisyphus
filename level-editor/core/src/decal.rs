@@ -217,6 +217,39 @@ impl Decal {
         &self.art
     }
 
+    /// Lay this decal at another cell.
+    pub fn set_origin(&mut self, origin: Cell) {
+        self.origin = origin;
+    }
+
+    /// Cover a different number of cells, keeping the art.
+    ///
+    /// Refuses a span with a zero side, for the reason `new` does: it
+    /// covers no surface, so the decal silently stops being drawn. An
+    /// editor stepping a span down one cell at a time walks straight
+    /// into it, which is exactly where a silent vanishing is hardest
+    /// to read as a mistake.
+    pub fn set_span(&mut self, span: (u32, u32)) -> Result<(), String> {
+        if span.0 == 0 || span.1 == 0 {
+            return Err(format!(
+                "a decal spanning {}x{} cells covers no surface",
+                span.0, span.1
+            ));
+        }
+        self.span = span;
+        Ok(())
+    }
+
+    /// Turn the art inside its box, as `turned` does.
+    pub fn set_turns(&mut self, turns: u8) {
+        self.turns = turns & 3;
+    }
+
+    /// Take the light on the surface, or ignore it.
+    pub fn set_lit(&mut self, lit: bool) {
+        self.lit = lit;
+    }
+
     /// What this decal paints at a world point, or `None` where it
     /// does not reach or its art is clear.
     pub fn paint(&self, x: f64, y: f64) -> Option<Paint> {

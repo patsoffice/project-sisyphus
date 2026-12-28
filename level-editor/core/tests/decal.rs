@@ -266,3 +266,74 @@ fn a_half_turn_reads_the_art_from_the_other_end() {
     assert_eq!(at(0.25, 0.75), [255, 255, 255], "was the bottom right");
     assert_eq!(at(0.75, 0.75), [0, 0, 255], "was the bottom left");
 }
+
+#[test]
+fn a_decal_moves_without_losing_its_art() {
+    // Moving one is what an editor does oftenest, and rebuilding it
+    // from its source would mean reloading the file for every cell a
+    // drag crosses.
+    let art = Art::new(2, 2, vec![255; 2 * 2 * 4]).unwrap();
+    let mut decal = Decal::new("a.png", art, Cell { row: 4, col: 6 }, (3, 1)).unwrap();
+    decal.set_origin(Cell { row: 9, col: 2 });
+    assert_eq!(decal.origin(), Cell { row: 9, col: 2 });
+    assert_eq!(decal.span(), (3, 1), "the move disturbed the span");
+    assert_eq!(decal.art().width(), 2, "the move disturbed the art");
+}
+
+#[test]
+fn a_span_with_a_zero_side_is_refused_after_the_fact_too() {
+    // `new` refuses one, and an editor stepping a span down a cell at
+    // a time walks straight into the same hole. A decal that covers no
+    // surface is simply not drawn, so accepting it here would look
+    // like the art failing to load.
+    let art = Art::new(2, 2, vec![255; 2 * 2 * 4]).unwrap();
+    let mut decal = Decal::new("a.png", art, Cell { row: 4, col: 6 }, (3, 2)).unwrap();
+    let e = decal.set_span((3, 0)).unwrap_err();
+    assert!(e.contains("3x0"), "unhelpful refusal: {e}");
+    assert_eq!(decal.span(), (3, 2), "a refused span was written anyway");
+    assert!(decal.set_span((1, 1)).is_ok());
+    assert_eq!(decal.span(), (1, 1));
+}
+
+#[test]
+fn one_decal_comes_off_without_disturbing_the_others() {
+    // The index has to keep naming what the picture named. Taking the
+    // wrong one off is a deletion that looks like it worked.
+    let art = || Art::new(1, 1, vec![255; 4]).unwrap();
+    let mut level = plate();
+    for (i, row) in [4, 6, 8].into_iter().enumerate() {
+        let source = format!("{i}.png");
+        level.add_decal(Decal::new(source, art(), Cell { row, col: 2 }, (2, 2)).unwrap());
+    }
+    let gone = level.remove_decal(1).expect("no decal at 1");
+    assert_eq!(gone.source(), "1.png");
+    let left: Vec<&str> = level.decals().iter().map(Decal::source).collect();
+    assert_eq!(left, vec!["0.png", "2.png"]);
+    assert!(
+        level.remove_decal(2).is_none(),
+        "removed a decal off the end"
+    );
+}
+
+#[test]
+fn a_decal_is_changed_where_it_lies() {
+    // THE ORDER IS THE PAINT ORDER. Taking one off and putting a
+    // rebuilt copy back would send it to the end of the list, where it
+    // would start covering art it used to lie under.
+    let art = || Art::new(1, 1, vec![255; 4]).unwrap();
+    let mut level = plate();
+    level.add_decal(Decal::new("under.png", art(), Cell { row: 4, col: 2 }, (2, 2)).unwrap());
+    level.add_decal(Decal::new("over.png", art(), Cell { row: 4, col: 2 }, (2, 2)).unwrap());
+    level
+        .decal_mut(0)
+        .expect("no decal at 0")
+        .set_origin(Cell { row: 9, col: 3 });
+    let order: Vec<&str> = level.decals().iter().map(Decal::source).collect();
+    assert_eq!(
+        order,
+        vec!["under.png", "over.png"],
+        "the change reordered them"
+    );
+    assert_eq!(level.decals()[0].origin(), Cell { row: 9, col: 3 });
+    assert!(level.decal_mut(2).is_none());
+}

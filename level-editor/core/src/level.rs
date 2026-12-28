@@ -224,6 +224,28 @@ impl Level {
         self.decals.push(decal);
     }
 
+    /// Take one decal off, by its index among `decals`, and hand it
+    /// back. `None` where there is no such decal.
+    ///
+    /// BY INDEX, for the reason `remove_pipe` gives: the picture is
+    /// what can name it. Two decals can agree on source, span and
+    /// cell, because laying one piece of art twice over itself is how
+    /// a marking is deepened, so contents cannot tell them apart.
+    pub fn remove_decal(&mut self, index: usize) -> Option<Decal> {
+        (index < self.decals.len()).then(|| self.decals.remove(index))
+    }
+
+    /// The decal at `index`, to be changed where it lies.
+    ///
+    /// Needed because an editor moves a decal far oftener than it lays
+    /// one, and taking it off to put a rebuilt copy back would send it
+    /// to the end of the list. THE ORDER IS THE PAINT ORDER: `paint`
+    /// lays each over the last, so a decal that moved to the end would
+    /// start covering art it used to lie under.
+    pub fn decal_mut(&mut self, index: usize) -> Option<&mut Decal> {
+        self.decals.get_mut(index)
+    }
+
     /// The rails on this level.
     pub fn pipes(&self) -> &[Pipe] {
         &self.pipes

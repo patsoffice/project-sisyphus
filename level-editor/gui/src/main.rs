@@ -16,9 +16,10 @@
 
 mod render;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use eframe::egui;
+use level_editor_core::decal::Decal;
 use level_editor_core::format;
 use level_editor_core::lattice::{self, Cell, Corner};
 use level_editor_core::level::Level;
@@ -79,6 +80,48 @@ fn main() -> eframe::Result {
 enum Mode {
     Rails,
     Terrain,
+    Decals,
+}
+
+/// The art a level could lay, as a decal's source would spell it.
+///
+/// LOOKED FOR BESIDE THE LEVEL, not anywhere on the disk, because a
+/// decal's source is read relative to the level file: art the editor
+/// offered from elsewhere would write a source that cannot be loaded
+/// back. The level's own `art/` is the one place both agree on.
+///
+/// Sorted, so the list does not reshuffle between runs and move the
+/// entry under the pointer. Directory order is whatever the filesystem
+/// hands back, which is stable on nothing.
+fn art_beside(level: &Path) -> Vec<String> {
+    let Some(dir) = level.parent() else {
+        return Vec::new();
+    };
+    let Ok(entries) = std::fs::read_dir(dir.join("art")) else {
+        return Vec::new();
+    };
+    let mut found: Vec<String> = entries
+        .filter_map(|e| {
+            let name = e.ok()?.file_name().into_string().ok()?;
+            name.to_ascii_lowercase()
+                .ends_with(".png")
+                .then(|| format!("art/{name}"))
+        })
+        .collect();
+    found.sort();
+    found
+}
+
+/// A decal being dragged across the ground.
+///
+/// THE CELL THE DRAG STARTED ON AND WHERE THE DECAL WAS, for the reason
+/// `Drag` keeps a starting height: the move is measured from where the
+/// gesture began, so letting go back at the start leaves the decal
+/// exactly where it was. Stepping the origin by each frame's delta
+/// instead would drift by a cell every time two frames landed in one.
+struct Haul {
+    from: Cell,
+    was: Cell,
 }
 
 /// A terrain drag in progress.
@@ -127,6 +170,14 @@ struct App {
     /// by. NOT DERIVABLE FROM `under`: a facet's middle is a cell's
     /// corner, so the facet leaves the cell a four way tie.
     cell: Option<Cell>,
+    /// The art found beside the level, as a decal's source spells it.
+    art: Vec<String>,
+    /// The art a click would lay, if any. Set by choosing a file, and
+    /// cleared by the click that spends it.
+    placing: Option<usize>,
+    /// The decal a click selected, by its index among the level's.
+    decal: Option<usize>,
+    haul: Option<Haul>,
     dirty: bool,
 }
 
@@ -142,6 +193,7 @@ impl App {
                 "no level given: pass one on the command line".to_string(),
             ),
         };
+        let art = path.as_deref().map(art_beside).unwrap_or_default();
         let mut app = Self {
             level,
             path,
@@ -153,6 +205,10 @@ impl App {
             zoom: 1.0,
             run: Vec::new(),
             cell: None,
+            art,
+            placing: None,
+            decal: None,
+            haul: None,
             posts: true,
             selected: None,
             taken: None,
@@ -459,6 +515,7 @@ impl App {
                 ui.separator();
                 ui.selectable_value(&mut self.mode, Mode::Rails, "Rails");
                 ui.selectable_value(&mut self.mode, Mode::Terrain, "Terrain");
+                ui.selectable_value(&mut self.mode, Mode::Decals, "Decals");
                 ui.separator();
                 ui.label("zoom");
                 ui.add(egui::Slider::new(&mut self.zoom, 0.5..=4.0).step_by(0.5));
@@ -498,7 +555,130 @@ impl App {
             .show(ctx, |ui| match self.mode {
                 Mode::Rails => self.rail_tools(ui),
                 Mode::Terrain => self.terrain_tools(ui),
+                Mode::Decals => self.decal_tools(ui),
             });
+    }
+
+    fn decal_tools(&mut self, ui: &mut egui::Ui) {
+        ui.heading("Decals");
+        ui.label(
+            "Pick art, then click the ground to lay it. Click a decal to \
+             select it, and drag to move it a cell at a time.",
+        );
+        ui.separator();
+
+        if self.art.is_empty() {
+            ui.label("No art beside this level. A decal's source is read next to the level file, so its art belongs in an art/ directory there.");
+            return;
+        }
+
+        ui.label("lay:");
+        let mut lay = None;
+        for (i, source) in self.art.iter().enumerate() {
+            if ui
+                .selectable_label(self.placing == Some(i), source.as_str())
+                .clicked()
+            {
+                lay = Some(i);
+            }
+        }
+        if let Some(i) = lay {
+            // A SECOND CLICK PUTS IT BACK DOWN. Choosing art arms the
+            // next click on the ground, and there has to be a way to
+            // disarm it that is not laying one somewhere to delete it.
+            self.placing = (self.placing != Some(i)).then_some(i);
+            self.status = match self.placing {
+                Some(i) => format!("click the ground to lay {}", self.art[i]),
+                None => "nothing to lay".into(),
+            };
+        }
+        ui.separator();
+
+        let count = self.level.decals().len();
+        ui.label(format!("{count} on this level:"));
+        let mut pick = None;
+        for i in 0..count {
+            let decal = &self.level.decals()[i];
+            let at = decal.origin();
+            let (w, h) = decal.span();
+            let text = format!("{i}: {} at {},{} {w}x{h}", decal.source(), at.row, at.col);
+            if ui.selectable_label(self.decal == Some(i), text).clicked() {
+                pick = Some(i);
+            }
+        }
+        if let Some(i) = pick {
+            self.decal = (self.decal != Some(i)).then_some(i);
+        }
+
+        let Some(i) = self.decal else {
+            return;
+        };
+        // READ WHAT IS THERE, change it, write it back. The widgets
+        // need a &mut the level cannot lend while `decals()` is
+        // borrowed for the list above.
+        let Some(decal) = self.level.decals().get(i) else {
+            self.decal = None;
+            return;
+        };
+        let (mut row, mut col) = (decal.origin().row, decal.origin().col);
+        let (mut wide, mut tall) = decal.span();
+        let mut turns = decal.turns();
+        let mut lit = decal.is_lit();
+
+        ui.separator();
+        ui.heading(decal.source().to_string());
+        let mut touched = false;
+        ui.horizontal(|ui| {
+            ui.label("cell");
+            touched |= ui.add(egui::DragValue::new(&mut row).speed(0.2)).changed();
+            touched |= ui.add(egui::DragValue::new(&mut col).speed(0.2)).changed();
+        });
+        ui.horizontal(|ui| {
+            ui.label("spans");
+            touched |= ui
+                .add(egui::DragValue::new(&mut wide).speed(0.1).range(1..=64))
+                .changed();
+            touched |= ui
+                .add(egui::DragValue::new(&mut tall).speed(0.1).range(1..=64))
+                .changed();
+            ui.label("cells");
+        });
+        ui.horizontal(|ui| {
+            ui.label("quarter turns");
+            touched |= ui
+                .add(egui::DragValue::new(&mut turns).speed(0.1).range(0..=3))
+                .changed();
+        });
+        touched |= ui
+            .checkbox(&mut lit, "takes the light on the ground")
+            .on_hover_text(
+                "Unlit art paints at full value, which is what the goal \
+                 banner wants: its lettering is recolored to the winner's \
+                 marble, so the ground must not darken it.",
+            )
+            .changed();
+
+        if touched && let Some(d) = self.level.decal_mut(i) {
+            d.set_origin(Cell { row, col });
+            d.set_turns(turns);
+            d.set_lit(lit);
+            match d.set_span((wide, tall)) {
+                Ok(()) => self.status = format!("decal {i} at {row},{col} {wide}x{tall}"),
+                Err(e) => self.status = e,
+            }
+            self.dirty = true;
+            self.redraw();
+        }
+
+        ui.separator();
+        if ui.button("Delete").clicked()
+            && let Some(gone) = self.level.remove_decal(i)
+        {
+            self.status = format!("{} taken off", gone.source());
+            self.decal = None;
+            self.dirty = true;
+            self.redraw();
+        }
     }
 
     fn rail_tools(&mut self, ui: &mut egui::Ui) {
@@ -767,8 +947,119 @@ impl App {
                     self.drag = None;
                 }
             }
+            Mode::Decals => {
+                if response.clicked()
+                    && let Some(cell) = self.cell
+                {
+                    match self.placing.take() {
+                        Some(i) => self.lay_decal(i, cell),
+                        // NOT A MISS WHEN NOTHING IS THERE. Clicking
+                        // bare ground deselects, which is how a decal
+                        // is let go of without a second control.
+                        None => {
+                            self.decal = self.decal_at(cell);
+                            self.status = match self.decal {
+                                Some(i) => format!("decal {i} selected"),
+                                None => format!("cell {},{}", cell.row, cell.col),
+                            };
+                        }
+                    }
+                }
+                if response.drag_started() {
+                    self.haul = match (self.decal, self.cell) {
+                        (Some(i), Some(from)) => self.level.decals().get(i).map(|d| Haul {
+                            from,
+                            was: d.origin(),
+                        }),
+                        _ => None,
+                    };
+                }
+                if response.dragged()
+                    && let (Some(haul), Some(i), Some(now)) =
+                        (self.haul.as_ref(), self.decal, self.cell)
+                {
+                    let want = Cell {
+                        row: haul.was.row + (now.row - haul.from.row),
+                        col: haul.was.col + (now.col - haul.from.col),
+                    };
+                    // ONLY WHEN IT MOVED, for the reason the terrain
+                    // drag gives: a drag reports every frame, and a
+                    // redraw that comes out identical is a third of a
+                    // second of the worker spent on nothing.
+                    if self.level.decals().get(i).map(Decal::origin) != Some(want) {
+                        if let Some(d) = self.level.decal_mut(i) {
+                            d.set_origin(want);
+                        }
+                        self.status = format!("decal {i} at {},{}", want.row, want.col);
+                        self.dirty = true;
+                        self.redraw();
+                    }
+                }
+                if response.drag_stopped() {
+                    self.haul = None;
+                }
+            }
         }
     }
+
+    /// Lay a new decal of `self.art[i]` with its near corner at `cell`.
+    fn lay_decal(&mut self, i: usize, cell: Cell) {
+        let Some(source) = self.art.get(i).cloned() else {
+            return;
+        };
+        let Some(dir) = self.path.as_deref().and_then(Path::parent) else {
+            self.status =
+                "a decal's art is read beside the level, and this level has no path".into();
+            return;
+        };
+        let art = match level_editor_art::load(&dir.join(&source)) {
+            Ok(art) => art,
+            Err(e) => {
+                self.status = e;
+                return;
+            }
+        };
+        // ONE CELL TO A SIDE, because a span the art's own shape chose
+        // would be a guess at a scale only the course knows: the goal
+        // banner's art is 8 cells wide and the arrow beside it is 5,
+        // and both are the same handful of pixels. Starting at 1x1
+        // puts something visible under the pointer that the panel's
+        // span can then be opened out to fit.
+        match Decal::new(source.clone(), art, cell, (1, 1)) {
+            Ok(decal) => {
+                self.level.add_decal(decal);
+                self.decal = Some(self.level.decals().len() - 1);
+                self.status = format!("{source} laid at {},{}", cell.row, cell.col);
+                self.dirty = true;
+                self.redraw();
+            }
+            Err(e) => self.status = e,
+        }
+    }
+
+    fn decal_at(&self, cell: Cell) -> Option<usize> {
+        decal_at(self.level.decals(), cell)
+    }
+}
+
+/// Which decal covers `cell`, the last laid winning.
+///
+/// LAST WINS BECAUSE LAST PAINTS. `decal::paint` lays them in order, so
+/// where two overlap, the one a click appears to land on is the one
+/// drawn over the other. Taking the first match instead would hand back
+/// a decal the picture does not show at that cell.
+fn decal_at(decals: &[Decal], cell: Cell) -> Option<usize> {
+    let (x, y) = lattice::cell_world(cell);
+    decals
+        .iter()
+        .enumerate()
+        .rev()
+        .find(|(_, d)| {
+            let (ox, oy) = lattice::cell_world(d.origin());
+            let (w, h) = d.span();
+            (ox..ox + w as i32).contains(&x) && (oy..oy + h as i32).contains(&y)
+        })
+        .map(|(i, _)| i)
 }
 
 /// Load a level, draw it once and say what came back, with no window.
@@ -850,9 +1141,15 @@ fn check(path: Option<PathBuf>) -> ! {
 
 #[cfg(test)]
 mod tests {
-    use super::{Lay, plan, unplan};
-    use level_editor_core::lattice::Corner;
+    use super::{Lay, Path, art_beside, decal_at, plan, unplan};
+    use level_editor_core::decal::{Art, Decal};
+    use level_editor_core::lattice::{Cell, Corner};
     use level_editor_core::pipe::{Anchor, Pipe};
+
+    fn decal(row: i32, col: i32, wide: u32, tall: u32) -> Decal {
+        let art = Art::new(1, 1, vec![255; 4]).unwrap();
+        Decal::new("a.png", art, Cell { row, col }, (wide, tall)).unwrap()
+    }
 
     fn lay(row: i32, k: i32, post: bool) -> Lay {
         Lay {
@@ -980,5 +1277,52 @@ mod tests {
             vec![lay(32, 8, true), lay(36, 6, true)],
             "a stored post did not read back as a post"
         );
+    }
+
+    #[test]
+    fn a_click_inside_a_decal_names_it() {
+        let laid = [decal(10, 3, 4, 2)];
+        // Its box runs from the origin cell over four cells of world
+        // x and two of world y, so a cell a little way in is inside.
+        assert_eq!(decal_at(&laid, Cell { row: 10, col: 3 }), Some(0));
+        assert_eq!(decal_at(&laid, Cell { row: 12, col: 2 }), Some(0));
+    }
+
+    #[test]
+    fn a_click_outside_every_decal_names_none() {
+        // The whole point of a miss: clicking bare ground has to let
+        // go of the selection rather than keep the last decal held.
+        let laid = [decal(10, 3, 4, 2)];
+        assert_eq!(decal_at(&laid, Cell { row: 40, col: 3 }), None);
+        assert_eq!(decal_at(&laid, Cell { row: 10, col: 9 }), None);
+    }
+
+    #[test]
+    fn where_two_decals_overlap_the_later_one_is_picked() {
+        // THE ONE THE PICTURE SHOWS. `paint` lays them in order, so at
+        // a shared cell the second is what was drawn, and handing back
+        // the first would select a decal that is not visible there.
+        let laid = [decal(10, 3, 4, 2), decal(10, 3, 4, 2)];
+        assert_eq!(decal_at(&laid, Cell { row: 10, col: 3 }), Some(1));
+    }
+
+    #[test]
+    fn art_is_found_beside_the_level_and_named_as_a_source_spells_it() {
+        let dir = std::env::temp_dir().join(format!("sis-art-{}", std::process::id()));
+        let art = dir.join("art");
+        std::fs::create_dir_all(&art).unwrap();
+        std::fs::write(art.join("sign.png"), b"").unwrap();
+        std::fs::write(art.join("GOAL.PNG"), b"").unwrap();
+        std::fs::write(art.join("notes.txt"), b"").unwrap();
+        let found = art_beside(&dir.join("a.level"));
+        std::fs::remove_dir_all(&dir).unwrap();
+        // Sorted, prefixed the way a decal line spells a source, and
+        // without the file that is not art.
+        assert_eq!(found, vec!["art/GOAL.PNG", "art/sign.png"]);
+    }
+
+    #[test]
+    fn a_level_with_no_art_beside_it_offers_nothing() {
+        assert!(art_beside(Path::new("/nowhere/at/all/a.level")).is_empty());
     }
 }
