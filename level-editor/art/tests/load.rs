@@ -3,6 +3,7 @@
 use std::path::PathBuf;
 
 use level_editor_art as art;
+use level_editor_core::format::FORMAT_VERSION;
 use level_editor_core::png;
 
 /// A fresh directory under the test's own temporary root, so two runs
@@ -71,7 +72,11 @@ fn a_levels_art_is_found_beside_the_level_and_not_beside_the_process() {
     std::fs::write(dir.join("dot.png"), png::rgb(1, 1, &[7, 8, 9])).expect("writes");
     std::fs::write(
         &level,
-        "sisyphus-level 4\nrows 1\ncolumns 1\ndecal\n0 0 1 1 0 lit dot.png\ncells\n0 .\n",
+        // BUILT FROM THE CONSTANT, not spelled out. What this checks
+        // is where the art is looked for; pinning a version here
+        // would make every grammar change fail it for no reason, and
+        // core's own format tests already guard the version.
+        format!("sisyphus-level {FORMAT_VERSION}\nrows 1\ncolumns 1\ndecal\n0 0 1 1 0 lit dot.png\ncells\n0 .\n"),
     )
     .expect("writes");
 
@@ -85,7 +90,7 @@ fn a_levels_art_is_found_beside_the_level_and_not_beside_the_process() {
     let orphan = dir.join("orphan.level");
     std::fs::write(
         &orphan,
-        "sisyphus-level 4\nrows 1\ncolumns 1\ndecal\n0 0 1 1 0 lit gone.png\ncells\n0 .\n",
+        format!("sisyphus-level {FORMAT_VERSION}\nrows 1\ncolumns 1\ndecal\n0 0 1 1 0 lit gone.png\ncells\n0 .\n"),
     )
     .expect("writes");
     let e = art::load_level(&orphan).unwrap_err();

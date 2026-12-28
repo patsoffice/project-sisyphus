@@ -25,7 +25,7 @@
 # The third column is the entry's attr, which is a GROUP KEY and not an
 # attribute: sis_rnear matches it against a candidate record's respawn
 # group, so it decides which points that record may come back on.
-sisyphus-level 4
+sisyphus-level 5
 rows 160
 columns 22
 # respawn: <row> <col> <group>, in the ROM's order.

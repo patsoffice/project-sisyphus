@@ -16,6 +16,8 @@ pub mod level;
 
 pub mod decal;
 
+pub mod pipe;
+
 pub mod render;
 
 pub mod format;

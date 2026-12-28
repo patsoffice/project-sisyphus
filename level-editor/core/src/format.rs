@@ -59,19 +59,21 @@ use std::fmt;
 use crate::decal::{Art, Decal};
 use crate::lattice::{Cell, Lattice};
 use crate::level::{Level, Respawn, VOID};
+use crate::pipe::{Anchor, Pipe};
 
 /// What this code reads and writes. Bumped by any grammar change.
 ///
 /// 2 moved the field from one height per shared corner to the ROM's
 /// four words per cell. 3 added the respawn section. 4 added the decal
-/// section.
-pub const FORMAT_VERSION: u32 = 4;
+/// section. 5 added the pipe section.
+pub const FORMAT_VERSION: u32 = 5;
 
 const MAGIC: &str = "sisyphus-level";
 const VOID_TOKEN: &str = ".";
 const CELLS: &str = "cells";
 const RESPAWN: &str = "respawn";
 const DECAL: &str = "decal";
+const PIPE: &str = "pipe";
 const LIT: &str = "lit";
 const UNLIT: &str = "unlit";
 
@@ -88,6 +90,7 @@ enum Section {
     Cells,
     Respawn,
     Decal,
+    Pipe,
 }
 
 impl Section {
@@ -97,6 +100,7 @@ impl Section {
             CELLS => Some((Section::Cells, CELLS)),
             RESPAWN => Some((Section::Respawn, RESPAWN)),
             DECAL => Some((Section::Decal, DECAL)),
+            PIPE => Some((Section::Pipe, PIPE)),
             _ => None,
         }
     }
@@ -176,6 +180,23 @@ pub fn write(level: &Level) -> String {
         }
     }
 
+    if !level.pipes().is_empty() {
+        out.push_str(
+            "# pipe: <row>,<col>,<height> ..., one run a line. A run bends\n\
+             # at each anchor, and two runs sharing one join there.\n",
+        );
+        out.push_str(&format!("{PIPE}\n"));
+        for pipe in level.pipes() {
+            let run: Vec<String> = pipe
+                .anchors()
+                .iter()
+                .map(|a| format!("{},{},{}", a.cell.row, a.cell.col, a.height))
+                .collect();
+            out.push_str(&run.join(" "));
+            out.push('\n');
+        }
+    }
+
     out.push_str(&format!("{CELLS}\n"));
 
     for row in 0..lattice.rows {
@@ -223,6 +244,7 @@ pub fn parse_with_art(
 ) -> Result<Level, ParseError> {
     let art = &mut art;
     let mut decals: Vec<Decal> = Vec::new();
+    let mut pipes: Vec<Pipe> = Vec::new();
     let mut rows: Option<i32> = None;
     let mut columns: Option<i32> = None;
     let mut seen_magic = false;
@@ -284,6 +306,10 @@ pub fn parse_with_art(
                 decals.push(read_decal_line(body, line, art)?);
                 continue;
             }
+            Section::Pipe => {
+                pipes.push(read_pipe_line(body, line)?);
+                continue;
+            }
             Section::None => {}
         }
 
@@ -309,7 +335,7 @@ pub fn parse_with_art(
                     line,
                     format!(
                         "unknown key `{other}`; this format carries rows, columns, \
-                         and the {RESPAWN} and {CELLS} sections"
+                         and the {RESPAWN}, {DECAL}, {PIPE} and {CELLS} sections"
                     ),
                 ));
             }
@@ -335,7 +361,7 @@ pub fn parse_with_art(
         ));
     }
 
-    build(rows, columns, values, respawns, decals)
+    build(rows, columns, values, respawns, decals, pipes)
 }
 
 /// Turn the parsed cells into a level, checking them against the
@@ -351,6 +377,7 @@ fn build(
     values: HashMap<Cell, [i16; 4]>,
     respawns: Vec<Respawn>,
     decals: Vec<Decal>,
+    pipes: Vec<Pipe>,
 ) -> Result<Level, ParseError> {
     let lattice = Lattice { rows, columns };
 
@@ -403,7 +430,70 @@ fn build(
     for decal in decals {
         level.add_decal(decal);
     }
+    // A PIPE'S ANCHORS ARE CHECKED, where a decal's origin is not. The
+    // difference is that an anchor is a POINT and a decal is an AREA:
+    // paint that runs off the course falls on nothing and draws
+    // nothing, but an anchor off the lattice has no world position at
+    // all, so the leg to it would be drawn to a coordinate the lattice
+    // never defined.
+    for pipe in pipes {
+        if let Some(bad) = pipe
+            .anchors()
+            .iter()
+            .find(|a| lattice.cell_index(a.cell).is_none())
+        {
+            return Err(err(
+                0,
+                format!(
+                    "pipe anchor (row {}, col {}) is not on a {rows}x{columns} lattice",
+                    bad.cell.row, bad.cell.col
+                ),
+            ));
+        }
+        level.add_pipe(pipe);
+    }
     Ok(level)
+}
+
+/// `<row>,<col>,<height> ...`, one run of pipe.
+///
+/// A RUN A LINE, AND A TRIPLE A WORD, which is the same shape the
+/// cells section already uses: a line is one thing, and the commas
+/// group what belongs to one anchor. Three loose numbers a word apart
+/// would read the same to a parser and tell a person nothing about
+/// where one anchor ends.
+fn read_pipe_line(body: &str, line: usize) -> Result<Pipe, ParseError> {
+    let mut anchors = Vec::new();
+    for word in body.split_whitespace() {
+        let mut parts = word.split(',');
+        let mut next = |what: &str| -> Result<i32, ParseError> {
+            match parts.next() {
+                Some(t) => t.trim().parse::<i32>().map_err(|_| {
+                    err(
+                        line,
+                        format!("expected {what} in anchor `{word}`, found `{t}`"),
+                    )
+                }),
+                None => Err(err(line, format!("anchor `{word}` is missing {what}"))),
+            }
+        };
+        let row = next("a row")?;
+        let col = next("a column")?;
+        let height = next("a height")?;
+        if parts.next().is_some() {
+            return Err(err(
+                line,
+                format!("anchor `{word}` carries more than a row, a column and a height"),
+            ));
+        }
+        let height = i16::try_from(height)
+            .map_err(|_| err(line, format!("height {height} does not fit a word")))?;
+        anchors.push(Anchor {
+            cell: Cell { row, col },
+            height,
+        });
+    }
+    Pipe::new(anchors).map_err(|e| err(line, e))
 }
 
 /// `<row> <col> <span x> <span y> <turns> <lit|unlit> <source>`, one

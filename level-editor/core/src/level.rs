@@ -44,6 +44,7 @@
 
 use crate::decal::Decal;
 use crate::lattice::{self, Cell, Corner, Lattice};
+use crate::pipe::Pipe;
 
 /// A corner height of zero: the cell is not there.
 pub const VOID: i16 = 0;
@@ -122,6 +123,10 @@ pub struct Level {
     /// game object: these go into the playfield image with the terrain
     /// and are cut into tiles with it.
     decals: Vec<Decal>,
+    /// The rails fencing the course. Geometry rather than paint, and
+    /// placed independently of the height field: a rail runs over cell
+    /// centers at heights of its own.
+    pipes: Vec<Pipe>,
 }
 
 impl Level {
@@ -154,6 +159,7 @@ impl Level {
             corners,
             respawns: Vec::new(),
             decals: Vec::new(),
+            pipes: Vec::new(),
         }
     }
 
@@ -166,6 +172,20 @@ impl Level {
     /// Lay a decal over whatever is already there.
     pub fn add_decal(&mut self, decal: Decal) {
         self.decals.push(decal);
+    }
+
+    /// The rails on this level.
+    pub fn pipes(&self) -> &[Pipe] {
+        &self.pipes
+    }
+
+    /// Add a rail.
+    ///
+    /// ORDER CARRIES NOTHING HERE, unlike a decal's. Two runs meeting
+    /// at an anchor make the same solid whichever was added first, so
+    /// this is a list only because the file is one.
+    pub fn add_pipe(&mut self, pipe: Pipe) {
+        self.pipes.push(pipe);
     }
 
     pub fn lattice(&self) -> Lattice {

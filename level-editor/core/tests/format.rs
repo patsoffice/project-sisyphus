@@ -5,6 +5,7 @@ use level_editor_core::decal::{Art, Decal};
 use level_editor_core::format::{self, FORMAT_VERSION, ParseError};
 use level_editor_core::lattice::{Cell, Corner, WORD_EAST, WORD_WEST};
 use level_editor_core::level::{Level, Respawn};
+use level_editor_core::pipe::{Anchor, Pipe};
 
 const H: i16 = 16384;
 
@@ -377,4 +378,112 @@ fn a_reader_with_no_art_refuses_a_level_that_paints() {
     assert!(
         format::parse_with_art(&text, |_| Ok(Art::new(1, 1, vec![0, 0, 0, 255]).unwrap())).is_ok()
     );
+}
+
+#[test]
+fn a_pipe_survives_the_round_trip_with_its_anchors() {
+    let mut before = built();
+    before.add_pipe(
+        Pipe::new(vec![
+            Anchor {
+                cell: Cell { row: 4, col: 6 },
+                height: 16500,
+            },
+            Anchor {
+                cell: Cell { row: 4, col: 9 },
+                height: 16500,
+            },
+            // The same cell at a lower height: the leg a rail drops
+            // to the ground on.
+            Anchor {
+                cell: Cell { row: 4, col: 9 },
+                height: 16384,
+            },
+        ])
+        .unwrap(),
+    );
+    before.add_pipe(
+        Pipe::new(vec![
+            Anchor {
+                cell: Cell { row: 9, col: 2 },
+                height: -400,
+            },
+            Anchor {
+                cell: Cell { row: 11, col: 2 },
+                height: -400,
+            },
+        ])
+        .unwrap(),
+    );
+
+    let text = format::write(&before);
+    let after = format::parse(&text).expect("parses");
+    assert_eq!(after.pipes().len(), 2);
+    assert_eq!(after.pipes()[0].anchors(), before.pipes()[0].anchors());
+    // A NEGATIVE HEIGHT TOO. Heights are signed words and the writer
+    // could lose a sign without the first run noticing.
+    assert_eq!(after.pipes()[1].anchors()[0].height, -400);
+    assert_eq!(format::write(&after), text);
+}
+
+#[test]
+fn an_anchor_the_lattice_does_not_have_is_refused() {
+    // CHECKED WHERE A DECAL'S ORIGIN IS NOT, and the difference is
+    // that an anchor is a point rather than an area: paint off the
+    // course falls on nothing, but a leg drawn to a cell the lattice
+    // never defined has no world position to be drawn to.
+    let mut level = built();
+    level.add_pipe(
+        Pipe::new(vec![
+            Anchor {
+                cell: Cell { row: 4, col: 6 },
+                height: 16500,
+            },
+            Anchor {
+                cell: Cell { row: 900, col: 900 },
+                height: 16500,
+            },
+        ])
+        .unwrap(),
+    );
+    let e = format::parse(&format::write(&level)).unwrap_err();
+    assert!(
+        e.message.contains("row 900"),
+        "the refusal does not name the anchor: {e}"
+    );
+}
+
+#[test]
+fn a_malformed_anchor_is_refused_rather_than_half_read() {
+    let head = "sisyphus-level 5\nrows 4\ncolumns 4\npipe\n";
+    let cells = "cells\n0 .\n1 .\n2 .\n3 .\n";
+    let bad = |run: &str| {
+        format::parse(&format!("{head}{run}\n{cells}"))
+            .unwrap_err()
+            .message
+    };
+    // TWO NUMBERS IS NOT AN ANCHOR. Read as far as it goes and the
+    // height would default, which puts a rail at a height nobody
+    // wrote down.
+    assert!(
+        bad("0,0 1,1").contains("missing a height"),
+        "{}",
+        bad("0,0 1,1")
+    );
+    assert!(
+        bad("0,0,0,0 1,1,1").contains("more than"),
+        "{}",
+        bad("0,0,0,0 1,1,1")
+    );
+    assert!(
+        bad("0,0,x 1,1,1").contains("found `x`"),
+        "{}",
+        bad("0,0,x 1,1,1")
+    );
+    assert!(
+        bad("0,0,99999 1,1,1").contains("fit a word"),
+        "{}",
+        bad("0,0,99999 1,1,1")
+    );
+    assert!(bad("0,0,0").contains("anchors"), "{}", bad("0,0,0"));
 }

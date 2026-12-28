@@ -19,6 +19,7 @@
 use crate::decal::{self, Decal};
 use crate::lattice::{self, Cell};
 use crate::level::{CellKind, Level, VOID};
+use crate::pipe::{self, Anchor};
 
 /// Elevation above the horizon that makes a ground square read as a
 /// 2:1 diamond.
@@ -212,6 +213,9 @@ enum Face {
     /// The skirt hanging from a rim. Drawn with vertical banding, as
     /// the art's own skirts are.
     Wall,
+    /// A rail. Drawn plain: a tube's shape comes from its curvature,
+    /// and a diamond outline across one would read as damage.
+    Pipe,
 }
 
 /// One triangle of terrain. Its `face` is what its color comes from,
@@ -555,11 +559,36 @@ const WALL_RAMP: [(f64, [f64; 3]); 3] = [
     (0.64, [1.000, 0.933, 0.000]),
 ];
 
+/// A rail, on the arcade's own red.
+///
+/// SEVEN STOPS BECAUSE THE ART HAS SEVEN, all one hue and all the same
+/// ramp: 120/32/32, 180/48/48, 210/56/56, 255/68/68, 255/102/102,
+/// 255/153/153 and 255/204/204 over the practice race's rails. Red
+/// saturates a third of the way up and the other two channels carry
+/// the rest, which is what a tube's own curvature asks for: the
+/// terminator wants a lot of range at the dark end and the highlight
+/// wants a little at the top.
+///
+/// Hand drawn, every one of them, so this is a ramp fitted to a look
+/// and not recovered from one. The stops are spaced the way the pixel
+/// counts are: the two darkest pens carry most of the tube, because
+/// most of a cylinder faces away from any one light.
+const PIPE_RAMP: [(f64, [f64; 3]); 7] = [
+    (0.00, [0.471, 0.125, 0.125]),
+    (0.30, [0.706, 0.188, 0.188]),
+    (0.50, [0.824, 0.220, 0.220]),
+    (0.65, [1.000, 0.267, 0.267]),
+    (0.80, [1.000, 0.400, 0.400]),
+    (0.92, [1.000, 0.600, 0.600]),
+    (1.00, [1.000, 0.800, 0.800]),
+];
+
 /// The ramp a face is colored from.
 fn ramp(face: Face) -> &'static [(f64, [f64; 3])] {
     match face {
         Face::Top => &TOP_RAMP,
         Face::Wall => &WALL_RAMP,
+        Face::Pipe => &PIPE_RAMP,
     }
 }
 
@@ -786,7 +815,89 @@ fn build(level: &Level, opts: &Options) -> Vec<Tri> {
         }
     }
 
+    for pipe in level.pipes() {
+        let at = |a: Anchor| {
+            let (x, y) = lattice::cell_world(a.cell);
+            Vec3::new(f64::from(x), f64::from(y), z_of(a.height))
+        };
+        for (from, to) in pipe.legs() {
+            tube(&mut tris, at(from), at(to), pipe::RADIUS);
+        }
+        // A BALL AT EVERY ANCHOR, ends included. See pipe.rs: this is
+        // the whole of the merging, and the reason there is no elbow,
+        // junction or cap case anywhere.
+        for anchor in pipe.anchors() {
+            ball(&mut tris, at(*anchor), pipe::RADIUS);
+        }
+    }
+
     tris
+}
+
+/// How many faces around a tube, and around a ball's equator.
+///
+/// EIGHT, BECAUSE A RAIL IS FOUR PIXELS ACROSS. At the arcade's own
+/// scale a tube covers about four pixels, so eight faces put a facet
+/// edge roughly every pixel and a ninth would land inside one. The
+/// supersampling smooths what is left.
+const PIPE_SIDES: usize = 8;
+
+/// A ring of points around `center`, in the plane `u` and `v` span.
+fn ring(center: Vec3, u: Vec3, v: Vec3, radius: f64) -> Vec<Vec3> {
+    (0..PIPE_SIDES)
+        .map(|i| {
+            let t = std::f64::consts::TAU * i as f64 / PIPE_SIDES as f64;
+            center
+                .add(u.scale(radius * t.cos()))
+                .add(v.scale(radius * t.sin()))
+        })
+        .collect()
+}
+
+/// Lay a tube from `from` to `to`.
+///
+/// OPEN AT BOTH ENDS, with no cap. Every end of every leg has a ball
+/// sitting on it, so a cap would be a surface inside a solid: invisible
+/// when it is not coincident with the ball's and a seam of z fighting
+/// when it is.
+fn tube(tris: &mut Vec<Tri>, from: Vec3, to: Vec3, radius: f64) {
+    let axis = to.sub(from);
+    let (u, v) = basis_for(axis);
+    let a = ring(from, u, v, radius);
+    let b = ring(to, u, v, radius);
+    for i in 0..PIPE_SIDES {
+        let j = (i + 1) % PIPE_SIDES;
+        push(tris, a[i], b[i], b[j], Face::Pipe);
+        push(tris, a[i], b[j], a[j], Face::Pipe);
+    }
+}
+
+/// Put a ball at `center`.
+fn ball(tris: &mut Vec<Tri>, center: Vec3, radius: f64) {
+    let stacks = PIPE_SIDES / 2;
+    let point = |lat: usize, lon: usize| {
+        let phi = std::f64::consts::PI * lat as f64 / stacks as f64;
+        let theta = std::f64::consts::TAU * lon as f64 / PIPE_SIDES as f64;
+        Vec3::new(
+            center.x + radius * phi.sin() * theta.cos(),
+            center.y + radius * phi.sin() * theta.sin(),
+            center.z + radius * phi.cos(),
+        )
+    };
+    for lat in 0..stacks {
+        for lon in 0..PIPE_SIDES {
+            let (a, b) = (point(lat, lon), point(lat, lon + 1));
+            let (c, d) = (point(lat + 1, lon), point(lat + 1, lon + 1));
+            // The caps degenerate to a point, so the pole rows are one
+            // triangle each rather than a quad with a zero length side.
+            if lat > 0 {
+                push(tris, a, b, c, Face::Pipe);
+            }
+            if lat + 1 < stacks {
+                push(tris, b, d, c, Face::Pipe);
+            }
+        }
+    }
 }
 
 fn push(tris: &mut Vec<Tri>, a: Vec3, b: Vec3, c: Vec3, face: Face) {
@@ -902,6 +1013,10 @@ fn pattern(face: Face, point: Vec3, normal: Vec3) -> Mark {
                 Mark::Face
             }
         }
+        // NOTHING RULED ON A RAIL. The other two faces are flat, so
+        // they need a line to say where one cell ends; a tube is read
+        // from its own shading and a line across it reads as a dent.
+        Face::Pipe => Mark::Face,
     }
 }
 
