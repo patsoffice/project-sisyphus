@@ -118,15 +118,20 @@ decal
 # foot: it sits on the ground, so the leg into it from the
 # same facet draws the post a fence stands on.
 #
-# The three fences the arcade's upper field has, read off its own
-# art: a chevron round each of the two striped blocks, and a
-# smaller one over the pit between them. Ours land within three
-# pixels of theirs at the arcade's own scale.
+# The seven the arcade has, read off its art. Five were placed by
+# matching each one back against it, and the three in the upper
+# field, a chevron round each striped block and a smaller one over
+# the pit between them, land within three pixels of theirs at the
+# arcade's own scale.
 #
-# The seven the arcade has, read off its art and placed by matching
-# each one back against it. Every free end and every bend carries a
-# foot, which is the post the fence stands on; a bend post is a run
-# of its own, sharing the bend anchor.
+# THE TWO AT ROWS 33 TO 37 WERE PLACED BY HAND in the editor window,
+# because the match had put them wrong. They sit where they look
+# right against the art rather than where a measurement said, so the
+# three pixel figure above is not a claim about them.
+#
+# Every free end and every bend carries a foot, which is the post
+# the fence stands on; a bend post is a run of its own, sharing the
+# bend anchor.
 #
 # NOT EVERY RED SHAPE ON THE MAP IS A RAIL. The art also carries red
 # direction arrows on the pyramid field and the middle platform, and
