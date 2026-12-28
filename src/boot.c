@@ -4,10 +4,39 @@
  */
 #include "boot.h"
 
+#include "biosabi.h"  /* bios_perform, for the two cartridge-only retires */
+#include "membus.h"
 #include "memmap.h"
+#include "pace.h"     /* sis_frame_wait and sis_frame_hold */
+#include "palette.h"  /* sis_lvlpal_load and sis_palette_clear */
 #include "recmap.h"
+#include "romcall.h"  /* $1A8, $1B4 and $1C0, the three BIOS thunks */
+#include "score.h"    /* sis_scores_default */
+#include "setup.h"    /* sis_records_free */
+#include "sndcue.h"   /* sis_sound_request */
+#include "sysctl.h"   /* sis_irq_unmask and sis_watchdog_pet */
+#include "text.h"     /* sis_text_init */
 
 struct bios_vmode sis_boot_vmode;
+
+/* THE BANNER WITNESS, exported for the same reason sis_credit_blits is:
+ * on the cartridge $2A24 does both halves itself and the record goes
+ * unread, so without it a host vector has no way to say that a banner
+ * was asked for at all. Both banners go through this one record, which
+ * is right because the ROM never raises both: the fault block returns
+ * to the entry before the sound check begins. */
+struct bios_blit sis_boot_blits;
+
+/* The six tables $2A24 registers into, named from the map exactly as
+ * src/credits.c names them. Read only by bios_register's host arm. */
+static const struct bios_reg sis_boot_reg = {
+    SIS_BLITSLOT_ADDR,
+    SIS_BLITFLAG_ADDR,
+    SIS_BLITDEST_ADDR,
+    SIS_BLITATTR_ADDR,
+    SIS_BLITZERO_ADDR,
+    SIS_BLITLIVE_ADDR
+};
 
 /* THE SLICE IS THE MOTHERBOARD'S, at a fixed address, so it is a map
  * cell rather than something a caller hands down. On the cartridge
@@ -87,4 +116,237 @@ void sis_boot_poll(void)
     }
 
     sis_ram_3b4[0] = (uint8_t)(sis_ram_3b4[0] + 1u);
+}
+
+/* $1464A, tagged for tools/audit.py (FUN_0001464a).
+ *
+ * THE COLD-BOOT INIT AND THE TWO POWER-ON BANNERS. boot.h has the shape
+ * and what each banner is for; what follows is what the instructions
+ * settle that a reading of the decompiler alone does not.
+ *
+ * GHIDRA HIDES THE SECOND BASE. $146C4 is `movea.l #$4009A4,A0` and
+ * $146CA is `clr.b (0x18,A0,D0*1)` with D0 at index * $7C, so the pass
+ * walks sis_marbrec on its own stride and clears each record's status.
+ * The decompiler folds the base and the offset into one DAT_004009BC
+ * and leaves the stride as a bare multiply, which reads like arithmetic
+ * on an address rather than the second record array it is.
+ *
+ * ONE LOOP, TWO ARRAYS, and the ROM interleaves them: A1 walks the
+ * slots at $E2 and advances BEFORE the marble clear, so slot i and
+ * marble i are touched in the same turn. That is why this is one loop
+ * and not two, and the record types are what make it legible.
+ *
+ * THE THREE INITIALS GO HIGH TO LOW AND THERE ARE THREE, not four.
+ * src/attractseq.c writes the same three bytes the same way and left
+ * them unnamed for the reason its comment gives: nothing in this tree
+ * reads them at a fixed address. Both writers are doing the same thing,
+ * which is seeding a blank "AAA" into each slot's entry.
+ *
+ * THE STOP BYTES ARE $FF AND THEY ARE THREE DIFFERENT FIELDS. A slot
+ * takes $FF in timer.sixths, which stops its clock, and in both pulse
+ * cursors, which turns the color pulse off; sis_countdown takes $FF in
+ * its own sixths at $146DC. players.h records that the three $FF stores
+ * had nothing in common but the value, and this is the fourth.
+ *
+ * THE SOUND STATE AND ITS TIMER COME FROM ONE VALUE. $14744 clears a
+ * byte into sis_snd_state, $1474A sign-extends it and $1474C stores the
+ * word into sis_snd_timer, which build/memmap.h's note on the first
+ * cell already says. Both are zero either way, so the two stores below
+ * are the same answer written as two; the composition is recorded
+ * because it is what the cells are paired by.
+ *
+ * THE FIRST DRAIN'S GATE IS A BYTE SIGN-EXTENDED TO A LONG AND THEN
+ * MASKED TO 3. Only the low two bits survive, so the extension cannot
+ * be seen and `edges & 3` is exact rather than approximate. Those two
+ * bits are the two start buttons, which is the "or until a start button
+ * is pressed" half of the fault banner.
+ *
+ * THE HIGH-SCORE RECORD IS EIGHT BYTES AND ONLY FOUR ARE CLEARED.
+ * $148D2 takes the frame's own -8(A6) and $148D6 clears the score long
+ * at +0; $428E then folds the three initials at +4, +5 and +6, which
+ * this routine never wrote. So Atari hands the insert three bytes of
+ * its own stack frame, and the packed word it stores depends on what
+ * the frame last held. Reproduced, because the write it causes is real;
+ * it cannot be reproduced exactly, because our frame is not Atari's. */
+void sis_boot_init(void)
+{
+    uint8_t i;
+    int32_t credits;
+    int32_t option;
+    uint32_t blank;
+    uint8_t rec[8];
+
+    sis_yscroll = 0;
+    sis_yscroll_live = 0;
+    at_put16(SIS_VREG_XSCROLL_ADDR, 0);
+    at_put16(SIS_VREG_YSCROLL_ADDR, 0);
+    sis_watchdog_pet();
+
+    i = 0;
+    do {
+        sis_slots[i].status = 0;
+        sis_slots[i].timer.sixths = -1;
+        sis_slots[i].pulse_fast = 0xFFu;
+        sis_slots[i].pulse_slow = 0xFFu;
+        sis_slots[i].res_C0[2] = 0x41u;
+        sis_slots[i].res_C0[1] = 0x41u;
+        sis_slots[i].res_C0[0] = 0x41u;
+        sis_marbrec[i].status = 0;
+        i++;
+    } while (i != 2u);
+
+    sis_watchdog_pet();
+
+    sis_countdown.sixths = -1;
+    sis_ram_006[2] = 0;
+    sis_ram_006[0] = 0;
+    sis_ram_006[4] = 0;
+    sis_nslots = 1u;
+    sis_score_request[0] = 0;
+    sis_inputdbnc.prev = 0xFFu;
+    sis_inputdbnc.state = 0xFFu;
+    sis_inputdbnc.edges = 0;
+    sis_ram_45c = 0;
+    sis_attract_count[0] = 0;
+    sis_palcyc_phase = 0;
+    sis_palcyc_pre = -1;
+    sis_ram_3b4[0] = 0;
+    sis_ram_3b2[0] = 0;
+    sis_snd_state = 0;
+    sis_snd_timer = 0;
+    sis_attract_jingle[0] = 0;
+    /* $14758 points the cursor at the first queued byte, which is
+     * src/palette.c's SIS_DISPQ_FLOOR: the queue starts empty. */
+    at_put32(SIS_DISPQ_ADDR, SIS_DISPQ_ADDR + 4u);
+
+    sis_irq_unmask();
+    sis_heartbeat[0]++;
+    sis_records_free();
+
+    /* $14774. A negative code is the ordinary boot and skips all of
+     * this; see boot.h for the three readings. */
+    if (sis_faultcode >= 0) {
+        sis_master = 0;
+        sis_lvlpal_load(0);
+
+        /* $14794: only a code of exactly zero puts the banner up. */
+        if (sis_faultcode == 0) {
+            sis_text_init();
+            (void)bios_register(&sis_boot_reg, &sis_boot_blits,
+                                SIS_FAULTDESC_ADDR, 0x3400u, 0x28u);
+        }
+
+        sis_inputdbnc.edges = 0;
+        sis_countdown.secs = 0x1E;
+        sis_countdown.tenths = 0;
+        sis_countdown.sixths = 0;
+
+        while ((sis_inputdbnc.edges & 3u) == 0u
+               && sis_countdown.secs != -1) {
+            sis_frame_wait();
+        }
+
+        /* $147EA GATES THE RETIRE AND NOTHING ELSE, which is the one
+         * place in this routine where the obvious reading is wrong and
+         * diff_1464a's positive-code vector is what says so. The `bne`
+         * jumps to $147FA, the palette clear, so that call is made on
+         * every path through the block and only the deregistration
+         * below is skipped. A port that gated both passes every other
+         * vector here. */
+#ifdef __m68k__
+        /* $147EC, the matching retire, and cartridge-only for the
+         * reason src/gamestate.c's three $2678 calls are: bios_dereg
+         * needs the nested bios_erase, whose $72A0 is motherboard BIOS
+         * ROM with no cell to name it. The descriptor is pinned on both
+         * images by diff_1464a, which breaks at $2678 and reads the
+         * pushed long. The GUARD is inside the ifdef because there is
+         * nothing for it to guard on a host. */
+        if (sis_faultcode == 0) {
+            uint32_t args[1];
+
+            args[0] = SIS_FAULTDESC_ADDR;
+            bios_perform(BIOS_THUNK_2678, 1u, args);
+        }
+#endif
+
+        sis_palette_clear();
+    }
+
+    sis_text_init();
+    sis_frame_hold(0x3C);
+
+    /* $14810. A sound board that answered has already cleared this. */
+    if (sis_snd_disable != 0u) {
+        sis_lvlpal_load(0);
+        (void)bios_register(&sis_boot_reg, &sis_boot_blits,
+                            SIS_SNDFAILDESC_ADDR, 0x3400u, 0x28u);
+
+        while (sis_snd_disable != 0u) {
+            sis_frame_wait();
+            if (sis_snd_disable != 0u) {
+                sis_snd_disable = (uint16_t)(sis_snd_disable - 1u);
+                /* $1484A: the loop's own countdown reaching zero arms
+                 * the cell at 300 again rather than ending anything. */
+                if (sis_snd_disable == 0u) {
+                    sis_boot_screen();
+                }
+            }
+        }
+
+#ifdef __m68k__
+        {
+            uint32_t args[1];
+
+            args[0] = SIS_SNDFAILDESC_ADDR;
+            bios_perform(BIOS_THUNK_2678, 1u, args);
+        }
+#endif
+        sis_palette_clear();
+    }
+
+    /* $14866. THE MASK IS TO A BYTE FIRST, so a wide answer loses its
+     * high half before $14876's compare ever sees it; and that compare
+     * is signed against a word the mask has just made non-negative, so
+     * the sign cannot show either. Spelled as the ROM spells it. */
+    credits = sis_rom_1a8(0x0B);
+    sis_coinmode = (int16_t)(credits & 0xFF);
+    if (sis_coinmode < 0x00E0) {
+        sis_coinmode = (int16_t)(sis_coinmode & 3);
+    } else {
+        sis_snd_timer = -1;
+        sis_coinmode = -1;
+    }
+
+    sis_heartbeat[0]++;
+
+    option = sis_rom_1a8(0x0C);
+    at_put16(SIS_RAM_3DC_ADDR, (uint16_t)option);
+    /* $148A4 reads the cell back, sign-extends the word and tests bit
+     * 15 of the long, which is bit 15 of the word either way. */
+    if ((at_u16(SIS_RAM_3DC_ADDR) & 0x8000u) != 0u) {
+        at_put16(SIS_RAM_3DC_ADDR,
+                 (uint16_t)(at_u16(SIS_RAM_3DC_ADDR) & 0x7FFFu));
+        sis_rom_1c0(0x0C, (int32_t)at_s16(SIS_RAM_3DC_ADDR));
+        rec[0] = 0;
+        rec[1] = 0;
+        rec[2] = 0;
+        rec[3] = 0;
+        sis_rom_1b4(0, SIS_OFF(rec));
+    }
+
+    /* $148E6, and the two checks are EXCLUSIVE: $14900 branches past
+     * the second pair, so only an occupied rank 0 is ever followed by a
+     * look at rank 4. */
+    blank = bios_hiscore(SIS_BIOS_HICTL_ADDR, SIS_BIOS_HIREC_ADDR, 0);
+    if (at_u32(blank) == 0u) {
+        sis_scores_default(0);
+    } else {
+        blank = bios_hiscore(SIS_BIOS_HICTL_ADDR, SIS_BIOS_HIREC_ADDR, 4);
+        if (at_u32(blank) == 0u) {
+            sis_scores_default(4);
+        }
+    }
+
+    sis_heartbeat[0]++;
+    (void)sis_sound_request(0x61);
 }

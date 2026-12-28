@@ -29,6 +29,12 @@
  * does for the blit service. */
 extern struct bios_vmode sis_boot_vmode;
 
+/* The staged $2A24 record for $1464A's two banners, exported for the
+ * reason src/credits.h gives for sis_credit_blits: on the cartridge the
+ * BIOS registers the descriptor itself and this goes unread, so it is
+ * the only thing a host vector can assert a banner by. */
+extern struct bios_blit sis_boot_blits;
+
 /* $100E0: hand the page word to the BIOS video service, then bump
  * the pass count, clear the flag byte and arm sis_snd_disable at
  * 300.
@@ -54,5 +60,42 @@ void sis_boot_screen(void);
  * an armed timer as swallowing the event is wrong, and
  * diff_boot_entry.rhai has the vector that separates them. */
 void sis_boot_poll(void);
+
+/* $1464A: the one-shot cold-boot init, and the board's two power-on
+ * banners. Single caller, $117B2, which runs it once before attract.
+ *
+ * Four parts: a long run of cell writes and a two-record pass over the
+ * player slots and the marble records; the interrupt unmask; then the
+ * two banners; then the operator counters and the high-score check.
+ *
+ * BOTH BANNERS ARE HEALTH CHECKS, which is what the two descriptors say
+ * and what makes the rest of the routine read straight.
+ *
+ * sis_faultcode decides the first one. $100A8, the ordinary entry,
+ * stores -1 and the whole block is skipped; $100D8, the fault gate,
+ * stores the exception number D0 carried, and a code of exactly zero
+ * puts "SOFTWARE EXCEPTION ERROR" up for 30 ticks or until a start
+ * button is pressed. A positive code still clears sis_master and loads
+ * the level palette but shows nothing.
+ *
+ * sis_snd_disable decides the second. $100E0 arms it at 300 and the
+ * only thing that clears it is the 255 event the BIOS video service
+ * posts, which $10146 pops; so a board whose 6502 came up has it at
+ * zero by the time the 60-frame hold is done, and one whose 6502 did
+ * not gets "6502 NOT RESPONDING!".
+ *
+ * AND THAT SECOND LOOP CANNOT END ITSELF. It waits a frame, decrements
+ * the cell, and when its OWN decrement reaches zero calls $100E0, which
+ * arms the cell at 300 again. The exit at $14842 is taken only when the
+ * cell is ALREADY zero after a wait, so what ends it is the sound board
+ * answering. On a dead one the banner just stays up, which is the whole
+ * intent. A HOST CALLER MUST THEREFORE CLEAR sis_snd_disable FROM ITS
+ * FRAME-WAIT STUB, or stage it at zero to skip the block.
+ *
+ * THE TWO HIGH-SCORE CHECKS ARE EXCLUSIVE, not sequential. $14900 is a
+ * BRA past the second pair, so a blank record at rank 0 runs
+ * sis_scores_default(0) and goes straight to the sound cue; only an
+ * OCCUPIED rank 0 leads to the rank-4 check at all. */
+void sis_boot_init(void);
 
 #endif /* SISYPHUS_BOOT_H */

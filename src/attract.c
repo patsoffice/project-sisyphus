@@ -189,7 +189,7 @@ void sis_main_boot(void)
     sis_heartbeat[2] = 0;
     sis_heartbeat[0] = 0;
 
-    sis_rom_1464a();
+    sis_boot_init();
 
     sis_master = 1;
     sis_ram_3e4 = 0;

@@ -401,6 +401,28 @@ for r in ROUTINES {
               "no paired call returns and there is nothing to cost");
         continue;
     }
+    // A ROUTINE THAT SPENDS FRAMES CANNOT BE COSTED IN CYCLES, which is
+    // a third reason and not a variant of either above: $1464A returns,
+    // and it is reached, but it holds for 60 frames at $1480A and waits
+    // for more in both of its banner blocks, so its call is about 1.8
+    // million cycles of which nearly all is the pacing. A ceiling wide
+    // enough to admit it would measure the VBLANK period, and a ratio
+    // off that measurement would read as a result.
+    //
+    // THE COST THAT MATTERS IS ALREADY WRITTEN DOWN, in $100E0's row
+    // below: ours is 3.69x there and the reason is bios_perform, which
+    // belongs to every BIOS call site rather than to any one routine.
+    // $1464A makes six such calls, once, at power-up.
+    //
+    // NAME THE EDIT THAT MAKES THIS FAIL: take `framepaced` off the row
+    // and check-cycles spends its 400,000 cycles and reports "a call
+    // did not return", which is how this was found.
+    if r.framepaced == true {
+        print("  $" + r.name + " frame-paced: its call spends frames " +
+              "waiting on the display, so a cycle count of it would be " +
+              "a measurement of the frame period");
+        continue;
+    }
     // The shim, unless the row names a symbol to watch instead: once a
     // routine's caller is substituted too, its shim is no longer the
     // entry anyone reaches and the port symbol is. ab_sub.rhai carries

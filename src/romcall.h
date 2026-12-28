@@ -163,6 +163,33 @@ static inline void sis_rom_1b4(int32_t rank, uint32_t rec)
     SIS_ROM_FN(0x1B4u, void (*)(int32_t, uint32_t))(rank, rec);
 }
 
+/* $1A8, the BIOS operator counter read, and $1C0, the write back. Both
+ * belong to $1464A, the one routine in the cartridge that reads the
+ * audit block at all: it takes counter $B, the credit setting, and
+ * counter $C, the option word, and writes counter $C back once, with
+ * bit 15 stripped. $1A8 lands at $40D8 and $1C0 at $4420.
+ *
+ * THERE IS A bios_counter IN src/bios.h AND THIS DOES NOT USE IT, which
+ * is a map problem and not a preference. That model reads the counter
+ * descriptor table at $795A, motherboard BIOS ROM DATA, and the map has
+ * no kind for an address below $10000 that is neither a routine nor a
+ * trampoline slot: src/gamestate.c hit the same wall at $72A0 and left
+ * its $2678 calls cartridge-only for it. Handing the model a field that
+ * nothing on the board would read is the shape AGENTS.md bars, so the
+ * thunk is called the way the ROM calls it and the model stays where it
+ * is until that kind exists. What the two answers decide is pinned on
+ * BOTH images by diff_1464a's counter vectors, and stubbing these two
+ * is how a host vector drives the same branches. */
+static inline int32_t sis_rom_1a8(int32_t n)
+{
+    return SIS_ROM_FN(0x1A8u, int32_t (*)(int32_t))(n);
+}
+
+static inline void sis_rom_1c0(int32_t n, int32_t value)
+{
+    SIS_ROM_FN(0x1C0u, void (*)(int32_t, int32_t))(n, value);
+}
+
 /* $16F6C and $1A41E, the two $1A236 runs after taking the screen down.
  * Both take nothing and answer nothing.
  *
@@ -338,19 +365,11 @@ static inline void sis_rom_1605c(int32_t rec)
     SIS_ROM_FN(0x1605Cu, void (*)(int32_t))(rec);
 }
 
-/* $117B2'S THREE REMAINING CALLEES. $1464A is the cold boot, 2158
- * bytes and sixteen new entries of its own; $11452 arms the state
- * machine; $1101E is the machine itself, the largest routine on this
- * boundary. All three are called once a pass or once at boot and none
- * takes an argument.
- *
- * THE OTHER FIVE ARE OURS ALREADY, which is what made the loop worth
- * taking: $100E0, $13A98, $158AC, $26F3E and $28DEA are all ports, so
- * the body reaches them as ordinary C calls. */
-static inline void sis_rom_1464a(void)
-{
-    SIS_ROM_FN(0x1464Au, void (*)(void))();
-}
+/* $117B2 HAS NO SHIM LEFT HERE, and this is where its three stragglers
+ * were. $11452 is sis_game_start, $1101E is sis_game_step and $1464A is
+ * sis_boot_init, so every one of the main loop's eight callees is now
+ * reached as an ordinary C call. The other five went first: $100E0,
+ * $13A98, $158AC, $26F3E and $28DEA. */
 
 
 static inline void sis_rom_2ffb8(int32_t bank)
@@ -486,6 +505,8 @@ int32_t sis_rom_23c(int32_t sound);
 void sis_rom_14e(void);
 void sis_rom_21e(int32_t index, int32_t value);
 void sis_rom_1b4(int32_t rank, uint32_t rec);
+int32_t sis_rom_1a8(int32_t n);
+void sis_rom_1c0(int32_t n, int32_t value);
 void sis_rom_16f6c(void);
 void sis_rom_13ee6(void);
 void sis_rom_1725a(struct sis_acid_rec *rec);
@@ -505,7 +526,6 @@ void sis_rom_16a20(void);
 int32_t sis_rom_11b18(struct sis_player_rec *rec);
 void sis_rom_12186(void);
 void sis_rom_18a88(void);
-void sis_rom_1464a(void);
 void sis_rom_2ffb8(int32_t bank);
 void sis_rom_12886(int32_t rec);
 void sis_rom_29cce(int32_t rec);

@@ -146,7 +146,7 @@ static void reset(void)
 static int16_t boot_saw_master;
 static uint16_t boot_saw_level;
 
-void sis_rom_1464a(void)
+void sis_boot_init(void)
 {
     logged(L_BOOT);
     boot_saw_master = sis_master;

@@ -528,6 +528,13 @@ fn routines(AT, LEN) {
     #{
         "name": "11AD8",
         "control": 0x11AD8,
+        // WATCHED FOR check-cycles, which is the only gate that still
+        // reads this row: $1464A is the caller the warmup below catches,
+        // it is substituted, and our C calls this port by name, so
+        // rom3_11ad8 is entered by nothing and the cycle gate reported
+        // "not reached" rather than a ratio. ab_sub is retired here for
+        // a different reason, spelled out below.
+        "watch": "sis_scores_default",
         "port": "sis_scores_default",
         "nargs": 1,
         "inputs": [],
@@ -601,6 +608,15 @@ fn routines(AT, LEN) {
         // It measures 102,475, nearly all of it inside $14E, which
         // zeroes 3,840 words of alpha RAM before the four stores run.
         // An extra `jsr` and `rts` against that is a rounding error.
+        //
+        // AND THE SHIM IS NOW UNREACHED, which collapsed this row when
+        // $1464A was substituted: warmup 230 catches the call at frame
+        // 245, and that call is the cold boot's, so once sis_boot_init
+        // existed the port was entered by name and rom3_28580 by
+        // nothing. The ratio above was measured before that and stands
+        // as a record of the shim; what this row compares now is the
+        // port's own entry on both legs.
+        "watch": "sis_text_init",
         "port": "sis_text_init",
         "nargs": 0,
         "inputs": [],
@@ -3787,6 +3803,14 @@ fn routines(AT, LEN) {
         "name": "10392",
         "control": 0x10392,
         // IT WOKE UP STALE, naming the port that left with the others.
+        //
+        // AND THEN ITS SHIM WENT UNREACHED, when $1464A was substituted:
+        // warmup 240 catches the call at frame 245 and that is the cold
+        // boot's, so the port is entered by name and rom3_10392 by
+        // nothing. $100E0's row did NOT need the same change, checked
+        // rather than assumed: it has a caller left that still arrives
+        // through its shim.
+        "watch": "sis_records_free",
         "port": "sis_records_free",
         "nargs": 0,
         "inputs": [],
@@ -4329,6 +4353,103 @@ fn routines(AT, LEN) {
                   [AT.sis_planter_gate, 1]],
         // $12DFA's first plant is frame 371 and this is its caller.
         "warmup": 365,
+        "answer": false
+    }
+,
+        #{
+        /* $1464A - THE COLD-BOOT INIT, and the one row in this table
+         * that compares a routine the board enters exactly ONCE.
+         *
+         * IT CAN BE PAIRED BECAUSE IT IS AT THE BOOT, which $100E0's
+         * row below already says in its own words: at frame 245 the two
+         * images have run identical code from reset, so the usual
+         * free-running drift has not started yet. Measured: the entry
+         * is frame 245 cycle 87652 and the return is frame 306.
+         *
+         * ONE CALL, AND THE LOOP STOPS ITSELF. `calls` is 60 for every
+         * row, and the search for a second entry costs one 60-frame
+         * window and then breaks, so a one-shot needs no knob.
+         *
+         * `retframes` IS NOT OPTIONAL HERE. The call spans 61 frames,
+         * which is past the 60-frame default: both legs would record
+         * `returned: false` with an EMPTY window and the row would
+         * compare nothing against nothing. That is exactly how $16EC6
+         * passed with a wrong cell in it, and ab_sub now throws rather
+         * than passing, but only because this knob exists to widen.
+         *
+         * WHAT THE WINDOW LEAVES OUT IS THE INTERRUPT'S. The window is
+         * read AFTER the return, so 61 frames of VBLANK have run over
+         * it: sis_inputdbnc is refolded every frame by $2893C, the
+         * palette cycle steps sis_palcyc_phase and sis_palcyc_pre,
+         * $28A96 ticks sis_countdown and the display drain moves
+         * sis_dispq's cursor. Those four are this routine's writes and
+         * none of them is still this routine's by the time the window
+         * opens, so they are left to diff_1464a, which reads them at
+         * the return itself. What is named below has no other writer
+         * between the entry and the return.
+         *
+         * THE TWO BRANCH CELLS ARE THE INPUTS. On a healthy board
+         * sis_faultcode is $FF and sis_snd_disable is already zero, so
+         * BOTH banner blocks are skipped and this row covers the live
+         * path only. The three paths through the fault block and the
+         * sound-board wait are diff_1464a's, which stages all four.
+         *
+         * AND A CLEAR AT COLD BOOT IS NOT A WRITE THIS ROW CAN SEE.
+         * The BIOS self test leaves work RAM zeroed, so every `clr`
+         * in the prologue stores zero over zero: deleting the marble
+         * status clear outright passes this row, measured, because
+         * both legs read the same 0 either way. That is a non-
+         * difference and not coverage, and it is why the named cells
+         * below lean on the ones seeded to a VALUE - $FF in the two
+         * pulse cursors, 1 in sis_nslots, the counter answers at the
+         * end. diff_1464a stages $5A across both record arrays before
+         * it enters, which is what actually checks the clears; the
+         * same deletion fails its "clears marble 0 status" vector. */
+        "name": "1464A",
+        /* WATCHED, NOT ENTERED. $117B2 is sis_main_loop and calls the
+         * port directly, so nothing reaches the entry patch. */
+        "watch": "sis_boot_init",
+        "control": 0x1464A,
+        "nargs": 0,
+        "inputs": [[AT.sis_faultcode, 1], [AT.sis_snd_disable, 2]],
+        "outputs": [],
+        /* The prologue's own cells, both slots and both marble records,
+         * and the two counter answers at the end. */
+        "after": [[AT.sis_yscroll, 2], [AT.sis_yscroll_live, 2],
+                  [AT.sis_ram_006, 6],
+                  [AT.sis_nslots, 2], [AT.sis_score_request, 1],
+                  [AT.sis_ram_45c, 2], [AT.sis_attract_count, 1],
+                  [AT.sis_ram_3b2, 1], [AT.sis_ram_3b4, 1],
+                  [AT.sis_snd_state, 1], [AT.sis_snd_timer, 2],
+                  [AT.sis_attract_jingle, 1],
+                  [AT.sis_slots + 0x18, 1], [AT.sis_slots + 0x6E, 1],
+                  [AT.sis_slots + 0x70, 2], [AT.sis_slots + 0xC0, 3],
+                  [AT.sis_slots + 0xE2 + 0x18, 1],
+                  [AT.sis_slots + 0xE2 + 0x6E, 1],
+                  [AT.sis_slots + 0xE2 + 0x70, 2],
+                  [AT.sis_slots + 0xE2 + 0xC0, 3],
+                  [AT.sis_marbrec + 0x18, 1],
+                  [AT.sis_marbrec + 0x7C + 0x18, 1],
+                  [AT.sis_coinmode, 2], [AT.sis_ram_3dc, 2]],
+        /* The entry is frame 245, measured on the stock image. */
+        "warmup": 240,
+        "retframes": 120,
+        /* NO CYCLE COUNT, AND NO PLANTED ROW EITHER, which are two
+         * separate facts about the same call.
+         *
+         * check-cycles: the call spends 61 frames, nearly all of it in
+         * the pacing, so ab_cycles.rhai's note on this key is where the
+         * reasoning lives. Taking the key off fails the gate.
+         *
+         * check-effects and check-cycles-planted: BARRED, not merely
+         * skipped. src/pace.h says it outright for $28DEA - both plant
+         * their call with interrupts OFF, and sis_frame_wait does not
+         * return until an interrupt has run - so a row here would HANG
+         * the gate rather than fail it. $1464A reaches that wait
+         * through sis_frame_hold on every path, so it inherits the
+         * bar. What covers the writes instead is diff_1464a, which
+         * steps over the pacing by hand. */
+        "framepaced": true,
         "answer": false
     }
 ,

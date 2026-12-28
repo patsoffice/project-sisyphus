@@ -42,6 +42,7 @@
 #define BIOS_THUNK_41C8 0x01AEu /* the high score unpack */
 #define BIOS_THUNK_2678 0x0118u /* the descriptor retire */
 #define BIOS_THUNK_4686 0x01C6u /* the high score rank */
+#define BIOS_THUNK_40D8 0x01A8u /* read one operator audit counter */
 
 #ifdef __m68k__
 

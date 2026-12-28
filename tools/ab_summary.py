@@ -63,6 +63,12 @@ UNREACH_RE = re.compile(rf"^\s*\$({NAME}) unreachable: ")
 # is false, which is why it gets its own pattern here and its own line
 # in the gate.
 UNCALLABLE_RE = re.compile(rf"^\s*\$({NAME}) uncallable: ")
+# A FOURTH, AND IT IS ABOUT THE CALL RATHER THAN THE ROUTINE: $1464A is
+# entered, and it returns, so neither pattern above fits. Its call holds
+# for 60 frames and waits for more, so a cycle count of it would be a
+# measurement of the frame period dressed up as a port's cost. The gate's
+# own answer was to spend its ceiling waiting and then fail.
+FRAMEPACED_RE = re.compile(rf"^\s*\$({NAME}) frame-paced: ")
 
 # A ROW WHOSE ROUTINE IS NOT IN THE IMAGE. Distinct from retired and
 # unreachable, which are statements about the routine; this is a
@@ -199,14 +205,19 @@ def report_cycles(expect, logs):
         for line in logs.get(name, []):
             m = CYC_RE.match(line)
             b = BODY_RE.match(line)
-            # TWO REASONS A ROW CARRIES NO RATIO, matched together
-            # because they are handled identically: both are reported
-            # and both print the line the script wrote. They are
-            # separate PATTERNS because they are separate claims about
-            # the routine, which is the whole point of adding the
-            # second; they are one BRANCH because the handling has
+            # THREE REASONS A ROW CARRIES NO RATIO, matched together
+            # because they are handled identically: each is reported and
+            # each prints the line the script wrote. They are separate
+            # PATTERNS because they are separate claims - nothing enters
+            # it, nothing can call it and come back, or its call spends
+            # frames - which is the whole point of adding the second and
+            # the third; they are one BRANCH because the handling has
             # never differed.
-            u = UNREACH_RE.match(line) or UNCALLABLE_RE.match(line)
+            u = (
+                UNREACH_RE.match(line)
+                or UNCALLABLE_RE.match(line)
+                or FRAMEPACED_RE.match(line)
+            )
             s = NOTSUB_RE.match(line)
             if m and m.group(1).upper() == name:
                 seen.append("$" + name)
@@ -217,8 +228,9 @@ def report_cycles(expect, logs):
                     worst_name = "$" + name
             elif u and u.group(1).upper() == name:
                 # Counted as reported so the completeness check passes,
-                # but it contributes no ratio: either nothing enters the
-                # routine, or nothing can CALL it and come back.
+                # but it contributes no ratio: nothing enters the
+                # routine, nothing can CALL it and come back, or its
+                # call is mostly the display waiting.
                 seen.append("$" + name)
                 print(line)
             elif s and s.group(1).upper() == name:

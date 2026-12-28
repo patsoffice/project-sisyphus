@@ -833,6 +833,24 @@ CELLS = [
         "$228E2 after it, which $14826 cites by address in turn.",
     ),
     (
+        "sis_sndfaildesc",
+        0x228E2,
+        12,
+        ROM,
+        'THE "6502 NOT RESPONDING!" BANNER, and the text at $22F18 is '
+        "what names it: twelve bytes on the same descriptor shape as "
+        "sis_bonustext above it, column $A, row $C, pointing at that "
+        "string. $14826 is its only xref and pushes it to the BIOS "
+        "register service with the same $3400 destination and $28 "
+        "attribute the fault banner below uses.\n"
+        "WHAT PUTS IT UP IS A SOUND BOARD THAT NEVER ANSWERED. $100E0 "
+        "arms sis_snd_disable at 300 and the 255 event the video "
+        "service posts is the only thing that clears it, so $14810 "
+        "finding the cell still set 60 frames into the boot means the "
+        "6502 is dead. The loop that follows cannot end itself, which "
+        "is the banner sitting there until the board comes up.",
+    ),
+    (
         "sis_marbpath_26e",
         0x2276E,
         2,
@@ -1765,6 +1783,25 @@ CELLS = [
         "$400006, $400008 - the byte $1101E's state 4 saves - and "
         "$40000A, at 0, 2 and 4. Migrated across both owners, "
         "sis_1101e and sis_1464a.",
+    ),
+    (
+        "sis_faultcode",
+        0x40000E,
+        1,
+        RAM,
+        "WHY THE CARTRIDGE CAME UP, as a signed byte. Two writers and "
+        "they are the two ways in: $100A8 is the ordinary entry and "
+        "stores -1, $100D8 is the fault gate and stores whatever D0 "
+        "held, and both fall into the same seed-and-jump at $100B0. The "
+        "motherboard self test at $FA0 writes it too, which is where "
+        "the exception numbers come from.\n"
+        "ONE READER IN THE CARTRIDGE AND IT BRANCHES THREE WAYS. "
+        "$14774's blt skips the whole banner block on a negative code, "
+        "$14794's bne skips the registration of sis_faultdesc on a "
+        "non-zero one, and $147EA skips the matching retire, so a "
+        "positive code still clears sis_master and loads the level "
+        "palette while putting no message up. A BYTE, from the three "
+        "tst.b that read it; the branches are signed.",
     ),
     # $10456'S CELLS. The slot reset takes no arguments and every
     # address in it is an instruction literal, so naming them is what
@@ -2967,6 +3004,24 @@ CELLS = [
         "port to call bios_register. The cartridge does not touch them "
         "itself: the BIOS writes all six and bios_register models that "
         "write for the host.",
+    ),
+    (
+        "sis_faultdesc",
+        0x22A1A,
+        12,
+        ROM,
+        'THE "SOFTWARE EXCEPTION ERROR" BANNER at $22F2E, twelve bytes '
+        "on the descriptor shape sis_creditdesc below documents: column "
+        "7, row $C, the string pointer, and a null chain. $147A4 is its "
+        "only xref and $147EC retires it again.\n"
+        "IT IS THE OTHER HALF OF sis_faultcode. $100D8 records the "
+        "exception number D0 carries and rejoins the cartridge entry, "
+        "and $14774 branches three ways on what it left: a negative "
+        "code is the ordinary boot and skips the block, a code of "
+        "exactly zero puts this descriptor up for 30 ticks or until a "
+        "start button is pressed, and a positive code clears the master "
+        "word without a banner. So the one value that shows a message "
+        "is 0, which is what $100D8 stores when D0 was zero.",
     ),
     (
         "sis_creditdesc",
@@ -4794,6 +4849,10 @@ CELL_VARS = {
     # Both words are compared with signed branches; see their cells.
     "sis_attract_page": ("i16",),
     "sis_coinmode": ("i16",),
+    # Signed, from the blt at $14774 that is the cartridge's only read of
+    # it: a port spelling this unsigned puts the ordinary -1 boot on the
+    # banner path.
+    "sis_faultcode": ("i8",),
     # THE SWITCH FOLD'S THREE BYTES, promoted for $2893C, which is the
     # only routine that reads or writes any of them. A record and not
     # three cells because the row below already settled that the three

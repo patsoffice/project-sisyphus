@@ -759,6 +759,14 @@ void rom3_253ec(struct sis_player_rec *rec)
     sis_player_step(rec);
 }
 
+/* $1464A, the cold-boot init: no arguments, no answer. */
+void rom3_1464a(void);
+
+__attribute__((section(".rom3_shim"))) void rom3_1464a(void)
+{
+    sis_boot_init();
+}
+
 /* $1706C, the slope push: one record, no answer. */
 void rom3_1706c(struct sis_player_rec *rec);
 

@@ -20,9 +20,13 @@
 // $11804, eighty-two bytes past the entry, where substitute.py's
 // six-byte JMP does not reach: entering there would run the
 // ROM's own body in the patched image and compare Atari with
-// Atari. The same goes for five of the eight callees, which are
-// ports, so their ROM entries are never reached either - only
-// $1464A, $11452 and $1101E are still addresses.
+// Atari.
+//
+// SO IS EVERY CALLEE NOW, and $1464A was the last address here.
+// All eight are ports, this loop is their only caller, and our C
+// calls each one directly, so not one of the ROM entries is ever
+// reached in the patched image: a break at an address waits for a
+// call that does not come and the watchdog resets the board.
 //
 // THE REGISTER STAGING IS GONE WITH IT. Atari's body reaches
 // three cells through A2, A3 and A4, which the prologue loads;
@@ -70,8 +74,13 @@ let SYM_WAIT = m.address(0, "sis_frame_wait");
 // so a break at the ROM entry waits for a call that never comes and
 // the watchdog resets the board instead.
 let SYM_SETUP = m.address(0, "sis_attract_step");
+// AND $1464A LAST, for the same reason and found the same way: J0 ran
+// the prologue into a break at the ROM entry, the call went to our C
+// instead, and the board reset in frame 61 with an address error out of
+// the watchdog's handler.
+let SYM_INIT = m.address(0, "sis_boot_init");
 for sym in [SYM_BOOT, SYM_FRAME, SYM_SCREEN, SYM_CUE, SYM_RAND,
-            SYM_BUILD, SYM_WAIT] {
+            SYM_BUILD, SYM_WAIT, SYM_SETUP, SYM_INIT] {
     if sym == () {
         throw "117b2: a symbol this script breaks on did not resolve, " +
             "so its vectors would stop at addresses nothing executes";
@@ -161,7 +170,7 @@ h::poke32(m, 0x401280, 0x400160);
 m.set_reg(0, "sr", 0x2700);
 m.set_reg(0, "a7", 0x401280);
 m.set_reg(0, "pc", SYM_BOOT);
-m.run_until(0, 0x1464A, 20000);
+m.run_until(0, SYM_INIT, 20000);
 h::check_clean(m, "j0");
 want(h::rd16(m, 0x4003F4) / 0x100, 0, "j0 the prologue clears $4003F4");
 want(h::rd16(m, 0x4003F2) / 0x100, 0, "j0 and $4003F2");
