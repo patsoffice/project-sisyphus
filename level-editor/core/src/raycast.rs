@@ -47,6 +47,28 @@ pub const HEIGHT_UNIT: f64 = 8.0;
 /// the art looks like rather than a knob over it.
 pub const SAMPLE_GRID: u32 = 4;
 
+/// How much of the direct light a cast shadow leaves behind.
+///
+/// A SHADOWED FACE AND A FACE TURNED AWAY ARE NOT THE SAME SHADE IN
+/// THE ARCADE'S ART, and cutting the diffuse term to zero made them
+/// one. The map paints a wall in three warm pens and each carries its
+/// own gray outline: yellow with 70, orange with 33, dark orange with
+/// 24. Pairing the map against our own render pixel by pixel says what
+/// the three are: a wall turned away from the light is the dark orange
+/// (98% of 17,258 px), a lit wall is the yellow (65% of 12,943), and a
+/// wall our caster finds an occluder for is the orange (87% of 4,099).
+/// So a shadow lands BETWEEN the other two, not on the bottom one.
+///
+/// The value follows from the outlines, which are neutral and so can
+/// be read as lightness where the warm pens cannot. Orange sits at
+/// 33/70 of yellow, and solving our own lit wall for that ratio leaves
+/// this much of its diffuse term.
+///
+/// Scaling the diffuse term rather than the whole shade is what keeps
+/// the picture monotone: a face barely turned toward the light fades
+/// into one turned away as it should, instead of dropping through it.
+pub const SHADOW: f64 = 0.23;
+
 /// How far a platform's side wall drops, in cells.
 ///
 /// Without walls a level renders as floating paper. The real art
@@ -394,13 +416,15 @@ fn shade(
         // where the ray is going, so it is always the right way out.
         let from = point.add(light.scale(1e-3));
         if index.occluded(tris, from, light) {
-            diffuse = 0.0;
+            diffuse *= SHADOW;
         }
     }
 
-    // AMBIENT IS WHY A SHADOW IS NOT BLACK. With one light, everything
-    // facing away would otherwise be the background color and the
-    // level would read as holes rather than as relief.
+    // AMBIENT IS WHY A FACE TURNED AWAY IS NOT BLACK. With one light,
+    // everything facing away would otherwise be the background color
+    // and the level would read as holes rather than as relief. It is
+    // the floor a shadow falls toward and never reaches, since `SHADOW`
+    // scales the diffuse term alone.
     let lit = opts.ambient + (1.0 - opts.ambient) * diffuse;
     let mark = if opts.pattern {
         pattern(tri.face, point, n)

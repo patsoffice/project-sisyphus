@@ -412,3 +412,57 @@ fn a_face_turned_to_the_light_reaches_white() {
          are"
     );
 }
+
+#[test]
+fn a_shadow_leaves_a_face_brighter_than_one_turned_away() {
+    // THREE LEVELS, NOT TWO. Cutting the diffuse term to zero in a
+    // shadow puts a shadowed face on exactly the ambient floor, which
+    // is where a face turned away from the light already sits, so a
+    // render can only ever draw two wall shades. The arcade draws
+    // three, and a pixel by pixel pairing of the map against our own
+    // render says a shadowed wall is the middle one.
+    //
+    // A plate with a pillar standing on it, so the pillar's shadow
+    // falls on terrain whose own facing is unchanged: the only thing
+    // separating the two readings of a pixel here is the shadow ray.
+    let mut level = Level::new(24);
+    level
+        .fill_cells(Cell { row: 2, col: 2 }, 18, 16, H)
+        .unwrap();
+    level
+        .fill_cells(Cell { row: 8, col: 8 }, 4, 4, H + 120)
+        .unwrap();
+
+    // Flat fills only: the outlined diamonds would otherwise supply
+    // plenty of pixels darker than ambient that have nothing to do
+    // with a shadow.
+    let mut opts = small();
+    opts.pattern = false;
+    let shadowed = raycast::render(&level, &opts);
+    opts.shadows = false;
+    let plain = raycast::render(&level, &opts);
+
+    // Ground is white based, so a neutral pixel's value IS its share
+    // of full light. A wall is warm and would not read that way.
+    let floor = (small().ambient * 255.0).round() as u32;
+    let (mut count, mut darkest) = (0usize, u32::MAX);
+    for (a, b) in shadowed.pixels.chunks(3).zip(plain.pixels.chunks(3)) {
+        if a == b || a[0] != a[1] || a[1] != a[2] {
+            continue;
+        }
+        count += 1;
+        darkest = darkest.min(u32::from(a[0]));
+    }
+
+    assert!(
+        count > 200,
+        "the pillar casts no shadow worth measuring: {count} pixels of \
+         ground changed when shadows were switched on"
+    );
+    assert!(
+        darkest > floor,
+        "a shadowed face renders at {darkest}, at or under the {floor} \
+         a face turned away from the light gets, so the two cannot be \
+         told apart"
+    );
+}
