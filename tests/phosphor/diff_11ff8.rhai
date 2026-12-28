@@ -48,10 +48,22 @@ const TEXTDESC = 0x40041C;  // sis_textdesc, text pointer at +2
 const PRINTDESC = 0x400410; // sis_printdesc, col +0, row +1, text +2
 const DEFS = 0x1EEA0;      // sis_defscores, ten unpacked entries
 
-// The script's own block, inside sis_work_free and above our BSS.
-const BLOCK = 0x401D00;
-const TEXTBUF = 0x401D80;
-const PRINTBUF = 0x401DC0;
+// The script's own block, in the 0x100 at the TOP of sis_work_free
+// that tools/memmap.py reserves for board scripts and that
+// build/memmap_free.ld bounds .bss below.
+//
+// IT USED TO SAY "above our BSS" AND THAT EXPIRED. The block sat at
+// $401D00, which was above the witness .bss of the day and no higher
+// guarantee than that. Porting $286EE put a 14-byte blit witness at
+// $401D06, inside this block, and what broke was not that port but
+// vector b of this script: it drew "CF7" where it wanted "C R",
+// because a routine's static had landed on the staged entry. Nothing
+// in the build could have warned. The reservation exists so that the
+// next routine to grow .bss this far fails the LINK with a name
+// instead of moving a variable under a fixture.
+const BLOCK = 0x401E00;
+const TEXTBUF = 0x401E80;
+const PRINTBUF = 0x401EC0;
 
 let vectors = 0;
 

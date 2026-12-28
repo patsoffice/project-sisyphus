@@ -33,6 +33,20 @@
  * ROM's exactly - 1024 down to 1 - including the final odd step that
  * only an absent key could reach.
  *
+ * AN ABSENT KEY NEVER RETURNS, AND THAT IS THE ROM'S BEHAVIOR TOO,
+ * so do not "fix" it. $1AC14 halves the step and $1AC16 branches
+ * back unconditionally; the only exit in the whole routine is the
+ * `beq` at $1ABF6. Once the step reaches zero the cursor is pinned
+ * at whichever bound it was clamped to and the compare repeats
+ * forever. Atari's callers only ever ask for a class that the
+ * level's own table holds, so the case does not arise on a real
+ * cartridge - but a FIXTURE can ask for one it did not stage, and
+ * diff_1a444 did: it staged two classes of zero and then handed a
+ * row whose code was $FFFF, which hung the board rather than
+ * failing a vector. Bounding the loop here would make this routine
+ * disagree with $1ABD4 for the one input that reaches the
+ * difference, which is a divergence and not a repair.
+ *
  * THE BOUNDS ARE READ AS ABSOLUTES. The map's note on
  * sis_tsearch_bounds records what the previous attempt cost by
  * threading the pair through a context struct: two pointer loads and

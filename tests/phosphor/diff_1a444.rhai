@@ -133,7 +133,7 @@ fn stage(m, height, runs, count, stream) {
     // $1ABD4's table: a 0 for the all-zero groups. The routine
     // writes the far end itself, from the record's count.
     h::poke16(m, 0x401E00, 0);
-    h::poke16(m, 0x401E02, 0);
+    h::poke16(m, 0x401E02, 0xFFFF);
     h::poke32(m, 0x40065A, 0x401E00);
 
     // The run headers, four words each. Word 1 has to carry a
