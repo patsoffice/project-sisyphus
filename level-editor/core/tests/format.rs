@@ -380,110 +380,115 @@ fn a_reader_with_no_art_refuses_a_level_that_paints() {
     );
 }
 
+/// A level with ground under the cells a rail is anchored to.
+fn railed() -> Level {
+    let mut level = built();
+    // `built` raises two blocks; a rail needs terrain under every
+    // anchor, so this gives it a strip of its own.
+    level
+        .fill_cells(Cell { row: 3, col: 1 }, 10, 10, H)
+        .unwrap();
+    level
+}
+
 #[test]
 fn a_pipe_survives_the_round_trip_with_its_anchors() {
-    let mut before = built();
-    before.add_pipe(
-        Pipe::new(vec![
-            Anchor {
-                cell: Cell { row: 4, col: 6 },
-                height: 16500,
-            },
-            Anchor {
-                cell: Cell { row: 4, col: 9 },
-                height: 16500,
-            },
-            // The same cell at a lower height: the leg a rail drops
-            // to the ground on.
-            Anchor {
-                cell: Cell { row: 4, col: 9 },
-                height: 16384,
-            },
-        ])
-        .unwrap(),
-    );
-    before.add_pipe(
-        Pipe::new(vec![
-            Anchor {
-                cell: Cell { row: 9, col: 2 },
-                height: -400,
-            },
-            Anchor {
-                cell: Cell { row: 11, col: 2 },
-                height: -400,
-            },
-        ])
-        .unwrap(),
-    );
+    let mut before = railed();
+    before
+        .add_pipe(Pipe::new(vec![Anchor::at(4, 2), Anchor::at(4, 5), Anchor::at(8, 5)]).unwrap())
+        .expect("over the terrain this level has");
+    before
+        .add_pipe(Pipe::new(vec![Anchor::at(9, 2), Anchor::at(11, 2)]).unwrap())
+        .expect("over the terrain this level has");
 
     let text = format::write(&before);
     let after = format::parse(&text).expect("parses");
     assert_eq!(after.pipes().len(), 2);
     assert_eq!(after.pipes()[0].anchors(), before.pipes()[0].anchors());
-    // A NEGATIVE HEIGHT TOO. Heights are signed words and the writer
-    // could lose a sign without the first run noticing.
-    assert_eq!(after.pipes()[1].anchors()[0].height, -400);
+    assert_eq!(after.pipes()[1].anchors(), before.pipes()[1].anchors());
     assert_eq!(format::write(&after), text);
+
+    // NO HEIGHT IN THE TEXT. A rail reads its height off the terrain,
+    // so writing one would be a number the next terrain edit makes
+    // wrong, and this is what stops one creeping back in.
+    let run = text
+        .lines()
+        .find(|l| l.starts_with("4,2"))
+        .expect("the first run's line");
+    assert_eq!(run, "4,2 4,5 8,5");
 }
 
 #[test]
-fn an_anchor_the_lattice_does_not_have_is_refused() {
-    // CHECKED WHERE A DECAL'S ORIGIN IS NOT, and the difference is
-    // that an anchor is a point rather than an area: paint off the
-    // course falls on nothing, but a leg drawn to a cell the lattice
-    // never defined has no world position to be drawn to.
-    let mut level = built();
-    level.add_pipe(
-        Pipe::new(vec![
-            Anchor {
-                cell: Cell { row: 4, col: 6 },
-                height: 16500,
-            },
-            Anchor {
-                cell: Cell { row: 900, col: 900 },
-                height: 16500,
-            },
-        ])
-        .unwrap(),
-    );
-    let e = format::parse(&format::write(&level)).unwrap_err();
+fn a_rail_rides_over_the_terrain_it_is_anchored_to() {
+    // THE WHOLE POINT OF DROPPING THE HEIGHT. An anchor names a cell
+    // and the height comes from the field, so raising the ground
+    // raises the rail with it and nothing in the file changes.
+    let mut level = railed();
+    let low = level.rail_height(Cell { row: 4, col: 2 }).expect("ground");
+    level
+        .fill_cells(Cell { row: 4, col: 2 }, 1, 1, H + 300)
+        .unwrap();
+    let high = level.rail_height(Cell { row: 4, col: 2 }).expect("ground");
+    assert_eq!(high - low, 300, "the rail did not follow the ground up");
+
+    // And it rides OVER the ground rather than in it.
     assert!(
-        e.message.contains("row 900"),
-        "the refusal does not name the anchor: {e}"
+        high > H + 300,
+        "the rail sits at {high} on ground of {}",
+        H + 300
     );
+}
+
+#[test]
+fn an_anchor_with_no_ground_under_it_is_refused() {
+    // A RAIL TAKES ITS HEIGHT FROM THE TERRAIN, so over void there is
+    // nothing to take: the leg would be drawn to the bottom of the
+    // world. Letting it through draws a rail plunging off the screen,
+    // which is a render away from being noticed and a file nobody can
+    // read back.
+    let mut level = railed();
+    let e = level
+        // ON THE LATTICE AND STILL VOID, which is the case the lattice
+        // check cannot reach: row 0 is a real cell with no terrain in
+        // it. An anchor off the lattice fails the other check and
+        // would hide this one.
+        .add_pipe(Pipe::new(vec![Anchor::at(4, 2), Anchor::at(0, 0)]).unwrap())
+        .unwrap_err();
+    assert!(e.contains("void"), "unhelpful refusal: {e}");
+
+    let e = level
+        .add_pipe(Pipe::new(vec![Anchor::at(4, 2), Anchor::at(900, 900)]).unwrap())
+        .unwrap_err();
+    assert!(e.contains("lattice"), "unhelpful refusal: {e}");
 }
 
 #[test]
 fn a_malformed_anchor_is_refused_rather_than_half_read() {
-    let head = "sisyphus-level 5\nrows 4\ncolumns 4\npipe\n";
+    let head = format!("sisyphus-level {FORMAT_VERSION}\nrows 4\ncolumns 4\npipe\n");
     let cells = "cells\n0 .\n1 .\n2 .\n3 .\n";
     let bad = |run: &str| {
         format::parse(&format!("{head}{run}\n{cells}"))
             .unwrap_err()
             .message
     };
-    // TWO NUMBERS IS NOT AN ANCHOR. Read as far as it goes and the
-    // height would default, which puts a rail at a height nobody
-    // wrote down.
+    // ONE NUMBER IS NOT AN ANCHOR. Read as far as it goes and the
+    // column would default, putting a rail in a cell nobody named.
     assert!(
-        bad("0,0 1,1").contains("missing a height"),
+        bad("0 1,1").contains("missing a column"),
         "{}",
-        bad("0,0 1,1")
+        bad("0 1,1")
     );
     assert!(
-        bad("0,0,0,0 1,1,1").contains("more than"),
+        bad("0,0,0 1,1").contains("more than a row"),
         "{}",
-        bad("0,0,0,0 1,1,1")
+        bad("0,0,0 1,1")
     );
+    assert!(bad("0,x 1,1").contains("found `x`"), "{}", bad("0,x 1,1"));
+    assert!(bad("0,0").contains("anchors"), "{}", bad("0,0"));
+    // Two anchors on one cell have no leg between them.
     assert!(
-        bad("0,0,x 1,1,1").contains("found `x`"),
+        bad("1,1 1,1 2,2").contains("no direction"),
         "{}",
-        bad("0,0,x 1,1,1")
+        bad("1,1 1,1 2,2")
     );
-    assert!(
-        bad("0,0,99999 1,1,1").contains("fit a word"),
-        "{}",
-        bad("0,0,99999 1,1,1")
-    );
-    assert!(bad("0,0,0").contains("anchors"), "{}", bad("0,0,0"));
 }

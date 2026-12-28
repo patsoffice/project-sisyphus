@@ -44,7 +44,7 @@
 
 use crate::decal::Decal;
 use crate::lattice::{self, Cell, Corner, Lattice};
-use crate::pipe::Pipe;
+use crate::pipe::{self, Pipe};
 
 /// A corner height of zero: the cell is not there.
 pub const VOID: i16 = 0;
@@ -179,13 +179,72 @@ impl Level {
         &self.pipes
     }
 
-    /// Add a rail.
+    /// Take every rail off, and say how many went.
+    ///
+    /// THE COUNT IS THE POINT. Clearing a level that had no rails and
+    /// clearing one that had four look the same from outside, and a
+    /// caller that has just lost four runs should be told so.
+    pub fn clear_pipes(&mut self) -> usize {
+        let gone = self.pipes.len();
+        self.pipes.clear();
+        gone
+    }
+
+    /// How high a rail rides over the cell it is anchored to, or
+    /// `None` where there is no terrain to fasten it to.
+    ///
+    /// THE CELL'S HIGHEST CORNER, not its mean. A cell's four words
+    /// are its own copies of its four corners and they disagree
+    /// wherever the course steps, so there is no one height here to
+    /// read: a cell center is a VERTEX of four surface facets and the
+    /// surface is discontinuous across it. Taking the highest keeps
+    /// the rail clear of the terrain, which is a property a render
+    /// shows; taking the mean would bury it in the step. Over a
+    /// uniform slope every cell's highest corner is the same corner,
+    /// so the bias is constant and the pitch still comes out right.
+    pub fn rail_height(&self, cell: Cell) -> Option<i16> {
+        let heights = self.cell_heights(cell).ok()?;
+        heights
+            .into_iter()
+            .filter(|h| *h != VOID)
+            .max()
+            .map(|h| h.saturating_add(pipe::RISE))
+    }
+
+    /// Add a rail, refusing one that is not over the course.
     ///
     /// ORDER CARRIES NOTHING HERE, unlike a decal's. Two runs meeting
     /// at an anchor make the same solid whichever was added first, so
     /// this is a list only because the file is one.
-    pub fn add_pipe(&mut self, pipe: Pipe) {
+    ///
+    /// CHECKED WHERE A DECAL'S ORIGIN IS NOT, and the difference is
+    /// that an anchor is a POINT and a decal is an AREA. Paint that
+    /// runs off the course falls on nothing and draws nothing, but an
+    /// anchor over void has no terrain to take its height from, and a
+    /// rail drawn from one plunges to the bottom of the world.
+    ///
+    /// NOT RECHECKED AFTERWARDS. Carving the ground out from under a
+    /// rail that is already here leaves it hanging, and this will not
+    /// say so. That is a render away from being obvious, where a rail
+    /// placed over void in the first place is a typo in a file.
+    pub fn add_pipe(&mut self, pipe: Pipe) -> Result<(), String> {
+        for anchor in pipe.anchors() {
+            let cell = anchor.cell;
+            if self.lattice.cell_index(cell).is_none() {
+                return Err(format!(
+                    "anchor (row {}, col {}) is not on a {}x{} lattice",
+                    cell.row, cell.col, self.lattice.rows, self.lattice.columns
+                ));
+            }
+            if self.rail_height(cell).is_none() {
+                return Err(format!(
+                    "anchor (row {}, col {}) is over void, so there is nothing to fasten a rail to",
+                    cell.row, cell.col
+                ));
+            }
+        }
         self.pipes.push(pipe);
+        Ok(())
     }
 
     pub fn lattice(&self) -> Lattice {

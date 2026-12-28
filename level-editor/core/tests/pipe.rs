@@ -24,15 +24,6 @@ fn opts() -> Options {
     }
 }
 
-fn at(row: i32, col: i32) -> Anchor {
-    Anchor {
-        cell: Cell { row, col },
-        // Clear of the plate, so the rail is against the sky rather
-        // than half buried in the surface it stands on.
-        height: H + 60,
-    }
-}
-
 /// Where a rail drew. A rail's ramp is one hue with the green and blue
 /// channels equal, which no terrain ramp is: the top ramp is neutral
 /// and the wall ramp runs orange to yellow, both with blue below
@@ -56,14 +47,19 @@ fn two_runs_sharing_an_anchor_draw_as_one_bend() {
     // Mitering a bend inside a run would pass every other check here
     // and fail this one, because two separate runs have no bend to
     // miter: they would meet in a notch while the single run did not.
-    let (a, b, c) = (at(6, 4), at(6, 9), at(14, 9));
+    let (a, b, c) = (Anchor::at(6, 4), Anchor::at(6, 9), Anchor::at(14, 9));
 
     let mut bent = plate();
-    bent.add_pipe(Pipe::new(vec![a, b, c]).expect("a bent run"));
+    bent.add_pipe(Pipe::new(vec![a, b, c]).expect("a bent run"))
+        .expect("over the plate");
 
     let mut split = plate();
-    split.add_pipe(Pipe::new(vec![a, b]).expect("the first leg"));
-    split.add_pipe(Pipe::new(vec![b, c]).expect("the second leg"));
+    split
+        .add_pipe(Pipe::new(vec![a, b]).expect("the first leg"))
+        .expect("over the plate");
+    split
+        .add_pipe(Pipe::new(vec![b, c]).expect("the second leg"))
+        .expect("over the plate");
 
     let one = raycast::render(&bent, &opts());
     let two = raycast::render(&split, &opts());
@@ -84,7 +80,9 @@ fn a_rails_end_is_round_and_not_cut_off() {
     let mut level = plate();
     // Along a row, which draws horizontally, so a column of the image
     // is a cross section of the rail.
-    level.add_pipe(Pipe::new(vec![at(8, 4), at(8, 11)]).expect("a straight run"));
+    level
+        .add_pipe(Pipe::new(vec![Anchor::at(8, 4), Anchor::at(8, 11)]).expect("a straight run"))
+        .expect("over the plate");
     // DRAWN BIG ON PURPOSE. At the arcade's own cell the rail is four
     // pixels across, and a round end against a flat one is then a
     // difference of one pixel: the check passed on both. Twice the
@@ -120,9 +118,11 @@ fn a_rail_draws_over_the_cells_its_anchors_name() {
     // if the anchor's cell were read as something else: a corner, or
     // the other diagonal, or a cell center half a cell away.
     let mut near = plate();
-    near.add_pipe(Pipe::new(vec![at(6, 4), at(6, 9)]).expect("a run"));
+    near.add_pipe(Pipe::new(vec![Anchor::at(6, 4), Anchor::at(6, 9)]).expect("a run"))
+        .expect("over the plate");
     let mut far = plate();
-    far.add_pipe(Pipe::new(vec![at(14, 4), at(14, 9)]).expect("the same run, further down"));
+    far.add_pipe(Pipe::new(vec![Anchor::at(14, 4), Anchor::at(14, 9)]).expect("the same run"))
+        .expect("over the plate");
 
     let a = rail(&raycast::render(&near, &opts()));
     let b = rail(&raycast::render(&far, &opts()));
@@ -138,8 +138,51 @@ fn a_rail_draws_over_the_cells_its_anchors_name() {
 }
 
 #[test]
+fn a_rail_over_a_slope_takes_the_slope() {
+    // AN ANCHOR IS A PLACE, NOT A HEIGHT, and this is what that buys.
+    // Both ends of a leg ride the same distance over the ground, so a
+    // leg laid up a ramp comes out pitched like the ramp and nobody
+    // writes a height down. A rail at one fixed height would draw
+    // level here, and the gap under its high end would be the only
+    // sign.
+    let step = |level: &mut Level, row: i32, h: i16| {
+        level
+            .fill_cells(Cell { row, col: 2 }, 1, 16, h)
+            .expect("a terrace");
+    };
+    let mut ramp = plate();
+    for (i, row) in (4..12).enumerate() {
+        step(&mut ramp, row, H + 40 * i as i16);
+    }
+
+    let low = ramp.rail_height(Cell { row: 4, col: 5 }).expect("ground");
+    let high = ramp.rail_height(Cell { row: 11, col: 5 }).expect("ground");
+    assert!(
+        high > low,
+        "the ramp did not rise: {low} at its foot and {high} at its head"
+    );
+
+    // The rail's own rise is the same at both ends, so the difference
+    // between them is the GROUND's, which is what matching the slope
+    // means.
+    let ground = |level: &Level, row: i32| {
+        level
+            .cell_heights(Cell { row, col: 5 })
+            .expect("a cell")
+            .into_iter()
+            .max()
+            .expect("a height")
+    };
+    assert_eq!(
+        high - low,
+        ground(&ramp, 11) - ground(&ramp, 4),
+        "the rail's pitch is not the ground's"
+    );
+}
+
+#[test]
 fn a_run_that_cannot_be_drawn_is_refused() {
-    let e = Pipe::new(vec![at(6, 4)]).unwrap_err();
+    let e = Pipe::new(vec![Anchor::at(6, 4)]).unwrap_err();
     assert!(e.contains("anchors"), "unhelpful refusal: {e}");
     let e = Pipe::new(Vec::new()).unwrap_err();
     assert!(e.contains("anchors"), "unhelpful refusal: {e}");
@@ -147,18 +190,6 @@ fn a_run_that_cannot_be_drawn_is_refused() {
     // A LEG OF NO LENGTH HAS NO DIRECTION. Allowed through, it builds
     // a tube whose normals are all zero, which lights black and casts
     // no shadow: a stripe of void in the middle of a rail.
-    let e = Pipe::new(vec![at(6, 4), at(6, 4), at(9, 4)]).unwrap_err();
+    let e = Pipe::new(vec![Anchor::at(6, 4), Anchor::at(6, 4), Anchor::at(9, 4)]).unwrap_err();
     assert!(e.contains("no direction"), "unhelpful refusal: {e}");
-
-    // But the same cell at a different height is a real leg: that is
-    // how a rail drops to the ground at its end.
-    let up = Anchor {
-        cell: Cell { row: 6, col: 4 },
-        height: H + 60,
-    };
-    let down = Anchor {
-        cell: Cell { row: 6, col: 4 },
-        height: H,
-    };
-    assert!(Pipe::new(vec![up, down]).is_ok(), "a vertical leg is a leg");
 }

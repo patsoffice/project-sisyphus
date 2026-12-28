@@ -816,9 +816,16 @@ fn build(level: &Level, opts: &Options) -> Vec<Tri> {
     }
 
     for pipe in level.pipes() {
+        // THE TERRAIN DECIDES THE HEIGHT, which is what makes a leg
+        // over a slope take the slope: both its ends ride the same
+        // distance over the ground, so the line between them has the
+        // ground's own pitch. An anchor over void cannot happen here,
+        // because `Level::add_pipe` refuses one; if a later edit hollows
+        // the ground out from under a rail, it hangs where it was.
         let at = |a: Anchor| {
             let (x, y) = lattice::cell_world(a.cell);
-            Vec3::new(f64::from(x), f64::from(y), z_of(a.height))
+            let h = level.rail_height(a.cell).unwrap_or(VOID);
+            Vec3::new(f64::from(x), f64::from(y), z_of(h))
         };
         for (from, to) in pipe.legs() {
             tube(&mut tris, at(from), at(to), pipe::RADIUS);

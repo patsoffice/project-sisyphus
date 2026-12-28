@@ -65,8 +65,9 @@ use crate::pipe::{Anchor, Pipe};
 ///
 /// 2 moved the field from one height per shared corner to the ROM's
 /// four words per cell. 3 added the respawn section. 4 added the decal
-/// section. 5 added the pipe section.
-pub const FORMAT_VERSION: u32 = 5;
+/// section. 5 added the pipe section. 6 took the height off a pipe's
+/// anchor, which now rides the terrain under it.
+pub const FORMAT_VERSION: u32 = 6;
 
 const MAGIC: &str = "sisyphus-level";
 const VOID_TOKEN: &str = ".";
@@ -182,15 +183,16 @@ pub fn write(level: &Level) -> String {
 
     if !level.pipes().is_empty() {
         out.push_str(
-            "# pipe: <row>,<col>,<height> ..., one run a line. A run bends\n\
-             # at each anchor, and two runs sharing one join there.\n",
+            "# pipe: <row>,<col> ..., one run a line. A run bends at each\n\
+             # anchor, and two runs sharing one join there. A rail rides\n\
+             # a little over the terrain, so no height is written here.\n",
         );
         out.push_str(&format!("{PIPE}\n"));
         for pipe in level.pipes() {
             let run: Vec<String> = pipe
                 .anchors()
                 .iter()
-                .map(|a| format!("{},{},{}", a.cell.row, a.cell.col, a.height))
+                .map(|a| format!("{},{}", a.cell.row, a.cell.col))
                 .collect();
             out.push_str(&run.join(" "));
             out.push('\n');
@@ -430,38 +432,32 @@ fn build(
     for decal in decals {
         level.add_decal(decal);
     }
+    // AFTER THE CELLS, and the order is not cosmetic: a rail takes its
+    // height from the terrain under it, so adding one before the cells
+    // were set would read every anchor as void and refuse the file.
+    //
     // A PIPE'S ANCHORS ARE CHECKED, where a decal's origin is not. The
     // difference is that an anchor is a POINT and a decal is an AREA:
     // paint that runs off the course falls on nothing and draws
-    // nothing, but an anchor off the lattice has no world position at
-    // all, so the leg to it would be drawn to a coordinate the lattice
-    // never defined.
+    // nothing, but an anchor over void has no terrain to take a height
+    // from at all.
     for pipe in pipes {
-        if let Some(bad) = pipe
-            .anchors()
-            .iter()
-            .find(|a| lattice.cell_index(a.cell).is_none())
-        {
-            return Err(err(
-                0,
-                format!(
-                    "pipe anchor (row {}, col {}) is not on a {rows}x{columns} lattice",
-                    bad.cell.row, bad.cell.col
-                ),
-            ));
-        }
-        level.add_pipe(pipe);
+        level.add_pipe(pipe).map_err(|e| err(0, e))?;
     }
     Ok(level)
 }
 
-/// `<row>,<col>,<height> ...`, one run of pipe.
+/// `<row>,<col> ...`, one run of pipe.
 ///
-/// A RUN A LINE, AND A TRIPLE A WORD, which is the same shape the
-/// cells section already uses: a line is one thing, and the commas
-/// group what belongs to one anchor. Three loose numbers a word apart
-/// would read the same to a parser and tell a person nothing about
-/// where one anchor ends.
+/// A RUN A LINE, AND A PAIR A WORD, which is the same shape the cells
+/// section already uses: a line is one thing, and the comma groups
+/// what belongs to one anchor. Two loose numbers a space apart would
+/// read the same to a parser and tell a person nothing about where one
+/// anchor ends.
+///
+/// NO HEIGHT, because a rail takes it from the field it is fastened
+/// to. See `pipe.rs`: a height written down here would be right when
+/// it was typed and silently wrong the next time the terrain moved.
 fn read_pipe_line(body: &str, line: usize) -> Result<Pipe, ParseError> {
     let mut anchors = Vec::new();
     for word in body.split_whitespace() {
@@ -479,19 +475,13 @@ fn read_pipe_line(body: &str, line: usize) -> Result<Pipe, ParseError> {
         };
         let row = next("a row")?;
         let col = next("a column")?;
-        let height = next("a height")?;
         if parts.next().is_some() {
             return Err(err(
                 line,
-                format!("anchor `{word}` carries more than a row, a column and a height"),
+                format!("anchor `{word}` carries more than a row and a column"),
             ));
         }
-        let height = i16::try_from(height)
-            .map_err(|_| err(line, format!("height {height} does not fit a word")))?;
-        anchors.push(Anchor {
-            cell: Cell { row, col },
-            height,
-        });
+        anchors.push(Anchor::at(row, col));
     }
     Pipe::new(anchors).map_err(|e| err(line, e))
 }

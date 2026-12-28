@@ -8,6 +8,20 @@
 //! hand drawing cannot give: a rail that is still right after the
 //! terrain under it moves, and that casts its own shadow.
 //!
+//! AN ANCHOR IS A PLACE, NOT A HEIGHT. A rail rides a little way over
+//! the field it is fastened to, so an anchor names a cell and the
+//! height is read from the terrain there. Two consequences, and both
+//! are the point:
+//!
+//! - Over a slope, both ends of a leg sit the same distance above the
+//!   ground, so the leg takes the ground's own pitch. Nobody has to
+//!   work out the height of a rail on a ramp, and nobody can get it
+//!   wrong.
+//! - Edit the terrain and every rail over it moves with it. A height
+//!   written down in the file would have been right when it was typed
+//!   and silently wrong afterwards, and a rail half sunk into a hill
+//!   is the kind of wrong that only shows up in a render.
+//!
 //! A PIPE IS ANCHORS, AND MERGING IS NOT A FEATURE. A run is a
 //! polyline through anchors, and the caster draws a tube along each
 //! leg AND A BALL AT EVERY ANCHOR, of the same radius. That ball is
@@ -26,16 +40,30 @@
 
 use crate::lattice::Cell;
 
-/// A point a pipe passes through.
+/// A point a pipe passes through: a cell, whose terrain decides how
+/// high the rail is there.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Anchor {
-    /// Which cell's center the pipe passes over.
     pub cell: Cell,
-    /// How high, in the same words the height field uses, so an anchor
-    /// placed on the surface carries the surface's own number and
-    /// follows it when the terrain is edited.
-    pub height: i16,
 }
+
+impl Anchor {
+    pub fn at(row: i32, col: i32) -> Self {
+        Self {
+            cell: Cell { row, col },
+        }
+    }
+}
+
+/// How far over the field a rail rides, in the words the height field
+/// is written in.
+///
+/// Eight words make a world unit, which draws as a shade under nine
+/// pixels at the arcade's own cell, so ten words puts the rail about a
+/// marble's height over the ground. That is what the art has, and what
+/// a barrier wants to be: high enough to read as a fence rather than a
+/// stripe, low enough that the ground under it is still ground.
+pub const RISE: i16 = 10;
 
 /// How thick a rail is, in world units, where one unit is the distance
 /// between two cell centers.
@@ -54,6 +82,10 @@ pub struct Pipe {
 
 impl Pipe {
     /// Build a run, refusing one that cannot be drawn.
+    ///
+    /// WHAT A CELL HOLDS IS NOT CHECKED HERE, because this type does
+    /// not have the level. `Level::add_pipe` is where an anchor meets
+    /// the lattice it has to be on.
     pub fn new(anchors: Vec<Anchor>) -> Result<Self, String> {
         if anchors.len() < 2 {
             return Err(format!(
@@ -63,11 +95,12 @@ impl Pipe {
         }
         // A LEG OF NO LENGTH HAS NO DIRECTION, and a tube built along
         // one comes out as a normal of zeros that lights black and
-        // shadows nothing. Refusing it here beats a stripe of void in
-        // the middle of a rail that nobody can explain.
+        // shadows nothing. Two anchors on one cell are now the same
+        // point in every axis, heights included, so this catches the
+        // whole of it.
         if let Some(i) = anchors.windows(2).position(|w| w[0] == w[1]) {
             return Err(format!(
-                "anchors {i} and {} are the same point, so the leg between them has no direction",
+                "anchors {i} and {} are the same cell, so the leg between them has no direction",
                 i + 1
             ));
         }
