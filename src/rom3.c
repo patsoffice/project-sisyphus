@@ -31,6 +31,7 @@
  */
 
 #include "blank.h"
+#include "mathops.h"
 #include "sysctl.h"
 #include "boot.h"
 #include "heightfield.h"
@@ -702,6 +703,14 @@ __attribute__((section(".rom3_shim")))
 int32_t rom3_132e0(struct sis_drive_rec *rec)
 {
     return sis_drive_advance(rec);
+}
+
+/* $1216A, the magnitude of a long: one long in, one long out. */
+int32_t rom3_1216a(int32_t v);
+
+__attribute__((section(".rom3_shim"))) int32_t rom3_1216a(int32_t v)
+{
+    return sis_labs(v);
 }
 
 /* $2BC5C, the slapstic bank select: one word in, one word out. The ROM

@@ -189,6 +189,12 @@ let rows = [
         "from": 400, "args": [],
     },
     #{
+        // $1216A, the magnitude of a long: four instructions, measured
+        // because a leaf this small is where a shim's own cost shows.
+        "name": "1216A", "at": 0x1216A, "shim": "rom3_1216a",
+        "from": 370, "args": [0xFFE00000],
+    },
+    #{
         // $15DB6, the path-stop match that chooses between $15D10 and
         // $15E24. PLANTED FOR THE SAME REASON ITS CALLEE IS: its one
         // call site is sis_roll_steer, a port, so the shim is entered

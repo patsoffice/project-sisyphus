@@ -39,6 +39,7 @@
 #include <stdint.h>
 
 #include "cpuops.h"
+#include "mathops.h"  /* sis_labs, $1216A */
 #include "marble.h"  /* sis_marble_despawn, $1CD00's kill */
 #include "heightfield.h"
 #include "level.h"
@@ -1462,8 +1463,8 @@ int32_t sis_plane_hit(struct sis_player_rec *rec,
                 || (((uint32_t)db ^ (uint32_t)da) & 0x80000000u) != 0u) {
                 if ((int32_t)mb < 0x400) {
                     if (rec->support_state == 2u
-                        && sis_rom_1216a((int32_t)(rec->ground.all
-                                                   - rec->fall_from.all))
+                        && sis_labs((int32_t)(rec->ground.all
+                                              - rec->fall_from.all))
                            > 0x100000) {
                         sis_15884();
                         sis_sound_request(0x46);

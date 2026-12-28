@@ -30,6 +30,7 @@
 #include <string.h>
 
 #include "heightfield.h"
+#include "mathops.h"  /* sis_labs, stubbed below */
 #include "level.h"
 #include "membus.h"   /* the big-endian writers the fixtures stage with */
 #include "mobrec.h"   /* struct sis_enemy_rec, the type $29 tile pair */
@@ -71,9 +72,12 @@ int32_t sis_sound_request(int32_t cue)
  * on the kill path, which no host vector here enters. The plane walk's
  * own arms are checked on the board by
  * tests/phosphor/diff_1cd00.rhai. */
-int32_t sis_rom_1216a(int32_t v)
+int32_t sis_labs(int32_t v)
 {
-    return v < 0 ? -v : v;
+    /* Unsigned, like the port: `-v` on INT32_MIN is undefined and a
+     * stub that spells it the other way is a second reading of the
+     * routine, which is the thing a stub must never be. */
+    return (int32_t)(((int32_t)v < 0) ? (0u - (uint32_t)v) : (uint32_t)v);
 }
 
 void sis_15884(void)
