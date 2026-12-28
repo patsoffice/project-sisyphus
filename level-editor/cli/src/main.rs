@@ -184,6 +184,10 @@ struct RenderArgs {
     /// render at 16 can be diffed against the reference map.
     #[arg(long)]
     cell_pixels: Option<f64>,
+    /// Rays a pixel, as the side of a square grid: 4 is Atari's 16.
+    /// Lower it to draft, never to judge an edge against the arcade.
+    #[arg(long)]
+    samples: Option<u32>,
 }
 
 #[derive(Args)]
@@ -302,6 +306,9 @@ fn run() -> Result<(), String> {
                 options.height_unit = u;
             }
             options.cell_pixels = args.cell_pixels;
+            if let Some(n) = args.samples {
+                options.samples = n.max(1);
+            }
             if let Some(s) = args.skirt {
                 options.skirt = s;
             }

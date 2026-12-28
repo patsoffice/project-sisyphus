@@ -669,11 +669,20 @@ const OUTLINE_WIDTH: f64 = 0.07;
 ///
 /// TILES ARE DIAMONDS WITH AN OUTLINE, which is what the arcade art's
 /// platforms are and what makes a render read as terrain rather than
-/// as a sheet. A cell is a unit square in world space centered on
-/// integer coordinates, so how far a point sits from its own cell's
-/// edge is just the distance to the nearest half-integer: no lattice
-/// arithmetic, and it comes out as a diamond on screen because the
-/// projection turns the square into one.
+/// as a sheet.
+///
+/// A DIAMOND IS ONE DUAL POLYGON, not one height cell, and the two sit
+/// half a cell apart. The surface is built on the dual lattice, so a
+/// facet runs between four cell centers and is bounded by the INTEGER
+/// lines; a cell center is a facet's vertex, not its middle. Outlining
+/// the cell instead drew every diamond across four facets with a
+/// crease through its middle, which is the one place a flat face has
+/// no business showing an edge.
+///
+/// So the distance that matters is to the nearest integer, and the
+/// nearer of the two axes gives the distance to the facet's boundary.
+/// Still no lattice arithmetic, and it still comes out a diamond on
+/// screen because the projection turns a square into one.
 ///
 /// A wall gets vertical banding instead, as the art's skirts do.
 /// Which horizontal axis to band along depends on which way the wall
@@ -683,7 +692,7 @@ fn pattern(face: Face, point: Vec3, normal: Vec3) -> f64 {
         Face::Top => {
             let dx = (point.x - point.x.round()).abs();
             let dy = (point.y - point.y.round()).abs();
-            let to_edge = 0.5 - dx.max(dy);
+            let to_edge = dx.min(dy);
             if to_edge < OUTLINE_WIDTH {
                 OUTLINE
             } else {
