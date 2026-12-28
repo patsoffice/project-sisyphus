@@ -112,9 +112,9 @@ struct App {
     opts: Options,
     zoom: f32,
     /// The run being laid, not yet part of the level.
-    run: Vec<Anchor>,
-    /// Stand a committed run on posts: a foot under each end and each
-    /// bend.
+    run: Vec<Lay>,
+    /// Whether a freshly clicked anchor asks for a post. A default for
+    /// the next click and nothing more: each anchor carries its own.
     posts: bool,
     /// The run a click selected, by its index among the level's.
     selected: Option<usize>,
@@ -189,7 +189,7 @@ impl App {
     }
 
     fn commit_run(&mut self) {
-        let plan = match plan(&self.run, self.posts) {
+        let plan = match plan(&self.run) {
             Ok(plan) => plan,
             Err(e) => {
                 self.status = e;
@@ -256,9 +256,9 @@ impl App {
     /// anchors arrive exactly as they were stored, feet included:
     /// there is no second representation of a post to translate into.
     ///
-    /// AND POSTS GOES OFF WITH IT. The run already carries its own
-    /// feet, and a bend's post is a separate run still on the course,
-    /// so committing with posts on would stand a second one beside it.
+    /// ITS POSTS COME BACK AS POSTS. A foot and the anchor over it are
+    /// one post on the bench, so committing writes back the pair it was
+    /// read from rather than a second foot beside the first.
     fn edit_selected(&mut self) {
         let Some(i) = self.selected.take() else {
             return;
@@ -267,9 +267,8 @@ impl App {
             self.status = "that run is gone already".into();
             return;
         };
-        self.run = pipe.anchors().to_vec();
+        self.run = unplan(pipe.anchors());
         self.taken = Some(pipe);
-        self.posts = false;
         self.status = format!(
             "editing a run of {} anchors; commit to put it back",
             self.run.len()
@@ -293,6 +292,31 @@ impl App {
     }
 }
 
+/// An anchor as the bench holds it: a facet, and whether it stands on
+/// a post.
+///
+/// NOT AN `Anchor`, DELIBERATELY. A post is two anchors on one facet,
+/// and a bench that held raw anchors let the hand write one of them
+/// without the other: an end turned into a foot and nothing left over
+/// it is a rail that starts on the ground, which is the very thing a
+/// post is there to prevent. Asking for the post and letting `plan`
+/// write both halves makes that state unreachable.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+struct Lay {
+    facet: Corner,
+    post: bool,
+}
+
+impl Lay {
+    fn foot(&self) -> Anchor {
+        Anchor::foot(self.facet.row, self.facet.k)
+    }
+
+    fn rail(&self) -> Anchor {
+        Anchor::at(self.facet.row, self.facet.k)
+    }
+}
+
 /// The runs the anchors on the bench are written as.
 ///
 /// A POST IS A LEG AND NOT A CASE. A foot sits on the ground where
@@ -307,47 +331,82 @@ impl App {
 /// rail to the ground at the bend and lifts it again. Two runs
 /// meeting at one anchor draw as one piece, so the separate run
 /// costs nothing and says what it means.
-fn plan(run: &[Anchor], posts: bool) -> Result<Vec<Pipe>, String> {
-    // TWO, BECAUSE A LEG NEEDS TWO ENDS. One anchor with posts on
-    // comes out `Af A Af`, which draws the same post twice and no rail
-    // at all.
-    if run.len() < 2 {
-        return Err("a run needs at least two anchors".into());
+fn plan(run: &[Lay]) -> Result<Vec<Pipe>, String> {
+    if run.is_empty() {
+        return Err("a run needs at least one anchor".into());
     }
+    // A POST ON ITS OWN IS A WHOLE RUN. It is two anchors on one facet,
+    // which is all a leg needs, and it is how a bend's post is stored:
+    // editing one brings back a single anchor, and refusing to put it
+    // back would make a bend post a thing the window can delete but
+    // never lay.
+    if run.len() == 1 {
+        return if run[0].post {
+            Ok(vec![Pipe::new(vec![run[0].foot(), run[0].rail()])?])
+        } else {
+            Err("one anchor with no post under it draws nothing".into())
+        };
+    }
+
     let mut main: Vec<Anchor> = Vec::new();
-    let (first, last) = (run[0], run[run.len() - 1]);
-    // ONLY WHERE THERE IS NOT ONE ALREADY. An end the hand has
-    // already made a foot would otherwise get a second one beside
-    // it, and two equal anchors in a row have no direction.
-    if posts && !first.foot {
-        main.push(Anchor::foot(first.facet.row, first.facet.k));
-    }
-    main.extend(run.iter().copied());
-    if posts && !last.foot {
-        main.push(Anchor::foot(last.facet.row, last.facet.k));
+    let mut posts: Vec<Pipe> = Vec::new();
+    for (i, lay) in run.iter().enumerate() {
+        let first = i == 0;
+        let last = i == run.len() - 1;
+        if lay.post && first {
+            main.push(lay.foot());
+        }
+        main.push(lay.rail());
+        if lay.post && last {
+            main.push(lay.foot());
+        }
+        // A BEND'S POST IS A RUN OF ITS OWN. Written into the main run
+        // it would read `B Bf B`, dropping the rail to the ground at
+        // the bend and lifting it again. Two runs meeting at one
+        // anchor draw as a single piece, so the separate run costs
+        // nothing and says what it means.
+        if lay.post && !first && !last {
+            posts.push(Pipe::new(vec![lay.foot(), lay.rail()])?);
+        }
     }
 
     let mut out = vec![Pipe::new(main)?];
-    if posts && run.len() >= 3 {
-        for bend in &run[1..run.len() - 1] {
-            if bend.foot {
-                continue;
+    out.extend(posts);
+    Ok(out)
+}
+
+/// Read a stored run back onto the bench.
+///
+/// A FOOT AND THE ANCHOR BESIDE IT ARE ONE POST, at either end of the
+/// run, so they come back as the one thing the hand asked for. Anything
+/// that does not pair up is taken as a plain anchor, which keeps a run
+/// written by hand in some other shape editable rather than refused.
+fn unplan(anchors: &[Anchor]) -> Vec<Lay> {
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < anchors.len() {
+        let a = anchors[i];
+        let pair = anchors
+            .get(i + 1)
+            .filter(|b| b.facet == a.facet && b.foot != a.foot);
+        match pair {
+            Some(_) => {
+                out.push(Lay {
+                    facet: a.facet,
+                    post: true,
+                });
+                i += 2;
             }
-            // ALREADY STANDING ON ONE. A facet carrying a foot anywhere
-            // in this run has its post written there already, and a
-            // second would be the same two anchors over again. This is
-            // the shape an edited fence comes back in: its end posts
-            // are inside the run, so its second anchor reads as a bend.
-            if run.iter().any(|a| a.foot && a.facet == bend.facet) {
-                continue;
+            None => {
+                out.push(Lay {
+                    facet: a.facet,
+                    post: a.foot,
+                });
+                i += 1;
             }
-            out.push(Pipe::new(vec![
-                Anchor::foot(bend.facet.row, bend.facet.k),
-                *bend,
-            ])?);
         }
     }
-    Ok(out)
+    out
 }
 
 impl eframe::App for App {
@@ -429,22 +488,22 @@ impl App {
         );
         ui.separator();
 
-        ui.checkbox(&mut self.posts, "stand it on posts")
+        ui.checkbox(&mut self.posts, "new anchors stand on posts")
             .on_hover_text(
-                "A foot sits on the ground where every other anchor rides over \
-             it, so the leg into a foot is the post. This puts one under \
-             each end and each bend, which is what the arcade's fences have. \
-             A foot on its own is not a post: it gives a rail that dives \
-             into the ground.",
+                "A post is a foot on the ground and the anchor riding over \
+             it, and the leg between them is what you see. Both halves go \
+             in together, because a foot on its own is a rail that starts \
+             in the ground. This sets what the next click asks for; every \
+             anchor below carries its own.",
             );
 
         ui.separator();
         ui.label(format!("laying {} anchor(s)", self.run.len()));
         let mut drop = None;
-        for (i, a) in self.run.iter_mut().enumerate() {
+        for (i, lay) in self.run.iter_mut().enumerate() {
             ui.horizontal(|ui| {
-                ui.monospace(format!("{},{}", a.facet.row, a.facet.k));
-                ui.checkbox(&mut a.foot, "foot");
+                ui.monospace(format!("{},{}", lay.facet.row, lay.facet.k));
+                ui.checkbox(&mut lay.post, "post");
                 if ui.small_button("remove").clicked() {
                     drop = Some(i);
                 }
@@ -455,7 +514,7 @@ impl App {
         }
         ui.horizontal(|ui| {
             if ui
-                .add_enabled(self.run.len() >= 2, egui::Button::new("Commit"))
+                .add_enabled(!self.run.is_empty(), egui::Button::new("Commit"))
                 .clicked()
             {
                 self.commit_run();
@@ -605,7 +664,10 @@ impl App {
                 if response.clicked() {
                     match self.under {
                         Some(Pick::Top(facet)) => {
-                            self.run.push(Anchor::at(facet.row, facet.k));
+                            self.run.push(Lay {
+                                facet,
+                                post: self.posts,
+                            });
                             self.selected = None;
                             self.status = format!("anchor at facet {},{}", facet.row, facet.k);
                         }
@@ -721,8 +783,16 @@ fn check(path: Option<PathBuf>) -> ! {
 
 #[cfg(test)]
 mod tests {
-    use super::plan;
-    use level_editor_core::pipe::Anchor;
+    use super::{Lay, plan, unplan};
+    use level_editor_core::lattice::Corner;
+    use level_editor_core::pipe::{Anchor, Pipe};
+
+    fn lay(row: i32, k: i32, post: bool) -> Lay {
+        Lay {
+            facet: Corner { row, k },
+            post,
+        }
+    }
 
     /// How a run reads, in the spelling the level file uses.
     fn spell(run: &[Anchor]) -> String {
@@ -739,59 +809,109 @@ mod tests {
             .join(" ")
     }
 
-    fn spelled(run: &[Anchor], posts: bool) -> Vec<String> {
-        plan(run, posts)
+    fn spelled(run: &[Lay]) -> Vec<String> {
+        plan(run)
             .expect("a plan")
             .iter()
             .map(|p| spell(p.anchors()))
             .collect()
     }
 
-    /// WITHOUT POSTS, WHAT WAS CLICKED IS WHAT IS LAID. The option adds
-    /// anchors, so with it off there is nothing to add and the run has
-    /// to come through untouched.
+    /// THE FENCE THE WINDOW COULD NOT PUT BACK. Two anchors, a post
+    /// under each, is the commonest shape on the course and the one
+    /// this is written from: `32,8f 32,8 36,6 36,6f` in the practice
+    /// race. A post is the FOOT AND THE ANCHOR OVER IT, so each end
+    /// contributes two anchors and not one.
+    #[test]
+    fn two_posted_anchors_give_the_shape_the_course_uses() {
+        let run = [lay(32, 8, true), lay(36, 6, true)];
+        assert_eq!(spelled(&run), vec!["32,8f 32,8 36,6 36,6f"]);
+    }
+
+    /// AN ANCHOR WITHOUT A POST CONTRIBUTES ONE ANCHOR. With no post
+    /// asked for anywhere, the run is exactly the facets clicked.
     #[test]
     fn a_run_without_posts_is_what_was_clicked() {
-        let run = [Anchor::at(16, 5), Anchor::at(20, 7), Anchor::at(24, 5)];
-        assert_eq!(spelled(&run, false), vec!["16,5 20,7 24,5"]);
+        let run = [lay(16, 5, false), lay(20, 7, false), lay(24, 5, false)];
+        assert_eq!(spelled(&run), vec!["16,5 20,7 24,5"]);
     }
 
-    /// A POST IS A FOOT PLUS THE ANCHOR OVER IT. A foot on its own is
-    /// an anchor sitting on the ground, so a run that holds one and
-    /// nothing above it is a rail diving into the ground rather than a
-    /// rail standing on a post. Both ends need the pair.
-    #[test]
-    fn posts_put_a_foot_under_each_end() {
-        let run = [Anchor::at(16, 5), Anchor::at(24, 5)];
-        assert_eq!(spelled(&run, true), vec!["16,5f 16,5 24,5 24,5f"]);
-    }
-
-    /// A BEND'S POST IS A RUN OF ITS OWN, because written into the
-    /// main run it would read `B Bf B` and drop the rail to the ground
-    /// at the bend. Two runs sharing an anchor draw as one piece.
+    /// A BEND'S POST IS A RUN OF ITS OWN, because written into the main
+    /// run it would read `B Bf B` and drop the rail to the ground at
+    /// the bend. Two runs sharing an anchor draw as one piece.
     #[test]
     fn a_bend_gets_a_post_of_its_own() {
-        let run = [Anchor::at(16, 5), Anchor::at(20, 7), Anchor::at(24, 5)];
+        let run = [lay(16, 5, true), lay(20, 7, true), lay(24, 5, true)];
         assert_eq!(
-            spelled(&run, true),
+            spelled(&run),
             vec!["16,5f 16,5 20,7 24,5 24,5f", "20,7f 20,7"]
         );
     }
 
-    /// TWO EQUAL ANCHORS IN A ROW HAVE NO DIRECTION, so an end that is
-    /// already a foot must not get another one beside it. This is the
-    /// shape an edited fence comes back in: it carries the feet it was
-    /// committed with.
+    /// A POST IS A WHOLE RUN BY ITSELF: two anchors on one facet is all
+    /// a leg needs. This is how a bend's post is stored, so editing one
+    /// brings back a single anchor, and refusing it would make a bend
+    /// post something the window can delete but never lay again.
     #[test]
-    fn a_foot_already_there_is_not_doubled() {
-        let run = [Anchor::foot(16, 5), Anchor::at(16, 5), Anchor::at(24, 5)];
-        assert_eq!(spelled(&run, true), vec!["16,5f 16,5 24,5 24,5f"]);
+    fn a_lone_post_is_a_run() {
+        assert_eq!(spelled(&[lay(20, 7, true)]), vec!["20,7f 20,7"]);
+        assert!(
+            plan(&[lay(20, 7, false)]).is_err(),
+            "one anchor with nothing under it drew something"
+        );
+        assert!(plan(&[]).is_err(), "an empty bench drew something");
     }
 
-    /// A run of one anchor is refused rather than half laid.
+    /// WHAT COMES BACK IS WHAT WENT IN. Editing reads a stored run onto
+    /// the bench, and committing writes it out again: a fence that has
+    /// been picked up and put down unchanged has to be the same fence,
+    /// or every edit quietly rewrites its posts.
     #[test]
-    fn a_run_too_short_to_draw_is_refused() {
-        assert!(plan(&[Anchor::at(16, 5)], true).is_err());
-        assert!(plan(&[], true).is_err());
+    fn a_run_survives_the_trip_to_the_bench_and_back() {
+        for spelling in [
+            "32,8f 32,8 36,6 36,6f",
+            "16,5f 16,5 20,7 24,5 24,5f",
+            "20,7f 20,7",
+            "16,5 20,7 24,5",
+        ] {
+            let anchors: Vec<Anchor> = spelling
+                .split(' ')
+                .map(|word| {
+                    let foot = word.ends_with('f');
+                    let (row, k) = word.trim_end_matches('f').split_once(',').expect("a pair");
+                    let (row, k) = (row.parse().expect("a row"), k.parse().expect("a k"));
+                    if foot {
+                        Anchor::foot(row, k)
+                    } else {
+                        Anchor::at(row, k)
+                    }
+                })
+                .collect();
+            Pipe::new(anchors.clone()).expect("a rail to start from");
+            assert_eq!(
+                spelled(&unplan(&anchors))[0],
+                spelling,
+                "a round trip changed the run"
+            );
+        }
+    }
+
+    /// A FOOT AND THE ANCHOR BESIDE IT ARE ONE POST, which is what the
+    /// bench holds. Reading them back as two anchors is what let an end
+    /// be turned into a bare foot, giving a rail that starts in the
+    /// ground with no post under it at all.
+    #[test]
+    fn a_stored_post_reads_back_as_one_anchor() {
+        let anchors = [
+            Anchor::foot(32, 8),
+            Anchor::at(32, 8),
+            Anchor::at(36, 6),
+            Anchor::foot(36, 6),
+        ];
+        assert_eq!(
+            unplan(&anchors),
+            vec![lay(32, 8, true), lay(36, 6, true)],
+            "a stored post did not read back as a post"
+        );
     }
 }
