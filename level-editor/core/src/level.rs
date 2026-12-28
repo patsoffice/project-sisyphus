@@ -47,6 +47,37 @@ use crate::lattice::{self, Cell, Corner, Lattice};
 /// A corner height of zero: the cell is not there.
 pub const VOID: i16 = 0;
 
+/// Where a marble is put back after it falls off the course.
+///
+/// THE ROM CARRIES A LIST PER RACE: a directory of six pointers at
+/// `$1EF1A`, race 1's list at `$1F1D8`, each entry four bytes of
+/// `{tile_x, tile_y, attr, pad}` and the list closed by an entry whose
+/// first byte is `$FF` rather than by a bare terminator word.
+///
+/// `group` IS THE ENTRY'S `attr`, AND IT IS A GROUP KEY RATHER THAN
+/// AN ATTRIBUTE. `docs/level-format.md` is explicit about it:
+/// `sis_rnear` matches a point's `attr` against the candidate
+/// record's respawn group, so the byte selects WHICH points a given
+/// record may come back on. It is carried rather than dropped because
+/// a list stripped of it is a list that cannot be matched; nothing in
+/// the editor matches on it yet, so the only thing this type does
+/// with it is keep it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Respawn {
+    /// The cell to come back on, in lattice coordinates.
+    ///
+    /// THE ROM STORES A TILE, not a cell, and the two are one
+    /// derivation apart: `row = x + y - $15` and
+    /// `col = (row >> 1) + $15 - x`, which inverts to
+    /// `x = (row >> 1) + $15 - col` and `y = row - x + $15`. The
+    /// lattice form is what is stored, so a point reads against the
+    /// cells section it sits next to rather than against a tile grid
+    /// this format does not carry.
+    pub cell: Cell,
+    /// The entry's `attr`: which records may use this point.
+    pub group: u8,
+}
+
 /// What went wrong with a corner or cell a caller named.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LevelError {
@@ -80,6 +111,12 @@ pub struct Level {
     words: Vec<[i16; 4]>,
     /// Derived from the lattice, kept so callers can borrow it.
     corners: Vec<Corner>,
+    /// IN THE ROM'S OWN ORDER, which is why this is a list and not a
+    /// set keyed by cell. The order is the list's, the game walks it
+    /// from the top, and two entries may name one cell with different
+    /// groups; sorting or deduplicating would quietly answer a
+    /// different list than the cartridge holds.
+    respawns: Vec<Respawn>,
 }
 
 impl Level {
@@ -110,6 +147,7 @@ impl Level {
             lattice,
             words,
             corners,
+            respawns: Vec::new(),
         }
     }
 
@@ -218,6 +256,33 @@ impl Level {
             self.words[slot][word] = height;
         }
         Ok(())
+    }
+
+    /// The respawn list, in the order the ROM holds it.
+    pub fn respawns(&self) -> &[Respawn] {
+        &self.respawns
+    }
+
+    /// Append a respawn point, refusing a cell the lattice has not got.
+    ///
+    /// ON THE LATTICE, BUT NOT NECESSARILY ON TERRAIN. A point over a
+    /// void cell is accepted here on purpose: the ROM's list is read
+    /// before the course is painted, a level under edit spends time
+    /// with its points ahead of its ground, and refusing that would
+    /// make the two sections depend on the order they are written in.
+    /// Whether race 1's points land on painted cells is a question
+    /// about race 1, and `levels.rs` asks it there.
+    pub fn add_respawn(&mut self, point: Respawn) -> Result<(), LevelError> {
+        if !self.has_cell(point.cell) {
+            return Err(LevelError::NoSuchCell(point.cell));
+        }
+        self.respawns.push(point);
+        Ok(())
+    }
+
+    /// Drop every respawn point.
+    pub fn clear_respawns(&mut self) {
+        self.respawns.clear();
     }
 
     /// Cells with at least one corner that is not void.

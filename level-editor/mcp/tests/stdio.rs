@@ -345,7 +345,14 @@ fn a_level_survives_save_and_load_through_a_file() {
 
     // The file is text a human can read, one line per cell row.
     let text = std::fs::read_to_string(&path).unwrap();
-    assert!(text.contains("sisyphus-level 2"), "{text}");
+    // THE CONSTANT, not the number. Spelled out, this assertion fails
+    // on the version bump that is the one thing about it that is
+    // supposed to change, and says nothing about the grammar.
+    let magic = format!(
+        "sisyphus-level {}",
+        level_editor_core::format::FORMAT_VERSION
+    );
+    assert!(text.contains(&magic), "{text}");
     assert!(text.contains("rows 14"));
     assert!(text.lines().any(|l| l.starts_with("2 ")), "a cells row");
 

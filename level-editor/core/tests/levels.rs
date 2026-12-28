@@ -74,6 +74,9 @@ fn the_practice_race_survives_the_round_trip() {
     let text = format::write(&level);
     let back = format::parse(&text).expect("parses what it wrote");
     assert_eq!(back.words(), level.words());
+    // THE POINTS TOO, or the writer could drop the whole section and
+    // only the height field would notice nothing was wrong.
+    assert_eq!(back.respawns(), level.respawns());
 }
 
 #[test]
@@ -105,4 +108,49 @@ fn every_rim_cell_of_the_practice_race_has_two_adjacent_corners() {
         }
     }
     assert_eq!(rim, 494, "and every one of them was looked at");
+}
+
+#[test]
+fn the_practice_race_carries_the_roms_respawn_list() {
+    // The cartridge's own list for this race, at $1F1D8 through the
+    // six-pointer directory at $1EF1A: 59 entries, plus a terminating
+    // entry whose first byte is $FF that the file drops.
+    let level = practice();
+    let points = level.respawns();
+    assert_eq!(points.len(), 59, "entries, the terminator dropped");
+
+    // EVERY POINT ON PAINTED GROUND, which is what says the tile to
+    // lattice mapping is right rather than merely plausible. 1431 of
+    // the 3440 cells are void, 42% of the lattice, so a wrong row or
+    // column would drop points into the gaps instead of landing all
+    // 59 on terrain. Moving the $15 origin breaks this.
+    let mut solid = 0;
+    let mut edge = 0;
+    for point in points {
+        match level.cell_kind(point.cell) {
+            Ok(CellKind::Solid) => solid += 1,
+            Ok(CellKind::Edge) => edge += 1,
+            other => panic!("{:?} is on {other:?}, not on terrain", point.cell),
+        }
+    }
+    assert_eq!(solid, 37, "points on a full cell");
+    assert_eq!(edge, 22, "points on the rim");
+
+    // The groups as the cartridge holds them. The byte is a group key
+    // and not an attribute: sis_rnear matches it against a candidate
+    // record's respawn group, so it decides which points that record
+    // may come back on. Nothing here matches on it, which is exactly
+    // why the count is asserted: a list that silently lost the byte
+    // would still load, still render and still pass every other check.
+    let mut groups = [0usize; 8];
+    for point in points {
+        let group = usize::from(point.group);
+        assert!(group < 8, "group {group} is outside this race's eight");
+        groups[group] += 1;
+    }
+    assert_eq!(
+        groups,
+        [23, 5, 3, 10, 8, 2, 3, 5],
+        "mostly 0, as the doc says"
+    );
 }

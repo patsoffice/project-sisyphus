@@ -16,9 +16,12 @@
 //!
 //! ```text
 //! # comments run to end of line
-//! sisyphus-level 2
+//! sisyphus-level 3
 //! rows 14
 //! columns 22
+//! respawn
+//! 11 16 0
+//! 11 4 0
 //! cells
 //! 0 . . 16384,16384,16384,16384 .,.,16384,16384 .
 //! 1 . 16384,16384,16384,16384 . .
@@ -27,6 +30,11 @@
 //! A cells line is `<row> <cell>...`, one cell per column from 0, each
 //! either `.` for a cell with no height at all or four words
 //! `+$0,+$2,+$4,+$6` with `.` for a void word.
+//!
+//! A respawn line is `<row> <col> <group>`, one point per line, IN
+//! THE ROM'S ORDER. The section is written before the cells because
+//! the cells run to the end of the file and a short list reads better
+//! above a long one; the reader takes the sections in any order.
 //!
 //! FOUR WORDS A CELL, because that is what the ROM stores and a single
 //! height per shared corner cannot hold a step or a half painted rim
@@ -40,25 +48,41 @@
 //!
 //! UNKNOWN KEYS ARE AN ERROR, not ignored. The header fields this
 //! format does not carry yet - the origin, the player start tiles,
-//! the spawn points, the side-table values - arrive when the oracle
-//! has read them, and each addition bumps the version. A reader that
-//! quietly skipped what it did not understand would load half a level
-//! and say nothing.
+//! the side-table values - arrive when the oracle has read them, and
+//! each addition bumps the version. A reader that quietly skipped
+//! what it did not understand would load half a level and say
+//! nothing.
 
 use std::collections::HashMap;
 use std::fmt;
 
 use crate::lattice::{Cell, Lattice};
-use crate::level::{Level, VOID};
+use crate::level::{Level, Respawn, VOID};
 
 /// What this code reads and writes. Bumped by any grammar change.
 ///
 /// 2 moved the field from one height per shared corner to the ROM's
-/// four words per cell.
-pub const FORMAT_VERSION: u32 = 2;
+/// four words per cell. 3 added the respawn section.
+pub const FORMAT_VERSION: u32 = 3;
 
 const MAGIC: &str = "sisyphus-level";
 const VOID_TOKEN: &str = ".";
+const CELLS: &str = "cells";
+const RESPAWN: &str = "respawn";
+
+/// Which block of data lines the reader is inside.
+///
+/// A SECTION HEAD IS A WORD AND A DATA LINE STARTS WITH A NUMBER, so
+/// the two never collide and the sections may be given in any order.
+/// Before this the reader set a flag at `cells` and treated every
+/// later line as a cell row, which made `cells` final: any second
+/// section had to precede it or be mis-parsed.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Section {
+    None,
+    Cells,
+    Respawn,
+}
 
 /// A refusal, with the line that caused it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -99,7 +123,23 @@ pub fn write(level: &Level) -> String {
     out.push_str(&format!("{MAGIC} {FORMAT_VERSION}\n"));
     out.push_str(&format!("rows {}\n", lattice.rows));
     out.push_str(&format!("columns {}\n", lattice.columns));
-    out.push_str("cells\n");
+
+    // OMITTED WHEN EMPTY rather than written as a bare head, so a
+    // level with no points reads the same as it did before the
+    // section existed. An empty section and a missing one both mean no
+    // points, and there is nothing for the reader to tell apart.
+    if !level.respawns().is_empty() {
+        out.push_str("# respawn: <row> <col> <group>, in the ROM's order.\n");
+        out.push_str(&format!("{RESPAWN}\n"));
+        for point in level.respawns() {
+            out.push_str(&format!(
+                "{} {} {}\n",
+                point.cell.row, point.cell.col, point.group
+            ));
+        }
+    }
+
+    out.push_str(&format!("{CELLS}\n"));
 
     for row in 0..lattice.rows {
         let mut line = format!("{row}");
@@ -124,8 +164,10 @@ pub fn parse(text: &str) -> Result<Level, ParseError> {
     let mut rows: Option<i32> = None;
     let mut columns: Option<i32> = None;
     let mut seen_magic = false;
-    let mut in_cells = false;
+    let mut section = Section::None;
+    let mut opened: Vec<&str> = Vec::new();
     let mut values: HashMap<Cell, [i16; 4]> = HashMap::new();
+    let mut respawns: Vec<Respawn> = Vec::new();
 
     for (i, raw) in text.lines().enumerate() {
         let line = i + 1;
@@ -154,9 +196,33 @@ pub fn parse(text: &str) -> Result<Level, ParseError> {
             continue;
         }
 
-        if in_cells {
-            read_cell_line(body, line, &mut values)?;
+        // A SECTION HEAD FIRST, so a section can follow a section. A
+        // REPEAT IS AN ERROR for the reason a repeated key is: two
+        // `cells` blocks would merge, and the cell-written-twice check
+        // would report the collision at a line that looks fine.
+        if head == CELLS || head == RESPAWN {
+            if opened.contains(&head) {
+                return Err(err(line, format!("`{head}` is given twice")));
+            }
+            opened.push(if head == CELLS { CELLS } else { RESPAWN });
+            section = if head == CELLS {
+                Section::Cells
+            } else {
+                Section::Respawn
+            };
             continue;
+        }
+
+        match section {
+            Section::Cells => {
+                read_cell_line(body, line, &mut values)?;
+                continue;
+            }
+            Section::Respawn => {
+                respawns.push(read_respawn_line(body, line)?);
+                continue;
+            }
+            Section::None => {}
         }
 
         match head {
@@ -176,11 +242,13 @@ pub fn parse(text: &str) -> Result<Level, ParseError> {
                 }
                 columns = Some(parse_i32(words.next(), line, "a column count")?);
             }
-            "cells" => in_cells = true,
             other => {
                 return Err(err(
                     line,
-                    format!("unknown key `{other}`; this format carries rows, columns, cells"),
+                    format!(
+                        "unknown key `{other}`; this format carries rows, columns, \
+                         and the {RESPAWN} and {CELLS} sections"
+                    ),
                 ));
             }
         }
@@ -205,7 +273,7 @@ pub fn parse(text: &str) -> Result<Level, ParseError> {
         ));
     }
 
-    build(rows, columns, values)
+    build(rows, columns, values, respawns)
 }
 
 /// Turn the parsed cells into a level, checking them against the
@@ -215,7 +283,12 @@ pub fn parse(text: &str) -> Result<Level, ParseError> {
 /// describing a different shape, and a cell the file omits would
 /// silently load as void, which is a real height here and not an
 /// absence. Neither is allowed to pass.
-fn build(rows: i32, columns: i32, values: HashMap<Cell, [i16; 4]>) -> Result<Level, ParseError> {
+fn build(
+    rows: i32,
+    columns: i32,
+    values: HashMap<Cell, [i16; 4]>,
+    respawns: Vec<Respawn>,
+) -> Result<Level, ParseError> {
     let lattice = Lattice { rows, columns };
 
     if let Some(extra) = values.keys().find(|c| lattice.cell_index(**c).is_none()) {
@@ -244,7 +317,44 @@ fn build(rows: i32, columns: i32, values: HashMap<Cell, [i16; 4]>) -> Result<Lev
             .set_cell_heights(cell, heights)
             .map_err(|e| err(0, e.to_string()))?;
     }
+    // ADDED AFTER THE CELLS, and the order is not cosmetic: a point
+    // off the lattice is refused here, and the refusal has to be the
+    // lattice's answer rather than the section's position in the file.
+    for point in respawns {
+        level.add_respawn(point).map_err(|e| {
+            err(
+                0,
+                format!(
+                    "respawn point (row {}, col {}): {e}",
+                    point.cell.row, point.cell.col
+                ),
+            )
+        })?;
+    }
     Ok(level)
+}
+
+/// `<row> <col> <group>`, one respawn point.
+fn read_respawn_line(body: &str, line: usize) -> Result<Respawn, ParseError> {
+    let mut words = body.split_whitespace();
+    let row = parse_i32(words.next(), line, "a respawn row")?;
+    let col = parse_i32(words.next(), line, "a respawn column")?;
+    let group = parse_u32(words.next(), line, "a respawn group")?;
+    // THE GROUP IS A BYTE in the cartridge, so a file naming 256 is
+    // describing something the record cannot hold. Refused rather than
+    // truncated, which would load a different level than the file says.
+    let group = u8::try_from(group)
+        .map_err(|_| err(line, format!("group {group} does not fit in a byte")))?;
+    if let Some(extra) = words.next() {
+        return Err(err(
+            line,
+            format!("`{extra}` is extra; a respawn line is `<row> <col> <group>`"),
+        ));
+    }
+    Ok(Respawn {
+        cell: Cell { row, col },
+        group,
+    })
 }
 
 fn read_cell_line(

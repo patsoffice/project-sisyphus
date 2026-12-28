@@ -3,7 +3,7 @@
 
 use level_editor_core::format::{self, FORMAT_VERSION, ParseError};
 use level_editor_core::lattice::{Cell, Corner, WORD_EAST, WORD_WEST};
-use level_editor_core::level::Level;
+use level_editor_core::level::{Level, Respawn};
 
 const H: i16 = 16384;
 
@@ -220,4 +220,93 @@ fn a_header_key_given_twice_is_refused() {
     let text = format::write(&Level::new(4)).replace("columns 22", "columns 22\ncolumns 21");
     let e = format::parse(&text).unwrap_err();
     assert!(e.message.contains("`columns` is given twice"), "{e}");
+}
+
+#[test]
+fn respawn_points_survive_the_round_trip_in_the_roms_order() {
+    // ORDER IS DATA. The game walks the list from the top and two
+    // entries may name one cell with different groups, so a reader
+    // that sorted or deduplicated would answer a different list than
+    // the cartridge holds. These are out of order and name one cell
+    // twice, so either would show up here.
+    let mut level = built();
+    let points = [
+        Respawn {
+            cell: Cell { row: 9, col: 3 },
+            group: 7,
+        },
+        Respawn {
+            cell: Cell { row: 2, col: 4 },
+            group: 0,
+        },
+        Respawn {
+            cell: Cell { row: 9, col: 3 },
+            group: 1,
+        },
+    ];
+    for point in points {
+        level.add_respawn(point).unwrap();
+    }
+
+    let text = format::write(&level);
+    let back = format::parse(&text).expect("parses");
+    assert_eq!(back.respawns(), points, "the list, in the order written");
+    // And the second trip is the same bytes, so nothing about the
+    // section survives only one of them.
+    assert_eq!(format::write(&back), text);
+}
+
+#[test]
+fn a_level_with_no_points_writes_no_respawn_section() {
+    // A level with no points reads exactly as it did before the
+    // section existed, so nothing was added to every file to carry a
+    // list most of them have not got. Writing a bare head makes this
+    // fail.
+    let text = format::write(&built());
+    assert!(!text.contains("respawn"), "nothing about respawn:\n{text}");
+    assert!(format::parse(&text).is_ok(), "and it still reads back");
+}
+
+#[test]
+fn the_respawn_section_may_follow_the_cells() {
+    // THE REASON THE READER TRACKS A SECTION rather than setting a
+    // flag at `cells` and treating every later line as a cell row.
+    // Under that reader this file's `respawn` head parsed as a cell
+    // row, so a section could only ever be added ahead of the cells.
+    let mut text = format::write(&built());
+    text.push_str("respawn\n2 4 3\n");
+    let back = format::parse(&text).expect("parses with the section last");
+    assert_eq!(back.respawns().len(), 1);
+    assert_eq!(back.respawns()[0].group, 3);
+}
+
+#[test]
+fn a_respawn_point_off_the_lattice_is_refused() {
+    // For the reason a cell off the lattice is: the file is describing
+    // a shape this one is not. Column 40 is past even an even row's 22.
+    let mut text = format::write(&built());
+    text.push_str("respawn\n2 40 0\n");
+    let e = format::parse(&text).expect_err("column 40 is not on the lattice");
+    assert!(e.message.contains("respawn point"), "{e}");
+}
+
+#[test]
+fn a_repeated_section_is_refused() {
+    // As a repeated key is. Two blocks would merge, and the reader
+    // would report the collision at a line that looks fine.
+    let mut text = format::write(&built());
+    text.push_str("respawn\n2 4 0\nrespawn\n2 5 0\n");
+    let e = format::parse(&text).expect_err("two respawn sections");
+    assert!(e.message.contains("given twice"), "{e}");
+}
+
+#[test]
+fn a_respawn_group_past_a_byte_is_refused() {
+    // The cartridge holds one byte, so 256 is describing something the
+    // record cannot carry. Refused rather than truncated, which would
+    // load group 0 and say nothing.
+    let mut text = format::write(&built());
+    text.push_str("respawn\n2 4 256\n");
+    let e = format::parse(&text).expect_err("256 does not fit in a byte");
+    assert!(e.message.contains("byte"), "{e}");
 }
