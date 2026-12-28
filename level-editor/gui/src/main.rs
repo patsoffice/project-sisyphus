@@ -285,7 +285,7 @@ impl App {
         match std::fs::write(&path, format::write(&self.level)) {
             Ok(()) => {
                 self.dirty = false;
-                self.status = format!("wrote {}, as the writer spells it", path.display());
+                self.status = format!("wrote {}", path.display());
             }
             Err(e) => self.status = format!("{}: {e}", path.display()),
         }
@@ -428,9 +428,11 @@ impl App {
                 let save = ui
                     .button(if self.dirty { "Save *" } else { "Save" })
                     .on_hover_text(
-                        "Writes the level from the model, the way the writer \
-                         spells it. Anything hand written in the file that the \
-                         writer does not produce is not kept.",
+                        "Writes the level from the model. The comment block \
+                         above each section is kept as the file had it, so a \
+                         level nobody edited is saved back unchanged. A \
+                         comment among the data lines is not kept: those \
+                         lines are rebuilt.",
                     );
                 if save.clicked() {
                     self.save();

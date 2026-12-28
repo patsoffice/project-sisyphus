@@ -42,6 +42,8 @@
 //! deliberately, since the validator is where such a rule belongs and
 //! the `+$26` search table has not been read.
 
+use std::collections::BTreeMap;
+
 use crate::decal::Decal;
 use crate::lattice::{self, Cell, Corner, Lattice};
 use crate::pipe::{self, Anchor, Pipe};
@@ -127,6 +129,53 @@ pub struct Level {
     /// placed independently of the height field: a rail runs over cell
     /// centers at heights of its own.
     pipes: Vec<Pipe>,
+    /// What the file said about itself, kept so writing it back does
+    /// not throw it away.
+    notes: Notes,
+}
+
+/// The prose a level file carries: for each section, the comment lines
+/// that stood immediately before its head.
+///
+/// ON THE LEVEL AND NOT BESIDE IT, because the trip that loses them is
+/// read, edit, write, and anything held beside the level has to be
+/// carried through that by every caller in turn. One of them forgetting
+/// is a file that silently comes back shorter, which is how 62 lines of
+/// where-this-came-from went in the first place: a save rebuilt the
+/// file from the model, and the model had never been told.
+///
+/// EMPTY MEANS THE WRITER'S OWN. A level built in code has nothing to
+/// say about itself and gets the stock heading for each section it
+/// writes; one read from a file answers with what that file said.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Notes {
+    blocks: BTreeMap<String, String>,
+}
+
+impl Notes {
+    /// The block that stood before `section`, if the file had one.
+    ///
+    /// `""` is a block of its own and not an absence: a file whose
+    /// section had its heading deleted on purpose gets it left off,
+    /// rather than the stock one put back under it.
+    pub fn before(&self, section: &str) -> Option<&str> {
+        self.blocks.get(section).map(String::as_str)
+    }
+
+    /// Keep `text` as the block before `section`. Lines arrive already
+    /// spelled as comments, newline terminated.
+    pub fn set_before(&mut self, section: &str, text: impl Into<String>) {
+        self.blocks.insert(section.to_string(), text.into());
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.blocks.is_empty()
+    }
+
+    /// Which sections carry a block, in name order.
+    pub fn sections(&self) -> impl Iterator<Item = &str> {
+        self.blocks.keys().map(String::as_str)
+    }
 }
 
 impl Level {
@@ -160,6 +209,7 @@ impl Level {
             respawns: Vec::new(),
             decals: Vec::new(),
             pipes: Vec::new(),
+            notes: Notes::default(),
         }
     }
 
@@ -299,6 +349,19 @@ impl Level {
 
     pub fn lattice(&self) -> Lattice {
         self.lattice
+    }
+
+    /// What the file this level was read from said about itself.
+    pub fn notes(&self) -> &Notes {
+        &self.notes
+    }
+
+    pub fn notes_mut(&mut self) -> &mut Notes {
+        &mut self.notes
+    }
+
+    pub fn set_notes(&mut self, notes: Notes) {
+        self.notes = notes;
     }
 
     pub fn corners(&self) -> &[Corner] {

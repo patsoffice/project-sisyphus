@@ -58,7 +58,7 @@ use std::fmt;
 
 use crate::decal::{Art, Decal};
 use crate::lattice::{Cell, Lattice};
-use crate::level::{Level, Respawn, VOID};
+use crate::level::{Level, Notes, Respawn, VOID};
 use crate::pipe::{Anchor, Pipe};
 
 /// What this code reads and writes. Bumped by any grammar change.
@@ -143,11 +143,33 @@ fn word(height: i16) -> String {
 }
 
 /// A level as text, ready to commit.
+/// The section names a comment block can be kept against, which are
+/// the heads this writer emits.
+pub const HEAD: &str = "head";
+
+/// Put the block that belongs before `section` into `out`.
+///
+/// WHAT THE FILE SAID WINS. A level read from a file answers with that
+/// file's own heading, and `stock` is what a level built in code gets
+/// instead. A block kept as empty is kept as empty: a heading somebody
+/// deleted on purpose stays deleted rather than growing back.
+fn heading(out: &mut String, level: &Level, section: &str, stock: &str) {
+    match level.notes().before(section) {
+        Some(kept) => out.push_str(kept),
+        None => out.push_str(stock),
+    }
+}
+
 pub fn write(level: &Level) -> String {
     let lattice = level.lattice();
     let mut out = String::new();
-    out.push_str("# A Sisyphus level height field. docs/level-editor.md.\n");
-    out.push_str("# cells: <row> <cell>...   a cell is '.' or +$0,+$2,+$4,+$6.\n");
+    heading(
+        &mut out,
+        level,
+        HEAD,
+        "# A Sisyphus level height field. docs/level-editor.md.\n\
+         # cells: <row> <cell>...   a cell is '.' or +$0,+$2,+$4,+$6.\n",
+    );
     out.push_str(&format!("{MAGIC} {FORMAT_VERSION}\n"));
     out.push_str(&format!("rows {}\n", lattice.rows));
     out.push_str(&format!("columns {}\n", lattice.columns));
@@ -157,7 +179,12 @@ pub fn write(level: &Level) -> String {
     // section existed. An empty section and a missing one both mean no
     // points, and there is nothing for the reader to tell apart.
     if !level.respawns().is_empty() {
-        out.push_str("# respawn: <row> <col> <group>, in the ROM's order.\n");
+        heading(
+            &mut out,
+            level,
+            RESPAWN,
+            "# respawn: <row> <col> <group>, in the ROM's order.\n",
+        );
         out.push_str(&format!("{RESPAWN}\n"));
         for point in level.respawns() {
             out.push_str(&format!(
@@ -168,7 +195,10 @@ pub fn write(level: &Level) -> String {
     }
 
     if !level.decals().is_empty() {
-        out.push_str(
+        heading(
+            &mut out,
+            level,
+            DECAL,
             "# decal: <row> <col> <wide> <tall> <turns> lit|unlit <art>,\n\
              # bottom of the stack first. Sizes are in cells.\n",
         );
@@ -187,7 +217,10 @@ pub fn write(level: &Level) -> String {
     }
 
     if !level.pipes().is_empty() {
-        out.push_str(
+        heading(
+            &mut out,
+            level,
+            PIPE,
             "# pipe: <row>,<k> ..., one run a line. A run bends at each\n\
              # anchor, and two runs sharing one join there. A pair names\n\
              # the FACET an anchor stands in the middle of, which is the\n\
@@ -212,6 +245,7 @@ pub fn write(level: &Level) -> String {
         }
     }
 
+    heading(&mut out, level, CELLS, "");
     out.push_str(&format!("{CELLS}\n"));
 
     for row in 0..lattice.rows {
@@ -265,6 +299,13 @@ pub fn parse_with_art(
     let mut seen_magic = false;
     let mut section = Section::None;
     let mut opened: Vec<&str> = Vec::new();
+    // THE PROSE, SO WRITING THE FILE BACK DOES NOT EAT IT. Comment
+    // lines pile up here and are handed to whichever head they turn
+    // out to precede; a data line throws them away, which is the one
+    // place a comment is not kept and the reason the writer never
+    // puts one there.
+    let mut notes = Notes::default();
+    let mut pending = String::new();
     let mut values: HashMap<Cell, [i16; 4]> = HashMap::new();
     let mut respawns: Vec<Respawn> = Vec::new();
 
@@ -272,6 +313,10 @@ pub fn parse_with_art(
         let line = i + 1;
         let body = raw.split('#').next().unwrap_or("").trim();
         if body.is_empty() {
+            if raw.contains('#') {
+                pending.push_str(raw);
+                pending.push('\n');
+            }
             continue;
         }
         let mut words = body.split_whitespace();
@@ -291,6 +336,11 @@ pub fn parse_with_art(
                     format!("format version {version}, this reads {FORMAT_VERSION}"),
                 ));
             }
+            // WHAT STOOD ABOVE THE MAGIC LINE IS THE FILE'S OWN
+            // HEADING, kept even when it is nothing: a file whose
+            // heading was deleted on purpose should not grow a stock
+            // one back on the next save.
+            notes.set_before(HEAD, std::mem::take(&mut pending));
             seen_magic = true;
             continue;
         }
@@ -303,10 +353,18 @@ pub fn parse_with_art(
             if opened.contains(&name) {
                 return Err(err(line, format!("`{head}` is given twice")));
             }
+            notes.set_before(name, std::mem::take(&mut pending));
             opened.push(name);
             section = opens;
             continue;
         }
+
+        // A COMMENT ABOVE A DATA LINE IS NOT KEPT, and must not drift
+        // down to the next head: a note between two rails would come
+        // back above `cells`, which is worse than losing it. The data
+        // lines are rebuilt from the model, so there is nothing for
+        // such a comment to be anchored to.
+        pending.clear();
 
         match section {
             Section::Cells => {
@@ -376,7 +434,7 @@ pub fn parse_with_art(
         ));
     }
 
-    build(rows, columns, values, respawns, decals, pipes)
+    build(rows, columns, values, respawns, decals, pipes, notes)
 }
 
 /// Turn the parsed cells into a level, checking them against the
@@ -393,6 +451,7 @@ fn build(
     respawns: Vec<Respawn>,
     decals: Vec<Decal>,
     pipes: Vec<Pipe>,
+    notes: Notes,
 ) -> Result<Level, ParseError> {
     let lattice = Lattice { rows, columns };
 
@@ -457,6 +516,7 @@ fn build(
     for pipe in pipes {
         level.add_pipe(pipe).map_err(|e| err(0, e))?;
     }
+    level.set_notes(notes);
     Ok(level)
 }
 

@@ -546,3 +546,109 @@ fn a_foot_anchor_survives_the_round_trip_and_reads_as_a_post() {
         height(anchors[1])
     );
 }
+
+/// THE PROSE SURVIVES A SAVE, which is the whole reason notes exist.
+///
+/// The practice race carries 62 lines saying where its cells came from,
+/// how the respawn tiles were converted, why the GOAL sign is laid
+/// unlit, and which red shapes on the arcade's map are NOT rails. A
+/// save rebuilt the file from the model and the model had never been
+/// told any of it, so all 62 went and the writer's stock headings came
+/// back in their place.
+///
+/// SAVING A LEVEL NOBODY EDITED CHANGES NOTHING, which is the property
+/// a save button needs and is stronger than counting what came back:
+/// byte identity cannot be satisfied by a writer that keeps the prose
+/// and moves it.
+#[test]
+fn a_level_keeps_its_prose_across_a_round_trip() {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels/practice-race.level");
+    let text = std::fs::read_to_string(path).expect("the practice race");
+    let before = text
+        .lines()
+        .filter(|l| l.trim_start().starts_with('#'))
+        .count();
+    assert!(
+        before > 50,
+        "the file this is written from has only {before} comment lines"
+    );
+
+    let level = level_editor_core::format::parse_with_art(&text, |_| {
+        Ok(Art::new(1, 1, vec![0, 0, 0, 255]).unwrap())
+    })
+    .expect("the practice race parses");
+    let again = level_editor_core::format::write(&level);
+
+    assert_eq!(
+        again, text,
+        "the practice race does not survive a save unchanged"
+    );
+
+    // AND THE SAME CLAIM NARROWED TO THE LINES THAT WENT, so a failure
+    // says whether the prose was lost or something else moved.
+    let kept: Vec<&str> = again
+        .lines()
+        .filter(|l| l.trim_start().starts_with('#'))
+        .collect();
+    assert_eq!(
+        kept.len(),
+        before,
+        "the round trip came back with {} comment lines, not {before}",
+        kept.len()
+    );
+    for line in text
+        .lines()
+        .filter(|l| l.trim_start().starts_with('#'))
+        .collect::<Vec<_>>()
+    {
+        assert!(
+            kept.contains(&line),
+            "the round trip lost this line: {line}"
+        );
+    }
+}
+
+/// WHERE A COMMENT IS NOT KEPT, pinned so the limit is a decision and
+/// not an accident.
+///
+/// A block above a section's head is that section's heading and comes
+/// back. A comment sitting among the data lines has nothing to be
+/// anchored to, because the writer rebuilds those lines from the model,
+/// and letting it drift down to the next head would put a note about
+/// one rail above `cells`. It is dropped, and dropping it has to stay
+/// deliberate: making it lossless later means changing this test.
+#[test]
+fn a_comment_among_the_data_lines_is_not_kept() {
+    let mut level = Level::new(24);
+    level
+        .fill_cells(Cell { row: 2, col: 2 }, 18, 16, H)
+        .expect("a plate to stand rails on");
+    for row in [8, 16] {
+        level
+            .add_pipe(Pipe::new(vec![Anchor::foot(row, 3), Anchor::at(row, 3)]).expect("a rail"))
+            .expect("a rail on the plate");
+    }
+
+    // WRITTEN BY THE WRITER, so the fixture is a file this reader
+    // accepts and the test is about the comments and nothing else.
+    let text = format::write(&level).replace("8,3f 8,3\n", "8,3f 8,3\n# between two rails\n");
+    assert!(
+        text.contains("# between two rails"),
+        "the fixture did not get its interior comment"
+    );
+
+    let read = format::parse(&text).expect("it parses");
+    let again = format::write(&read);
+
+    assert!(
+        again.contains("# A Sisyphus level height field"),
+        "the heading went"
+    );
+    assert!(again.contains("# pipe: <row>,<k>"), "the pipe heading went");
+    assert!(
+        !again.contains("# between two rails"),
+        "a comment among the data lines came back, so this test is now \
+         the stale half of a better reader"
+    );
+    assert_eq!(read.pipes().len(), 2, "both rails should still be read");
+}
