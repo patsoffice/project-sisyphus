@@ -425,7 +425,19 @@ fn basis_for(forward: Vec3) -> (Vec3, Vec3) {
 }
 
 /// Top surfaces. Gray, as the reference art's platforms are.
-const TOP: [f64; 3] = [0.74, 0.74, 0.76];
+///
+/// WHITE, AND NEUTRAL, BECAUSE THE LIGHT DOES THE DARKENING. Three
+/// readings off the arcade map agree on it: flat ground at 180, a
+/// pyramid's lit face at full 255, its opposite at about 60. Under
+/// this ambient and light those are 0.70, 1.0 and 0.2 of the base,
+/// which puts the base at 255 and nowhere else.
+///
+/// The 0.74 this replaces capped flat ground at 132 and the brightest
+/// pixel anywhere at 189, so no surface could reach the white the
+/// arcade's lit faces are drawn in. The slight blue in it went too:
+/// the map's terrain pens are all neutral, 150 and 180 and 90 and 70
+/// with equal channels.
+const TOP: [f64; 3] = [1.0, 1.0, 1.0];
 /// Side walls. Warm, so a rim separates from the surface above it
 /// even where both face away from the light.
 const WALL: [f64; 3] = [0.62, 0.42, 0.26];
@@ -675,10 +687,26 @@ fn push(tris: &mut Vec<Tri>, a: Vec3, b: Vec3, c: Vec3, face: Face) {
 }
 
 /// How much darker an outline or a band is than the face it sits on.
-const OUTLINE: f64 = 0.62;
+///
+/// MEASURED OFF A FLAT PATCH OF THE ARCADE MAP. Its terrain there
+/// runs on two fill levels, 180 and 150, each with an outline under
+/// it at 90 and 70: a little under half the face it sits on, both
+/// times. The 0.62 this replaces left the outline so pale that the
+/// diamonds ran together.
+pub const OUTLINE: f64 = 0.48;
 
 /// How wide a tile's outline is, as a fraction of a cell.
-const OUTLINE_WIDTH: f64 = 0.07;
+///
+/// TUNED UNTIL THE OUTLINE TAKES THE SAME SHARE OF THE GROUND AS THE
+/// ARCADE'S DOES. Counting the neutral gray pixels of a flat patch
+/// and splitting them at 120, the map spends 38.6% of its ground on
+/// outline; this width puts us at 38.7%.
+///
+/// Measure the share, never the pens. Reading the histogram instead
+/// sent this the wrong way twice: the render's most common pen looked
+/// like an outline and was a second FILL level, so the width came
+/// down to 0.055 and the share with it, to 17.8%.
+pub const OUTLINE_WIDTH: f64 = 0.120;
 
 /// The pattern a face carries, as a multiplier on its color.
 ///

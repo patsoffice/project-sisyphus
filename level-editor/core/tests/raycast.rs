@@ -379,3 +379,36 @@ fn flat_ground_leaves_room_for_a_slope_to_be_brighter() {
         brightest(&plate)
     );
 }
+
+#[test]
+fn a_face_turned_to_the_light_reaches_white() {
+    // THE BASE COLOR MUST LEAVE WHITE REACHABLE. The arcade draws a
+    // pyramid's lit face at a full 255, and a surface can only get
+    // there if the color it starts from is white: the light's term
+    // tops out at 1.0 and multiplies, so a base of 0.74 caps the
+    // whole render at 189 and the brightest thing on a course comes
+    // out a mid gray.
+    //
+    // A tent, as above, because a flat topped block has no face
+    // turned toward anything.
+    let mut tent = Level::new(24);
+    for c in 0..16i32 {
+        let rise = 8 * c.min(15 - c);
+        tent.fill_cells(Cell { row: 2, col: 2 + c }, 18, 1, H + rise as i16)
+            .unwrap();
+    }
+
+    let img = raycast::render(&tent, &small());
+    let peak = img
+        .pixels
+        .chunks(3)
+        .map(|p| u32::from(p[0]).min(u32::from(p[1])).min(u32::from(p[2])))
+        .max()
+        .unwrap_or(0);
+    assert!(
+        peak > 200,
+        "the brightest face on a ridge reaches only {peak}, so nothing \
+         in a render can be drawn in the white the arcade's lit faces \
+         are"
+    );
+}
