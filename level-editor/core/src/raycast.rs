@@ -798,6 +798,23 @@ pub const OUTLINE: f64 = 0.48;
 /// down to 0.055 and the share with it, to 17.8%.
 pub const OUTLINE_WIDTH: f64 = 0.120;
 
+/// Half the width of the line between two of a skirt's bands, in world
+/// units along the wall.
+///
+/// COUNTED OFF THE MAP, WHICH RULES ITS SKIRTS ON A RIGID GRID. Over
+/// the whole of race 1 there is not one wall pixel at an x of 7 or 0
+/// modulo 8: every band is six pixels of face with a two pixel line
+/// between, and the lines never drift off that phase. A cell is
+/// sixteen pixels across and a world unit along a wall is eight, so
+/// two pixels is a quarter of a unit and this is half of that.
+///
+/// The band this replaces was a half unit block starting at each
+/// integer, which came out twice too wide AND a quarter unit off
+/// phase. Measuring from the nearest integer puts the line ON the
+/// boundary between two facets, where the top faces already put
+/// theirs, which is why the arcade's lines sit on the lattice.
+pub const BAND_WIDTH: f64 = 0.125;
+
 /// What the tile pattern makes of one point: the body of a face, or
 /// the line ruled around it.
 ///
@@ -831,7 +848,8 @@ enum Mark {
 /// Still no lattice arithmetic, and it still comes out a diamond on
 /// screen because the projection turns a square into one.
 ///
-/// A wall gets vertical banding instead, as the art's skirts do.
+/// A wall gets vertical banding instead, as the art's skirts do, and
+/// it is the same rule: a line on the boundary between two facets.
 /// Which horizontal axis to band along depends on which way the wall
 /// faces, since the other one does not vary across it.
 fn pattern(face: Face, point: Vec3, normal: Vec3) -> Mark {
@@ -852,7 +870,7 @@ fn pattern(face: Face, point: Vec3, normal: Vec3) -> Mark {
             } else {
                 point.x
             };
-            if along.rem_euclid(1.0) < 0.5 {
+            if (along - along.round()).abs() < BAND_WIDTH {
                 Mark::Outline
             } else {
                 Mark::Face

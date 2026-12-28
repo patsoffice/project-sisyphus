@@ -520,3 +520,48 @@ fn a_wall_shifts_hue_down_its_ramp_as_the_arcade_does() {
         green(away)
     );
 }
+
+#[test]
+fn a_skirt_spends_a_quarter_of_a_band_on_its_line() {
+    // THE MAP RULES ITS SKIRTS ON A RIGID GRID: six pixels of face
+    // and a two pixel line, over and over, with not one wall pixel
+    // at an x of 7 or 0 modulo 8 anywhere in race 1. Our bands were
+    // a half unit block starting at each integer, which drew the line
+    // at half the wall's width and a quarter unit off the facet
+    // boundary it belongs on.
+    //
+    // Two renders name the wall exactly: with the pattern off every
+    // wall pixel is a warm ramp color, so a pixel that turns neutral
+    // once the pattern is on turned into a line.
+    let mut opts = raycast::Options {
+        cell_pixels: Some(16.0),
+        samples: 1,
+        pattern: false,
+        ..raycast::Options::default()
+    };
+    let flat = raycast::render(&built(), &opts);
+    opts.pattern = true;
+    let marked = raycast::render(&built(), &opts);
+
+    let background = &flat.pixels[0..3];
+    let (mut face, mut line) = (0usize, 0usize);
+    for (f, m) in flat.pixels.chunks(3).zip(marked.pixels.chunks(3)) {
+        if f == background || f[0] == f[1] {
+            continue;
+        }
+        if m[0] == m[1] && m[1] == m[2] {
+            line += 1;
+        } else {
+            face += 1;
+        }
+    }
+
+    assert!(face + line > 2000, "only {} wall pixels", face + line);
+    let share = line as f64 / (face + line) as f64;
+    assert!(
+        (0.18..0.32).contains(&share),
+        "a skirt spends {:.0}% of itself on its lines, where the \
+         arcade spends 25%: {line} line pixels against {face} of face",
+        100.0 * share
+    );
+}
