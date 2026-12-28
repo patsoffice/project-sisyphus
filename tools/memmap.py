@@ -563,6 +563,23 @@ CELLS = [
         "sis_awarddelta begins at $23CD4, forty-eight bytes along.",
     ),
     (
+        "sis_timercol",
+        0x23D3C,
+        4,
+        ROM,
+        "FOUR COLUMN BYTES, one per $286EE selector, indexed at $2875E "
+        "by the low byte of its second argument. THEY ARE THE COLUMNS "
+        "sis_border_draw PAINTS ITS BOXES AT: $13 for selector 0, the "
+        "only slot of a one-player game; $D and $19 for selectors 1 and "
+        "2, the left and right slots of a two-player game, matching "
+        "sis_bordercol2's two halves; and $13 again for selector 3, the "
+        "global clock, which $28746 then puts on row 0 instead of row "
+        "1. So the number always lands inside the box drawn for it.\n"
+        "FOUR AND NOT MORE: a table of words begins at $23D40, and the "
+        "callers only ever compute sis_nslots + i - 1, which reaches 0 "
+        "to 2, or pass the literal 3.",
+    ),
+    (
         "sis_awarddelta",
         0x23CD4,
         0x22,

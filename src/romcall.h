@@ -498,11 +498,6 @@ static inline void sis_rom_17346(int32_t from, int32_t to)
  * every one of its three calls hands over a timer, so that is the type
  * here rather than a bare word pointer; the routine reads the word at
  * the front of it, which is the seconds. */
-static inline void sis_rom_286ee(struct sis_timer *t, int32_t slot)
-{
-    SIS_ROM_FN(0x286EEu, void (*)(struct sis_timer *, int32_t))(t, slot);
-}
-
 /* THE T789 MOVEMENT FAMILY'S REMAINING ROM ROUTINES. All three of
  * $194BA's arms are now ours, in mini.c, and what is left here is
  * what those arms call: the second heading search and the two routines
@@ -589,7 +584,6 @@ void sis_rom_1a41e(void);
 void sis_rom_160d4(int32_t rec);
 void sis_rom_180be(void);
 void sis_rom_17346(int32_t from, int32_t to);
-void sis_rom_286ee(struct sis_timer *t, int32_t slot);
 struct sis_marble_rec;
 struct sis_actor_rec;
 struct sis_mini_rec;

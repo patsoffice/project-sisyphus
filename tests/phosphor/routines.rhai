@@ -3752,7 +3752,12 @@ fn routines(AT, LEN) {
         // can follow.
         "name": "286EE",
         "control": 0x286EE,
-        "port": "sis_286ee",
+        // WATCH AND NOT PORT. All seven xrefs sit in ported
+        // routines - four in $10504 and three in $28A96 - so our C
+        // reaches sis_timer_show directly and the patched entry is
+        // entered by nothing. A "port" key would report "never
+        // reached rom3_286ee" rather than comparing anything.
+        "watch": "sis_timer_show",
         "nargs": 2,
         /* the string pointer, which the routine reads and must not
            disturb */

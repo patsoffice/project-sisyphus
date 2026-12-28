@@ -46,12 +46,13 @@
 #include "recmap.h"
 #include "rlink.h"    /* sis_rlink_seed, $11AC2 */
 #include "rng.h"      /* sis_rand, $13A98 */
-#include "romcall.h"  /* the four callees still Atari's */
+#include "romcall.h"  /* the three callees still Atari's */
 #include "score.h"    /* sis_score_upload and sis_glyph_print */
 #include "scroll.h"   /* sis_scroll_cross, $144E4 */
 #include "setup.h"    /* sis_records_free and sis_setup */
 #include "sndcue.h"   /* sis_sound_request, $158AC */
-#include "text.h"     /* sis_print_string and sis_border_draw */
+#include "text.h"     /* sis_print_string, sis_border_draw and
+                         sis_timer_show */
 
 struct bios_blit sis_round_blits;
 
@@ -218,7 +219,7 @@ void sis_round_start(void)
     /* $106EE. The second argument is `i + nslots - 1`, so one player
      * gets row 0 and two players get rows 1 and 2. */
     for (i = 0; i != (int16_t)sis_nslots; i++) {
-        sis_rom_286ee(&sis_slots[i].timer,
+        sis_timer_show(&sis_slots[i].timer,
                       (int32_t)i + (int32_t)(int16_t)sis_nslots - 1);
     }
 
@@ -297,7 +298,7 @@ void sis_round_start(void)
                 p->timer.secs = (int16_t)(p->timer.secs + 1);
                 sis_glyph_print((int32_t)(int16_t)n, 2, col, 3, 1,
                                 (int32_t)bank);
-                sis_rom_286ee(&p->timer,
+                sis_timer_show(&p->timer,
                               (int32_t)who
                               + (int32_t)(int16_t)sis_nslots - 1);
                 sis_frame_hold(0x14);
@@ -352,7 +353,7 @@ void sis_round_start(void)
                  * state a continue leaves and is not. */
                 if (p->status == 1u) {
                     p->timer.secs = (int16_t)(p->timer.secs + 5);
-                    sis_rom_286ee(&p->timer,
+                    sis_timer_show(&p->timer,
                                   (int32_t)i
                                   + (int32_t)(int16_t)sis_nslots - 1);
                 }
@@ -583,7 +584,7 @@ void sis_round_start(void)
         }
 
         /* Redrawn for every slot and not only the live ones. */
-        sis_rom_286ee(&p->timer,
+        sis_timer_show(&p->timer,
                       (int32_t)i + (int32_t)(int16_t)sis_nslots - 1);
     }
 

@@ -16,6 +16,8 @@
 
 #include <stdint.h>
 
+#include "countdown.h"   /* struct sis_timer */
+
 /* $28580. No arguments and no answer: clear the alpha layer through the
  * BIOS, then write each of the four descriptors' text pointers. Four
  * call sites. */
@@ -28,5 +30,10 @@ void sis_print_string(uint32_t table, int32_t col, int32_t row, int32_t mode);
 /* $283C2: blank three words at each margin of all thirty rows, then
  * draw one score box, or two when sis_nslots is not 1. */
 void sis_border_draw(void);
+
+/* $286EE: clamp a timer's seconds to 99, format them two digits
+ * wide into the blit descriptor, and blit them at the column the
+ * selector picks. Selector 3 is the global clock. */
+void sis_timer_show(const struct sis_timer *t, int32_t slot);
 
 #endif /* SISYPHUS_TEXT_H */

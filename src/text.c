@@ -207,3 +207,66 @@ void sis_border_draw(void)
                    BORDER_ATTR);
     }
 }
+
+static struct bios_blit timer_blit;
+
+/* $286EE, tagged for tools/audit.py (FUN_000286ee).
+ *
+ * SHOW A TIMER'S SECONDS IN ITS BOX. Clamp the count to 99, format it
+ * two digits wide into the blit descriptor's buffer, place it at the
+ * column the selector picks, then ask the glyph blitter. Seven call
+ * sites: four in sis_round_start and three in sis_count_tick.
+ *
+ * THE SELECTOR IS sis_nslots + i - 1, which every caller computes for
+ * itself, so 0 is the only slot of a one-player game, 1 and 2 are the
+ * left and right slots of a two-player game, and 3 is the global clock
+ * that sis_count_tick passes as a literal. sis_timercol turns those
+ * into the same columns sis_border_draw paints its boxes at, so the
+ * number lands inside the box drawn for it.
+ *
+ * SELECTOR 3 IS THE ODD ONE OUT TWICE OVER: $28746 puts it on row 0
+ * where every other selector takes row 1, and $2873C gives it
+ * attribute $3400 where 2 takes $2C00 and the rest take $2800. Those
+ * are two separate compares against 3 in the ROM, not one.
+ *
+ * $64 IS 'd', NOT A WIDTH OR A DIVISOR. $3874 is a printf-like
+ * formatter and that byte is its conversion character, which bios.h
+ * names BIOS_FMT_D and bios_fmt_dec supplies itself as the 'd'
+ * specialization. The flags and the width are the 1 and the 2 pushed
+ * after it, so the field is zero-padded and exactly two digits.
+ *
+ * THE CLAMP CAPS THE TOP ONLY. $28704 is a signed word compare, so a
+ * negative count would pass it and reach the formatter's decimal path,
+ * which has no sign handling. No caller produces one: the seconds
+ * stop at zero. */
+void sis_timer_show(const struct sis_timer *t, int32_t slot)
+{
+    const uint8_t sel = (uint8_t)slot;
+    int16_t secs = t->secs;
+    uint16_t attr;
+
+    /* $28702. */
+    if (secs > 99) {
+        secs = 99;
+    }
+
+    bios_fmt_dec(at_u32(SIS_BLITDESC_ADDR
+                        + offsetof(struct bios_desc_rec, text)),
+                 secs, BIOS_FMT_ZEROS, 2u);
+
+    /* $28726: the attribute, by selector. */
+    if (sel == 2u) {
+        attr = 0x2C00u;
+    } else if (sel == 3u) {
+        attr = 0x3400u;
+    } else {
+        attr = 0x2800u;
+    }
+
+    /* $28746: the column from the table, and row 0 for the clock. */
+    bios_desc(SIS_BLITDESC_ADDR,
+              *SIS_AT(SIS_TIMERCOL_ADDR + (uint32_t)sel),
+              (uint8_t)(sel == 3u ? 0u : 1u));
+
+    bios_stage_blit(&timer_blit, BIOS_BLIT_GLYPH, SIS_BLITDESC_ADDR, attr);
+}

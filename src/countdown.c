@@ -11,7 +11,7 @@
 #include "memmap.h"
 #include "players.h"
 #include "recmap.h"
-#include "romcall.h"
+#include "text.h"     /* sis_timer_show, $286EE */
 
 /* $28C38, tagged for tools/audit.py (FUN_00028c38).
  *
@@ -161,7 +161,7 @@ void sis_countdown_service(void)
         }
 
         if (announce) {
-            sis_rom_286ee(&rec->timer,
+            sis_timer_show(&rec->timer,
                           (int32_t)(int16_t)sis_nslots + (int32_t)i - 1);
         }
 
@@ -183,7 +183,7 @@ void sis_countdown_service(void)
                     /* A clock under five seconds is GIVEN five, which
                      * is the one place this routine winds one up. */
                     rec->timer.secs = 5;
-                    sis_rom_286ee(&rec->timer,
+                    sis_timer_show(&rec->timer,
                                   (int32_t)(int16_t)sis_nslots
                                       + (int32_t)i - 1);
                 }
@@ -205,7 +205,7 @@ void sis_countdown_service(void)
          * state machine is in 2. The global clock's announcement takes
          * selector 3 where a slot's takes one or two. */
         if ((r & 2) != 0 && sis_countdown.secs < 11 && sis_master == 2) {
-            sis_rom_286ee(&sis_countdown, 3);
+            sis_timer_show(&sis_countdown, 3);
         }
     }
 }

@@ -239,7 +239,7 @@ void sis_lvlpal_load(int16_t level)
     pal_level = level;
 }
 
-void sis_rom_286ee(struct sis_timer *t, int32_t slot)
+void sis_timer_show(const struct sis_timer *t, int32_t slot)
 {
     tr('e');
     (void)t;

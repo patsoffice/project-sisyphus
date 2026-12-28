@@ -50,6 +50,11 @@ import "mach" as h;
 // OUR IMAGE AND NOT THE STOCK ONE. $28A96 is substituted, so the entry
 // patch has to be in the image under test.
 let m = open_lenient("marblemadness", "build/romset-mod");
+// THE ELF, FOR sis_timer_show BELOW. $286EE is substituted now, so
+// the break that used to sit on its ROM entry has to name our
+// symbol instead; resolving it needs the symbol table.
+m.load_elf("build/rom3.elf");
+
 
 const REC = 0x400018;
 const STRIDE = 226;
@@ -277,10 +282,19 @@ fn start(m) {
     m.set_reg(0, "pc", 0x28A96);
 }
 
-// Break at $286EE, read its two longs, return without running it. The
-// caller's own `addq.l #8,SP` then pops the arguments.
+// Break at sis_timer_show, read its two longs, return without running
+// it. The caller's own `addq.l #8,SP` then pops the arguments.
+//
+// NOT $286EE ANY MORE. $28A96 is substituted and so is $286EE, so our
+// sis_count_tick calls sis_timer_show as a C function and the patched
+// entry at $286EE is reached by nothing. Breaking there used to work
+// only because the port went through a sis_rom_286ee thunk; with the
+// thunk gone the break never fired, the tick ran to completion, and
+// the script faulted on a line-F opcode in RAM where its fake return
+// address led. The stack layout is unchanged: m68k gcc passes both
+// arguments on the stack exactly as the ROM did.
 fn told(m, what) {
-    m.run_until(0, 0x286EE, 200000);
+    m.run_until(0, m.address(0, "sis_timer_show"), 200000);
     let sp = m.regs(0)["A7"];
     let ret = h::rd32(m, sp);
     let ptr = h::rd32(m, sp + 4);

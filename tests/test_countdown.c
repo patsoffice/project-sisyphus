@@ -16,7 +16,7 @@
 #include "../src/countdown.h"
 #include "../src/membus.h"
 #include "../src/players.h"
-#include "../src/romcall.h"
+#include "../src/text.h"
 #include "memmap.h"   /* generated; -Ibuild carries both */
 #include "recmap.h"
 
@@ -34,10 +34,10 @@ static int failures;
  * every call's two arguments, in order. */
 #define N_TOLD 8
 static int n_told;
-static struct sis_timer *told_ptr[N_TOLD];
+static const struct sis_timer *told_ptr[N_TOLD];
 static int32_t told_sel[N_TOLD];
 
-void sis_rom_286ee(struct sis_timer *t, int32_t slot)
+void sis_timer_show(const struct sis_timer *t, int32_t slot)
 {
     if (n_told < N_TOLD) {
         told_ptr[n_told] = t;

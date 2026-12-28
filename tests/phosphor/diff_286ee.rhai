@@ -77,6 +77,12 @@ fn check(m, label, v, idx, d0, d1, wx, wy) {
     }
 }
 
+// OPEN THE PATCHED SET EXPLICITLY. $286EE is substituted now, and
+// the set --machine loads is Atari's own, so without this line every
+// vector below plants into the ROM and reports a port check it never
+// made. tools/audit.py keeps it true from here on.
+let m = open_lenient("marblemadness", "build/romset-mod");
+
 h::arm_trap(m);
 
 // U0-U3: each index picks its own column, and only index 3
