@@ -43,6 +43,29 @@
         let
           pkgs = import nixpkgs { inherit system; };
           toolchain = toolchainFor system;
+          isLinux = pkgs.stdenv.hostPlatform.isLinux;
+          # What the level editor's window needs AT RUN TIME.
+          #
+          # winit OPENS THESE BY NAME RATHER THAN LINKING THEM, so a
+          # missing one is not a build failure: the editor compiles,
+          # starts, and dies on `WaylandError(Connection(NoWaylandLib))`
+          # with the session advertising a compositor it cannot reach.
+          # Nothing here is a dependency of the cartridge build; the
+          # whole list exists so `cargo run -p level-editor-gui` works
+          # from this shell.
+          #
+          # Both display protocols, because which one is used is the
+          # session's choice and not ours: Wayland where the session
+          # offers it, and the X libraries for an X session or XWayland.
+          guiLibs = pkgs.lib.optionals isLinux [
+            pkgs.wayland
+            pkgs.libxkbcommon
+            pkgs.libGL
+            pkgs.libx11
+            pkgs.libxcursor
+            pkgs.libxrandr
+            pkgs.libxi
+          ];
         in
         {
           default = pkgs.mkShell {
@@ -107,7 +130,13 @@
               # pass, not a replacement for it).
               pkgs.cppcheck
               pkgs.clang-tools
-            ];
+            ] ++ guiLibs;
+
+            # The same list again, because being in the shell's packages
+            # puts a library's headers where a build can find them and
+            # says nothing about where a running program looks. winit
+            # resolves these through the loader at run time.
+            LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath guiLibs;
 
             # -m68010 stays explicit on every invocation even though the
             # toolchain defaults to it: belt and braces, and it documents
