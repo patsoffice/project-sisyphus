@@ -123,6 +123,18 @@ pub struct Options {
     /// what the arcade art does and what makes a render read as
     /// terrain rather than as a smooth sheet.
     pub pattern: bool,
+    /// How many pixels wide to draw one cell, or `None` to scale the
+    /// course to fill the image.
+    ///
+    /// SIXTEEN IS THE ARCADE'S OWN NUMBER, not a zoom setting: a cell
+    /// is a diamond 16 pixels across and 8 tall, which is where the
+    /// 2:1 ratio that fixes the camera's elevation comes from. Pass
+    /// it and a render is directly comparable to the arcade's art,
+    /// pixel for pixel, instead of only by eye. Filling the image is
+    /// convenient for looking at a whole course at once, but it puts
+    /// the output at whatever scale the course's extent implies, so
+    /// nothing measured off it means anything to the reference.
+    pub cell_pixels: Option<f64>,
 }
 
 impl Default for Options {
@@ -140,6 +152,7 @@ impl Default for Options {
             samples: SAMPLE_GRID,
             skirt: SKIRT,
             pattern: true,
+            cell_pixels: None,
         }
     }
 }
@@ -228,7 +241,17 @@ pub fn render(level: &Level, opts: &Options) -> Image {
     let margin = 1.04;
     let span_u = (hi.0 - lo.0).max(1e-6) * margin;
     let span_v = (hi.1 - lo.1).max(1e-6) * margin;
-    let scale = (span_u / f64::from(opts.width)).max(span_v / f64::from(opts.height));
+    let scale = match opts.cell_pixels {
+        // MEASURED OFF THE LATTICE, not derived from the camera's
+        // angles. One column step is one cell across, so projecting
+        // that step and dividing says what a pixel is worth, and it
+        // stays right if the azimuth is ever rephrased.
+        Some(px) if px > 0.0 => {
+            let step = Vec3::new(-1.0, 1.0, 0.0);
+            step.dot(cam.right).abs() / px
+        }
+        _ => (span_u / f64::from(opts.width)).max(span_v / f64::from(opts.height)),
+    };
     let mid = ((lo.0 + hi.0) / 2.0, (lo.1 + hi.1) / 2.0);
 
     let light = opts.light.norm();

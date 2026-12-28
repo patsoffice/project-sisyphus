@@ -147,6 +147,11 @@ struct RenderArgs {
     /// Magnify the result by this whole number, nearest neighbor.
     #[arg(long, default_value_t = 1)]
     zoom: usize,
+    /// Draw one cell this many pixels across instead of scaling the
+    /// course to fill the image. 16 is the arcade's own cell, so a
+    /// render at 16 can be diffed against the reference map.
+    #[arg(long)]
+    cell_pixels: Option<f64>,
 }
 
 #[derive(Args)]
@@ -264,6 +269,7 @@ fn run() -> Result<(), String> {
             if let Some(u) = args.height_unit {
                 options.height_unit = u;
             }
+            options.cell_pixels = args.cell_pixels;
             if let Some(s) = args.skirt {
                 options.skirt = s;
             }
