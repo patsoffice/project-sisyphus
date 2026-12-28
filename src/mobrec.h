@@ -202,6 +202,29 @@ struct sis_waypoint {
 SIS_CT_ASSERT(sizeof(struct sis_waypoint) == 4);
 SIS_CT_ASSERT(offsetof(struct sis_waypoint, next) == 2);
 
+/* THE MARBLE'S NAVIGATION NODE, six bytes, which is a different record
+ * from the actor waypoint above and not a wider version of it. Two
+ * substituted routines read it and between them they fix every field:
+ *
+ * $15DB6 reads the first two bytes as a STOP, comparing each against a
+ * position shifted right 19, which is the same tile index $253BC
+ * records. $160AE reads one byte from +$2 onwards, chosen by an index
+ * its caller passes, and uses it to select a node: four exits, so the
+ * block is a graph and not a chain. The actor's own waypoint carries
+ * ONE `next` in four bytes; this carries four in six.
+ *
+ * THE STRIDE IS THE SIZE OF THIS AND NOT A CONSTANT 6. $160AE reaches
+ * node N as base plus `mulu.w #6`, which is this type's size, and
+ * declaring it is what lets that multiply be written as an index. */
+struct sis_spawn_node {
+    int8_t cell_x;   /* +$0  node 0's is the spawn tile */
+    int8_t cell_y;   /* +$1 */
+    int8_t exit[4];  /* +$2..$5  entries from the array's base */
+};
+
+SIS_CT_ASSERT(sizeof(struct sis_spawn_node) == 6);
+SIS_CT_ASSERT(offsetof(struct sis_spawn_node, exit) == 2);
+
 /* THE PREFIX EVERY MOVING THING SHARES, and a type rather than a note
  * because $264AA is handed records of three different types by its three
  * callers and reads the position out of all of them before it looks at

@@ -5341,6 +5341,13 @@ NO_ROW = {
     # back when a kind does.
     "sis_spawn_entry": "INNER: the spawn table's element",
     "sis_frame": "INNER: one animation frame inside a record's anim",
+    "sis_spawn_node": "INNER: one node of the graph a marble record's "
+    "path points into, and the same shape of reason as sis_waypoint "
+    "below: it is in ROM, where a RECORDS row cannot reach, and no port "
+    "names the region by address. $15DB6 reads it through +$6E and "
+    "$160AE rewrites +$6E from +$72, so every reader arrives through a "
+    "record field. src/mobrec.h carries the evidence that the two "
+    "routines fix every byte of it",
     "sis_waypoint": "INNER: one stop on the chain an actor record's path "
     "points into, the same shape of reason as sis_frame above. It is also "
     "in ROM, and a RECORDS row is for a RAM array reached from one of "

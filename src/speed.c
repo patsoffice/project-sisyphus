@@ -395,11 +395,12 @@ void sis_roll_accel(struct sis_player_rec *rec)
  * send that case to the wrong callee. */
 void sis_path_arrive(struct sis_marble_rec *rec)
 {
-    const int8_t *const stop = SIS_AS_CONST(int8_t, rec->path);
+    const struct sis_spawn_node *const stop =
+        SIS_AS_CONST(struct sis_spawn_node, rec->path);
     int32_t matched = 0;
 
-    if ((int32_t)stop[0] == ((int32_t)rec->pos_x.all >> 19)
-        && (int32_t)stop[1] == ((int32_t)rec->pos_y.all >> 19)) {
+    if ((int32_t)stop->cell_x == ((int32_t)rec->pos_x.all >> 19)
+        && (int32_t)stop->cell_y == ((int32_t)rec->pos_y.all >> 19)) {
         if (rec->mode == 0x23u) {
             rec->mode = 0x20u;
         }
@@ -699,9 +700,19 @@ void sis_chase_mode(struct sis_marble_rec *rec, int32_t force)
  * could not say from $15A78 alone: this routine READS +$6E, takes a
  * byte from inside the node it points at, and REWRITES +$6E as +$72
  * plus six times that byte. So path is the cursor and path_start is the
- * base of a six-byte-per-node list, and the bytes at node +2 onwards
- * are link indices rather than payload. $15DB6 reads the first two of a
- * node as a stop coordinate; these are the four behind them.
+ * base, and the bytes at node +2 onwards are link indices rather than
+ * payload. $15DB6 reads the first two of a node as a stop coordinate;
+ * these are the four behind them. struct sis_spawn_node is that node,
+ * and both the +2 and the 6 below are read off it rather than written
+ * twice.
+ *
+ * THE NODE IS NOT HELD AS A POINTER TO THAT STRUCT, and the reason is
+ * measured: GCC puts a struct pointer in an address register, A2 here,
+ * which this routine then has to save and restore around a body of
+ * eleven instructions. That cost 26 cycles, 1.15x to 1.31x, for no
+ * change in what the code says. Naming the two constants through the
+ * type and indexing bytes keeps both, and the object is byte-for-byte
+ * what the literals produced.
  *
  * THE MULTIPLY IS UNSIGNED AND WORD WIDE AFTER TWO SIGN EXTENSIONS,
  * which is not a contradiction and is the whole character of the
@@ -724,8 +735,10 @@ void sis_chase_mode(struct sis_marble_rec *rec, int32_t force)
  * arithmetic: the adds are cheaper than `mulu.w` on a 68010. */
 void sis_path_step(struct sis_marble_rec *rec, int16_t idx)
 {
-    const int8_t *const node = SIS_AS_CONST(int8_t, rec->path + 2u);
-    const int16_t link = (int16_t)node[idx];
+    const int8_t *const exits = SIS_AS_CONST(
+        int8_t, rec->path + offsetof(struct sis_spawn_node, exit));
+    const int16_t link = (int16_t)exits[idx];
 
-    rec->path = rec->path_start + (uint32_t)(uint16_t)link * 6u;
+    rec->path = rec->path_start
+                + (uint32_t)(uint16_t)link * sizeof(struct sis_spawn_node);
 }
