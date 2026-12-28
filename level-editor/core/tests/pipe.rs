@@ -276,3 +276,49 @@ fn a_foot_lands_in_the_middle_of_its_facet() {
         "the rail over the post is not a rail's height above its foot"
     );
 }
+
+/// A RAIL CATCHES THE LIGHT, AND THE DIFFUSE TERM CANNOT DO IT.
+///
+/// The arcade's rails are painted from seven pens, and the top two
+/// (255,153,153) and (255,204,204) are a highlight: a thin bright
+/// stripe along the edge that faces the light. Shading a tube by its
+/// diffuse term alone never reaches them. Measured on the practice
+/// race before the highlight went in, the brightest rail pixel in the
+/// whole course was (255,94,94), four pixels of it; after, 136.
+///
+/// So this asks for two things at once. Some rail must be brighter
+/// than diffuse can paint it, and most of the rail must not be: a
+/// highlight that covers the tube is a wash, not a highlight.
+#[test]
+fn a_rail_catches_a_highlight_the_diffuse_alone_cannot_reach() {
+    let mut level = plate();
+    level
+        .add_pipe(Pipe::new(vec![Anchor::at(8, 4), Anchor::at(16, 8)]).expect("a straight rail"))
+        .expect("a rail on the plate");
+
+    let img = raycast::render(&level, &opts());
+    let rail = rail(&img);
+    assert!(rail.len() > 200, "the rail drew only {} pixels", rail.len());
+
+    let bright = rail
+        .iter()
+        .filter(|(x, y)| {
+            let p = &img.pixels[(((y * img.width) + x) * 3) as usize..][..3];
+            p[0] >= 250 && p[1] >= 140
+        })
+        .count();
+
+    let share = bright as f64 / rail.len() as f64;
+    assert!(
+        share > 0.02,
+        "no part of the rail is brighter than the diffuse term reaches: \
+         {bright} of {} pixels",
+        rail.len()
+    );
+    assert!(
+        share < 0.40,
+        "the highlight covers {:.0}% of the rail, which is a wash rather \
+         than a stripe",
+        share * 100.0
+    );
+}

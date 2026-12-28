@@ -314,6 +314,11 @@ pub fn render(level: &Level, opts: &Options) -> Image {
     let scene = Scene {
         tris: &tris,
         light,
+        // ONE HALF VECTOR FOR THE WHOLE PICTURE. The camera is
+        // orthographic and the light is directional, so the direction
+        // that mirrors the light into the eye is the same at every
+        // pixel and there is nothing per sample to compute.
+        half: light.sub(cam.forward.norm()).norm(),
         shadow: shadow.as_ref(),
         decals: level.decals(),
     };
@@ -394,6 +399,9 @@ fn paint_background(pixels: &mut [u8]) {
 struct Scene<'a> {
     tris: &'a [Tri],
     light: Vec3,
+    /// Halfway between the light and the eye: the direction a surface
+    /// has to face to mirror one into the other.
+    half: Vec3,
     shadow: Option<&'a Index>,
     decals: &'a [Decal],
 }
@@ -415,6 +423,7 @@ fn shade(tri: &Tri, point: Vec3, view: Vec3, opts: &Options, scene: &Scene<'_>) 
         n = n.scale(-1.0);
     }
     let mut diffuse = n.dot(light).max(0.0);
+    let mut occluded = false;
 
     if let Some(index) = scene.shadow
         && diffuse > 0.0
@@ -426,6 +435,7 @@ fn shade(tri: &Tri, point: Vec3, view: Vec3, opts: &Options, scene: &Scene<'_>) 
         // where the ray is going, so it is always the right way out.
         let from = point.add(light.scale(1e-3));
         if index.occluded(scene.tris, from, light) {
+            occluded = true;
             diffuse *= SHADOW;
         }
     }
@@ -435,7 +445,21 @@ fn shade(tri: &Tri, point: Vec3, view: Vec3, opts: &Options, scene: &Scene<'_>) 
     // and the level would read as holes rather than as relief. It is
     // the floor a shadow falls toward and never reaches, since `SHADOW`
     // scales the diffuse term alone.
-    let lit = opts.ambient + (1.0 - opts.ambient) * diffuse;
+    let mut lit = opts.ambient + (1.0 - opts.ambient) * diffuse;
+
+    // A HIGHLIGHT, AND ONLY ON A RAIL. The arcade's terrain is matte:
+    // every pen on a platform is its own ramp times the light, and a
+    // sheen there would wash out the banding the stamps get cut from.
+    // Its rails are not, and the top of the pipe ramp is where that
+    // shows.
+    //
+    // KILLED BY SHADOW, like the diffuse term. A rail under a
+    // platform's shadow with a highlight still on it reads as lit from
+    // somewhere there is no light.
+    if matches!(tri.face, Face::Pipe) && !occluded {
+        lit = (lit + PIPE_GLOSS * n.dot(scene.half).max(0.0).powi(PIPE_SHINE)).min(1.0);
+    }
+
     let mark = if opts.pattern {
         pattern(tri.face, point, n)
     } else {
@@ -575,13 +599,36 @@ const WALL_RAMP: [(f64, [f64; 3]); 3] = [
 /// most of a cylinder faces away from any one light.
 const PIPE_RAMP: [(f64, [f64; 3]); 7] = [
     (0.00, [0.471, 0.125, 0.125]),
-    (0.30, [0.706, 0.188, 0.188]),
-    (0.50, [0.824, 0.220, 0.220]),
-    (0.65, [1.000, 0.267, 0.267]),
-    (0.80, [1.000, 0.400, 0.400]),
-    (0.92, [1.000, 0.600, 0.600]),
+    (0.55, [0.706, 0.188, 0.188]),
+    (0.78, [0.824, 0.220, 0.220]),
+    (0.88, [1.000, 0.267, 0.267]),
+    (0.94, [1.000, 0.400, 0.400]),
+    (0.97, [1.000, 0.600, 0.600]),
     (1.00, [1.000, 0.800, 0.800]),
 ];
+
+/// How tight a rail's highlight is, and how far up its ramp it pushes
+/// the surface.
+///
+/// THE TOP TWO STOPS ARE A HIGHLIGHT AND NOTHING ELSE. Diffuse alone
+/// never reached them: the brightest a rail came out was 255/94/94,
+/// just short of the 255/102/102 stop, so the arcade's 255/153/153 and
+/// 255/204/204 were pens our rails could not produce. Spending 46 and
+/// 11 pixels on them across a whole course is what a specular stripe
+/// costs, and a rail without one reads as matte plastic.
+///
+/// A STRIPE, BECAUSE A TUBE HERE HAS FLAT SIDES. It brightens
+/// whichever ones face nearest the mirror direction, and the art has
+/// a stripe too, because a hand drawn highlight is one. The exponent
+/// only means something once there are enough sides to choose
+/// between: see PIPE_SIDES. At twenty and 34 the stripe is a tenth of
+/// the rail against the art's 7%, with 3% of it at the top pen.
+///
+/// A SHADOWED RAIL CATCHES NOTHING. The highlight is light arriving
+/// by the same path the diffuse term uses, so whatever blocks one
+/// blocks the other.
+const PIPE_SHINE: i32 = 34;
+const PIPE_GLOSS: f64 = 1.0;
 
 /// The ramp a face is colored from.
 fn ramp(face: Face) -> &'static [(f64, [f64; 3])] {
@@ -853,11 +900,15 @@ fn build(level: &Level, opts: &Options) -> Vec<Tri> {
 
 /// How many faces around a tube, and around a ball's equator.
 ///
-/// EIGHT, BECAUSE A RAIL IS FOUR PIXELS ACROSS. At the arcade's own
-/// scale a tube covers about four pixels, so eight faces put a facet
-/// edge roughly every pixel and a ninth would land inside one. The
-/// supersampling smooths what is left.
-const PIPE_SIDES: usize = 8;
+/// THE HIGHLIGHT SETS THIS, NOT THE SILHOUETTE. Eight was enough to
+/// draw a four pixel tube, and the supersampling smoothed the rest.
+/// But a flat side takes one shade over its whole width, so eight
+/// sides make the specular stripe a quarter of the visible tube and
+/// no exponent can narrow it: the lobe either catches a side whole or
+/// falls between two and vanishes. Twenty sides cost a second of
+/// render over the whole course and let the exponent choose the
+/// width.
+const PIPE_SIDES: usize = 20;
 
 /// A ring of points around `center`, in the plane `u` and `v` span.
 fn ring(center: Vec3, u: Vec3, v: Vec3, radius: f64) -> Vec<Vec3> {
