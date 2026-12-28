@@ -211,6 +211,47 @@ fn a_raised_block_casts_a_shadow() {
 }
 
 #[test]
+fn the_rim_puts_terrain_where_a_solid_only_cast_drew_none() {
+    // An edge cell is half terrain: the ROM draws it, through band 31
+    // in sis_1aa38, and the caster gives it the half of the square its
+    // live corners span. Without that, race 1's paths to the goal came
+    // out a cell narrower than the arcade's.
+    //
+    // A HOLE IN THE MIDDLE, not a cell stuck on the side. The caster
+    // frames the scene by its own extent, so a cell added outside the
+    // block zooms the camera out and LOWERS the lit count whatever it
+    // drew. Punching the hole inside leaves the bounds alone.
+    //
+    // Pixels rather than triangles because the mesh is private.
+    // Deleting the rim loop makes the two counts equal.
+    let hole = Cell { row: 7, col: 7 };
+    let mut plain = Level::new(16);
+    plain.fill_cells(Cell { row: 4, col: 4 }, 6, 6, H).unwrap();
+    plain.set_cell_heights(hole, [0; 4]).unwrap();
+
+    let mut with_rim = plain.clone();
+    // Two ADJACENT corners, which is the only shape race 1's rim
+    // cells take: north and east, the pair along one square edge.
+    with_rim.set_cell_heights(hole, [H, H, 0, 0]).unwrap();
+
+    let a = raycast::render(&plain, &small());
+    let b = raycast::render(&with_rim, &small());
+    assert_eq!(a.pixels.len(), b.pixels.len());
+
+    let lit = |img: &raycast::Image| {
+        img.pixels
+            .chunks(3)
+            .filter(|p| u32::from(p[0]) + u32::from(p[1]) + u32::from(p[2]) > 120)
+            .count()
+    };
+    let (before, after) = (lit(&a), lit(&b));
+    assert!(
+        after > before,
+        "the rim cell drew nothing: {before} lit pixels before, {after} after"
+    );
+}
+
+#[test]
 fn sixteen_rays_a_pixel_puts_tones_on_an_edge_that_one_ray_cannot() {
     // Atari's own sampling: the GDC postmortem gives the pipeline as a
     // height field ray traced at 16 rays a pixel, then cut into
