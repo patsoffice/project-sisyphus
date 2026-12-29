@@ -143,7 +143,7 @@ int32_t sis_acid_touch(struct sis_player_rec *rec)
         sis_rspawn(rec, 9);
         sis_sound_request(0x5E);
         rec->cls = p->index;
-        p->unk_25 = 0x1C;
+        p->anim_limit = 0x1C;
         break;
     }
 
@@ -185,7 +185,99 @@ void sis_acid_walk(struct sis_acid_rec *rec)
                                           * (int32_t)sizeof(*at)));
     }
 
-    sis_rom_1d242(rec);
+    sis_acid_move(rec);
+}
+
+/* $1D242, tagged for tools/audit.py (FUN_0001d242).
+ *
+ * ONE STEP TOWARD THE NODE, and the end of the acid chain: it calls
+ * nothing. The pool moves on ONE axis at a time, eight units in the
+ * sixteenth place, and this picks which.
+ *
+ * WHICH AXIS GOES FIRST DEPENDS ON WHETHER IT IS ALREADY MOVING. $1D274
+ * tests the x velocity: a pool already carrying one settles its ROW
+ * first, and a pool at rest settles its COLUMN first. Either way the
+ * first axis that differs from the node wins and the other stays zero,
+ * so exactly one of the two velocities is ever nonzero.
+ *
+ * THERE IS NO SEQUENCE FOR MOVING LEFT. Three of the four arms name a
+ * direction - $1D2BA the positive row, $1D2C8 the negative row, $1D2D6
+ * the positive column - and a NEGATIVE column falls through to the same
+ * resting sequence an arrived pool gets. The map's cell names carry
+ * this: there is a SIS_ACIDSEQ_XPOS and no XNEG. A pool stepping left
+ * animates as though it were still.
+ *
+ * THE LIMIT IT LEAVES IS WHY $1725A CLAMPS. Every call writes 2, and
+ * the scan below drops it to 1 when a live player shares this pool's
+ * region and that region is 6. Nothing here can write a third value.
+ *
+ * THE SCAN TESTS THE REGION TWICE, which is not redundant: $1D32C asks
+ * whether the player is in the pool's region, and $1D332 asks whether
+ * that region is 6. A pool and a player together in region 5 do not
+ * trip it. */
+void sis_acid_move(struct sis_acid_rec *rec)
+{
+    const int16_t tx = (int16_t)((int32_t)rec->pos_x.all >> 19);
+    const int16_t ty = (int16_t)((int32_t)rec->pos_y.all >> 19);
+    const struct sis_acid_node *const at =
+        SIS_AS_CONST(struct sis_acid_node, rec->path);
+    const int8_t nx = at->x;
+    const int8_t ny = at->y;
+    int8_t sx = 0;
+    int8_t sy = 0;
+    uint8_t i;
+
+    if (rec->vel_x.all != 0u) {
+        if (ty > ny) {
+            sy = -8;
+        } else if (ty < ny) {
+            sy = 8;
+        } else if (tx > nx) {
+            sx = -8;
+        } else if (tx < nx) {
+            sx = 8;
+        }
+    } else {
+        if (tx > nx) {
+            sx = -8;
+        } else if (tx < nx) {
+            sx = 8;
+        } else if (ty > ny) {
+            sy = -8;
+        } else if (ty < ny) {
+            sy = 8;
+        }
+    }
+
+    if (sy > 0) {
+        rec->anim_start = SIS_ACIDSEQ_YPOS_ADDR;
+    } else if (sy < 0) {
+        rec->anim_start = SIS_ACIDSEQ_YNEG_ADDR;
+    } else if (sx > 0) {
+        rec->anim_start = SIS_ACIDSEQ_XPOS_ADDR;
+    } else {
+        rec->anim_start = SIS_ACIDSEQ_REST_ADDR;
+    }
+
+    /* The step goes in the high word, and it is NEGATIVE half the time,
+     * so the shift is done on the unsigned value: shifting a negative
+     * signed left is undefined in C99 where $1D2F2's `asl.l` is simply
+     * what the hardware does. Converting first and shifting after gives
+     * the same bits the ROM leaves. */
+    rec->vel_x.all = (uint32_t)(int32_t)sx << 16u;
+    rec->vel_y.all = (uint32_t)(int32_t)sy << 16u;
+    rec->anim = rec->anim_start;
+    rec->tick = 0u;
+    rec->anim_limit = 2u;
+
+    for (i = 0; (uint16_t)i != sis_nslots; i++) {
+        if (sis_slots[i].status == 1u
+            && sis_slots[i].region == rec->region
+            && sis_slots[i].region == 6u) {
+            rec->anim_limit = 1u;
+            return;
+        }
+    }
 }
 
 /* $1725A, tagged for tools/audit.py (FUN_0001725a).
@@ -216,10 +308,10 @@ void sis_acid_step(struct sis_acid_rec *rec)
     }
 
     rec->tick = (uint8_t)(rec->tick + 1u);
-    if ((int8_t)rec->unk_25 <= (int8_t)rec->tick) {
+    if ((int8_t)rec->anim_limit <= (int8_t)rec->tick) {
         rec->tick = 0u;
-        if ((int8_t)rec->unk_25 > 2) {
-            rec->unk_25 = 1u;
+        if ((int8_t)rec->anim_limit > 2) {
+            rec->anim_limit = 1u;
         }
         rec->anim += (sis_ptr)sizeof(uint32_t);
         if (rd_be32(SIS_AS_CONST(uint8_t, rec->anim)) == 0xFFFFFFFFu) {

@@ -3200,6 +3200,21 @@ fn routines(AT, LEN) {
         "warmup": 370,
         "answer": false
     },
+    /* $1D1EC AND $1D242 HAVE NO ROW, AND IT IS THE SAME FACT THAT
+     * NARROWS $1725A'S: no acid pool is live in any frame of attract,
+     * so the tick above returns on its first test and never reaches the
+     * walk, let alone the step below it. A row here would not be
+     * retired or quiet - it would never see a single call, which is the
+     * shape that reads as agreement. Do not add one on the strength of
+     * $1725A's 60 calls: those 60 are the early-out.
+     *
+     * WHAT COVERS THEM INSTEAD. oracle_effects replays a recorded game
+     * to level 3, where all seven pools go live and the chain runs end
+     * to end; cycles_planted prices both on that window; and the eight
+     * vectors in diff_1d242 carry what even level 3 does not reach -
+     * the left step that has no sequence of its own, the region test
+     * that is really two tests, and the scan walking past player zero.
+     */
     /* $17230 HAD A ROW AND IT RETIRED WHEN ITS CALLER BECAME OURS.
      * The row read two cells per acid record on the $42 stride plus
      * the first enemy record past the end, and its own note already

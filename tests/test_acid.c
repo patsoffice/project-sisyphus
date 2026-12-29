@@ -75,8 +75,20 @@ int32_t sis_sound_request(int32_t sound)
  * test what it had - which records arrived, in what order, and how
  * many. The mover runs only on a wrap and is counted apart.
  *
- * BOTH STUBS STAND IN FOR OUR OWN ROUTINES NOW rather than for ROM
- * thunks, the way tests/test_marble.c stands in for sis_retarget.
+ * ONE STUB, AND IT IS FOR ONE OF OUR OWN ROUTINES rather than a ROM
+ * thunk, the way tests/test_marble.c stands in for sis_retarget.
+ *
+ * THE DEEPER CHAIN CANNOT BE STUBBED AT ALL NOW. sis_acid_walk and
+ * sis_acid_move are both in src/acid.c, which this test links, so a
+ * stub for either is a duplicate definition rather than a seam. The
+ * n_move counter that used to stand at the mover's thunk is gone with
+ * it. Nothing is lost that the asserts do not already cover: an idle
+ * record is pinned by n_step and by its bytes coming back unchanged,
+ * and the chain below the step is compared against the board by
+ * diff_1d1ec and diff_1d242 rather than counted here.
+ *
+ * sis_project IS STILL STUBBABLE because it lives in src/screenpos.c,
+ * which this test does not link.
  * n_move still counts exactly what it counted before: sis_acid_step
  * reaches sis_acid_walk only on an animation wrap, and the walk calls
  * $1D242 unconditionally once it is there, so one count per wrap either
@@ -91,7 +103,6 @@ int32_t sis_sound_request(int32_t sound)
  * guard returns before either callee - so I1 below now pins the guard
  * instead, and the stride and order ride on live records. */
 static int n_step;
-static int n_move;
 static struct sis_acid_rec *stepped[16];
 
 void sis_project(struct sis_acid_rec *rec)
@@ -102,11 +113,6 @@ void sis_project(struct sis_acid_rec *rec)
     n_step++;
 }
 
-void sis_rom_1d242(struct sis_acid_rec *rec)
-{
-    (void)rec;
-    n_move++;
-}
 
 static struct sis_player_rec marble;
 
@@ -152,7 +158,6 @@ static void reset(void)
     last_sound = -1;
     last_rec = NULL;
     n_step = 0;
-    n_move = 0;
 }
 
 int main(void)
@@ -180,7 +185,7 @@ int main(void)
             pool(0, 100, 200, 0, 0, 12, 12);
             assert(sis_acid_touch(&marble) == 0);
             assert(n_spawn == 0);
-            assert(sis_acidrec[0].unk_25 == 0);
+            assert(sis_acidrec[0].anim_limit == 0);
         }
     }
 
@@ -206,7 +211,7 @@ int main(void)
         assert(marble.cls == 0xA3);
 
         /* B4: and $1C into the pool. */
-        assert(sis_acidrec[3].unk_25 == 0x1C);
+        assert(sis_acidrec[3].anim_limit == 0x1C);
     }
 
     /* ---- C: the probe is seven wide, not a point ------------------- */
@@ -333,8 +338,8 @@ int main(void)
         pool(5, 100, 200, 0, 0, 12, 12);
         assert(sis_acid_touch(&marble) == 1);
         assert(n_spawn == 1);
-        assert(sis_acidrec[2].unk_25 == 0x1C);
-        assert(sis_acidrec[5].unk_25 == 0);
+        assert(sis_acidrec[2].anim_limit == 0x1C);
+        assert(sis_acidrec[5].anim_limit == 0);
     }
 
     /* ---- H: the answer is the last right edge, not zero ------------- */
@@ -415,7 +420,6 @@ int main(void)
         }
         sis_acid_step_all();
         assert(n_step == 0);
-        assert(n_move == 0);
         for (i = 0; i < 7; i++) {
             assert(sis_acidrec[i].tick == 9);
         }

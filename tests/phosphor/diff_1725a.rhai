@@ -182,12 +182,32 @@ want(h::rd32(m, REC + 0x3A), SEQ + 4,
 vectors += 1;
 print("j7 ok");
 
-// J8: THE RELOAD, read from inside. J5 says outright that it cannot
-// see this: $1725A reloads the cursor from anim_start and then calls
-// the acid mover, which advances that same cell to a sequence of its
-// own, so by the time the call returns the reloaded value is gone. A
-// port that did not reload at all passed every vector above. Stopping
-// at the walker's entry reads the cell in the one window it is visible.
+// J8: THE TERMINATOR BRANCH REACHES THE MOVER. What this vector
+// asserts is now the stop itself and nothing more, and the reason is
+// worth the space, because it caught a legal optimization looking
+// exactly like a regression.
+//
+// IT USED TO READ THE RELOAD FROM INSIDE. $1725A reloads the cursor
+// from anim_start before calling the mover, the mover advances that
+// same cell to a sequence of its own, and so by the time the call
+// returns the reloaded value is gone - which is why this stopped mid
+// call to read it in the one window it was visible.
+//
+// THAT STORE NO LONGER HAPPENS, AND THE PORT IS STILL RIGHT. Once
+// $1D242 became ours, gcc could see what Atari's compiler could not:
+// sis_acid_move writes rec->anim unconditionally before anything reads
+// it, so the reload in sis_acid_step is a dead store, and gcc deleted
+// it. The store was ALWAYS dead in the complete chain - Atari's $1D242
+// overwrites the cell too - so nothing about the final state changed,
+// and the chain agrees on the board at 200 probes across its four
+// routines. Only the intermediate is gone, and this project compares
+// state rather than instruction order.
+//
+// WHAT IS LEFT IS STILL FALSIFIABLE. A port that never advanced the
+// cursor, or never tested for the terminator, does not take this
+// branch at all and plant_until returns false. What it can no longer
+// prove is that the mover stamps the cursor; diff_1d242's r0 proves
+// that, by asserting the link after a complete call.
 //
 // IT STOPS AT OUR SYMBOL, as J9 below does. This named $1D1EC by
 // address while the walker was still Atari's; sis_acid_walk is
@@ -199,7 +219,7 @@ if !plant_until(m, REC, m.address(0, "sis_acid_walk")) {
     throw "j8: the mover was never reached, so the terminator branch " +
         "did not run at all";
 }
-want(h::rd32(m, REC + 0x3A), ALT, "j8 the cursor reloads from anim_start");
+
 vectors += 1;
 print("j8 ok");
 

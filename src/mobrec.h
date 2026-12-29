@@ -793,17 +793,33 @@ struct sis_acid_rec {
      * the family: $176A4 copies it into the marble's cls, which is how
      * the marble knows WHICH pool it fell in. */
     uint8_t index;           /* +$19 */
-    uint8_t res_1A[0x0A];    /* +$1A..$23 */
+    uint8_t res_1A;          /* +$1A */
+    /* +$1B, THE POOL'S REGION, the same field a player record carries at
+     * its own +$1B. $17346 writes it from the spawn entry's +$6 and
+     * $1D32C compares it against every live player's, so the two
+     * records' +$1B are one namespace. */
+    uint8_t region;          /* +$1B */
+    uint8_t res_1C[8];       /* +$1C..$23 */
     /* +$24. THE FRAME COUNTER $1725A TICKS, bumped at $17268 and
      * compared against +$25 below; reaching it clears this byte and
      * advances the animation. */
     uint8_t tick;            /* +$24 */
-    /* +$25. PROVISIONAL, AND THE NAME SAYS SO. The only thing known
-     * about it is that $176AA writes $1C here when the marble lands in
-     * this pool; no reader has been found, and $1C is as likely a frame
-     * count as a state. Named for its offset until one turns up, rather
-     * than for a guess at what the value means. */
-    uint8_t unk_25;          /* +$25 */
+    /* +$25, THE TICK LIMIT, and it is no longer provisional. This said
+     * no reader had been found and that $1C was as likely a frame count
+     * as a state. Both ends are known now:
+     *
+     * $1725A READS IT as the number of ticks between animation frames,
+     * comparing it against the counter above and advancing the cursor
+     * when the counter catches up.
+     *
+     * $1D316 WRITES 2 and $1D33A writes 1, the second only when a live
+     * player shares this pool's region AND that region is 6. So the
+     * value this field normally holds is 1 or 2 and nothing else, which
+     * is what makes $1725A's clamp of anything ABOVE 2 down to 1 read
+     * as a guard rather than arithmetic: the only writer that can put a
+     * bigger number here is $176AA's $1C, so the clamp fires once after
+     * the marble lands and the pool is back to 1 from the next tick on. */
+    uint8_t anim_limit;      /* +$25 */
     uint8_t res_26[2];       /* +$26..$27 */
     /* +$28, THE PROJECTED POSITION, at the offset the muncher records
      * carry it and read only by $26F3E: $27CEC bounds the row at +$2A
@@ -835,7 +851,8 @@ SIS_CT_ASSERT(offsetof(struct sis_acid_rec, index) == 0x19);
 SIS_CT_ASSERT(offsetof(struct sis_acid_rec, vel_x) == 0x00);
 SIS_CT_ASSERT(offsetof(struct sis_acid_rec, vel_y) == 0x04);
 SIS_CT_ASSERT(offsetof(struct sis_acid_rec, tick) == 0x24);
-SIS_CT_ASSERT(offsetof(struct sis_acid_rec, unk_25) == 0x25);
+SIS_CT_ASSERT(offsetof(struct sis_acid_rec, region) == 0x1B);
+SIS_CT_ASSERT(offsetof(struct sis_acid_rec, anim_limit) == 0x25);
 SIS_CT_ASSERT(offsetof(struct sis_acid_rec, path) == 0x2C);
 SIS_CT_ASSERT(offsetof(struct sis_acid_rec, path_start) == 0x30);
 SIS_CT_ASSERT(offsetof(struct sis_acid_rec, anim) == 0x3A);

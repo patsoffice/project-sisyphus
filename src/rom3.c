@@ -786,6 +786,16 @@ __attribute__((section(".rom3_shim"))) void rom3_1d1ec(int32_t rec)
     sis_acid_walk(SIS_AS(struct sis_acid_rec, rec));
 }
 
+/* $1D242: one record long at $4(SP). The last link of the acid chain,
+ * reached from sis_acid_walk as a C call, so this entry is for the
+ * instruments. */
+void rom3_1d242(int32_t rec);
+
+__attribute__((section(".rom3_shim"))) void rom3_1d242(int32_t rec)
+{
+    sis_acid_move(SIS_AS(struct sis_acid_rec, rec));
+}
+
 /* $286B0, the string printer. */
 void rom3_286b0(uint32_t table, int32_t col, int32_t row, int32_t mode);
 
