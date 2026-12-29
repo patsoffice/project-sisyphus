@@ -2028,7 +2028,7 @@ let rows = [
         // has to be done once.
         "name": "1605C",
         "at": 0x1605C,
-        "port": "sis_modeset",
+        "port": "sis_mode_dispatch",
         "nargs": 1,
         "movie": "all_levels",
         "from": 1700,

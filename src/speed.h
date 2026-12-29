@@ -60,6 +60,11 @@ void sis_chase_mode(struct sis_marble_rec *rec, int32_t force);
 
 /* $160AE: step a marble's waypoint cursor to the link at `idx`. See
  * speed.c for why a negative link byte steps forward. */
+/* $1605C. Dispatches on the record's mode: $20 steps the path at
+ * index zero, $22 steps it at the waypoint $15C46 picks, and every
+ * other value returns. */
+void sis_mode_dispatch(struct sis_marble_rec *rec);
+
 void sis_path_step(struct sis_marble_rec *rec, int16_t idx);
 
 /* $15D10. Picks the nearest node of the record's path list and parks its

@@ -17,12 +17,25 @@
 // $1EFF6 pointer table, so it belongs with that routine's own
 // differential rather than here.
 //
+// WHAT COVERS THE $22 ARM MEANWHILE is oracle_effects, and that
+// is measured rather than assumed: dropping the arm entirely, and
+// swapping the two arms' indices, both leave every vector in this
+// file GREEN and both are caught by the oracle's 20 probes. So
+// the two instruments divide this routine between them, and
+// neither alone is enough.
+//
 // The gaps in the dispatch are the point. $1F is below the
 // range, $21 falls between the two live values, and $23 is above
 // $22, so all three leave +0x6E untouched. That is what says
 // this is two equality-ish tests and not a range.
 
+// IT OPENS romset-mod EXPLICITLY, because the machine --machine
+// builds is Atari's own chips. NAME THE EDIT: drop the open and every
+// vector below passes with sis_mode_dispatch deleted.
+
 import "mach" as h;
+
+let m = open_lenient("marblemadness", "build/romset-mod");
 
 const SLOT = 0x400900;
 const REC = 0x400A00;

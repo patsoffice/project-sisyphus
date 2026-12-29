@@ -689,7 +689,7 @@ void sis_chase_mode(struct sis_marble_rec *rec, int32_t force)
         else
             step = 0;
         rec->speed.all = (uint32_t)((int32_t)step << 12);
-        sis_rom_1605c((int32_t)SIS_OFF(rec));
+        sis_mode_dispatch(rec);
     }
 }
 
@@ -752,6 +752,35 @@ static uint16_t path_absdiff(int16_t a, int16_t b)
     const int16_t d = (int16_t)(a - b);
 
     return (d < 0) ? (uint16_t)(0u - (uint32_t)(uint16_t)d) : (uint16_t)d;
+}
+
+/* $1605C, tagged for tools/audit.py (FUN_0001605c).
+ *
+ * THE MODE DISPATCH, run by sis_chase_mode above once it has written
+ * the mode and the speed, and it sits between its caller and its
+ * callee because that is the whole of what it does.
+ *
+ * TWO LIVE MODES AND EVERYTHING ELSE RETURNS. $20 steps the path at
+ * index zero. $22 asks $15C46 for a waypoint index first and steps at
+ * that. $21, anything below $20 and anything above $22 leave the
+ * record alone.
+ *
+ * IT IS EQUALITY AND NOT A RANGE, which the gaps are what prove: $21
+ * sits BETWEEN the two live values, so a port that read this as "$20
+ * through $22" would act on it. $1F below and $23 above are the other
+ * two edges. diff_1605c stages all three.
+ *
+ * THE ROM READS THE MODE SIGNED - `move.b`, `ext.w`, `ext.l` - and it
+ * cannot matter here: the only values that do anything are $20 and
+ * $22, and every other byte returns whichever way it is read. The
+ * equality tests below are faithful, not a simplification. */
+void sis_mode_dispatch(struct sis_marble_rec *rec)
+{
+    if (rec->mode == 0x20u) {
+        sis_path_step(rec, 0);
+    } else if (rec->mode == 0x22u) {
+        sis_path_step(rec, (int16_t)sis_rom_15c46(rec));
+    }
 }
 
 /* $15D10, tagged for tools/audit.py (FUN_00015d10).
