@@ -65,6 +65,7 @@
 #include "romdata.h" /* sis_respawntab and sis_respawn_pt, which sis_rfind walks */
 #include "screenpos.h"
 #include "sight.h"
+#include "slapstic.h"  /* sis_bank_read and sis_bank_write */
 
 /* $259E2 reads the level header's +$14 entry for this slot as ONE
  * WORD and splits it: `asr.w #0x8` then `andi.w #0xff` takes the high
@@ -875,10 +876,10 @@ void sis_level_enter(void)
                         rd_be32((*dir)[level]));
 
     sis_access_idx_arg = rd_be16(idxtab + (int16_t)(level * 2));
-    sis_rom_2ffb8((int32_t)(int16_t)sis_access_idx_arg);
+    sis_bank_read((int32_t)(int16_t)sis_access_idx_arg);
 
     /* THE OLD VALUE, read before the store below replaces it. */
-    sis_rom_2ff28((int32_t)(int16_t)sis_access_fixed_arg);
+    sis_bank_write((int32_t)(int16_t)sis_access_fixed_arg);
     sis_access_fixed_arg = rd_be16(fixedtab + (int16_t)(level * 2));
 
     sis_refs_expand();

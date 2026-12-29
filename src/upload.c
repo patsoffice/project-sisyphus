@@ -21,7 +21,7 @@
  * should be able to see side by side.
  *
  * ADDING IT MOVED sis_upload BY TWO BYTES, $1E4 to $1E6, and GCC also
- * outlined sis_rom_2ffb8 into a six-byte `jmp` trampoline once a third
+ * outlined the $2FFB8 call into a six-byte `jmp` trampoline once a third
  * call site appeared. Both were checked rather than assumed: every
  * other function in the image kept its size, and nothing reads
  * sis_upload's stack frame, which is the thing that made the
@@ -42,7 +42,8 @@
 #include "mobrec.h"   /* struct sis_drawreq and struct sis_drive_rec */
 #include "recmap.h"   /* the typed cells: sis_lvlrec, sis_level, the bank args */
 #include "tile.h"     /* sis_decode_tile, $1A668, the row both paths decode through */
-#include "romcall.h"  /* $2FFB8 and $2FF40, Atari's still */
+#include "romcall.h"
+#include "slapstic.h"  /* sis_bank_read, $2FFB8 */  /* $2FFB8 and $2FF40, Atari's still */
 
 /* $1344C, tagged for tools/audit.py (FUN_0001344C).
  *
@@ -110,7 +111,7 @@ void sis_upload(void)
     fr = SIS_AS_CONST(struct sis_drawreq, at_u32(SIS_DRAW_FRAME_ADDR));
 
     /* $13466. */
-    sis_rom_2ffb8((int32_t)(int16_t)at_u16(SIS_ACCESS_FIXED_ARG_ADDR));
+    sis_bank_read((int32_t)(int16_t)at_u16(SIS_ACCESS_FIXED_ARG_ADDR));
     rec = SIS_AS_CONST(struct sis_drive_rec, at_u32(SIS_DRAW_REC_ADDR));
 
     /* $13472: only draw_as 1 paints. */
@@ -271,7 +272,7 @@ void sis_upload(void)
     /* $13642. */
     at_put32(SIS_DRAW_FRAME_ADDR, 0);
     /* $1364E: the restore, off the OTHER bank cell. */
-    sis_rom_2ffb8((int32_t)(int16_t)at_u16(SIS_ACCESS_IDX_ARG_ADDR));
+    sis_bank_read((int32_t)(int16_t)at_u16(SIS_ACCESS_IDX_ARG_ADDR));
 }
 
 /* $16F6C, tagged for tools/audit.py (FUN_00016F6C).
@@ -318,7 +319,7 @@ void sis_paint_rows(void)
     uint8_t n;
 
     /* $16F80 and $16F90. */
-    sis_rom_2ffb8((int32_t)(int16_t)sis_access_fixed_arg);
+    sis_bank_read((int32_t)(int16_t)sis_access_fixed_arg);
     sis_rom_2ff40((int16_t)sis_access_idx_arg);
 
     /* $16F96: the header pointer is read after the calls, not before. */
@@ -360,5 +361,5 @@ void sis_paint_rows(void)
     }
 
     /* $17036: the restore, off the index cell again. */
-    sis_rom_2ffb8((int32_t)(int16_t)sis_access_idx_arg);
+    sis_bank_read((int32_t)(int16_t)sis_access_idx_arg);
 }

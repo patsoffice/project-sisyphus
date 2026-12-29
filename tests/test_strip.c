@@ -34,7 +34,8 @@
 #include "membus.h"
 #include "memmap.h"
 #include "recmap.h"
-#include "romcall.h"   /* the two bank calls' prototypes */
+#include "romcall.h"   /* sis_rom_2ff40, still Atari's */
+#include "slapstic.h"  /* sis_bank_read, $2FFB8's port */
 #include "tsearch.h"
 
 #define IMAGE_LEN 0x402000
@@ -51,12 +52,13 @@ extern uint8_t *sis_host_image;
 
 /* sis_terrain_build's OWN CALLEES, stubbed. The file holds both
  * routines and the linker wants both sets of symbols, but none of these
- * has anything to do with painting one strip: $2FFB8 arms a bank,
+ * has anything to do with painting one strip: $2FFB8 - a port now,
+ * so the stub carries its C name - arms a bank,
  * $1AA38 classifies a finished row,. sis_pf_rowbase is not stubbed: it is
  * generated data, so src/romdata.c brings the real table. A stub that is never called cannot
  * hide anything - sis_strip_paint reaches none of them, which is what
  * the whole-image clear in stage() would show if it did. */
-void sis_rom_2ffb8(int32_t sel)
+void sis_bank_read(int32_t sel)
 {
     (void)sel;
     assert(0 && "the strip painter does not arm a bank");

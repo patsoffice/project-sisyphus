@@ -71,6 +71,21 @@ if SYM_BUILD == () {
         "vectors that order the build would watch nothing";
 }
 
+// $2FFB8 AND $2FF28 ARE OURS NOW, so the ROM addresses below became
+// unreachable: our C calls sis_bank_read and sis_bank_write directly
+// and the patched entries are never executed. A stop left at $2FFB8
+// would simply never fire and run_until would throw on the miss.
+//
+// THE ARGUMENT IS STILL AT sp+4. Both take one long and the m68k ABI
+// pushes it, so breaking on the port's entry reads the same stack slot
+// the ROM entry did, which is what these four vectors want.
+let SYM_BANKR = m.address(0, "sis_bank_read");
+let SYM_BANKW = m.address(0, "sis_bank_write");
+if SYM_BANKR == () || SYM_BANKW == () {
+    throw "16ec6: the bank calls did not resolve, so the four window " +
+        "vectors would watch nothing";
+}
+
 const SP = 0x401F80;
 const REC = 0x401C80;
 // A SECOND RECORD FOR THE FIVE LEVELS THIS CALL IS NOT, staged with
@@ -186,13 +201,13 @@ vectors += 4;
 
 // The arm is handed the NEW $400662, sign-extended.
 stage(m, SYM_BUILD, 0, 0x0011, 0x0022, 0x00FF, 7, 0, 0);
-m.run_until(0, 0x2FFB8, 60);
+m.run_until(0, SYM_BANKR, 60);
 let sp = m.regs(0)["A7"];
 want(h::rd32(m, sp + 4), 0x0011, "16ec6 arms with the new 400662");
 vectors += 1;
 
 stage(m, SYM_BUILD, 0, 0xFFF0, 0x0022, 0x00FF, 7, 0, 0);
-m.run_until(0, 0x2FFB8, 60);
+m.run_until(0, SYM_BANKR, 60);
 let sp1 = m.regs(0)["A7"];
 want(h::rd32(m, sp1 + 4), 0xFFFFFFF0, "16ec6 and sign-extends it");
 vectors += 1;
@@ -200,7 +215,7 @@ vectors += 1;
 // The fixed switch is handed the OLD $400664 - the value from
 // before this call, not the one it is about to write.
 stage(m, SYM_BUILD, 0, 0x0011, 0x0022, 0x0099, 7, 0, 0);
-m.run_until(0, 0x2FF28, 60);
+m.run_until(0, SYM_BANKW, 60);
 let sp2 = m.regs(0)["A7"];
 want(h::rd32(m, sp2 + 4), 0x0099, "16ec6 switches with the OLD 400664");
 want(h::rd16(m, 0x400664), 0x0099,

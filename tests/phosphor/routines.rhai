@@ -138,6 +138,50 @@ fn routines(AT, LEN) {
         "answer": true
     },
     #{
+        "name": "2FFB8",
+        "control": 0x2FFB8,
+        // WATCHED AND NOT A SHIM. All four callers - $1344C, $16EC6,
+        // $16F6C and $1A444 - are ports, so nothing enters rom3_2ffb8
+        // and a `port` row would report zero calls. Our symbol is what
+        // gets entered; Atari's entry still is, on the stock leg, by
+        // Atari's own callers, which is what lets the two pair.
+        //
+        // NO ANSWER COMPARED, and the reason is why this one is
+        // assembly. $2FFD0 writes D0's LOW half and leaves the high
+        // half as the caller's own leftover, so the long in D0 is a
+        // function of who called - and on the two legs that is a
+        // different caller. The low half does match, instruction for
+        // instruction, but ab_sub compares the register and not the
+        // word. The access sequence is what this routine is for, and
+        // diff_2ff28's J5 is what pins it.
+        "watch": "sis_bank_read",
+        "nargs": 1,
+        "inputs": [],
+        "outputs": [],
+        "after": [],
+        "answer": false
+    },
+    #{
+        "name": "2FF28",
+        "control": 0x2FF28,
+        // $16EC6 is the one caller and it is a port, so this is watched
+        // and not a shim.
+        //
+        // NO ANSWER COMPARED. $2FF2A loads the argument into D0 and the
+        // routine never touches it again, so Atari's leaves it there;
+        // ours is void, because nothing on either side reads it. What
+        // the row pins is the ARGUMENT, through nargs, and what the
+        // routine DOES is its two accesses, which diff_2ff28's J5
+        // watches. $2FF40, which was a third row here, is gone: it
+        // cannot be ported at all - see src/slapstic.h.
+        "watch": "sis_bank_write",
+        "nargs": 1,
+        "inputs": [],
+        "outputs": [],
+        "after": [],
+        "answer": false
+    },
+    #{
         "name": "1A9CC",
         "control": 0x1A9CC,
         // IT WOKE UP STALE like the two above it, naming the port that

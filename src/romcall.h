@@ -364,16 +364,10 @@ static inline void sis_rom_176d2(struct sis_player_rec *rec)
  * reached as an ordinary C call. The other five went first: $100E0,
  * $13A98, $158AC, $26F3E and $28DEA. */
 
-
-static inline void sis_rom_2ffb8(int32_t bank)
-{
-    SIS_ROM_FN(0x2FFB8u, void (*)(int32_t))(bank);
-}
-
-static inline void sis_rom_2ff28(int32_t bank)
-{
-    SIS_ROM_FN(0x2FF28u, void (*)(int32_t))(bank);
-}
+/* $2FFB8 AND $2FF28 WERE HERE, and both are ports now: see
+ * src/slapstic.h. $2FF40 below is NOT, and cannot be - its own
+ * instruction prefetch at $2FF5A is what arms the slapstic's
+ * alt-select, so relocating the code removes the unlock. */
 
 /* $21E, the BIOS entry $28C7E calls once per alpha cell. It lands at
  * $383A, which reads a LONG index at +4 and a WORD value at +$A - the
@@ -473,10 +467,8 @@ void sis_rom_16e8e(int32_t from);
 void sis_rom_16a20(void);
 int32_t sis_rom_11b18(struct sis_player_rec *rec);
 void sis_rom_18a88(void);
-void sis_rom_2ffb8(int32_t bank);
 void sis_rom_2648c(int32_t rec);
 void sis_rom_160f6(int32_t rec, int32_t ground);
-void sis_rom_2ff28(int32_t bank);
 void sis_rom_1a41e(void);
 struct sis_marble_rec;
 struct sis_actor_rec;

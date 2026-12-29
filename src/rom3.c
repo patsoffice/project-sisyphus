@@ -32,6 +32,7 @@
 
 #include "blank.h"
 #include "mathops.h"
+#include "slapstic.h"
 #include "sysctl.h"
 #include "boot.h"
 #include "heightfield.h"
@@ -1113,6 +1114,26 @@ uint32_t rom3_2bc5c(int16_t flags);
 __attribute__((section(".rom3_shim"))) uint32_t rom3_2bc5c(int16_t flags)
 {
     return sis_bank_select(flags);
+}
+
+/* $2FFB8, $2FF28 and $2FF40, the three window helpers $2BC5C sits
+ * among. ALL THREE TAKE A LONG AND READ ITS LOW WORD - each one's
+ * `move.w (0x6,SP),D0w` is the whole of its argument handling - so the
+ * two that model the argument as a word take int16_t and GCC fetches it
+ * from that same offset. $2FFB8 keeps the long, because its shift
+ * happens in one. */
+void rom3_2ffb8(int32_t n);
+
+__attribute__((section(".rom3_shim"))) void rom3_2ffb8(int32_t n)
+{
+    sis_bank_read(n);
+}
+
+void rom3_2ff28(int32_t n);
+
+__attribute__((section(".rom3_shim"))) void rom3_2ff28(int32_t n)
+{
+    sis_bank_write(n);
 }
 
 /* $12D6E, the free-record scan. THE SENTINEL IS MADE HERE: the port

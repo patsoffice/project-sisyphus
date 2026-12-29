@@ -50,6 +50,7 @@
 #include "screenpos.h"
 #include "setup.h"
 #include "sight.h"
+#include "slapstic.h"  /* the two bank calls the stubs below replace */
 #include "upload.h"   /* for the stub's prototype: $16F6C is ours */
 #include "display_tiles.h" /* sis_terrain_build, stubbed below */
 
@@ -2518,20 +2519,26 @@ static int32_t rr_bank_fixed = -1;
 
 void sis_refs_expand(void);
 
-void sis_rom_2ffb8(int32_t bank)
+/* STILL STUBS NOW THAT BOTH ARE PORTED, because what this file asserts
+ * about them is the ORDER and the ARGUMENT. Neither port has anything
+ * else a host can see: the real calls go to the slapstic window, which
+ * on a host is whatever the staged image holds and which answers
+ * nothing - that is why both are void. The board is where their
+ * accesses are checked, by diff_2ff28's J5. */
+void sis_bank_read(int32_t n)
 {
     if (rr_n < 8)
         rr_order[rr_n] = 5;
     rr_n++;
-    rr_bank_idx = bank;
+    rr_bank_idx = n;
 }
 
-void sis_rom_2ff28(int32_t bank)
+void sis_bank_write(int32_t n)
 {
     if (rr_n < 8)
         rr_order[rr_n] = 6;
     rr_n++;
-    rr_bank_fixed = bank;
+    rr_bank_fixed = n;
 }
 
 /* WAS sis_rom_1a444 AND IS THE PORT NOW: the terrain build is

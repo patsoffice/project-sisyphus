@@ -14,6 +14,7 @@
 #include "level.h"    /* struct sis_level_header, the band's shape */
 #include "recmap.h"   /* sis_lvlrec, sis_refs and sis_tsearch_bounds */
 #include "romcall.h"  /* $2FFB8, Atari's still */
+#include "slapstic.h"  /* sis_bank_read, $2FFB8 */
 #include "sysctl.h"   /* sis_bank_select, which $1AD54 tails into */
 #include "romdata.h"  /* sis_pf_rowbase, the playfield's row bases */
 #include "tsearch.h"  /* sis_tclassify and struct sis_tilegroup */
@@ -713,7 +714,7 @@ void sis_terrain_build(void)
         }
 
         runs = SIS_AT(rd_be32(hdr->runs_ptr));
-        sis_rom_2ffb8((int32_t)(int8_t)at_b(SIS_TERRAINBANK_ADDR
+        sis_bank_read((int32_t)(int8_t)at_b(SIS_TERRAINBANK_ADDR
                                              + (uint32_t)(int32_t)
                                                    (int16_t)sis_level));
 
@@ -751,7 +752,7 @@ void sis_terrain_build(void)
             bits += 2;
         }
 
-        sis_rom_2ffb8((int32_t)(int16_t)sis_access_idx_arg);
+        sis_bank_read((int32_t)(int16_t)sis_access_idx_arg);
 
         cellp = cells;
         for (i = 0; i < (int32_t)height; i++) {

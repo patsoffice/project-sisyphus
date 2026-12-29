@@ -76,12 +76,19 @@ let vectors = 0;
 
 // Run to the SECOND bank arm, which is the patch list's end: step over
 // the first, let the run loop and the list happen, stop at the next.
+//
+// THE STOP IS THE PORT'S SYMBOL AND NOT $2FFB8. $1A444 is substituted
+// and so is $2FFB8, so our C calls sis_bank_read directly: the ROM
+// entry is never executed and a stop there would miss, which run_until
+// reports as a throw rather than a quiet pass. The argument is still
+// the long at sp+4, because that is where the m68k ABI puts it either
+// way, so every vector below reads the same slot it always did.
 fn to_patch_done(m) {
-    m.run_until(0, 0x2FFB8, 60);
+    m.run_until(0, m.address(0, "sis_bank_read"), 60);
     let sp = m.regs(0)["A7"];
     m.set_reg(0, "pc", h::rd32(m, sp));
     m.set_reg(0, "a7", sp + 4);
-    m.run_until(0, 0x2FFB8, 60);
+    m.run_until(0, m.address(0, "sis_bank_read"), 60);
 }
 
 fn want(got, exp, what) {
@@ -108,6 +115,26 @@ fn stage(m, height, runs, count, stream) {
     // split.
     m.poke(0, 0x2BC5C, 0x4E);
     m.poke(0, 0x2BC5C + 1, 0x75);
+
+    // AND THE PORT'S OWN ENTRY, because the poke above stopped
+    // reaching anything. $1AD54 is substituted and so is $2BC5C, so
+    // our C calls sis_bank_select directly: Atari's entry is never
+    // executed and an rts written over it neutralises nothing. The
+    // unmask the comment above is about then happens after all, and
+    // the VBLANK handler it lets in faults on an unbooted machine -
+    // project-sisyphus-mgd4, reached here through fjs6's limitation.
+    //
+    // NAME THE EDIT THAT MAKES THIS FAIL: delete these two pokes and
+    // the heartbeat vectors below, which are the ones that let a run
+    // finish, take an address error in sis_vblank_isr with the
+    // interrupt frame's saved PC odd.
+    let BSEL = m.address(0, "sis_bank_select");
+    if BSEL == () {
+        throw "1a444: sis_bank_select did not resolve, so the unmask " +
+            "it performs would be left live for every vector here";
+    }
+    m.poke(0, BSEL, 0x4E);
+    m.poke(0, BSEL + 1, 0x75);
 
     // the level record, above the cell block
     for j in 0..0x40 {
@@ -203,7 +230,7 @@ if idx == 0 { throw "1a444 fixture: 24994 has no entry unlike its first"; }
 print("24994[0] = " + t0 + ", 24994[" + idx + "] = " + tn);
 
 stage(m, 24, 0, 2, [0xFFFF]);
-m.run_until(0, 0x2FFB8, 60);
+m.run_until(0, m.address(0, "sis_bank_read"), 60);
 let sp = m.regs(0)["A7"];
 want(h::rd32(m, sp + 4) & 0xFFFF, t0 & 0xFFFF,
      "1a444 arms first from the 24994 table");
@@ -211,7 +238,7 @@ vectors += 1;
 
 stage(m, 24, 0, 2, [0xFFFF]);
 h::poke16(m, 0x400394, idx);
-m.run_until(0, 0x2FFB8, 60);
+m.run_until(0, m.address(0, "sis_bank_read"), 60);
 let sp2 = m.regs(0)["A7"];
 want(h::rd32(m, sp2 + 4) & 0xFFFF, tn & 0xFFFF,
      "1a444 and 400394 indexes it");
@@ -266,7 +293,7 @@ stage(m, 24, 0, 2, [0xFFFF]);
 for j in 0..0x470 {
     h::poke32(m, 0x400A9C + j * 4, 0x5A5A5A5A);
 }
-m.run_until(0, 0x2FFB8, 60);
+m.run_until(0, m.address(0, "sis_bank_read"), 60);
 want(h::rd32(m, 0x400A9C + 0x41F * 4), 0, "1a444 the band clear reaches 41F");
 want(h::rd32(m, 0x400A9C + 0x420 * 4), 0x5A5A5A5A,
      "1a444 and stops short of 420");
@@ -327,6 +354,12 @@ vectors += 2;
 // ---------------- the band height ----------------
 
 // A level of 30 rows gives a full band then a remainder of 6.
+//
+// THE TWO STOPS HAVE TO BE ONE RUN'S, which is what the unmask poke in
+// stage() buys and nothing else here does. With the handler live this
+// vector read 24 for band 1 against a staged height of 30, carrying
+// the 45 and 33 of the 48-row vector above: the second stop was a
+// re-entry's band 0, three frames later, and not this run's band 1.
 stage(m, 30, 1, 2, [0x0001, 0xFFFE, 0x0001, 0xFFFF]);
 m.run_until(0, m.address(0, "sis_strip_paint"), 60);
 let s8 = m.regs(0)["A7"];
@@ -519,7 +552,7 @@ print("k4 ok");
 // is what separates them, and the poke sticks.
 stage(m, 24, 0, 2, [0xFFFF]);
 m.poke(0, 0x24994, 0xFF);
-m.run_until(0, 0x2FFB8, 60);
+m.run_until(0, m.address(0, "sis_bank_read"), 60);
 let bk = args_over(m, 1);
 want(bk[0], 0xFFFFFFFF, "1a444 a bank byte of $FF arms with -1");
 vectors += 1;

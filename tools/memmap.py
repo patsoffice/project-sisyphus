@@ -166,6 +166,34 @@ CELLS = [
         "is 0x62 because the fourth entry is a word at +0x60.",
     ),
     (
+        "sis_slap_src",
+        0x087A28,
+        2,
+        HARD,
+        "The word $2FF28 and $2FF40 both READ, and the only window "
+        "address either one reads. Like sis_slap_window the value is "
+        "noise - what the PAL sees is the access - but this one is the "
+        "source of a `move.w (A1),(A2)` whose destination is "
+        "sis_slap_sel, so the read and the write are one instruction "
+        "and happen in that order.",
+    ),
+    (
+        "sis_slap_sel",
+        0x087A48,
+        8,
+        HARD,
+        "Where that word goes: $2FF28 writes the base and $2FF40 writes "
+        "the base plus twice its argument. A WRITE into the window is a "
+        "command like a read, and nothing reads either address back. "
+        "The span records the only BOUNDED caller, $2BC5C, which passes "
+        "two flag bits and so reaches +6; sis_paint_rows' index comes "
+        "from level data and is not bounded here, exactly as the ROM "
+        "leaves it. The write only COMMITS out of the FSM's alt-valid "
+        "state, which one address arms and only one - $2FF5A, inside "
+        "$2FF40 itself - so that routine cannot be relocated. See "
+        "src/slapstic.h.",
+    ),
+    (
         "sis_cart_entry",
         0x10000,
         84,
