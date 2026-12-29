@@ -113,6 +113,61 @@ void sis_tiles_clear_cols(void)
     } while (rows != 0u);
 }
 
+/* $17044, tagged for tools/audit.py (FUN_00017044).
+ *
+ * STAMP THE TITLE LOGO into the playfield: six rows of twenty words
+ * from sis_titletiles, laid at $A00116 with $58 added after each row
+ * so the destination advances a full 128-byte playfield row while
+ * only 40 of those bytes are written. The 88 bytes between rows are
+ * left exactly as they were.
+ *
+ * ITS ONE CALLER IS sis_attract_step's state 2, the HIGH ROLLERS
+ * screen, which spawns three drifting marbles and shows the score
+ * table before stamping this.
+ *
+ * THE TABLE IS COPIED AND NOT COMPUTED. The first two words ascend
+ * and then stop: see sis_titletiles in tools/memmap.py for the
+ * frame-and-lettering layout, and for the doc line that reads as
+ * though the whole run ascends.
+ *
+ * BOTH SIDES WALK AS CURSORS, which is what membus.h asks for and
+ * what the ROM does: `move.w (A1)+,(A0)+`. Spelling the destination
+ * as an ADDRESS instead cost 8 bytes over Atari, GCC turning the
+ * inner move into a six-byte double-indexed store rather than a
+ * two-byte post-increment.
+ *
+ * 46 BYTES AGAINST ATARI'S 40, and the gap is this loop's shape
+ * rather than anything above it. GCC strength-reduces the two
+ * cursors into ONE byte offset indexing both, so the inner move
+ * stays six bytes wide whatever the C says. SIS_REG on the two
+ * pointers was measured and makes it WORSE, 54 bytes, so it is not
+ * here: pinning is the lever when a value spills, and nothing
+ * spills in a loop this small.
+ *
+ * Both counters count UP and are compared against their bound, which
+ * is $17058's `cmpi.b #$14` and $17064's `cmpi.b #6`, so the inner
+ * loop runs 20 times and the outer 6. */
+void sis_title_stamp(void)
+{
+    const uint8_t *src = SIS_AT(SIS_TITLETILES_ADDR);
+    uint8_t *dst = SIS_AT(SIS_PLAYFIELD_ADDR + 0x116u);
+    uint8_t rows = 0u;
+
+    do {
+        uint8_t cols = 0u;
+
+        do {
+            wr_be16(dst, rd_be16(src));
+            src += 2;
+            dst += 2;
+            cols++;
+        } while (cols != 0x14u);
+
+        dst += 0x58;
+        rows++;
+    } while (rows != 6u);
+}
+
 /* $1A9CC, tagged for tools/audit.py (FUN_0001a9cc).
  *
  * PACK ONE PAINTER ROW. Eight values at `src` on an EIGHT-BYTE stride,

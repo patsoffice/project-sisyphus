@@ -446,6 +446,26 @@ CELLS = [
         "which is the row set, the count and the start.",
     ),
     (
+        "sis_titletiles",
+        0x19F04,
+        240,
+        ROM,
+        "THE MARBLE MADNESS TITLE LOGO as tile codes: six rows of twenty "
+        "words that $17044 stamps into the playfield at $A00116, which is "
+        "row 2 cell 11 and so exactly centered, (336 - 160) / 2 being 88. "
+        "Confirmed on screen at frame 216 of the all-levels movie, the "
+        "HIGH ROLLERS screen that sis_attract_step builds in state 2.\n"
+        "A FRAME AND ITS LETTERING, not a run: row 0 is $0F84 then "
+        "eighteen $0F85 then $0F86, rows 1 to 4 open with the left edge "
+        "$0F87 and close with the right edge $0F9A, and row 5 is $0FCE, "
+        "eighteen $0FCF and $0FD0. The interior codes are each distinct "
+        "and two $0000 blanks sit inside rows 3 and 4.\n"
+        "docs/decomp-inventory.md calls this 'ascending halfwords "
+        "($0F84, $0F85, and onward)', which is true of the first two "
+        "words and of nothing after them. A port that GENERATED the run "
+        "rather than copying the table would be wrong from word three.",
+    ),
+    (
         "sis_spawndir",
         0x1DEC0,
         24,

@@ -281,7 +281,14 @@ through1(m, SYM_PALQ, 0x13, "11452 state2 queue push");
 through(m, SYM_WAIT, "11452 state2 frame wait");
 through2(m, SYM_SCATTER, 3, 0xFFFFFFFE, "11452 state2 scatter");
 through1(m, SYM_SCORES, 0xFFFFFFFF, "11452 state2 high scores");
-through(m, 0x17044, "11452 state2 row copy");
+// THE TWO $17044 STOPS ARE OUR SYMBOL. sis_attract_step is ours and
+// calls sis_title_stamp as a plain C call, so the patched ROM entry
+// is never executed and `through` would run out its 5-frame budget.
+let STAMP_SYM = m.address(0, "sis_title_stamp");
+if STAMP_SYM == () {
+    throw "11452: sis_title_stamp is not in the image";
+}
+through(m, STAMP_SYM, "11452 state2 row copy");
 tail(m, "11452 state2");
 want(h::rd16(m, TIMER), 300, "11452 state 2 arms the timer at 300");
 // The five cells are cleared between the queue push and the wait.
@@ -304,7 +311,7 @@ through1(m, SYM_PALQ, 0x13, "11452 jingle queue push");
 through(m, SYM_WAIT, "11452 jingle frame wait");
 through2(m, SYM_SCATTER, 3, 0xFFFFFFFE, "11452 jingle scatter");
 through1(m, SYM_SCORES, 0xFFFFFFFF, "11452 jingle high scores");
-through(m, 0x17044, "11452 jingle row copy");
+through(m, STAMP_SYM, "11452 jingle row copy");
 through1(m, SYM_RAND, 3, "11452 jingle picks from three");
 m.run_until(0, SYM_SOUND, 5);
 let sp = m.regs(0)["A7"];

@@ -19,6 +19,7 @@
 #include "blank.h"
 #include "credits.h"
 #include "memmap.h"
+#include "display_tiles.h" /* $17044 */
 #include "membus.h"
 #include "players.h"
 #include "palette.h"
@@ -129,7 +130,7 @@ void sis_attract_step(void)
             sis_frame_wait();
             sis_attract_spawn(3, -2);
             sis_scores_show(-1);
-            sis_rom_17044();
+            sis_title_stamp();
             at_put16(SIS_CHASETIMER_ADDR, 300u);
 
             if (*SIS_AT(SIS_ATTRACT_JINGLE_ADDR) != 0u) {

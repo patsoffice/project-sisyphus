@@ -844,6 +844,15 @@ __attribute__((section(".rom3_shim"))) void rom3_18dca(void)
     sis_attract_advance();
 }
 
+/* $17044: no arguments. sis_attract_step is ours and calls
+ * sis_title_stamp directly, so this entry is for the instruments. */
+void rom3_17044(void);
+
+__attribute__((section(".rom3_shim"))) void rom3_17044(void)
+{
+    sis_title_stamp();
+}
+
 /* $286B0, the string printer. */
 void rom3_286b0(uint32_t table, int32_t col, int32_t row, int32_t mode);
 

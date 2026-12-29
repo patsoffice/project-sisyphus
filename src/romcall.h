@@ -251,11 +251,6 @@ static inline void sis_rom_2ff40(int16_t sel)
     SIS_ROM_FN(0x2FF40u, void (*)(int32_t))((int32_t)sel);
 }
 
-static inline void sis_rom_17044(void)
-{
-    SIS_ROM_FN(0x17044u, void (*)(void))();
-}
-
 /* $16E8E: the one callee of $10504 still Atari's, and it is the only
  * one of them that ever took anything. $283C2 is sis_border_draw and
  * $1344C is sis_upload; both stood in this note and are ported.
@@ -507,7 +502,6 @@ int32_t sis_rom_13ade(struct sis_player_rec *rec);
 int32_t sis_rom_13d38(struct sis_player_rec *rec);
 void sis_rom_176d2(struct sis_player_rec *rec);
 void sis_rom_2ff40(int16_t sel);
-void sis_rom_17044(void);
 void sis_rom_118(uint32_t desc);
 void sis_rom_16e8e(int32_t from);
 void sis_rom_16a20(void);
