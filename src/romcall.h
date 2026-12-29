@@ -335,9 +335,14 @@ static inline void sis_rom_13ee6(void)
  * The pair below is what porting it moved onto the frontier: the walk
  * $17230 reaches the step as a C call, and the step reaches these two
  * by address. */
-static inline void sis_rom_1d1ec(struct sis_acid_rec *rec)
+/* $1D242, THE STEP sis_acid_walk ENDS ON, and the frontier that port
+ * opened. It runs for every live pool whether the walker advanced the
+ * cursor or not, and it is where the velocity pair and the animation
+ * link are written - diff_1d1ec asserts all four through this call.
+ * One record long, no answer. */
+static inline void sis_rom_1d242(struct sis_acid_rec *rec)
 {
-    SIS_ROM_FN(0x1D1ECu, void (*)(struct sis_acid_rec *))(rec);
+    SIS_ROM_FN(0x1D242u, void (*)(struct sis_acid_rec *))(rec);
 }
 
 
@@ -520,7 +525,7 @@ void sis_rom_1b4(int32_t rank, uint32_t rec);
 int32_t sis_rom_1a8(int32_t n);
 void sis_rom_1c0(int32_t n, int32_t value);
 void sis_rom_13ee6(void);
-void sis_rom_1d1ec(struct sis_acid_rec *rec);
+void sis_rom_1d242(struct sis_acid_rec *rec);
 void sis_rom_18dca(void);
 void sis_rom_26d8a(void);
 void sis_rom_28972(void);

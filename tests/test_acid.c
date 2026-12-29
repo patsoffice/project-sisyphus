@@ -75,8 +75,12 @@ int32_t sis_sound_request(int32_t sound)
  * test what it had - which records arrived, in what order, and how
  * many. The mover runs only on a wrap and is counted apart.
  *
- * THE PACKER IS OURS NOW and this stub stands in for it rather than for
- * a ROM thunk, the way tests/test_marble.c stands in for sis_retarget.
+ * BOTH STUBS STAND IN FOR OUR OWN ROUTINES NOW rather than for ROM
+ * thunks, the way tests/test_marble.c stands in for sis_retarget.
+ * n_move still counts exactly what it counted before: sis_acid_step
+ * reaches sis_acid_walk only on an animation wrap, and the walk calls
+ * $1D242 unconditionally once it is there, so one count per wrap either
+ * way. What changed is which name the test defines, not what it sees.
  * Linking the real sis_project would pull src/screenpos.c and its own
  * callees in to witness a walk, and diff_1778e covers the arithmetic
  * against the board instead.
@@ -98,7 +102,7 @@ void sis_project(struct sis_acid_rec *rec)
     n_step++;
 }
 
-void sis_rom_1d1ec(struct sis_acid_rec *rec)
+void sis_rom_1d242(struct sis_acid_rec *rec)
 {
     (void)rec;
     n_move++;

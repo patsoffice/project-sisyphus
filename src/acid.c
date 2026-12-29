@@ -151,6 +151,43 @@ int32_t sis_acid_touch(struct sis_player_rec *rec)
     return (int32_t)(int8_t)edge;
 }
 
+/* $1D1EC, tagged for tools/audit.py (FUN_0001d1ec).
+ *
+ * THE POOL'S WALK ALONG ITS CHAIN. It asks whether the pool has reached
+ * the node under its cursor, and if it has, moves the cursor on. Then
+ * it steps, which it does either way.
+ *
+ * THE TILE IS THE POSITION SHIFTED NINETEEN, arithmetically, which is
+ * the same reading sis_nearest takes of a marble's. $1D1F8 and $1D202
+ * are `asr.l` on the whole long and only the low word of each is
+ * compared, against a node byte that $1D208 and $1D214 sign extend.
+ *
+ * BOTH COORDINATES HAVE TO MATCH. $1D20E leaves on the first mismatch
+ * and $1D21C on the second, so a pool sitting on a node's column but
+ * not its row does not advance.
+ *
+ * THE INDEX IS SIGNED AND THE CURSOR CAN GO BACKWARD. $1D226 extends
+ * the third byte through word and long before $1D22A scales it by
+ * four, so a node holding -2 moves the cursor eight bytes DOWN from
+ * the list head rather than up from where it was. The advance is
+ * absolute, from path_start, and never relative to the current
+ * cursor. */
+void sis_acid_walk(struct sis_acid_rec *rec)
+{
+    const int16_t tx = (int16_t)((int32_t)rec->pos_x.all >> 19);
+    const int16_t ty = (int16_t)((int32_t)rec->pos_y.all >> 19);
+    const struct sis_acid_node *const at =
+        SIS_AS_CONST(struct sis_acid_node, rec->path);
+
+    if (at->x == tx && at->y == ty) {
+        rec->path = (sis_ptr)(rec->path_start
+                              + (sis_ptr)((int32_t)at->next
+                                          * (int32_t)sizeof(*at)));
+    }
+
+    sis_rom_1d242(rec);
+}
+
 /* $1725A, tagged for tools/audit.py (FUN_0001725a).
  *
  * ONE POOL'S ANIMATION TICK. An idle pool leaves before anything moves.
@@ -189,7 +226,7 @@ void sis_acid_step(struct sis_acid_rec *rec)
             rec->anim = rec->anim_start;
             rec->pos_x.all += rec->vel_x.all;
             rec->pos_y.all += rec->vel_y.all;
-            sis_rom_1d1ec(rec);
+            sis_acid_walk(rec);
         }
     }
 

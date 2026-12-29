@@ -5984,14 +5984,25 @@ PORTED_ROMDATA = {
 # size and position are already pinned by offsetof asserts in its
 # parent. Those are permanent. The rest are work.
 NO_ROW = {
-    # SIX ENTRIES LEFT WITH THEIR STRUCTS. sis_acid_node, sis_spawn_node,
-    # sis_rec_head, sis_extent_head, sis_clock and sis_plane_rec are in
-    # old-ports/records.h now, and the check below fails on an excuse
-    # whose struct is gone: it reads as a considered decision about live
-    # code when there is no live code to decide about. sis_rec_head in
-    # particular was never Atari's - it was the prefix type five kinds
-    # embedded so they could share one C signature - so it is not coming
-    # back when a kind does.
+    # SIX ENTRIES LEFT WITH THEIR STRUCTS when the ports moved out, and
+    # the check below fails on an excuse whose struct is gone: it reads
+    # as a considered decision about live code when there is no live
+    # code to decide about.
+    #
+    # TWO HAVE COME BACK, each with the routine that needed it:
+    # sis_spawn_node with $15DB6's reader and sis_acid_node with
+    # $1D1EC's, and both are below again. sis_rec_head will not - it was
+    # never Atari's, it was the prefix type five kinds embedded so they
+    # could share one C signature, and $1778E's port went to
+    # struct sis_acid_rec rather than revive it. sis_extent_head,
+    # sis_clock and sis_plane_rec are still out.
+    "sis_acid_node": "INNER: one node of the chain an acid pool's path "
+    "points into, the same shape of reason as sis_spawn_node below. It "
+    "is in ROM, where a RECORDS row cannot reach, and no port names the "
+    "region by address: $1D1EC arrives through the record's +$2C and "
+    "rewrites it from +$30, so every reader comes in through a record "
+    "field. src/mobrec.h carries the level 6 blocks that fix the "
+    "four-byte stride and the three sign extensions that fix the types",
     "sis_spawn_entry": "INNER: the spawn table's element",
     "sis_frame": "INNER: one animation frame inside a record's anim",
     "sis_spawn_node": "INNER: one node of the graph a marble record's "

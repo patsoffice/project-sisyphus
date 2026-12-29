@@ -1480,7 +1480,7 @@ let rows = [
         // vacuous, and the probe count is what says whether it did.
         "name": "1D242",
         "at": 0x1D242,
-        "port": "sis_acidstep",
+        "port": "sis_rom_1d242",
         "nargs": 1,
         "movie": "all_levels",
         "from": 5080,
@@ -1520,7 +1520,7 @@ let rows = [
     #{
         "name": "1D1EC",
         "at": 0x1D1EC,
-        "port": "sis_acidmove",
+        "port": "sis_acid_walk",
         "nargs": 1,
         "movie": "all_levels",
         "from": 5080,

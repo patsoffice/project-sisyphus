@@ -777,6 +777,15 @@ __attribute__((section(".rom3_shim"))) void rom3_1778e(int32_t rec)
     sis_project(SIS_AS(struct sis_acid_rec, rec));
 }
 
+/* $1D1EC: one record long at $4(SP), reached from sis_acid_step as a C
+ * call, so this entry is for the instruments. */
+void rom3_1d1ec(int32_t rec);
+
+__attribute__((section(".rom3_shim"))) void rom3_1d1ec(int32_t rec)
+{
+    sis_acid_walk(SIS_AS(struct sis_acid_rec, rec));
+}
+
 /* $286B0, the string printer. */
 void rom3_286b0(uint32_t table, int32_t col, int32_t row, int32_t mode);
 

@@ -746,6 +746,31 @@ SIS_CT_ASSERT(offsetof(struct sis_actor_rec, sight) == 0x2C);
 SIS_MOB_HEAD_AGREES(sis_actor_rec);
 
 /* Type $0E: the seven acid pools, $401482 on a $42 stride. */
+/* THE ACID POOL'S NODE, FOUR BYTES AND NOT SIX. $1D1EC reads the tile
+ * at +$0 and +$1 and takes +$2 as an INDEX, advancing the cursor to the
+ * list head plus that times four, which is what fixes the stride. The
+ * level 6 blocks read `30 28 01 00 / 2f 27 02 00`, so +$3 is unused
+ * padding and +$2 counts 1, 2, 3 up the list.
+ *
+ * ALL THREE ARE SIGNED, which old-ports/records.h had wrong: it spelled
+ * every one uint8_t. $1D208 and $1D214 each `ext.w` the byte before
+ * comparing it against a tile coordinate that $1D1F8 produced with an
+ * ARITHMETIC shift, and $1D226 `ext.w` then `ext.l` the index before
+ * scaling it, so a negative index backs the cursor UP the list.
+ * diff_1d1ec has carried the evidence all along without the type
+ * agreeing: its r0 passes $AC for y, which the ROM reads as -84, and
+ * its r2 passes $FE for the index and asserts the cursor moves eight
+ * bytes backward. */
+struct sis_acid_node {
+    int8_t x;               /* +$0  node 0's is the spawn tile */
+    int8_t y;               /* +$1 */
+    int8_t next;            /* +$2  index, scaled by 4 */
+    uint8_t pad;            /* +$3 */
+} SIS_BE_STRUCT;
+
+SIS_CT_ASSERT(sizeof(struct sis_acid_node) == 0x4);
+SIS_CT_ASSERT(offsetof(struct sis_acid_node, next) == 0x2);
+
 struct sis_acid_rec {
     /* +$00 AND +$04, AND THE HEAD'S COMMENT SAYS ONLY THE PLAYER NAMES
      * THESE. The acid pool names them too, because $1725A reads both as
@@ -785,7 +810,15 @@ struct sis_acid_rec {
      * against -$30 and $120, which is the widest bound any arm uses,
      * and draws from the column at +$28. */
     union sis_screenpos screen; /* +$28..$2B */
-    uint8_t res_2C[0x0E];    /* +$2C..$39 */
+    /* +$2C AND +$30, A CURSOR AND THE HEAD IT INDEXES FROM, the same
+     * arrangement this record carries again at +$3A and +$3E for the
+     * animation. $1D1EC compares the pool's tile against the node under
+     * the cursor and on a match sets the cursor to +$30 plus the node's
+     * third byte times four; $17346 writes BOTH with the list's address
+     * when it spawns a pool, so they start equal. */
+    sis_ptr path SIS_BE;     /* +$2C  struct sis_acid_node * */
+    sis_ptr path_start SIS_BE; /* +$30 */
+    uint8_t res_34[6];       /* +$34..$39 */
     sis_ptr anim SIS_BE;     /* +$3A  struct sis_frame ** */
     /* +$3E. WHERE anim RESTARTS. $17296 copies this into +$3A when the
      * advanced entry is the $FFFFFFFF terminator, so the pair is a
@@ -803,6 +836,8 @@ SIS_CT_ASSERT(offsetof(struct sis_acid_rec, vel_x) == 0x00);
 SIS_CT_ASSERT(offsetof(struct sis_acid_rec, vel_y) == 0x04);
 SIS_CT_ASSERT(offsetof(struct sis_acid_rec, tick) == 0x24);
 SIS_CT_ASSERT(offsetof(struct sis_acid_rec, unk_25) == 0x25);
+SIS_CT_ASSERT(offsetof(struct sis_acid_rec, path) == 0x2C);
+SIS_CT_ASSERT(offsetof(struct sis_acid_rec, path_start) == 0x30);
 SIS_CT_ASSERT(offsetof(struct sis_acid_rec, anim) == 0x3A);
 SIS_CT_ASSERT(offsetof(struct sis_acid_rec, screen) == 0x28);
 SIS_MOB_HEAD_AGREES(sis_acid_rec);

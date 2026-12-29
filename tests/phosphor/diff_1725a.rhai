@@ -187,10 +187,15 @@ print("j7 ok");
 // the acid mover, which advances that same cell to a sequence of its
 // own, so by the time the call returns the reloaded value is gone. A
 // port that did not reload at all passed every vector above. Stopping
-// at the mover's entry reads the cell in the one window it is visible.
+// at the walker's entry reads the cell in the one window it is visible.
+//
+// IT STOPS AT OUR SYMBOL, as J9 below does. This named $1D1EC by
+// address while the walker was still Atari's; sis_acid_walk is
+// substituted now, so sis_acid_step calls it directly and that address
+// is never reached. Both stops in this file are our own symbols now.
 stage(m, REC, SEQ, ALT, 2, 1);
 h::poke32(m, SEQ + 4, 0xFFFFFFFF);
-if !plant_until(m, REC, 0x1D1EC) {
+if !plant_until(m, REC, m.address(0, "sis_acid_walk")) {
     throw "j8: the mover was never reached, so the terminator branch " +
         "did not run at all";
 }
@@ -208,9 +213,8 @@ print("j8 ok");
 // entry, which worked only while the packer was Atari's. sis_project is
 // substituted now, so sis_acid_step calls it as a plain C call and that
 // address is never reached; the stop would miss and this vector would
-// report the packer skipped. J8 above still names $1D1EC by address
-// because the mover IS still Atari's, reached through its thunk - when
-// that one is ported this needs the same change.
+// report the packer skipped. J8 above took the same
+// change when the walker was ported, which its own comment predicted.
 stage(m, REC, SEQ, ALT, 5, 1);
 if !plant_until(m, REC, m.address(0, "sis_project")) {
     throw "j9: the packer was skipped on a live pool that did not tick";
