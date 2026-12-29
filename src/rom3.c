@@ -825,6 +825,15 @@ __attribute__((section(".rom3_shim"))) void rom3_1605c(int32_t rec)
     sis_mode_dispatch(SIS_AS(struct sis_marble_rec, rec));
 }
 
+/* $180BE: no arguments. sis_roll_accel is ours and calls
+ * sis_effort_pick directly, so this entry is for the instruments. */
+void rom3_180be(void);
+
+__attribute__((section(".rom3_shim"))) void rom3_180be(void)
+{
+    sis_effort_pick();
+}
+
 /* $286B0, the string printer. */
 void rom3_286b0(uint32_t table, int32_t col, int32_t row, int32_t mode);
 

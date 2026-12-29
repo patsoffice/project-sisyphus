@@ -63,6 +63,10 @@ void sis_chase_mode(struct sis_marble_rec *rec, int32_t force);
 /* $1605C. Dispatches on the record's mode: $20 steps the path at
  * index zero, $22 steps it at the waypoint $15C46 picks, and every
  * other value returns. */
+/* $180BE. Publishes the harder-working slot's ball_dy and ball_dx
+ * into sis_effortpair, keeping slot 0 on a tie. */
+void sis_effort_pick(void);
+
 void sis_mode_dispatch(struct sis_marble_rec *rec);
 
 void sis_path_step(struct sis_marble_rec *rec, int16_t idx);

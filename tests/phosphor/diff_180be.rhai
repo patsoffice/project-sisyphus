@@ -25,7 +25,13 @@
 // summed, so a slot of -100 and +100 ties with one of +100 and
 // -100. J3 takes that.
 
+// IT OPENS romset-mod EXPLICITLY, because the machine --machine
+// builds is Atari's own chips. NAME THE EDIT: drop the open and every
+// vector below passes with sis_effort_pick deleted.
+
 import "mach" as h;
+
+let m = open_lenient("marblemadness", "build/romset-mod");
 
 const S0 = 0x400018;
 const S1 = 0x4000FA;

@@ -325,7 +325,7 @@ void sis_roll_accel(struct sis_player_rec *rec)
         int32_t dy;
 
         if (sis_nslots == 1) {
-            sis_rom_180be();
+            sis_effort_pick();
         } else {
             sis_effortpair[2] = (uint8_t)rec->ball_dy;
             sis_effortpair[0] = (uint8_t)rec->ball_dx;
@@ -373,6 +373,45 @@ void sis_roll_accel(struct sis_player_rec *rec)
     }
 
     sis_speed_step(rec);
+}
+
+/* $180BE, tagged for tools/audit.py (FUN_000180be).
+ *
+ * WHICH SLOT IS WORKING HARDER, published for the driver above to
+ * read. It sums the ABSOLUTE values of each slot's ball_dy and
+ * ball_dx and copies the larger slot's pair into sis_effortpair.
+ *
+ * LARGER, NOT SMALLER, and the branch reads the opposite way round at
+ * a glance: $18130 goes to slot 1 when slot 0's total is LESS.
+ *
+ * THE COMPARE IS STRICT, SO A TIE KEEPS SLOT 0. `blt` and `ble` differ
+ * only there and look alike everywhere else.
+ *
+ * THE BYTES ARE SIGNED and it is their magnitudes that are summed, so
+ * a slot of -100 and +100 ties with one of +100 and -100. The ROM's
+ * abs is `tst.w`, `bge`, `neg.l` over a word moved into a cleared
+ * long, which leaves an odd intermediate and the right low word; the
+ * ternaries below are the same answer without the intermediate.
+ *
+ * sis_roll_accel CALLS IT ONLY WHEN THERE IS ONE SLOT, and the other
+ * arm copies the record's own pair instead. The two agree in that
+ * case: slot 1 is not in play, its bytes sum to zero, and a tie keeps
+ * slot 0. */
+void sis_effort_pick(void)
+{
+    const int8_t dy0 = sis_slots[0].ball_dy;
+    const int8_t dx0 = sis_slots[0].ball_dx;
+    const int8_t dy1 = sis_slots[1].ball_dy;
+    const int8_t dx1 = sis_slots[1].ball_dx;
+    const int16_t e0 = (int16_t)((dy0 < 0 ? -dy0 : dy0)
+                                 + (dx0 < 0 ? -dx0 : dx0));
+    const int16_t e1 = (int16_t)((dy1 < 0 ? -dy1 : dy1)
+                                 + (dx1 < 0 ? -dx1 : dx1));
+    const struct sis_player_rec *const p =
+        (e0 < e1) ? &sis_slots[1] : &sis_slots[0];
+
+    sis_effortpair[2] = (uint8_t)p->ball_dy;
+    sis_effortpair[0] = (uint8_t)p->ball_dx;
 }
 
 /* $15DB6, tagged for tools/audit.py (FUN_00015db6).

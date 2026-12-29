@@ -438,13 +438,6 @@ static inline void sis_rom_14e(void)
     SIS_ROM_FN(0x14Eu, void (*)(void))();
 }
 
-/* $180BE: fills sis_effortpair for a single-slot game. No arguments and
- * no answer: the pair in work RAM is the whole of its effect. */
-static inline void sis_rom_180be(void)
-{
-    SIS_ROM_FN(0x180BEu, void (*)(void))();
-}
-
 /* $17346: the third thing a band crossing tells, two longs and no
  * answer. Its own differential is tests/phosphor/diff_17346.rhai. */
 static inline void sis_rom_17346(int32_t from, int32_t to)
@@ -534,7 +527,6 @@ void sis_rom_2648c(int32_t rec);
 void sis_rom_160f6(int32_t rec, int32_t ground);
 void sis_rom_2ff28(int32_t bank);
 void sis_rom_1a41e(void);
-void sis_rom_180be(void);
 void sis_rom_17346(int32_t from, int32_t to);
 struct sis_marble_rec;
 struct sis_actor_rec;

@@ -42,6 +42,7 @@ import "mach" as h;
 // OUR IMAGE AND NOT THE STOCK ONE. $17F66 is substituted, so the entry
 // patch has to be in the image under test.
 let m = open_lenient("marblemadness", "build/romset-mod");
+m.load_elf("build/rom3.elf");
 
 const SLOT = 0x401E00;
 const MODE = 0x400390;
@@ -253,7 +254,10 @@ h::poke16(m, TWOP, 1);
 h::poke8(m, OUTA, 2);
 h::poke8(m, OUTB, 3);
 start(m, SLOT);
-step_over(m, 0x180BE);
+// THE STOP IS OUR SYMBOL AND NOT $180BE. sis_roll_accel is ours and
+// calls sis_effort_pick as a plain C call, so the patched ROM entry is
+// never executed and a stop there runs to the frame limit instead.
+step_over(m, m.address(0, "sis_effort_pick"));
 finish(m, "j5");
 want(s32(h::rd32(m, SLOT)), 3 * 0x160, "j5 the pick drives the slot");
 want(s32(h::rd32(m, SLOT + 4)), -(2 * 0x160), "j5 and the second axis");

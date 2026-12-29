@@ -2516,7 +2516,7 @@ let rows = [
         // which is worth checking before spending a window on one.
         "name": "180BE",
         "at": 0x180BE,
-        "port": "sis_180be",
+        "port": "sis_effort_pick",
         "nargs": 0,
         "movie": "all_levels",
         "from": 560,
