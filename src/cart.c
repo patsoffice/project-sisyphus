@@ -1,0 +1,64 @@
+/* cart.c - the cartridge's own entry points.
+ * Copyright (C) 2026.
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ *
+ * See cart.h for why this is not in ROM3_SRCS.
+ */
+#include "cart.h"
+
+#include "attract.h"  /* sis_main_loop, the port of $117B2 */
+#include "boot.h"     /* sis_boot_screen, the port of $100E0 */
+#include "memmap.h"
+#include "pace.h"     /* sis_vblank_isr, the port of $10116 */
+
+volatile uint32_t vblank_count = 0;
+volatile unsigned char tick_flag = 0;
+volatile unsigned short trap_marker = 0;
+
+void sis_board_entry(uint32_t sp)
+{
+    /* Written through direct volatile casts rather than the membus
+     * accessors. On this target each of these IS the single
+     * instruction the ROM uses - a uint16_t store is a move.w and a
+     * uint32_t store a move.l, both big-endian by the CPU - and going
+     * through the accessors would index a base this translation unit
+     * can see is a literal, which cppcheck is right to object to. */
+    *(volatile uint8_t *)SIS_FAULTCODE_ADDR = 0xFFu;
+    *(volatile uint32_t *)SIS_STACKFLOOR_ADDR = sp;
+    *(volatile uint16_t *)SIS_HW_840000_ADDR = 0;
+    *(volatile uint16_t *)SIS_RAM_3B6_ADDR = 0xFFFFu;
+    *(volatile uint16_t *)SIS_PAGEWORD_LIVE_ADDR = 0x80u;
+
+    /* $100E0, which arms $4003B8 at 300 - the drain gate $1464A reads
+     * partway through the cold boot. */
+    sis_boot_screen();
+}
+
+void sis_board_vblank(void)
+{
+    /* $10116. On the real board this is the whole VBLANK handler; here
+     * crt0.S has already done the counting, the tick, the watchdog and
+     * the latch ack, because an interrupt handler's register discipline
+     * belongs on the assembly side. What is left is the body.
+     *
+     * IT HAS TO RUN HERE AND NOT IN main's LOOP: this is what clears
+     * the $4003B8 the cold boot's drain gate reads, and main is parked
+     * inside that boot's sixty-frame wait while it matters. */
+    sis_vblank_isr();
+}
+
+int main(void)
+{
+    /* $117B2 IS the top level, prologue and endless frame loop both,
+     * so there is no loop to write here - sis_main_loop runs
+     * sis_main_boot once and then sis_main_frame for ever.
+     *
+     * NO WATCHDOG PET IN THIS FUNCTION. The old entry petted it in its
+     * own loop, which was needed when the loop was ours; the pet now
+     * lives in crt0.S's VBLANK handler, which is the only place that
+     * runs while a frame wait is parked. A pet here would also be a
+     * plain store inside a path that never returns, which gcc is
+     * entitled to delete. */
+    sis_main_loop();
+    return 0;
+}

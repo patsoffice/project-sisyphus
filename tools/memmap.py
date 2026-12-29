@@ -1510,6 +1510,25 @@ CELLS = [
         "not the old transcription's.",
     ),
     (
+        "sis_hw_840000",
+        0x840000,
+        2,
+        HARD,
+        "ONE WRITER IN THE WHOLE PROGRAM, and it runs once. $100B6 is "
+        "`clr.w $840000` inside the cartridge entry prologue at $100A8, "
+        "between the stack mark at $400440 and the $4003B6 fill, and "
+        "Ghidra finds no other reference of any kind - no read, no "
+        "second write, nothing per frame.\n"
+        "SO THE NAME IS THE ADDRESS, deliberately. It sits on the same "
+        "0x20000 stride as sis_vreg_xscroll, _yscroll and _bank, which "
+        "is suggestive and is not evidence; calling it sis_vreg_anything "
+        "would claim a decode nothing here establishes, and the "
+        "emulator does not model it either. A single clearing access at "
+        "cold boot is all that is known, which makes it HARD - "
+        "board-fixed, with no value for a caller to choose - and "
+        "nothing more.",
+    ),
+    (
         "sis_vreg_bank",
         0x860000,
         2,

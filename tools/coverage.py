@@ -265,6 +265,16 @@ UNTAGGED_OK = {
     "sis_irq_unmask",
     "sis_stack_mark",
     "sis_watchdog_pet",
+    # THE crt0.S SEAM, neither half a port of any one routine. The reset
+    # prologue at $100A8 is not in rom_functions.txt at all - it is
+    # reached from the vector rather than called - and sis_board_entry
+    # is only its C half, the five cell writes, with crt0.S owning the
+    # stack, the .data copy and the .bss clear. sis_board_vblank is
+    # thinner still: the handler's register discipline is crt0.S's and
+    # the body is sis_vblank_isr, which already tags $10116, so tagging
+    # this one would report a single routine with two ports.
+    "sis_board_entry",
+    "sis_board_vblank",
 }
 
 
