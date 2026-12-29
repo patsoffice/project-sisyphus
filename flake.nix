@@ -44,6 +44,32 @@
           pkgs = import nixpkgs { inherit system; };
           toolchain = toolchainFor system;
           isLinux = pkgs.stdenv.hostPlatform.isLinux;
+          # THE GATE'S OWN TOOLS, NAMED ONCE SO THEY CAN GO IN FRONT.
+          #
+          # Being in `packages` is not enough. mkShell puts these on
+          # PATH, but a login shell has already exported the user's
+          # profile ahead of them, so any tool that exists in BOTH
+          # places resolves to the host's copy and the pin does
+          # nothing. The rustfmt and clippy note below is the same bug
+          # caught from the other side: there the host had a tool the
+          # shell lacked, here the host has one the shell pins.
+          #
+          # On 2026-12-29 that cost an afternoon. clang-tidy in the
+          # user profile moved to LLVM 23 while this flake pinned
+          # 21.1.8, twenty-four PATH slots behind it, and `make
+          # lint-c` quietly changed tools underneath a running
+          # session: two checks that do not exist in 21 appeared at
+          # roughly 1050 sites and read as a regression in files the
+          # edit had never opened. python3 is in the same state right
+          # now, and worse, because the host's carries no pillow while
+          # this one is pinned WITH it for tools/memmap.py.
+          pyEnv = pkgs.python3.withPackages (ps: [ ps.pillow ]);
+          gateTools = [
+            pkgs.clang-tools
+            pkgs.cppcheck
+            pkgs.ruff
+            pyEnv
+          ];
           # What the level editor's window needs AT RUN TIME.
           #
           # winit OPENS THESE BY NAME RATHER THAN LINKING THEM, so a
@@ -91,7 +117,7 @@
               pkgs.rustc
               pkgs.rustfmt
               pkgs.clippy
-              (pkgs.python3.withPackages (ps: [ ps.pillow ]))
+              pyEnv
               # Node for running marble-love's differential parity
               # harness as a third-signal oracle (its engines need
               # node >= 22). npm installs its deps into the ignored
@@ -141,10 +167,26 @@
             # -m68010 stays explicit on every invocation even though the
             # toolchain defaults to it: belt and braces, and it documents
             # the one CPU this game runs on.
+            # BY ABSOLUTE PATH, FOR THE SAME REASON M68K_CFLAGS IS
+            # EXPLICIT. The PATH prepend below fixes the ordering for
+            # anything typed at a prompt, but the gate should not
+            # depend on ordering at all: these two reach the Makefile
+            # as $(CLANG_TIDY) and $(CPPCHECK), so a run outside this
+            # shell uses whatever is on PATH and a run inside it uses
+            # the pin, with no third possibility.
+            CLANG_TIDY = "${pkgs.clang-tools}/bin/clang-tidy";
+            CPPCHECK = "${pkgs.cppcheck}/bin/cppcheck";
+
             M68K_CC = "m68k-none-elf-gcc";
             M68K_CFLAGS = "-m68010 -ffreestanding -nostdlib -nostartfiles";
 
             shellHook = ''
+              # AHEAD OF THE USER PROFILE, not merely present. See the
+              # gateTools note above for what this is worth. Child
+              # shells inherit it, because NixOS guards
+              # /etc/set-environment with __NIXOS_SET_ENVIRONMENT_DONE
+              # and so does not rebuild PATH a second time.
+              export PATH="${pkgs.lib.makeBinPath gateTools}:$PATH"
               echo "Sisyphus m68010 toolchain"
               m68k-none-elf-gcc --version | head -n 1 || true
               echo "Target: m68k-none-elf (bare-metal, no libc)"

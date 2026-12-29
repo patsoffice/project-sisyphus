@@ -1479,7 +1479,7 @@ lint-c: lint-cppcheck lint-tidy
 # asm in any case. __cppcheck__ is NOT predefined by this version -
 # checked with an #error - so the guard has to live here.
 lint-cppcheck: $(MEMMAP_H)
-	cppcheck -j $(TIDY_JOBS) \
+	$(CPPCHECK) -j $(TIDY_JOBS) \
 		--enable=warning,style,performance,portability \
 		--inline-suppr --error-exitcode=1 -U__m68k__ \
 		--std=c99 -Isrc -I$(BUILD) -q src/*.c tests/*.c tests/oracle/*.c
@@ -1502,6 +1502,16 @@ TIDY_SRCS   = $(wildcard src/*.c) $(wildcard tests/*.c) \
 	$(wildcard tests/oracle/*.c)
 TIDY_STAMPS = $(patsubst %.c,$(BUILD)/tidy/%.tidy,$(TIDY_SRCS))
 TIDY_JOBS  ?= $(shell nproc 2>/dev/null || echo 4)
+
+# NAMED RATHER THAN FOUND ON PATH. flake.nix exports both as absolute
+# store paths, so inside the dev shell these resolve to the pinned
+# clang-tools and cppcheck no matter where the user's profile sits in
+# PATH; outside it they fall back to whatever is installed, which is
+# the only sensible answer there. The ?= is what lets the environment
+# win, and the gateTools note in flake.nix says what went wrong when
+# PATH alone decided this.
+CLANG_TIDY ?= clang-tidy
+CPPCHECK   ?= cppcheck
 
 # LINT THE BOARD-ONLY SOURCES IN THE MODE THEY ARE BUILT IN. These two
 # appear in no host link line: rom3.c is ROM3_SRCS only and board.c is
@@ -1558,39 +1568,6 @@ TIDY_CHECKS_SYNTACTIC := -*,bugprone-*,cert-*,performance-*
 TIDY_CHECKS_SYNTACTIC := $(TIDY_CHECKS_SYNTACTIC),-bugprone-easily-swappable-parameters
 TIDY_CHECKS_SYNTACTIC := $(TIDY_CHECKS_SYNTACTIC),-performance-no-int-to-ptr
 TIDY_CHECKS_SYNTACTIC := $(TIDY_CHECKS_SYNTACTIC),-bugprone-casting-through-void
-# THE TWO BELOW ARRIVED WITH THE TOOLCHAIN, NOT WITH ANY CODE. On
-# 2026-12-29 clang-tidy on PATH became LLVM 23.1.7 part way through a
-# session; src/bios.c had linted clean at 10:06 that morning and then
-# failed on an edit that never touched it. bugprone-* is a wildcard, so
-# a release that adds a check enables it here with no edit to this
-# list.
-#
-# WHY A BUMP SURFACES AS A REGRESSION. A .tidy stamp depends on
-# $(wildcard src/*.h), so the first header anyone touches invalidates
-# every stamp at once and the whole of src/ re-lints. Porting a routine
-# adds a prototype, so that is most commits. Until then a new check
-# sits dormant behind stamps that predate it, and when it does fire it
-# names files the commit never opened.
-#
-# SIGNED-BITWISE: roughly 700 sites in 50 of the 61 files in src/, and
-# every one is the SHIFT COUNT. A plain `v >> 8` draws it because the
-# literal 8 is an int, whatever v is, and shifting by a positive
-# literal is defined. The half of the check with teeth is shifting a
-# NEGATIVE VALUE, and that is covered twice over: -Wconversion and
-# -Wsign-conversion are in WARNFLAGS under -Werror, and the host tests
-# run under -fsanitize=undefined with -fno-sanitize-recover=all, which
-# traps a bad shift as it happens rather than guessing at it.
-#
-# IMPLICIT-WIDENING: 348 sites in exactly two files, build/recmap.h and
-# src/romdata.h, and every one is inside a SIS_CT_ASSERT, of the shape
-# `2 * 2 * 4 * sizeof(int16_t) == SIS_HEIGHTGRID_LEN`. The compiler
-# evaluates those, so there is no run time to overflow in, and an
-# overflow would fail the assertion it sits in. It fires nowhere else
-# in src/, so what this gives up is a check on code not yet written.
-# The alternative is casting the counts in romdata.h and in whatever
-# emits recmap.h, which is mechanical and still open.
-TIDY_CHECKS_SYNTACTIC := $(TIDY_CHECKS_SYNTACTIC),-bugprone-signed-bitwise
-TIDY_CHECKS_SYNTACTIC := $(TIDY_CHECKS_SYNTACTIC),-bugprone-implicit-widening-of-multiplication-result
 
 # FixedAddressDereference is an analyzer check, so it only needs
 # excluding where the analyzer runs.
@@ -1614,7 +1591,7 @@ lint-tidy: $(MEMMAP_H)
 $(BUILD)/tidy/%.tidy: %.c $(wildcard src/*.h) $(MEMMAP_H)
 	@mkdir -p $(dir $@)
 	@rm -f $@
-	clang-tidy --warnings-as-errors="*" --checks="$(TIDY_CHECKS)" \
+	$(CLANG_TIDY) --warnings-as-errors="*" --checks="$(TIDY_CHECKS)" \
 		$< -- -std=c99 -Isrc -I$(BUILD) $(TIDY_DEFS)
 	@touch $@
 
