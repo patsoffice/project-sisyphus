@@ -422,8 +422,18 @@ check-membus:
 clean-tests:
 	@rm -f $(addprefix $(BUILD)/,$(TESTS))
 
+# CAPPED, BECAUSE AN UNCAPPED HANG IS INVISIBLE. Every host test
+# finishes in milliseconds, so the cap is three orders of magnitude of
+# headroom and can only fire on a test that has stopped making
+# progress. On 2026-12-26 two copies of test_tsearch span at 99% for
+# three days before anyone noticed: `make check` had no timeout, so a
+# test that never returns looks exactly like a build that is still
+# going, and the two stolen cores slowed every gate run after it.
+# timeout exits 124, which fails the target, which is the point.
+TEST_TIMEOUT ?= 60
+
 run-%: $(BUILD)/%
-	$(BUILD)/$*
+	timeout $(TEST_TIMEOUT) $(BUILD)/$*
 
 # THREE FILES, where this rule used to name twenty-four. That is the
 # closure collapsing: the routine's callees are Atari's now, reached
@@ -1548,6 +1558,39 @@ TIDY_CHECKS_SYNTACTIC := -*,bugprone-*,cert-*,performance-*
 TIDY_CHECKS_SYNTACTIC := $(TIDY_CHECKS_SYNTACTIC),-bugprone-easily-swappable-parameters
 TIDY_CHECKS_SYNTACTIC := $(TIDY_CHECKS_SYNTACTIC),-performance-no-int-to-ptr
 TIDY_CHECKS_SYNTACTIC := $(TIDY_CHECKS_SYNTACTIC),-bugprone-casting-through-void
+# THE TWO BELOW ARRIVED WITH THE TOOLCHAIN, NOT WITH ANY CODE. On
+# 2026-12-29 clang-tidy on PATH became LLVM 23.1.7 part way through a
+# session; src/bios.c had linted clean at 10:06 that morning and then
+# failed on an edit that never touched it. bugprone-* is a wildcard, so
+# a release that adds a check enables it here with no edit to this
+# list.
+#
+# WHY A BUMP SURFACES AS A REGRESSION. A .tidy stamp depends on
+# $(wildcard src/*.h), so the first header anyone touches invalidates
+# every stamp at once and the whole of src/ re-lints. Porting a routine
+# adds a prototype, so that is most commits. Until then a new check
+# sits dormant behind stamps that predate it, and when it does fire it
+# names files the commit never opened.
+#
+# SIGNED-BITWISE: roughly 700 sites in 50 of the 61 files in src/, and
+# every one is the SHIFT COUNT. A plain `v >> 8` draws it because the
+# literal 8 is an int, whatever v is, and shifting by a positive
+# literal is defined. The half of the check with teeth is shifting a
+# NEGATIVE VALUE, and that is covered twice over: -Wconversion and
+# -Wsign-conversion are in WARNFLAGS under -Werror, and the host tests
+# run under -fsanitize=undefined with -fno-sanitize-recover=all, which
+# traps a bad shift as it happens rather than guessing at it.
+#
+# IMPLICIT-WIDENING: 348 sites in exactly two files, build/recmap.h and
+# src/romdata.h, and every one is inside a SIS_CT_ASSERT, of the shape
+# `2 * 2 * 4 * sizeof(int16_t) == SIS_HEIGHTGRID_LEN`. The compiler
+# evaluates those, so there is no run time to overflow in, and an
+# overflow would fail the assertion it sits in. It fires nowhere else
+# in src/, so what this gives up is a check on code not yet written.
+# The alternative is casting the counts in romdata.h and in whatever
+# emits recmap.h, which is mechanical and still open.
+TIDY_CHECKS_SYNTACTIC := $(TIDY_CHECKS_SYNTACTIC),-bugprone-signed-bitwise
+TIDY_CHECKS_SYNTACTIC := $(TIDY_CHECKS_SYNTACTIC),-bugprone-implicit-widening-of-multiplication-result
 
 # FixedAddressDereference is an analyzer check, so it only needs
 # excluding where the analyzer runs.
