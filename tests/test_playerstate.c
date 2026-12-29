@@ -24,6 +24,7 @@
  * declaration in scope so a stub whose signature has drifted from the
  * routine it stands in for fails to build rather than silently taking
  * different arguments. */
+#include "acid.h"
 #include "anim.h"
 #include "membus.h"
 #include "memmap.h"
@@ -139,7 +140,7 @@ int32_t sis_rom_13d38(struct sis_player_rec *rec)
     return ans_13d38;
 }
 /* cppcheck-suppress constParameterPointer */
-void sis_rom_176d2(struct sis_player_rec *rec) { note("r176d2", rec->mode); }
+void sis_acid_pull(struct sis_player_rec *rec) { note("r176d2", rec->mode); }
 
 static struct sis_player_rec *slot(void)
 {

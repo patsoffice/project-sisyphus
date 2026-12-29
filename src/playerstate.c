@@ -18,6 +18,7 @@
 
 #include "playerstate.h"
 
+#include "acid.h"
 #include "anim.h"
 #include "mobrec.h"
 #include "orient.h"
@@ -475,7 +476,7 @@ void sis_player_step(struct sis_player_rec *rec)
         break;
 
     case 9:
-        sis_rom_176d2(rec);
+        sis_acid_pull(rec);
         sis_anim_step(rec);
         sis_screen_track(rec, 1);
         sis_gate(rec);

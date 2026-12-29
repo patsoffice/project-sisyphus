@@ -1,13 +1,18 @@
-// diff_176d2.rhai - ROM-vs-C differential for $176D2, the pen
-// nudge, ported as sis_176d2. Throws on mismatch.
+// diff_176d2.rhai - ROM-vs-C differential for $176D2, ported as
+// sis_acid_pull. Throws on mismatch.
 //
 // Usage:
-//   phosphor-script run tests/phosphor/diff_176d2.rhai \
-//     --machine marblemadness <roms>
+//   make check-phosphor-diff_176d2 MAME_ROMS=<roms>
 //
 // A leaf. The slot's +0x58 picks a record in the table at
-// $401482, the record names a pen, and the slot's tile position
-// steps ONE toward that pen's center.
+// $401482, the record names a pool, and the slot's tile position
+// steps ONE toward that pool's center.
+//
+// THEY ARE ACID POOLS. This file used to call them pens, which is
+// a porter's invention: $401482 is sis_acidrec, seven type $0E
+// records on a $42 stride, and sis_acid_touch is what puts a
+// marble into the state that reaches here, storing the pool's own
+// index in the cls byte this routine reads back.
 //
 // THE STRIDE IS $42, which is 66 and not a power of two: the ROM
 // doubles the mode byte, shifts that left five and adds the
@@ -32,7 +37,7 @@ import "mach" as h;
 
 const SLOT = 0x401E00;
 const TAB = 0x401482;
-const PEN = 0x401D00;
+const POOL = 0x401D00;
 const REC = 0x401D80;
 
 let vectors = 0;
@@ -43,7 +48,7 @@ fn want(got, exp, what) {
     }
 }
 
-// One table entry: its pen words and the double pointer to the
+// One table entry: its pool words and the double pointer to the
 // record that carries the extents.
 fn entry(m, at, px, py, rec) {
     h::poke16(m, at + 0x0C, px & 0xFFFF);
@@ -73,21 +78,28 @@ fn nudge(m, slot, label) {
     [h::rd32(m, slot + 0x0C), h::rd32(m, slot + 0x10)]
 }
 
+// OUR CHIPS AND NOT ATARI'S. Without this the script runs the
+// implicit --machine set, the genuine ROM with no entry patches,
+// so the plant would land on Atari's own $176D2 and this file
+// would compare Atari with Atari. It read that way for as long as
+// the entry was unported.
+let m = open_lenient("marblemadness", "build/romset-mod");
+
 h::arm_trap(m);
 
-// J0: a record pointer of -1 means a fixed center of the pen
+// J0: a record pointer of -1 means a fixed center of the pool
 // plus 4 on both axes. The slot sits below it, so both axes
 // step up one.
 entry(m, TAB, 0x100, 0x200, 0xFFFFFFFF);
 stage(m, SLOT, 0, 0x01000000, 0x02000000);
 let r0 = nudge(m, SLOT, "j0");
-want(r0[0], 0x01010000, "j0 a -1 record centers at the pen plus 4");
+want(r0[0], 0x01010000, "j0 a -1 record centers at the pool plus 4");
 want(r0[1], 0x02010000, "j0 and the other axis with it");
 vectors += 1;
 print("j0 ok");
 
 // J1: a real record. The center is half the extent plus the
-// offset plus the pen word: x is 4/2 + 10 + $100 = $10C, so the
+// offset plus the pool word: x is 4/2 + 10 + $100 = $10C, so the
 // slot at $100 climbs, and y is 8/2 + 20 + $200 = $218.
 entry(m, TAB, 0x100, 0x200, REC);
 rec4(m, REC, 10, 20, 4, 8);
@@ -120,19 +132,19 @@ print("j3 ok");
 
 // J4: the stride is $42 per mode byte. Entry 3 sits at $4014C8,
 // and a port striding by $40 or $E2 would read somewhere else
-// entirely - here, a pen that pulls the other way.
+// entirely - here, a pool that pulls the other way.
 entry(m, TAB, 0x100, 0x200, REC);
 entry(m, TAB + 3 * 0x42, 0x400, 0x500, REC);
 rec4(m, REC, 0, 0, 0, 0);
 stage(m, SLOT, 3, 0x01000000, 0x02000000);
 let r4 = nudge(m, SLOT, "j4");
 want(r4[0], 0x01010000, "j4 entry 3 is $42 up the table");
-want(r4[1], 0x02010000, "j4 and its pen pulls up on both axes");
+want(r4[1], 0x02010000, "j4 and its pool pulls up on both axes");
 vectors += 1;
 print("j4 ok");
 
 // J5: the halving is an arithmetic shift, so -5 halves to -3,
-// not -2. With a pen of $100 and an offset of 3 the center
+// not -2. With a pool of $100 and an offset of 3 the center
 // lands on $100 exactly, and the slot there must not move; a
 // port rounding toward zero would place it at $101 and step.
 entry(m, TAB, 0x100, 0x100, REC);

@@ -1003,6 +1003,17 @@ void rom3_29cce(struct sis_player_rec *rec)
     sis_proxwalk(rec);
 }
 
+/* $176D2, the pull toward a pool's center: one record pointer, no
+ * answer. Its only call site is inside $25850's chain, which is ported,
+ * so only a fixture reaches this. */
+void rom3_176d2(struct sis_player_rec *rec);
+
+__attribute__((section(".rom3_shim")))
+void rom3_176d2(struct sis_player_rec *rec)
+{
+    sis_acid_pull(rec);
+}
+
 /* $1A41E, the palette scatter: no arguments, no answer.
  *
  * ONE OF ITS TWO CALL SITES STILL REACHES THIS SHIM. $1A27A is inside

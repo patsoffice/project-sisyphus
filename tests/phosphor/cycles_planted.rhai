@@ -211,6 +211,36 @@ let rows = [
         "from": 370, "args": [0x4009A4, 0],
     },
     #{
+        // $176D2, the pull toward a pool's center, on a staged record.
+        //
+        // ARMED TO READ A REAL RECORD, because sis_acidrec is all zeros
+        // in attract. Unarmed the row still costs the right PATH - a
+        // zero anim pointer derefs to zero, which is not the -1
+        // sentinel, so the long arm is taken either way - but it takes
+        // it by reading its four extent bytes out of the vector table
+        // at $000000, which is a measurement nobody can read. The bytes
+        // below point pool 0's anim at a staged frame record instead.
+        //
+        // NOTHING STAGES THE MARBLE, and that is not an omission: the
+        // routine has no loop, and the two comparison arms cost a
+        // `moveq` and a `bra` whichever way they fall. Both legs
+        // restore the same snapshot, so whatever the slot holds, they
+        // hold it alike.
+        "name": "176D2", "at": 0x176D2, "shim": "rom3_176d2",
+        "from": 370, "args": [0x401E00],
+        "arm": [
+            // sis_acidrec[0].anim = $401D00
+            [0x4014BC, 0x00], [0x4014BD, 0x40],
+            [0x4014BE, 0x1D], [0x4014BF, 0x00],
+            // and that derefs to the frame record at $401D80
+            [0x401D00, 0x00], [0x401D01, 0x40],
+            [0x401D02, 0x1D], [0x401D03, 0x80],
+            // off_x, off_y, ext_x, ext_y
+            [0x401D84, 0x04], [0x401D85, 0x04],
+            [0x401D86, 0x0A], [0x401D87, 0x0A]
+        ],
+    },
+    #{
         // $1A41E, the palette scatter. No arguments.
         //
         // HERE AND NOT IN ab_cycles for the same reason as $16E8E

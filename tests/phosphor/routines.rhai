@@ -182,6 +182,25 @@ fn routines(AT, LEN) {
         "answer": false
     },
     #{
+        "name": "176D2",
+        "control": 0x176D2,
+        // DEAD IN ATTRACT, and for a reason the map records rather than
+        // one measured here: sis_acidrec at $401482 is all zeros at
+        // frames 400 and 3000, so no marble is ever in the state that
+        // reaches this. It needs a movie that gets to level 4.
+        //
+        // diff_176d2 IS THE COVERAGE, planting the entry over six
+        // staged pools: the -1 record, the stride at a non-zero index,
+        // a dirty fraction on an already-centered marble, and a
+        // negative extent for the arithmetic halving.
+        "port": "sis_acid_pull",
+        "unreachable": true,
+        "nargs": 1,
+        "inputs": [],
+        "outputs": [],
+        "after": []
+    },
+    #{
         "name": "1A41E",
         "control": 0x1A41E,
         // NO CALL IN ATTRACT. $1A27A is inside $1A236, whose own note

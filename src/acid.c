@@ -155,6 +155,92 @@ int32_t sis_acid_touch(struct sis_player_rec *rec)
     return (int32_t)(int8_t)edge;
 }
 
+/* $176D2, tagged for tools/audit.py (FUN_000176d2).
+ *
+ * THE PULL TOWARD THE POOL'S CENTER, and the other half of the chain
+ * sis_acid_touch above opens. That routine stores the pool's own index
+ * into the marble's cls at $1769E and calls sis_rspawn(rec, 9); state 9
+ * in playerstate.c calls this one once a frame, and it steps the marble
+ * ONE TILE toward the center of the pool that caught it.
+ *
+ * THE INDEX IS READ SIGNED OUT OF A FIELD DECLARED UNSIGNED. $176DA is
+ * a `move.b` and $176DE an `ext.w`, so a cls above $7F would index
+ * BEHIND sis_acidrec. Nothing can put one there - sis_acid_touch writes
+ * a pool index, 0 through 6 - so the cast is what the ROM does rather
+ * than something a vector reaches.
+ *
+ * THE STRIDE IS $42, which $176E2 through $176E8 build as `n*2` plus
+ * `n*2 << 5`: 2n plus 64n. Indexing sis_acidrec[] says the same thing,
+ * and the compile-time assert on the struct's size is what ties the two
+ * readings together.
+ *
+ * THE SENTINEL BLOCK IS sis_acid_touch'S, INSTRUCTION FOR INSTRUCTION.
+ * Atari duplicated it rather than calling it, and so does this: the
+ * frame pointer read through anim at $176F4 and $176F8, the -1 at
+ * $176FC that substitutes -2 and 12 on both axes, and the four `ext.w`
+ * at $1770E through $17720 written out as casts for the clang-tidy
+ * reason the twin's own note gives. What differs comes after: that one
+ * builds a bounding BOX out of off and ext, this one takes a CENTER,
+ * half the extent past the offset.
+ *
+ * THE HALVES ARE ARITHMETIC SHIFTS, $17724 and $17730's `asr.w #1`, so
+ * a negative extent rounds DOWN rather than toward zero: -5 halves to
+ * -3. C's >> on a signed value does the same, which is the one place
+ * here where the obvious spelling is also the faithful one.
+ *
+ * THE STEP IS AT MOST ONE TILE AND THE WRITE-BACK CLEARS THE FRACTION.
+ * $17766 through $17772 sign extend the stepped word, shift it left by
+ * sixteen and store the whole long, so whatever the marble held below
+ * the tile is dropped; $17778 through $17784 do the same for y. Setting
+ * .all rather than .w.whole is what spells that. */
+void sis_acid_pull(struct sis_player_rec *rec)
+{
+    struct sis_acid_rec *p = &sis_acidrec[(int16_t)(int8_t)rec->cls];
+    uint32_t frame = rd_be32(SIS_AT(p->anim));
+    int16_t ox, oy, ex, ey;
+    int16_t cx, cy, x, y, dx, dy;
+
+    if (frame == 0xFFFFFFFFu) {
+        ox = -2;
+        oy = -2;
+        ex = 12;
+        ey = 12;
+    } else {
+        const struct sis_frame *f = SIS_AS_CONST(struct sis_frame, frame);
+
+        ox = (int16_t)f->off_x;
+        oy = (int16_t)f->off_y;
+        ex = (int16_t)f->ext_x;
+        ey = (int16_t)f->ext_y;
+    }
+
+    /* $17722-$17738. */
+    cx = (int16_t)((int16_t)(ex >> 1) + ox + p->pos_x.w.whole);
+    cy = (int16_t)((int16_t)(ey >> 1) + oy + p->pos_y.w.whole);
+
+    /* $1773A-$17748. */
+    x = rec->pos_x.w.whole;
+    y = rec->pos_y.w.whole;
+    dx = 0;
+    dy = 0;
+
+    /* $1774A-$17764. Toward the center on each axis, or nothing when
+     * the marble is already on it. */
+    if (cx < x) {
+        dx = -1;
+    } else if (x < cx) {
+        dx = 1;
+    }
+    if (cy < y) {
+        dy = -1;
+    } else if (y < cy) {
+        dy = 1;
+    }
+
+    rec->pos_x.all = (uint32_t)(int32_t)(x + dx) << 16;
+    rec->pos_y.all = (uint32_t)(int32_t)(y + dy) << 16;
+}
+
 /* $1D1EC, tagged for tools/audit.py (FUN_0001d1ec).
  *
  * THE POOL'S WALK ALONG ITS CHAIN. It asks whether the pool has reached

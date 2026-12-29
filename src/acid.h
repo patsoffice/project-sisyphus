@@ -16,6 +16,10 @@ struct sis_acid_rec;
  * it, and acid.c has the note on what nonzero is made of. */
 int32_t sis_acid_touch(struct sis_player_rec *rec);
 
+/* $176D2. Step the marble one tile toward the center of the pool whose
+ * index sis_acid_touch left in its cls. State 9's own callee. */
+void sis_acid_pull(struct sis_player_rec *rec);
+
 /* $1D1EC. Advances one pool's cursor along its chain when the pool has
  * reached the node under it, then steps either way. */
 void sis_acid_walk(struct sis_acid_rec *rec);
