@@ -806,6 +806,16 @@ __attribute__((section(".rom3_shim"))) void rom3_12886(int32_t rec)
     sis_swap_vel(SIS_AS(struct sis_player_rec, rec));
 }
 
+/* $12186: no arguments. The level teardown in src/gamestate.c is ours
+ * and calls sis_tiles_clear_cols directly, so this entry is for the
+ * instruments. */
+void rom3_12186(void);
+
+__attribute__((section(".rom3_shim"))) void rom3_12186(void)
+{
+    sis_tiles_clear_cols();
+}
+
 /* $286B0, the string printer. */
 void rom3_286b0(uint32_t table, int32_t col, int32_t row, int32_t mode);
 

@@ -273,7 +273,7 @@ void sis_game_step(void)
         sis_palcyc_pre = (int8_t)0xFF;
         sis_frame_wait();
         sis_palette_clear();
-        sis_rom_12186();
+        sis_tiles_clear_cols();
         sis_text_init();
         sis_alpha_clear(0);
         sis_mob_reset();

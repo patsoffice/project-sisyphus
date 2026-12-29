@@ -35,12 +35,19 @@
 //      row clear 18 rather than only the first.
 //
 // The base is $A00006, which is video RAM rather than work RAM, so
-// the port takes it as a field exactly as sis_12174 does for its
-// own clear. This script sentinels the rows it checks and the four
+// the port takes it from SIS_PLAYFIELD_ADDR exactly as
+// sis_tiles_clear does for its own clear - that routine is $12174,
+// named sis_12174 here while the old port stood. This script sentinels the rows it checks and the four
 // longs past the end, rather than all 8192 bytes, which keeps it
 // inside one frame's watchdog budget.
 
+// IT OPENS romset-mod EXPLICITLY, because the machine --machine
+// builds is Atari's own chips. NAME THE EDIT: drop the open and every
+// vector below passes with sis_tiles_clear_cols deleted.
+
 import "mach" as h;
+
+let m = open_lenient("marblemadness", "build/romset-mod");
 
 const BASE = 0xA00006;
 const SENT = 0x5A5A5A5A;

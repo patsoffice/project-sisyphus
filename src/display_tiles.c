@@ -51,6 +51,68 @@ void sis_tiles_clear(void)
     } while (n != 0u);
 }
 
+/* $12186, tagged for tools/audit.py (FUN_00012186).
+ *
+ * CLEAR A COLUMN BAND OF THE TILE PLANE, which is what sits between
+ * sis_tiles_clear above and sis_palette_clear in src/palette.c: all
+ * three are clears Atari wrote from the same four instructions, and
+ * $1139A calls this one in the middle of the level teardown, after the
+ * palette goes and before the text and motion objects do.
+ *
+ * WHAT IT ACTUALLY COVERS, because "a strided clear" hides the shape.
+ * A row of the plane is 64 cells of a word, so 128 bytes. This starts
+ * at byte 6 - cell THREE - clears 18 longs, which is 36 cells, then
+ * skips $38 and starts the next row. Sixty-four rows of that is cells
+ * 3 through 38 of every row and the whole 8192-byte span from
+ * $A00006, with 56 of every 128 bytes left alone. The band is a
+ * COLUMN RANGE and not the whole plane, which is the one thing a port
+ * can get wrong while still looking right: clearing 8192 contiguous
+ * bytes passes any check that only looks at what was cleared.
+ *
+ * BOTH COUNTERS ARE OFF BY ONE FROM THE IMMEDIATES. `dbf` runs until
+ * its counter passes -1, so #$11 is EIGHTEEN longs and #$3F is
+ * SIXTY-FOUR rows.
+ *
+ * THE INNER COUNT IS RELOADED INSIDE THE OUTER LOOP. $12190 is the
+ * outer loop's target, not $12194, so every row gets a fresh 18. A
+ * port that hoisted the reload clears the first row and then runs off
+ * the end of the plane.
+ *
+ * THE REGISTERS ARE PINNED FOR THE REASON sis_tiles_clear's ARE. Left
+ * alone GCC tests the pointer against an end address instead of
+ * counting down, which costs more per iteration than the `subq.w` and
+ * `bne` a pinned counter gets.
+ *
+ * THE ROW POINTER IS SEPARATE FROM THE WALKING ONE, AND THAT IS NOT
+ * STYLE. Written the way the ROM reads - one pointer, advanced by $38
+ * after the inner loop - gcc kept the row base alive by copying the
+ * walking pointer into A1 on EVERY INNER ITERATION and reconstructing
+ * the advance as `lea %a1@(60)`. Correct, and 18 extra `moveal`s a row
+ * over 64 rows. Giving the row its own register and advancing it by
+ * 128 hoists the copy out: the inner loop is now `clr.l (a0)+`, a
+ * `subq.w` and a `bne`, against Atari's `clr.l (a0)+` and `dbf`. Three
+ * instructions against two is the floor here, because gcc has no way
+ * to emit `dbf`. */
+void sis_tiles_clear_cols(void)
+{
+    SIS_REG(uint32_t, row, "a1") = SIS_PLAYFIELD_ADDR + 6u;
+    SIS_REG(uint16_t, rows, "d1") = 64u;
+
+    do {
+        SIS_REG(uint32_t, a, "a0") = row;
+        SIS_REG(uint16_t, n, "d0") = 18u;
+
+        do {
+            at_put32(a, 0);
+            a += 4u;
+            n--;
+        } while (n != 0u);
+
+        row += 128u;
+        rows--;
+    } while (rows != 0u);
+}
+
 /* $1A9CC, tagged for tools/audit.py (FUN_0001a9cc).
  *
  * PACK ONE PAINTER ROW. Eight values at `src` on an EIGHT-BYTE stride,

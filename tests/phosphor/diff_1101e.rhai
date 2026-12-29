@@ -125,6 +125,7 @@ fn port_sym(rom) {
     if rom == 0x28C7E { return "sis_alpha_clear"; }
     if rom == 0x28CA6 { return "sis_mob_reset"; }
     if rom == 0x12174 { return "sis_tiles_clear"; }
+    if rom == 0x12186 { return "sis_tiles_clear_cols"; }
     if rom == 0x28DB8 { return "sis_frame_hold"; }
     ""
 }

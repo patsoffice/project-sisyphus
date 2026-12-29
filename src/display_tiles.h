@@ -19,6 +19,10 @@
  * $121A6's clear of color RAM is its twin down to the instruction. */
 void sis_tiles_clear(void);
 
+/* $12186. Clears cells 3 through 38 of all 64 tile rows, leaving 56
+ * of every 128 bytes alone. */
+void sis_tiles_clear_cols(void);
+
 /* $1A9CC. Two longs, a playfield row address and a cell-buffer address,
  * and no answer: pack 44 values into 54 bytes as 10-bit fields, six
  * rounds with the last cut short. display_tiles.c has the seams. */

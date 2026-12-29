@@ -289,9 +289,14 @@ static inline void sis_rom_16e8e(int32_t from)
     SIS_ROM_FN(0x16E8Eu, void (*)(int32_t))(from);
 }
 
-/* $16A20, $11B18, $12186 and $18A88: the four callees of $1101E that are
- * still Atari's. $11B18 is the only one with an argument or an answer -
- * it takes a slot and returns a byte state 2 branches on. */
+/* $16A20, $11B18 and $18A88: the three callees of $1101E that are
+ * still Atari's. $12186 has left the list. $11B18 is the only one with
+ * an argument or an answer - it takes a slot and returns a byte state 2
+ * branches on.
+ *
+ * TWO OF THE THREE ARE ROUTINES NOTHING REACHES - $18A88 is on the
+ * census's list of eleven that no recording enters, which is why
+ * porting the pair would buy a check no instrument here can run. */
 static inline void sis_rom_16a20(void)
 {
     SIS_ROM_FN(0x16A20u, void (*)(void))();
@@ -300,11 +305,6 @@ static inline void sis_rom_16a20(void)
 static inline int32_t sis_rom_11b18(struct sis_player_rec *rec)
 {
     return SIS_ROM_FN(0x11B18u, int32_t (*)(struct sis_player_rec *))(rec);
-}
-
-static inline void sis_rom_12186(void)
-{
-    SIS_ROM_FN(0x12186u, void (*)(void))();
 }
 
 static inline void sis_rom_18a88(void)
@@ -524,7 +524,6 @@ void sis_rom_118(uint32_t desc);
 void sis_rom_16e8e(int32_t from);
 void sis_rom_16a20(void);
 int32_t sis_rom_11b18(struct sis_player_rec *rec);
-void sis_rom_12186(void);
 void sis_rom_18a88(void);
 void sis_rom_2ffb8(int32_t bank);
 void sis_rom_2648c(int32_t rec);
