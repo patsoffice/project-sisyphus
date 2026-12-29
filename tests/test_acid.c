@@ -389,11 +389,33 @@ int main(void)
     /* ---- G: the walk ------------------------------------------------ */
     {
         /* G1: AN IDLE POOL IS SKIPPED even when it sits under the
-         * probe. */
+         * probe.
+         *
+         * SKIPPED MEANS INDISTINGUISHABLE FROM ABSENT, which is a
+         * stronger claim than a fixed answer and is why the empty
+         * table is measured first rather than written down: a walk
+         * that failed to skip would answer EDGE(100 + 12) here.
+         *
+         * AND THE ANSWER IS NONZERO, which used to read `== 0`. With
+         * no live pool the routine never computes an edge, and Atari's
+         * $176C4 then returns whatever D2 was left holding: measured
+         * over a full playthrough, 539 calls with the level gate open
+         * and no pool live, D2 was $400692 every time, so the ROM
+         * answers $FFFFFF92 and the caller runs the query. Only the
+         * nonzero-ness is reproducible, never the value, so that is
+         * all either side asserts. tests/phosphor/diff_175c8.rhai
+         * pins the same thing against the board. */
+        int32_t empty;
+
+        reset();
+        empty = sis_acid_touch(&marble);
+        assert(empty != 0);
+        assert(n_spawn == 0);
+
         reset();
         pool(0, 100, 200, 0, 0, 12, 12);
         sis_acidrec[0].status = 0;
-        assert(sis_acid_touch(&marble) == 0);
+        assert(sis_acid_touch(&marble) == empty);
         assert(n_spawn == 0);
 
         /* G2: ALL SEVEN ARE WALKED. The last one hits, which a loop

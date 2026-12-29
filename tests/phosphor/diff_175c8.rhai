@@ -23,6 +23,14 @@
 
 import "mach" as h;
 
+// THE PATCHED IMAGE, AND NOT THE ONE ON THE COMMAND LINE. check-phosphor
+// runs this with --machine marblemadness $(MAME_ROMS), which is Atari's
+// stock set, so a script that never opens a romset compares Atari with
+// the model and says nothing about our port. This line was missing when
+// $13D38 was ported: its differential passed green with a deliberate bug
+// in the port, which is how the omission came to light.
+let m = open_lenient("marblemadness", "build/romset-mod");
+
 const TRAP = 0x400160;
 const STK = 0x400190;
 const SLOT = 0x400800;
@@ -33,17 +41,6 @@ const AP = 0x400A30;
 fn call_175c8(m, slot) {
     h::plant(m, 0x400190, 0x175C8, "175c8", 30, [slot])
 }
-
-// STOCK SET ON PURPOSE (project-sisyphus-vg2n):
-// its dead walk asserts that a run finding no live
-// pool returns the caller's D2 low byte. src/acid.c reproduces every
-// other corner of that shared register and returns 0 here on purpose,
-// which its comment calls the only value in the routine that is ours
-// rather than the ROM's.
-//
-// This file is therefore NOT a check on the port, and the
-// routine it names is substituted. tools/audit.py holds the
-// marker to an issue so that stays visible.
 
 h::arm_trap(m);
 
@@ -76,16 +73,38 @@ if call_175c8(m, SLOT) != 0 {
 }
 print("gate ok");
 
-// All-dead walk with a D2 marker: no record is live,
-// so the fall-through returns the entry scratch low
-// byte, 0x78 here.
+// ALL-DEAD WALK: NONZERO, AND NOT THE REGISTER. With no record live
+// the ROM never writes D2 in the loop and hands back the CALLER'S,
+// which a full playthrough measures as $400692 on all 539 such calls,
+// so $123DA reads $FFFFFF92 and runs the query. Our caller is our own
+// C and has no such leftover, so what the port reproduces is the only
+// part the caller can see: a nonzero answer.
+//
+// TWO DIFFERENT D2 VALUES, which is the assertion the old vector could
+// not make. It staged $12345678 and demanded $78 back, pinning Atari's
+// register; this stages two and demands the SAME nonzero answer from
+// both, so a port that went back to reading the register fails here
+// and so does one that answers zero.
 zero_all(m);
 h::poke16(m, 0x400394, 2);
 m.set_reg(0, "D2", 0x12345678);
-if call_175c8(m, SLOT) != 0x78 {
-    throw "dead: want D0 78";
+let dead_a = call_175c8(m, SLOT);
+
+zero_all(m);
+h::poke16(m, 0x400394, 2);
+m.set_reg(0, "D2", 0x00000000);
+let dead_b = call_175c8(m, SLOT);
+
+if dead_a == 0 {
+    throw "dead: answered zero, so the caller would skip the query " +
+          "the ROM runs on every acid-free level";
 }
-print("dead leak ok");
+if dead_a != dead_b {
+    throw "dead: the answer followed D2 - got $" + dead_a.to_hex() +
+          " then $" + dead_b.to_hex() + ", so the port is reading the " +
+          "caller's register rather than its own flag";
+}
+print("dead nonzero ok");
 
 // -1 record hit: the window overlaps, the sub-9 plants,
 // the record stamps 0x1C, and D0 is 1.

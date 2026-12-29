@@ -59,18 +59,32 @@
  * a byte, and the caller reads any nonzero as a hit. `edge` below is
  * that register, and it is written exactly where the ROM writes it.
  *
- * ITS ONE UNREACHABLE CORNER IS THE ZERO. If no pool is live at all,
- * the ROM never writes D2 in the loop and returns THE CALLER'S D2,
- * whatever $121B8 left there. No C expression means that. Zero is what
- * this returns, chosen and not transcribed, and it is the only value in
- * this routine that is ours rather than the ROM's. */
+ * NO LIVE POOL AT ALL IS NOT AN UNREACHABLE CORNER, which this port
+ * assumed for a while and a measurement disproved. The ROM never writes
+ * D2 in that case and returns THE CALLER'S D2; breaking at $123E0 across
+ * a full playthrough finds 539 calls with the gate open and no live
+ * pool, and D2 is $400692 on every one of them, so the caller reads
+ * $FFFFFF92 and runs sis_query_point. Returning zero here skipped that
+ * publish on every acid-free level, level 1 included.
+ *
+ * WHAT CAN BE REPRODUCED IS THE NONZERO AND NOT THE NUMBER. $400692 is
+ * an artifact of $121B8'S OWN register allocation; in our image $121B8
+ * is roll.c and calls this as a C call, so that value exists nowhere in
+ * the build and reading D2 would give a different one. Only one thing is
+ * observable - $123DA is the sole caller and tests the answer with
+ * `tst.l` - so `edge` starts nonzero and the magnitude means nothing.
+ * That is the only value in this routine that is ours rather than the
+ * ROM's. */
 int32_t sis_acid_touch(struct sis_player_rec *rec)
 {
     int16_t x0;
     int16_t x1;
     int16_t y0;
     int16_t y1;
-    int16_t edge = 0;
+    /* NONZERO ON PURPOSE: see the last paragraph above. Never read
+     * before it is written, so this reaches the answer only when no
+     * pool is live. */
+    int16_t edge = 1;
     int i;
 
     /* $175D4-$175EA. */
