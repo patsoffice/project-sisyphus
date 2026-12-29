@@ -881,6 +881,15 @@ __attribute__((section(".rom3_shim"))) void rom3_26d8a(void)
     sis_yscroll_pub();
 }
 
+/* $15C46: the record in A1 off the stack, answering an index. */
+int32_t rom3_15c46(const struct sis_marble_rec *rec);
+
+__attribute__((section(".rom3_shim"))) int32_t rom3_15c46(
+    const struct sis_marble_rec *rec)
+{
+    return sis_waypick(rec);
+}
+
 /* $286B0, the string printer. */
 void rom3_286b0(uint32_t table, int32_t col, int32_t row, int32_t mode);
 

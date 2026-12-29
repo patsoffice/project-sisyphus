@@ -67,6 +67,11 @@ void sis_chase_mode(struct sis_marble_rec *rec, int32_t force);
  * into sis_effortpair, keeping slot 0 on a tie. */
 void sis_effort_pick(void);
 
+/* $15C46. Answers which of the marble's current node's four exits
+ * lies closest to the record it steers toward, by the ROM's
+ * octagonal score and not a distance. */
+int32_t sis_waypick(const struct sis_marble_rec *rec);
+
 void sis_mode_dispatch(struct sis_marble_rec *rec);
 
 void sis_path_step(struct sis_marble_rec *rec, int16_t idx);

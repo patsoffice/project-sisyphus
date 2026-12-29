@@ -27,6 +27,11 @@
 
 import "mach" as h;
 
+// IT OPENS romset-mod EXPLICITLY, because the machine --machine
+// builds is Atari's own chips. NAME THE EDIT: drop this and every
+// vector below passes with sis_waypick deleted.
+let m = open_lenient("marblemadness", "build/romset-mod");
+
 const SLOT = 0x400900;
 const REC = 0x400A00;
 const BASE = 0x400B00;
@@ -134,4 +139,27 @@ check(m, "15c46-neg", 0, 0, [0, 1, 2, 3],
 check(m, "15c46-order", 0, 0, [3, 2, 1, 0],
       [[30, 30], [20, 20], [10, 10], [0, 0]]);
 
-print("15c46 ok: 8 vectors");
+// W8 AND W9 ARE THE ONLY TWO THAT SEE THE SCORE'S SHAPE. Every
+// vector above puts its waypoints on the diagonal, where |dx| equals
+// |dy| and the two weights fall on equal values, so the octagonal
+// score, a plain sum and a swap of which axis carries $10 all rank
+// them the same way. Measured, not assumed: with the eight above
+// alone, replacing the score with ax + ay, swapping the two weights,
+// and dropping the shift up by four are all GREEN.
+//
+// W8 separates the octagonal score from a plain sum. Exit 0 is seven
+// across and nothing down, which scores $70; exit 1 is five of each,
+// which scores $6E and wins by two. Summed instead, exit 0's $70
+// beats exit 1's $A0 and the answer flips to 0. A swap of the
+// weights flips it the same way, exit 0 falling to $2A.
+check(m, "15c46-octagon", 0, 0, [0, 1, 2, 3],
+      [[7, 0], [5, 5], [100, 100], [100, 100]]);
+
+// W9 separates it from the same score without the shift up by four.
+// Exit 0 is seven of each at $9A, exit 1 eight across at $80, so
+// exit 1 wins. Unshifted, the smaller axis is lost to the shift
+// right by three and the two become 7 and 8, so exit 0 wins instead.
+check(m, "15c46-shifted", 0, 0, [0, 1, 2, 3],
+      [[7, 7], [8, 0], [100, 100], [100, 100]]);
+
+print("15c46 ok: 10 vectors");

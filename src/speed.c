@@ -34,6 +34,68 @@
  * worth ten points. */
 #define SIS_SPEED_SCORE_AT 0xA0
 
+/* $15C46, tagged for tools/audit.py (FUN_00015c46).
+ *
+ * WHICH OF THE CURRENT NODE'S FOUR EXITS LIES CLOSEST to the record
+ * this marble steers toward. sis_mode_dispatch asks on mode $22 and
+ * hands the answer straight to sis_path_step, which rewrites the
+ * cursor as path_start plus six times the chosen exit.
+ *
+ * THE SCORE IS NOT A DISTANCE, and pinning that is the point. Each
+ * axis distance is made positive and shifted up four; the LARGER of
+ * the two is then taken at full weight and the smaller at six
+ * sixteenths, which is an octagonal approximation to a radius and
+ * not a Euclidean one. $15CDA reaches the six by shifting right
+ * three and multiplying by three, so the smaller axis is masked to
+ * twelve bits on the way through.
+ *
+ * ITS RUNNING BEST STARTS AT $800 AND THE TEST IS STRICTLY LESS, so
+ * two things follow that a port gets wrong by writing the obvious
+ * loop: a scan where nothing scores below $800 answers exit 0 by
+ * FALLING THROUGH rather than by winning, and a tie never displaces
+ * an earlier exit.
+ *
+ * THE EXIT BYTE IS SIGN-EXTENDED AND THEN MULTIPLIED UNSIGNED.
+ * $15C92's `mulu.w #6` takes the low word of a byte that $15C8E has
+ * already widened, so a negative exit reaches far past the array
+ * rather than before it. That is the ROM's arithmetic and the port
+ * keeps it. */
+int32_t sis_waypick(const struct sis_marble_rec *rec)
+{
+    const struct sis_mob_head *const t =
+        SIS_AS_CONST(struct sis_mob_head,
+                     rd_be32(SIS_AT(SIS_EXTAB_T1_ADDR
+                                    + (uint32_t)((int32_t)rec->target * 4))));
+    const struct sis_spawn_node *const cur =
+        SIS_AS_CONST(struct sis_spawn_node, rec->path);
+    const int16_t tx = (int16_t)((int32_t)t->pos_x.all >> 19);
+    const int16_t ty = (int16_t)((int32_t)t->pos_y.all >> 19);
+    uint16_t best = 0x800u;
+    int32_t pick = 0;
+    int16_t i;
+
+    for (i = 0; i != 4; i++) {
+        const struct sis_spawn_node *const n =
+            SIS_AS_CONST(struct sis_spawn_node,
+                         rec->path_start
+                         + (uint32_t)(uint16_t)(int16_t)cur->exit[i] * 6u);
+        const int16_t dx = (int16_t)(tx - n->cell_x);
+        const int16_t dy = (int16_t)(ty - n->cell_y);
+        const uint16_t ax = (uint16_t)((uint16_t)(dx < 0 ? -dx : dx) << 4);
+        const uint16_t ay = (uint16_t)((uint16_t)(dy < 0 ? -dy : dy) << 4);
+        const uint16_t score = (ax > ay)
+            ? (uint16_t)(ax + (uint16_t)((uint16_t)(ay >> 3) * 3u))
+            : (uint16_t)(ay + (uint16_t)((uint16_t)(ax >> 3) * 3u));
+
+        if (score < best) {
+            best = score;
+            pick = i;
+        }
+    }
+
+    return pick;
+}
+
 /* $261BC, tagged for tools/audit.py (FUN_000261bc).
  *
  * CLAMP A ROLLING RECORD'S SPEED, and on the way, if it is a player's,
@@ -818,7 +880,7 @@ void sis_mode_dispatch(struct sis_marble_rec *rec)
     if (rec->mode == 0x20u) {
         sis_path_step(rec, 0);
     } else if (rec->mode == 0x22u) {
-        sis_path_step(rec, (int16_t)sis_rom_15c46(rec));
+        sis_path_step(rec, (int16_t)sis_waypick(rec));
     }
 }
 

@@ -363,17 +363,6 @@ static inline void sis_rom_176d2(struct sis_player_rec *rec)
     SIS_ROM_FN(0x176D2u, void (*)(struct sis_player_rec *))(rec);
 }
 
-/* $15C46, THE WAYPOINT PICK, and what porting $1605C opened. It is
- * handed the record and answers with an index, which sis_mode_dispatch
- * passes straight to sis_path_step. It reads the record's +$7A as a
- * word, scales it by four and indexes the pointer table at $1EFF6, so
- * its own port waits on that table being transcribed. */
-static inline int32_t sis_rom_15c46(struct sis_marble_rec *rec)
-{
-    return SIS_ROM_FN(0x15C46u,
-                      int32_t (*)(struct sis_marble_rec *))(rec);
-}
-
 /* $117B2 HAS NO SHIM LEFT HERE, and this is where its three stragglers
  * were. $11452 is sis_game_start, $1101E is sis_game_step and $1464A is
  * sis_boot_init, so every one of the main loop's eight callees is now
@@ -486,7 +475,6 @@ void sis_rom_1b4(int32_t rank, uint32_t rec);
 int32_t sis_rom_1a8(int32_t n);
 void sis_rom_1c0(int32_t n, int32_t value);
 void sis_rom_13ee6(void);
-int32_t sis_rom_15c46(struct sis_marble_rec *rec);
 void sis_rom_28972(void);
 void sis_rom_2822e(void);
 int32_t sis_rom_13ade(struct sis_player_rec *rec);
