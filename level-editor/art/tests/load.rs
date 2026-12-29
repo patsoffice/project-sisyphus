@@ -96,3 +96,38 @@ fn a_levels_art_is_found_beside_the_level_and_not_beside_the_process() {
     let e = art::load_level(&orphan).unwrap_err();
     assert!(e.contains("gone.png"), "the refusal does not name it: {e}");
 }
+
+#[test]
+fn the_practice_race_loads_with_the_sign_it_paints() {
+    // THE CHECK THE STUBS IN core AND stamp LEAN ON. Both parse this
+    // same level with a loader that answers one clear pixel, because
+    // neither crate can decode a PNG; that is only honest while
+    // somewhere loads it for real. Here is that somewhere.
+    let level = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../levels/practice-race.level");
+    let loaded = art::load_level(&level).unwrap_or_else(|e| panic!("{e}"));
+    let decals = loaded.decals();
+    assert_eq!(decals.len(), 1, "the practice race paints one sign");
+
+    let goal = &decals[0];
+    assert_eq!(goal.source(), "art/goal.png");
+    assert_eq!(goal.span(), (8, 3), "the sign is eight cells by three");
+    assert!(
+        !goal.is_lit(),
+        "the lettering must carry its pen's own value, not a shaded one"
+    );
+
+    // THE ART REALLY DECODED. The sign is drawn by hand now rather
+    // than cut by code, so there is no generator left to compare it
+    // against; what can still go wrong is the stub loader answering
+    // here, and that answers a single clear pixel. Eight facets at
+    // the eight pixels finished art uses is 64 by 24, and a sign that
+    // paints has more than one pen in it.
+    let art = goal.art();
+    assert_eq!(
+        (art.width(), art.height()),
+        (64, 24),
+        "the sign did not decode: a stub loader answers 1x1"
+    );
+    let pens: std::collections::BTreeSet<&[u8]> = art.pixels().chunks(4).collect();
+    assert!(pens.len() > 1, "the sign decoded to a single flat pen");
+}

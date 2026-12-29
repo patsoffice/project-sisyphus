@@ -91,8 +91,9 @@ respawn
 124 7 4
 # The GOAL sign on the finish strip. OURS, NOT ATARI'S: theirs was
 # drawn by hand into the tile bitmaps, already sheared, so there is no
-# glyph in the cartridge to take. The letterforms are cut by
-# level_editor_art::sign and art/goal.png is its output.
+# glyph in the cartridge to take. Ours is drawn by hand too, in
+# art/assets/goal.psd, and brought down to art/goal.png with
+# `level-editor downsample --cells 8x3`.
 #
 # Laid UNLIT so the lettering comes out as its pen's own value rather
 # than a shaded one. The hardware cycles that pen and sets it to the
