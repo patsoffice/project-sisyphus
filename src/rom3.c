@@ -757,6 +757,17 @@ __attribute__((section(".rom3_shim"))) void rom3_160d4(int32_t rec)
     sis_retarget(SIS_AS(struct sis_marble_rec, rec));
 }
 
+/* $1725A: one record long at $4(SP). The walk above it reaches
+ * sis_acid_step as a C call, so this entry is for the instruments that
+ * plant it - the acid pools are idle through all of attract, and both
+ * of its rows drive the all-levels recording instead. */
+void rom3_1725a(int32_t rec);
+
+__attribute__((section(".rom3_shim"))) void rom3_1725a(int32_t rec)
+{
+    sis_acid_step(SIS_AS(struct sis_acid_rec, rec));
+}
+
 /* $286B0, the string printer. */
 void rom3_286b0(uint32_t table, int32_t col, int32_t row, int32_t mode);
 

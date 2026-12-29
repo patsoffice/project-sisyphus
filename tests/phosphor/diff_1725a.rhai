@@ -1,5 +1,5 @@
 // diff_1725a.rhai - ROM-vs-C differential for $1725A, the acid
-// record tick, ported as sis_1725a. Throws on mismatch.
+// record tick, ported as sis_acid_step. Throws on mismatch.
 //
 // Usage:
 //   phosphor-script run tests/phosphor/diff_1725a.rhai \
@@ -17,16 +17,29 @@
 //
 // THE CLAMP IS THE ODD ONE. It rewrites the very limit the
 // compare just used, so a record with a limit of 3 or more
-// ticks slowly once and every frame after. J3 and J5 take it
+// ticks slowly once and every frame after. J3 and J4 take it
 // from both sides of 2, which is the value that stays.
+//
+// IT OPENS romset-mod EXPLICITLY, because the machine --machine
+// builds is Atari's own chips. NAME THE EDIT: drop the open and
+// every vector below passes with sis_acid_step deleted.
+//
+// EVERYTHING IS STAGED INSIDE THE RESERVED $100. The sequence
+// and its alternate head used to sit at $401F00 and $401F40,
+// which is past the top of sis_work_free and inside the BIOS
+// blitter's workspace. $1725A calls two ROM routines that this
+// script cannot see into, so a sequence staged in scratch they
+// touch would read as a port defect. All three blocks are now
+// within $401E00-$401EFF, the span build/memmap_free.ld keeps
+// for board scripts.
 //
 // No boot is needed or wanted: every cell read is poked first.
 
 import "mach" as h;
 
 const REC = 0x401E00;
-const SEQ = 0x401F00;
-const ALT = 0x401F40;
+const SEQ = 0x401E60;
+const ALT = 0x401EA0;
 
 let vectors = 0;
 
@@ -56,6 +69,24 @@ fn stage(m, rec, seq, alt, limit, count) {
 fn call_1725a(m, rec, label) {
     h::plant(m, 0x401280, 0x1725A, label, 200000, [rec])
 }
+
+// Plant the call and STOP at a ROM callee on the way in, leaving the
+// machine there. Two of this routine's effects are only visible from
+// inside: the acid mover overwrites the very cursor the reload just
+// wrote, and the packer leaves no trace in the record at all. Returns
+// true if `stop` was reached before the trap.
+fn plant_until(m, rec, stop) {
+    h::poke32(m, 0x401280, 0x400160);
+    h::poke32(m, 0x401284, rec);
+    m.set_reg(0, "sr", 0x2700);
+    m.set_reg(0, "a7", 0x401280);
+    m.set_reg(0, "pc", 0x1725A);
+    let ok = true;
+    try { m.run_until(0, [stop, 0x400160], 60); } catch { ok = false; }
+    ok && m.regs(0)["PC"] == stop
+}
+
+let m = open_lenient("marblemadness", "build/romset-mod");
 
 h::arm_trap(m);
 
@@ -117,5 +148,65 @@ if h::rd32(m, REC + 0x3A) == SEQ + 4 {
 }
 vectors += 1;
 print("j5 ok");
+
+// J6: BOTH AXES, which J5 alone cannot see. It folds +$00 into
+// +$0C and asserts only that, so a port folding +$00 into both
+// axes, or swapping the pair, passed it. Here the two deltas
+// differ and so do the two starting positions, and both results
+// are asserted.
+stage(m, REC, SEQ, ALT, 2, 1);
+h::poke32(m, SEQ + 4, 0xFFFFFFFF);
+h::poke32(m, REC + 0x00, 0x10000);
+h::poke32(m, REC + 0x04, 0x30000);
+h::poke32(m, REC + 0x0C, 0x40000);
+h::poke32(m, REC + 0x10, 0x90000);
+call_1725a(m, REC, "j6");
+want(h::rd32(m, REC + 0x0C), 0x50000, "j6 vel_x folds into pos_x");
+want(h::rd32(m, REC + 0x10), 0xC0000, "j6 vel_y folds into pos_y");
+vectors += 1;
+print("j6 ok");
+
+// J7: THE COMPARES ARE SIGNED. $17274 is `bgt` and $17280 `ble`,
+// so a limit of $80 is -128: it orders BELOW a counter of 0, so
+// the tick advances, and it is NOT above 2, so the clamp leaves
+// it alone. Read unsigned, 128 would be above the counter (no
+// advance) and above 2 (clamped to 1), so this vector separates
+// the two readings in both places at once.
+stage(m, REC, SEQ, ALT, 0x80, 0xFF);
+call_1725a(m, REC, "j7");
+want(h::rd16(m, REC + 0x24) & 0xFF, 0x80,
+     "j7 a limit of $80 is negative and is not clamped");
+want(h::rd32(m, REC + 0x3A), SEQ + 4,
+     "j7 a negative limit advances the cursor");
+vectors += 1;
+print("j7 ok");
+
+// J8: THE RELOAD, read from inside. J5 says outright that it cannot
+// see this: $1725A reloads the cursor from anim_start and then calls
+// the acid mover, which advances that same cell to a sequence of its
+// own, so by the time the call returns the reloaded value is gone. A
+// port that did not reload at all passed every vector above. Stopping
+// at the mover's entry reads the cell in the one window it is visible.
+stage(m, REC, SEQ, ALT, 2, 1);
+h::poke32(m, SEQ + 4, 0xFFFFFFFF);
+if !plant_until(m, REC, 0x1D1EC) {
+    throw "j8: the mover was never reached, so the terminator branch " +
+        "did not run at all";
+}
+want(h::rd32(m, REC + 0x3A), ALT, "j8 the cursor reloads from anim_start");
+vectors += 1;
+print("j8 ok");
+
+// J9: THE PACKER RUNS FOR A POOL THAT DID NOT ADVANCE. The header has
+// always said so and nothing checked it: moving the call inside the
+// `reached the limit` arm passed all eight vectors, because $1778E
+// writes nothing this script stages. A limit above the counter, so the
+// advance is skipped, and the stop proves the tail call still happens.
+stage(m, REC, SEQ, ALT, 5, 1);
+if !plant_until(m, REC, 0x1778E) {
+    throw "j9: the packer was skipped on a live pool that did not tick";
+}
+vectors += 1;
+print("j9 ok");
 
 print("diff_1725a: " + vectors + " vectors ok");

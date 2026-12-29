@@ -325,11 +325,24 @@ static inline void sis_rom_13ee6(void)
     SIS_ROM_FN(0x13EE6u, void (*)(void))();
 }
 
-/* $1725A, the per-pool animation step that sis_acid_step_all hands each
- * of the seven records to. One record long, no answer. */
-static inline void sis_rom_1725a(struct sis_acid_rec *rec)
+/* $1D1EC AND $1778E, THE TWO CALLEES sis_acid_step STILL REACHES. The
+ * first runs only when a pool's animation wraps onto its terminator and
+ * the position has just been folded; the second runs for every live
+ * pool whether it advanced or not, which is why a vector that never
+ * wraps still enters it. Both take one record long and answer nothing.
+ *
+ * $1725A ITSELF IS sis_acid_step NOW, so its thunk is gone from here.
+ * The pair below is what porting it moved onto the frontier: the walk
+ * $17230 reaches the step as a C call, and the step reaches these two
+ * by address. */
+static inline void sis_rom_1d1ec(struct sis_acid_rec *rec)
 {
-    SIS_ROM_FN(0x1725Au, void (*)(struct sis_acid_rec *))(rec);
+    SIS_ROM_FN(0x1D1ECu, void (*)(struct sis_acid_rec *))(rec);
+}
+
+static inline void sis_rom_1778e(struct sis_acid_rec *rec)
+{
+    SIS_ROM_FN(0x1778Eu, void (*)(struct sis_acid_rec *))(rec);
 }
 
 
@@ -512,7 +525,8 @@ void sis_rom_1b4(int32_t rank, uint32_t rec);
 int32_t sis_rom_1a8(int32_t n);
 void sis_rom_1c0(int32_t n, int32_t value);
 void sis_rom_13ee6(void);
-void sis_rom_1725a(struct sis_acid_rec *rec);
+void sis_rom_1d1ec(struct sis_acid_rec *rec);
+void sis_rom_1778e(struct sis_acid_rec *rec);
 void sis_rom_18dca(void);
 void sis_rom_26d8a(void);
 void sis_rom_28972(void);

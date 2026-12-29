@@ -9,14 +9,20 @@
 #include <stdint.h>
 
 struct sis_player_rec;
+struct sis_acid_rec;
 
 /* $175C8. One argument, the marble's record. The answer is a long the
  * caller tests with `tst.l`, so only zero against nonzero matters to
  * it, and acid.c has the note on what nonzero is made of. */
 int32_t sis_acid_touch(struct sis_player_rec *rec);
 
+/* $1725A. Ticks one pool's animation: advances the cursor when the
+ * counter reaches the limit, and on the terminator reloads it and folds
+ * the velocity pair into the position. */
+void sis_acid_step(struct sis_acid_rec *rec);
+
 /* $17230. No arguments and no answer: the seven records handed to
- * $1725A in order, which is all a frame's acid work is. */
+ * sis_acid_step in order, which is all a frame's acid work is. */
 void sis_acid_step_all(void);
 
 #endif /* SISYPHUS_ACID_H */

@@ -747,7 +747,16 @@ SIS_MOB_HEAD_AGREES(sis_actor_rec);
 
 /* Type $0E: the seven acid pools, $401482 on a $42 stride. */
 struct sis_acid_rec {
-    uint8_t res_00[0x0C];    /* +$00..$0B */
+    /* +$00 AND +$04, AND THE HEAD'S COMMENT SAYS ONLY THE PLAYER NAMES
+     * THESE. The acid pool names them too, because $1725A reads both as
+     * longs and folds them into the position when the animation wraps:
+     * $1729C adds +$00 into pos_x and $172A2 adds +$04 into pos_y. A
+     * pool that drifts as it animates does it from here. +$08 stays
+     * reserved - the marble calls it vel_z and nothing in this family
+     * reads the acid record's. */
+    union sis_fixed vel_x;   /* +$00 */
+    union sis_fixed vel_y;   /* +$04 */
+    uint8_t res_08[4];       /* +$08..$0B */
     union sis_fixed pos_x;   /* +$0C */
     union sis_fixed pos_y;   /* +$10 */
     union sis_fixed ground;  /* +$14 */
@@ -759,7 +768,11 @@ struct sis_acid_rec {
      * the family: $176A4 copies it into the marble's cls, which is how
      * the marble knows WHICH pool it fell in. */
     uint8_t index;           /* +$19 */
-    uint8_t res_1A[0x0B];    /* +$1A..$24 */
+    uint8_t res_1A[0x0A];    /* +$1A..$23 */
+    /* +$24. THE FRAME COUNTER $1725A TICKS, bumped at $17268 and
+     * compared against +$25 below; reaching it clears this byte and
+     * advances the animation. */
+    uint8_t tick;            /* +$24 */
     /* +$25. PROVISIONAL, AND THE NAME SAYS SO. The only thing known
      * about it is that $176AA writes $1C here when the marble lands in
      * this pool; no reader has been found, and $1C is as likely a frame
@@ -774,13 +787,21 @@ struct sis_acid_rec {
     union sis_screenpos screen; /* +$28..$2B */
     uint8_t res_2C[0x0E];    /* +$2C..$39 */
     sis_ptr anim SIS_BE;     /* +$3A  struct sis_frame ** */
-    uint8_t res_3E[4];       /* +$3E..$41 */
+    /* +$3E. WHERE anim RESTARTS. $17296 copies this into +$3A when the
+     * advanced entry is the $FFFFFFFF terminator, so the pair is a
+     * cursor and the head it loops back to - the same arrangement
+     * sis_marble_rec carries at +$6E and +$72. */
+    sis_ptr anim_start SIS_BE; /* +$3E */
 } SIS_BE_STRUCT;
 
 SIS_CT_ASSERT(sizeof(struct sis_acid_rec) == 0x42);
+SIS_CT_ASSERT(offsetof(struct sis_acid_rec, anim_start) == 0x3E);
 SIS_CT_ASSERT(offsetof(struct sis_acid_rec, pos_x) == 0x0C);
 SIS_CT_ASSERT(offsetof(struct sis_acid_rec, status) == 0x18);
 SIS_CT_ASSERT(offsetof(struct sis_acid_rec, index) == 0x19);
+SIS_CT_ASSERT(offsetof(struct sis_acid_rec, vel_x) == 0x00);
+SIS_CT_ASSERT(offsetof(struct sis_acid_rec, vel_y) == 0x04);
+SIS_CT_ASSERT(offsetof(struct sis_acid_rec, tick) == 0x24);
 SIS_CT_ASSERT(offsetof(struct sis_acid_rec, unk_25) == 0x25);
 SIS_CT_ASSERT(offsetof(struct sis_acid_rec, anim) == 0x3A);
 SIS_CT_ASSERT(offsetof(struct sis_acid_rec, screen) == 0x28);

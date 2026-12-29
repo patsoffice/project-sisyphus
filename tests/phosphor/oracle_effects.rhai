@@ -1204,7 +1204,7 @@ let rows = [
         // complete.
         "name": "1725A",
         "at": 0x1725A,
-        "port": "sis_1725a",
+        "port": "sis_acid_step",
         "nargs": 1,
         "movie": "all_levels",
         "from": 5200,
@@ -1220,15 +1220,19 @@ let rows = [
         // comparison is against every write below the stack floor
         // rather than against cells a row declared.
         //
-        // IT IS ALSO THE ONLY THING THAT SEES THE INLINED LEAF ON THE
-        // BOARD. sis_acidall's -O2 inlines sis_1725a seven times, which
-        // is what took $17230 under the ROM and what left $1725A
-        // unreachable to ab_sub; the row above plants our shim and so
-        // reaches the out-of-line copy, this one reaches the inlined
-        // one. Both are in the cartridge and only one of them runs.
+        // IT NO LONGER SEES A SEPARATE COPY OF THE LEAF. This said
+        // that -O2 inlined the step seven times, so that the row above
+        // reached an out-of-line copy and this one the inlined one.
+        // That was the old port: sis_acid_step_all is $2A bytes and
+        // calls sis_acid_step out of line, which is the whole of why
+        // it stayed that small. Both rows reach the same code now, and
+        // what separates them is the ARGUMENT - the row above plants
+        // one record this script chose, this one runs the walk over
+        // all seven as the frame does, so only this one can be wrong
+        // about how many pools a frame touches.
         "name": "17230",
         "at": 0x17230,
-        "port": "sis_acidall",
+        "port": "sis_acid_step_all",
         "nargs": 0,
         "movie": "all_levels",
         "from": 5200,

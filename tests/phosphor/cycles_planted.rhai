@@ -1415,9 +1415,25 @@ let rows = [
         "name": "1778E", "at": 0x1778E, "shim": "rom3_1778e",
         "from": 5080, "args": [0x401482],
     },
-    /* The acid mover and its stepper, on the same level-3 window and
-     * with the same acid record. $1725A is costed by ab_cycles already;
-     * these two are its callees and are movie-only. */
+    /* $1725A AND ITS TWO CALLEES, on the same level-3 window and with
+     * the same acid record.
+     *
+     * THE NOTE HERE SAID ab_cycles COSTS $1725A AND IT DOES NOT COST
+     * THE BODY. That row reads 1.00x at 69 cycles with a flat
+     * 69..69 spread, which is the dead-pool early-out and nothing
+     * else: no acid pool is live in any frame of attract, so every
+     * call it sees returns on the first test. This window is where the
+     * record is live, so this is the row that prices the work.
+     *
+     * THE OTHER TWO STILL MEASURE NOTHING. $1D1EC and $1778E name
+     * shims that only exist once they are ported, and this script
+     * skips an absent shim in silence, so both have sat here reporting
+     * no finding and no figure. They are the frontier $1725A's port
+     * opened, and the rows are waiting for them. */
+    #{
+        "name": "1725A", "at": 0x1725A, "shim": "rom3_1725a",
+        "from": 5080, "args": [0x401482],
+    },
     #{
         "name": "1D1EC", "at": 0x1D1EC, "shim": "rom3_1d1ec",
         "from": 5080, "args": [0x401482],

@@ -67,19 +67,34 @@ int32_t sis_sound_request(int32_t sound)
  * still "hit", because the pool it then missed answered its own right
  * edge. Hits assert 1. Misses assert the edge. */
 
-/* $1725A STAYS ATARI'S, so sis_acid_step_all reaches it through this
- * wrapper and the host arm of romcall.h is where the declaration lives.
- * The stub records WHICH record each call got, because that and the
- * number of calls are the whole of what the walk can get wrong. */
+/* $1725A IS OURS NOW, so the walk calls sis_acid_step directly and the
+ * seam these stubs sit on moved down to its own two callees. The packer
+ * is the useful one: it runs for every LIVE record whether that record
+ * advanced or not, so recording the pointer there still gives the walk
+ * test what it had - which records arrived, in what order, and how
+ * many. The mover runs only on a wrap and is counted apart.
+ *
+ * WHAT THIS COSTS THE TEST, stated rather than papered over: the stub
+ * used to fire for a dead record too, so the walk's own indifference to
+ * status was visible from out here. It is not any more - the step's
+ * guard returns before either callee - so I1 below now pins the guard
+ * instead, and the stride and order ride on live records. */
 static int n_step;
+static int n_move;
 static struct sis_acid_rec *stepped[16];
 
-void sis_rom_1725a(struct sis_acid_rec *rec)
+void sis_rom_1778e(struct sis_acid_rec *rec)
 {
     if (n_step < (int)(sizeof stepped / sizeof stepped[0])) {
         stepped[n_step] = rec;
     }
     n_step++;
+}
+
+void sis_rom_1d1ec(struct sis_acid_rec *rec)
+{
+    (void)rec;
+    n_move++;
 }
 
 static struct sis_player_rec marble;
@@ -126,6 +141,7 @@ static void reset(void)
     last_sound = -1;
     last_rec = NULL;
     n_step = 0;
+    n_move = 0;
 }
 
 int main(void)
@@ -349,39 +365,64 @@ int main(void)
         /* I0: SEVEN CALLS, IN ORDER, ONE PER RECORD. The stride is the
          * struct's and the count the map's, so what this pins is that
          * neither was turned into something else: a halved stride, a
-         * reversed walk and an eighth call all change this list. */
+         * reversed walk and an eighth call all change this list. Every
+         * record is staged live, because the step returns before the
+         * packer on an idle one and a dead set would show nothing. */
         reset();
+        for (i = 0; i < 7; i++) {
+            pool(i, (int16_t)(0x100 * (i + 1)), 200, 0, 0, 12, 12);
+        }
         sis_acid_step_all();
         assert(n_step == 7);
         for (i = 0; i < 7; i++) {
             assert(stepped[i] == &sis_acidrec[i]);
         }
 
-        /* I1: THE WALK HAS NO GATE OF ITS OWN. $17230 tests nothing
-         * before it starts: not the level, which sis_acid_touch above
-         * does test, and not a record's status, which $1725A tests for
-         * itself at its own entry. Seven calls arrive whatever the
-         * records hold, and a port that skipped idle records here would
-         * send none. */
+        /* I0b: AND THE STRIDE LANDED ON EACH RECORD'S OWN BYTES. The
+         * order above comes from the pointers the walk passed; this
+         * comes from what the step then did to them. Each pool's limit
+         * is 0 from the memset, so every one reaches the advance and
+         * moves its cursor one long - a walk that stepped half a
+         * record would leave some of these untouched and move bytes
+         * inside a neighbor instead. */
+        for (i = 0; i < 7; i++) {
+            assert(sis_acidrec[i].anim == SLOT_AT + 4);
+            assert(sis_acidrec[i].tick == 0);
+        }
+
+        /* I1: AN IDLE RECORD IS THE STEP'S OWN GATE. $17230 tests
+         * nothing before it starts - not the level, which
+         * sis_acid_touch above does test, and not a record's status.
+         * Seven records are still handed over; what stops is the work,
+         * at sis_acid_step's first test, so neither callee is reached
+         * and the records come back exactly as they went in. */
         reset();
         sis_level = 0;
         for (i = 0; i < 7; i++) {
             sis_acidrec[i].status = 0;
+            sis_acidrec[i].tick = 9;
         }
         sis_acid_step_all();
-        assert(n_step == 7);
+        assert(n_step == 0);
+        assert(n_move == 0);
+        for (i = 0; i < 7; i++) {
+            assert(sis_acidrec[i].tick == 9);
+        }
 
-        /* I2: AND IT IS INDIFFERENT TO THE POOLS' CONTENTS, so a live
-         * set arrives the same way. Staging three pools changes the
-         * records the ROM's callee would act on and not the walk. */
+        /* I2: A MIXED SET, which pins the walk's positions and not just
+         * its length. Three live pools at 0, 3 and 6 reach the packer
+         * and the four idle ones between them do not, so the records
+         * that arrive are those three in that order - a reversed walk
+         * or a wrong stride puts different pools in the list. */
         reset();
         pool(0, 100, 200, 0, 0, 12, 12);
         pool(3, 0x200, 200, 0, 0, 12, 12);
         pool(6, 0x300, 200, 0, 0, 12, 12);
         sis_acid_step_all();
-        assert(n_step == 7);
+        assert(n_step == 3);
         assert(stepped[0] == &sis_acidrec[0]);
-        assert(stepped[6] == &sis_acidrec[6]);
+        assert(stepped[1] == &sis_acidrec[3]);
+        assert(stepped[2] == &sis_acidrec[6]);
     }
 
     printf("test_acid: ok\n");

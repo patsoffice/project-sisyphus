@@ -150,6 +150,51 @@ int32_t sis_acid_touch(struct sis_player_rec *rec)
     return (int32_t)(int8_t)edge;
 }
 
+/* $1725A, tagged for tools/audit.py (FUN_0001725a).
+ *
+ * ONE POOL'S ANIMATION TICK. An idle pool leaves before anything moves.
+ * A live one bumps its counter and compares it against the limit; while
+ * the limit is still ahead the only thing that happens is the packer at
+ * the foot, which runs for every live pool either way.
+ *
+ * REACHING THE LIMIT DOES THREE THINGS IN ORDER, and the middle one is
+ * the odd one. The counter clears, a limit ABOVE 2 is rewritten to 1 -
+ * the very byte the compare just read - and the cursor advances one
+ * long. So a pool whose limit starts at 3 or more ticks slowly exactly
+ * once and every frame after that, which looks like a bug and is what
+ * $1727A through $17282 do.
+ *
+ * THE COMPARISONS ARE SIGNED. $17274 is `bgt` and $17280 is `ble`, so a
+ * limit with its top bit set orders BELOW 2 rather than above it, and
+ * the clamp leaves it alone.
+ *
+ * THE TERMINATOR IS THE WHOLE LONG. Landing on $FFFFFFFF reloads the
+ * cursor from anim_start, folds vel_x into pos_x and vel_y into pos_y,
+ * and runs the mover; any other value and none of that happens. */
+void sis_acid_step(struct sis_acid_rec *rec)
+{
+    if (rec->status == 0u) {
+        return;
+    }
+
+    rec->tick = (uint8_t)(rec->tick + 1u);
+    if ((int8_t)rec->unk_25 <= (int8_t)rec->tick) {
+        rec->tick = 0u;
+        if ((int8_t)rec->unk_25 > 2) {
+            rec->unk_25 = 1u;
+        }
+        rec->anim += (sis_ptr)sizeof(uint32_t);
+        if (rd_be32(SIS_AS_CONST(uint8_t, rec->anim)) == 0xFFFFFFFFu) {
+            rec->anim = rec->anim_start;
+            rec->pos_x.all += rec->vel_x.all;
+            rec->pos_y.all += rec->vel_y.all;
+            sis_rom_1d1ec(rec);
+        }
+    }
+
+    sis_rom_1778e(rec);
+}
+
 /* $17230, tagged for tools/audit.py (FUN_00017230).
  *
  * STEP ALL SEVEN POOLS. One call site, in sis_frame_drive, and the
@@ -166,19 +211,21 @@ int32_t sis_acid_touch(struct sis_player_rec *rec)
  * disagreed with the ROM would change the number of calls, which is
  * exactly what diff_17230 counts.
  *
- * THE CALLEE STAYS ATARI'S, so this closes no boundary on its own: the
- * point is that the walk is now ours and $1725A is reached through one
- * named wrapper rather than a reverse entry into the middle of a frame.
+ * THE CALLEE IS OURS NOW TOO, so this walk no longer hands anything back
+ * to the ROM: sis_acid_step above is a plain C call, and the frontier
+ * moved down to that routine's own two callees.
  *
- * 0.99x, 1195 cycles against 1197. Nearly all of that is $1725A's own
- * work on both sides, so the figure says the loop around it costs what
- * Atari's did and not that the walk itself got faster: the seven calls
- * dominate anything the counter and the stride can do. */
+ * 0.99x, 1195 cycles against 1197, measured while the callee was still
+ * Atari's. Nearly all of it was the callee's work on both sides, so the
+ * figure said the loop around it costs what Atari's did and not that
+ * the walk itself got faster. It is not worth re-measuring on its own
+ * now: with both routines ours the pair is priced together, and
+ * cycles_planted carries the step's figure. */
 void sis_acid_step_all(void)
 {
     int i;
 
     for (i = 0; i != SIS_ACIDREC_COUNT; i++) {
-        sis_rom_1725a(&sis_acidrec[i]);
+        sis_acid_step(&sis_acidrec[i]);
     }
 }

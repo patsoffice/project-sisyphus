@@ -3157,37 +3157,41 @@ fn routines(AT, LEN) {
         // so `outputs` spans +$0C through +$41 in one run rather than
         // naming the cells apart - a cheaper way to say "the whole tail
         // of the record" and one that cannot miss a cell.
-        // UNREACHABLE, AND A WATCH CANNOT SAVE IT. Two things happened
-        // at once when the row below substituted $17230, this
-        // routine's only call site: the ROM's copy of that walk stopped
-        // running, so rom3_1725a is never entered, and sis_acidall's
-        // -O2 inlines this body seven times, so sis_1725a has no
-        // runtime callers either. ab_sub says both outright rather
-        // than quietly passing - first that it never reached the shim,
-        // then that it never reached our symbol.
+        // IT WAS MARKED UNREACHABLE AND IT IS NOT. The note here said
+        // that -O2 inlined this body into the walk seven times, so our
+        // symbol had no runtime callers and a watch could not save the
+        // row. That described the old port. sis_acid_step_all calls
+        // sis_acid_step OUT OF LINE - it is $2A bytes, which is the
+        // whole of why - so the symbol has seven callers a frame.
+        // Dropping the flag and naming the real symbol took the row
+        // from asserting nothing to 60 calls agreeing. Retest a
+        // retirement before building around it.
         //
-        // THAT WAS A PRICED TRADE, not an accident: holding the leaf
-        // out of line keeps the symbol and costs 908 cycles a call,
-        // 1755 against 847, which is the difference between losing to
-        // Atari and beating it. src/slots.c carries the three
-        // measurements.
+        // WHAT THE 60 CALLS ACTUALLY COVER, and it is narrow: no acid
+        // pool is live in any frame of attract, so every one of them
+        // returns on the first test. The row proves the guard leaves
+        // the record alone, on real board state, and nothing more. The
+        // live arms belong to oracle_effects, which replays a recorded
+        // game to level 3 where all seven pools go live; a planted
+        // call needs no second run to stay in step with, which is why
+        // a movie can drive that oracle and cannot drive a row here.
+        // diff_1725a's ten vectors carry the clamp, which even level 3
+        // does not reach, and the two arms that are only visible from
+        // inside the call.
         //
-        // WHAT STILL COVERS IT, and it is now MORE than this row had.
-        // The row below runs the same inlined code over all seven
-        // records on the board, so the dead-record sweep is not lost -
-        // and that sweep was all this row ever had, since no acid pool
-        // is live in any frame of attract. The live arms are covered
-        // for the first time by oracle_effects, which replays a
-        // recorded game to level 3 where all seven records go live and
-        // compares every write below the stack floor; a planted call
-        // needs no second run to stay in step with, which is why a
-        // movie can drive that oracle and cannot drive a row here.
-        // diff_1725a's six vectors still carry the clamp, which even
-        // level 3 does not reach.
+        // THE COST FIGURE BELOW IS THE EARLY-OUT. ab_cycles reads
+        // 1.00x at 69 cycles with a flat 69..69 spread, which is that
+        // same dead-pool return on both sides. The body is priced by
+        // cycles_planted on the level-3 window: 1.15x there, ROM 77
+        // against our 89, and 0.94x measured end to end through the
+        // shared callee, 571 against 537. Both are real and they
+        // measure different spans - gcc turns the final call into a
+        // `jmp`, so our body pays its handoff inside the window and
+        // never pays the `rts` and stack cleanup Atari pays after it.
+        // Do not read the 1.15x as the routine being slower in use.
         "name": "1725A",
         "control": 0x1725A,
-        "watch": "sis_1725a",
-        "unreachable": true,
+        "watch": "sis_acid_step",
         "nargs": 1,
         "inputs": [],
         "outputs": [[0, 4, 0x0C], [0, 4, 0x10], [0, 2, 0x24],
