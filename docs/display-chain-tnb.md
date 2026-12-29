@@ -50,7 +50,7 @@ was living it, twice now.
 | `$26F3E` | builder switch | the builder itself |
 | `$1A8D2` | - | - |
 | `$1A7A8` | - | list sort pass |
-| `$1A668` | - | - |
+| `$1A668` | - | leaf; A/B agrees on all 32 live calls |
 | `$16F6C` | `$1A668`, `$2FFB8`, `$2FF40` | tile-stream walk stays open: open bus |
 | `$1344C` | - | `$19`-path GUI check stays open |
 | `$253BC` | none (leaf) | - |

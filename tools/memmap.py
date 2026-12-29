@@ -1136,17 +1136,27 @@ CELLS = [
     (
         "sis_tilerun",
         0x249DA,
-        0x10,
+        0x0A,
         ROM,
-        "The word $1A668 fills a RUN with, picked by three bits: "
-        "`(code >> 9) & $0E` reaches 14, so eight words. A5 after the "
-        "lea at $1A67E, from the same break as sis_tileword.\n"
-        "THE TOP HALF IS DOUBTFUL AND THE LENGTH SAYS SO. The last four "
-        "words read as ASCII - the self-test's Game Difficulty string "
-        "starts inside these 16 bytes - so either the mask's high half "
-        "is unreachable or the table is shorter than the mask implies. "
-        "Nothing ported reaches it; the length is the reach, and a "
-        "caller that does get there wants this settled first.",
+        "The word $1A668 fills a RUN with, picked by three bits. A5 "
+        "after the lea at $1A67E, from the same break as sis_tileword.\n"
+        "FIVE WORDS AND NOT EIGHT, AND THE MASK IS NOT THE REACH. This "
+        "cell read 16 bytes and said the top half was doubtful because "
+        "the self-test's Game Difficulty string starts inside them, "
+        "offering two explanations and settling neither. The arm's own "
+        "guards settle it. $1A668 reaches this table only when the "
+        "class bits 12..10 are neither 0 nor 7 and not above 4 - "
+        "$1A6CA, $1A6F8 and $1A71C in that order - and the index at "
+        "$1A72C is those same bits doubled, so it can only ever be 2, "
+        "4, 6 or 8. Word 0 belongs to class 0, which $1A6CA sends to "
+        "the accumulator run, and words 5 to 7 to classes 5, 6 and 7, "
+        "which the two arms past it take. So words 1 to 4 are read, "
+        "word 0 is addressable and dead, and the string beginning at "
+        "$249E4 is past the end rather than inside it.\n"
+        "THE PORT IS WHAT MADE THAT ANSWERABLE. src/tile.c reaches the "
+        "arm, and tests/phosphor/diff_1a668.rhai vector L1 is built to "
+        "land on class 4 exactly, the boundary $1A71C's bgt decides; "
+        "widening the port's test to `<` reddens it.",
     ),
     (
         "sis_chasecur",
@@ -5846,13 +5856,16 @@ ROMDATA = [
         "sis_tileword",
         "uint16_t",
         32,
-        "The word $1A668 emits for a single-word code, 32 of them.",
+        "The word $1A668 emits for a single-word code, 32 of them, and "
+        "unlike sis_tilerun below every one of them is reached: the "
+        "index at $1A706 is five bits doubled, so it spans the table.",
     ),
     (
         "sis_tilerun",
         "uint16_t",
-        8,
-        "The word $1A668 fills a RUN with, eight picked by three bits.",
+        5,
+        "The word $1A668 fills a RUN with. Five words, of which the "
+        "decoder's class guards reach only 1 to 4; see the cell.",
     ),
     (
         "sis_oritab",

@@ -41,7 +41,8 @@
 #include "level.h"    /* struct sis_level_header, for the $19 path's tables */
 #include "mobrec.h"   /* struct sis_drawreq and struct sis_drive_rec */
 #include "recmap.h"   /* the typed cells: sis_lvlrec, sis_level, the bank args */
-#include "romcall.h"  /* $2FFB8, $2FF40 and $1A668, Atari's still */
+#include "tile.h"     /* sis_decode_tile, $1A668, the row both paths decode through */
+#include "romcall.h"  /* $2FFB8 and $2FF40, Atari's still */
 
 /* $1344C, tagged for tools/audit.py (FUN_0001344C).
  *
@@ -205,7 +206,7 @@ void sis_upload(void)
                 /* $1358C: the pen stream's byte is an INDEX into
                  * sis_tile_pens, and $13596's word an index into
                  * sis_tile_bits. */
-                sis_rom_1a668(dest,
+                sis_decode_tile(dest,
                               SIS_TILE_BITS_ADDR +
                               (uint32_t)(int32_t)(int16_t)at_u16(tilep),
                               SIS_TILE_PENS_ADDR + at_b(penp));
@@ -349,7 +350,7 @@ void sis_paint_rows(void)
 
         pens += 1u;
         tiles += 2u;
-        sis_rom_1a668(dest, bits, pen);
+        sis_decode_tile(dest, bits, pen);
         /* $1700E: forward one row, and then the wrap. */
         dest += 0x80u;
         if ((int32_t)dest >

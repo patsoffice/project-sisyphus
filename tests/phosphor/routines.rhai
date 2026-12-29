@@ -2494,9 +2494,15 @@ fn routines(AT, LEN) {
         // it on streams the port chose. 32 of the game's own streams
         // are the first real test of it, and a disagreement on word 0
         // of any call is what a counterexample looks like.
+        // WATCH AND NOT PORT, for the reason $283C2 above gives. Both
+        // callers are ours now - sis_paint_rows and sis_upload's $19 arm,
+        // both in src/upload.c - so our C reaches the decoder directly
+        // and the patched entry is never executed. A `port` row here
+        // would watch rom3_1a668 and report the routine as never
+        // reached.
         "name": "1A668",
         "control": 0x1A668,
-        "port": "sis_decode_tile",
+        "watch": "sis_decode_tile",
         "nargs": 3,
         "inputs": [],
         /* the head of the bitstream and of the pen stream: a phase
@@ -2513,7 +2519,23 @@ fn routines(AT, LEN) {
            runs reach them with the same history. */
         "outputs": [[0, 0x58, 0]],
         "after": [],
-        "warmup": 370,
+        // 360 AND NOT 370, AND THE TEN FRAMES ARE THE WHOLE ROW.
+        // sis_paint_rows makes all 32 of these calls inside ONE frame,
+        // and our substituted callers reach it at frame 369 where
+        // Atari's reach it at 373. A warmup of 370 therefore lands
+        // BEFORE the ROM's paint and INSIDE ours, so the two legs
+        // caught different rows - the ROM's row 0 against our row 19 -
+        // and reported 1.32x for a routine that is faster on every
+        // call. Measured 2026-12-29 at 360, which is before both:
+        // row 0 is 3537 cycles against our 3531, row 1 4301 against
+        // 4261, row 2 4325 against 4285, row 3 5099 against 5025.
+        //
+        // `before` COULD NOT CATCH IT, which is why this is a comment
+        // and not a one-word fix. It compares eight bytes of each
+        // stream, and the bitstream is inside the Slapstic window:
+        // every row reads $FF there, so the phase check matched at any
+        // row. A stream that cannot vary cannot witness phase.
+        "warmup": 360,
         "answer": false
     },
     #{

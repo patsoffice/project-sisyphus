@@ -16,11 +16,17 @@
 // order the two streams are walked in.
 //
 // IT CANNOT PREDICT THE PIXELS. The tile bitstream lives at
-// $800E4, inside the Slapstic window $080000-$087FFF, and that
-// window reads $FFFF at every address in this machine, so the
-// decoder's input is open bus here. docs/hw-seam-audits.md
-// forbids any ported module from reading the window regardless,
-// which is why the pen table is where the leverage is.
+// $800E4, inside the Slapstic window $080000-$087FFF, which is
+// unmapped in this machine and reads $FF at every address, so
+// the decoder's input is open bus here and the same open bus on
+// both legs. That is a COVERAGE limit of the emulator and
+// nothing more: docs/hw-seam-audits.md settles the Slapstic as
+// transparent to the C, a banked read being an ordinary read,
+// and no port has ever been blocked by it. An earlier revision
+// of this header said that doc forbids a ported module from
+// reading the window, which is the opposite of what it says.
+// The pen table is where the leverage is because it is the one
+// input that varies, not because the other one is off limits.
 //
 // THE PEN STILL MOVES THE OUTPUT, THOUGH, and that is what makes
 // the assertion sharp. $2BE18 is ordinary ROM, so $1A668's third

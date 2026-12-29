@@ -290,21 +290,6 @@ static inline void sis_rom_118(uint32_t desc)
     SIS_ROM_FN(0x118u, void (*)(uint32_t))(desc);
 }
 
-/* $1A668, THE ROW DECODER the $19 upload path calls once per painted
- * row. THREE LONGS, and the order is the push order reversed: $135A6
- * pushes A4 last so the playfield destination is the first argument,
- * $135A4 pushes the tile-bits address second and $135A2 the pen
- * address third. $135B8's `lea ($c,SP),SP` confirms three.
- *
- * Its second argument points INSIDE THE SLAPSTIC WINDOW, which is why
- * this stays a ROM call for now rather than being ported alongside its
- * one caller: there is no way to pin a port of it on the board. */
-static inline void sis_rom_1a668(uint32_t dest, uint32_t bits, uint32_t pen)
-{
-    SIS_ROM_FN(0x1A668u, void (*)(uint32_t, uint32_t, uint32_t))(dest, bits,
-                                                                 pen);
-}
-
 static inline void sis_rom_16e8e(int32_t from)
 {
     SIS_ROM_FN(0x16E8Eu, void (*)(int32_t))(from);
@@ -573,7 +558,6 @@ void sis_rom_16a20(void);
 int32_t sis_rom_11b18(struct sis_player_rec *rec);
 void sis_rom_12186(void);
 void sis_rom_18a88(void);
-void sis_rom_1a668(uint32_t dest, uint32_t bits, uint32_t pen);
 void sis_rom_2ffb8(int32_t bank);
 void sis_rom_12886(int32_t rec);
 void sis_rom_2648c(int32_t rec);
