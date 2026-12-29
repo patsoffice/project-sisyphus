@@ -809,6 +809,16 @@ __attribute__((section(".rom3_shim"))) void rom3_12886(int32_t rec)
     sis_swap_vel(SIS_AS(struct sis_player_rec, rec));
 }
 
+/* $1286E: one record long at $4(SP), the same shape as $12886 above.
+ * NOTHING IN ATARI'S PROGRAM CALLS IT, so this entry exists only so
+ * diff_1286e has something to plant on the ported leg. */
+void rom3_1286e(int32_t rec);
+
+__attribute__((section(".rom3_shim"))) void rom3_1286e(int32_t rec)
+{
+    sis_turn_vel(SIS_AS(struct sis_player_rec, rec));
+}
+
 /* $12186: no arguments. The level teardown in src/gamestate.c is ours
  * and calls sis_tiles_clear_cols directly, so this entry is for the
  * instruments. */

@@ -386,6 +386,35 @@ void sis_swap_vel(struct sis_player_rec *rec)
     rec->vel_y.all = held;
 }
 
+/* $1286E, tagged for tools/audit.py (FUN_0001286e).
+ *
+ * THE SAME PAIR, EXCHANGED AND NEGATED: (vx, vy) becomes (-vy, -vx),
+ * which is a quarter turn where sis_swap_vel above is a reflection. The
+ * two are one instruction apart in the ROM and easy to confuse, so
+ * diff_1286e picks its cases to separate them: one axis zero catches a
+ * port that negated without swapping, both axes negative catches one
+ * that swapped without negating.
+ *
+ * NOTHING CALLS IT. The address appears nowhere in the 128KB program -
+ * not behind a jsr or jmp, not as a relative branch, and not as a
+ * longword in any table - and Ghidra agrees, with zero xrefs. Atari
+ * left an unused variant of its neighbor. So there is no routines.rhai
+ * row and there can never be one: diff_1286e plants the entry, which is
+ * the only way this code can run at all.
+ *
+ * THE NEGATION IS UNSIGNED, and that is not a style choice. $80000000
+ * is its own NEG.L on a 68010, because the negation does not fit, and
+ * -(int32_t)x is undefined for exactly that value. Modular arithmetic on
+ * uint32_t reproduces the instruction; J4 is the vector that would catch
+ * the signed spelling. */
+void sis_turn_vel(struct sis_player_rec *rec)
+{
+    const uint32_t held = rec->vel_x.all;
+
+    rec->vel_x.all = 0u - rec->vel_y.all;
+    rec->vel_y.all = 0u - held;
+}
+
 /* $253BC, tagged for tools/audit.py (FUN_000253bc).
  *
  * WHERE THE MARBLE IS STANDING, RECORDED WHILE IT STILL IS. The

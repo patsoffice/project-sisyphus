@@ -13,4 +13,8 @@ void sis_roll_frame(struct sis_player_rec *rec);
  * routine. */
 void sis_swap_vel(struct sis_player_rec *rec);
 
+/* $1286E. The same pair, exchanged AND negated: a quarter turn. Nothing
+ * in Atari's program calls it; see the definition. */
+void sis_turn_vel(struct sis_player_rec *rec);
+
 #endif
