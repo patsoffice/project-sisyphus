@@ -33,6 +33,17 @@
 
 import "mach" as h;
 
+// IT OPENS romset-mod EXPLICITLY. Without this the machine --machine
+// builds is Atari's own chips, and every vector below compares Atari
+// with Atari: measured, all 25 passed that way with sis_service_poll
+// never once entered.
+let m = open_lenient("marblemadness", "build/romset-mod");
+m.load_elf("build/rom3.elf");
+let POLL_SYM = m.address(0, "sis_service_poll");
+if POLL_SYM == () || POLL_SYM == 0 {
+    throw "28972: sis_service_poll is not in the image";
+}
+
 const PREV = 0x4003A8;
 const STATE = 0x4003AA;
 const EDGES = 0x4003AC;
@@ -138,7 +149,20 @@ vectors += 2;
 // to what the port will read with the switches held - otherwise
 // the start bit stays set and control takes the halt branch no
 // matter which buttons are down.
-fn reaches(m, pc, hold_start, live) {
+//
+// THE TWO SERVICE ANSWERS ARE TOLD APART BY THE WATCHDOG, not by an
+// address. They used to stop at $28A88 and $28A1A, which worked
+// while $28972 was Atari's and cannot work now: sis_service_poll
+// calls sis_halt and sis_watchdog_pet as plain C, so neither
+// address is ever executed and every such stop reports false.
+//
+// What separates them is the one write. Held with both starts
+// released the routine reaches sis_halt, which masks and spins
+// WITHOUT petting, so the window sees ZERO writes to $880000. Held
+// with a start down it freezes and pets every pass, so the window
+// sees many. Neither returns while service is held, which is why
+// the count and not the return is the evidence.
+fn service_path(m, hold_start, live, sym) {
     h::budget(m, 1);
     h::arm_trap(m);
     let held = live - 0x40;
@@ -154,96 +178,82 @@ fn reaches(m, pc, hold_start, live) {
         m.input("p1_start", true);
     }
     h::poke32(m, 0x401280, 0x400160);
+    m.clear_watchpoints();
+    m.watch(0x880000, "write");
     m.set_reg(0, "sr", 0x2700);
     m.set_reg(0, "a7", 0x401280);
-    m.set_reg(0, "pc", 0x28972);
-    let hit = true;
+    m.set_reg(0, "pc", sym);
+    let returned = true;
     try {
-        m.run_until(0, pc, 20);
+        m.run_until(0, 0x400160, 3);
     } catch (e) {
-        hit = false;
+        returned = false;
     }
+    let pets = m.hits().len();
     m.input("service", false);
     if hold_start {
         m.input("p1_start", false);
     }
-    hit
+    m.clear_watchpoints();
+    #{ "returned": returned, "pets": pets }
 }
 
-want(reaches(m, 0x28A88, false, live), true,
-     "28972 service alone reaches the watchdog-reset spin");
-vectors += 1;
+let alone = service_path(m, false, live, POLL_SYM);
+want(alone.returned, false, "28972 service alone does not return");
+want(alone.pets, 0, "28972 service alone never pets the watchdog");
+vectors += 2;
 
-want(reaches(m, 0x28A1A, true, live), true,
-     "28972 service with a start held reaches the freeze loop");
-vectors += 1;
-
-// The freeze loop really does pet the watchdog, where $28A88 does
-// not: stopping inside it and stepping on must reach the write.
-want(reaches(m, 0x28A24, true, live), true,
-     "28972 the freeze loop reaches the watchdog write");
-vectors += 1;
-
-// ---------------- the tail, planted directly ----------------
-
-// The freeze loop exits at $28A2C, but its very first instruction
-// is "jsr $1010A" - the unmask. On a machine that was never booted
-// that lets the VBLANK handler in and it faults at once, which is
-// the limitation on project-sisyphus-fjs6. Planting $28A32, one
-// instruction further on, covers the whole tail without it: the
-// clock compensation, the seam restore and the $4003B2 write.
-//
-// a2 is the debounced-state pointer the tail reads at $28A6E, and
-// plant sets only sr, a7 and pc, so it is staged by hand.
-//
-// The stack needs room too. $28972 opens with
-// "movem.l d2/a2-a4,-(sp)" and $28A90 closes with the matching
-// "movem.l (sp)+", so entering past the prologue leaves four longs
-// to come off before the rts. a7 therefore starts sixteen bytes
-// BELOW the cell holding the trap address, not at it.
-fn tail(m, state0, clk0, state1, clk1, dstate) {
-    h::budget(m, 1);
-    h::arm_trap(m);
-    for j in 0..(226 * 2) {
-        h::poke8(m, 0x400018 + j, 0);
-    }
-    h::poke8(m, 0x400018 + 24, state0);
-    h::poke16(m, 0x400018 + 106, clk0);
-    h::poke8(m, 0x400018 + 226 + 24, state1);
-    h::poke16(m, 0x400018 + 226 + 106, clk1);
-    h::poke8(m, 0x4003AA, dstate);
-    h::poke8(m, 0x4003B2, 0);
-    h::poke32(m, 0x401280, 0x400160);
-    m.set_reg(0, "sr", 0x2700);
-    m.set_reg(0, "a2", 0x4003AA);
-    m.set_reg(0, "a7", 0x401270);
-    m.set_reg(0, "pc", 0x28A32);
-    m.run_until(0, 0x400160, 30);
-    h::check_clean(m, "28972 tail");
+let frozen = service_path(m, true, live, POLL_SYM);
+want(frozen.returned, false, "28972 a start held does not return either");
+if frozen.pets < 2 {
+    throw "28972 the freeze loop pets the watchdog: got " + frozen.pets
+          + " writes, want 2 or more";
 }
-
-// Both players active: each clock gains 60.
-tail(m, 1, 100, 1, 200, live);
-want(h::rd16(m, 0x400018 + 106), 160, "28972 tail adds 60 to player 0");
-want(h::rd16(m, 0x400018 + 226 + 106), 260, "28972 tail adds 60 to player 1");
-want(m.read(0, 0x4003B2), 64, "28972 tail sets 4003B2 to 64");
-vectors += 3;
-
-// A state byte of 0 or 2 is skipped.
-tail(m, 0, 100, 2, 200, live);
-want(h::rd16(m, 0x400018 + 106), 100, "28972 tail skips a state of 0");
-want(h::rd16(m, 0x400018 + 226 + 106), 200, "28972 tail skips a state of 2");
 vectors += 2;
 
-// The clamp is at 360, and a clock already past it is pulled back.
-tail(m, 1, 330, 1, 400, live);
-want(h::rd16(m, 0x400018 + 106), 360, "28972 tail clamps at 360");
-want(h::rd16(m, 0x400018 + 226 + 106), 360, "28972 tail pulls 400 back to 360");
-vectors += 2;
-
-// Exactly 300 reaches 360 and is not clamped away.
-tail(m, 1, 300, 0, 0, live);
-want(h::rd16(m, 0x400018 + 106), 360, "28972 tail 300 plus 60 is 360");
+// AND SERVICE RELEASED DOES NEITHER. Without this the two above
+// would pass on a routine that ignored the service switch entirely
+// and simply never returned.
+h::budget(m, 1);
+h::arm_trap(m);
+h::poke8(m, 0x4003A8, live);
+h::poke8(m, 0x4003AA, live);
+h::poke8(m, 0x4003AC, 0);
+h::poke16(m, 0x400390, 9);
+h::poke32(m, 0x401280, 0x400160);
+m.clear_watchpoints();
+m.watch(0x880000, "write");
+m.set_reg(0, "sr", 0x2700);
+m.set_reg(0, "a7", 0x401280);
+m.set_reg(0, "pc", POLL_SYM);
+m.run_until(0, 0x400160, 3);
+want(m.hits().len(), 0, "28972 service released pets nothing");
+m.clear_watchpoints();
+h::check_clean(m, "28972 service released");
 vectors += 1;
+
+// ---------------- the tail ----------------
+//
+// THE CLOCK COMPENSATION IS NOT CHECKED HERE, and the reason is
+// worth writing down rather than leaving as an absence.
+//
+// It used to be, by planting $28A32 - one instruction past the
+// unmask, so the VBLANK handler stayed out. That plant cannot
+// survive the port. substitute.py writes six bytes at $28972 and
+// nothing else, so $28A32 still holds ATARI'S instructions: after
+// the port, planting there runs Atari's tail and passes whatever
+// sis_service_poll does. Measured, with every tail assertion still
+// in place and the C deliberately broken, all eight stayed green.
+// Keeping them would have been eight checks that cannot fail.
+//
+// Reaching our own tail needs the freeze path to be entered and
+// then left, which takes an input change mid-call and an unmask
+// that lets the handler in, and the handler writes the very cells
+// the tail writes.
+//
+// So it moved to the host suite, where sis_watchdog_hook releases
+// service from inside the loop and no interrupt exists to muddy the
+// cells: tests/test_input.c covers the 60-second credit, the 360
+// cap, the states that are skipped, and the pet count.
 
 print("diff_28972 ok: " + vectors + " vectors");

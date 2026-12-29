@@ -378,7 +378,7 @@ let SEQ = [
     #{ "sym": "", "at": 0x15A, "tag": "BIOS 15A" },
     #{ "sym": "sis_countdown_service", "at": 0, "tag": "28A96" },
     #{ "sym": "sis_trackball_sample", "at": 0, "tag": "1AC18" },
-    #{ "sym": "", "at": 0x28972, "tag": "28972" },
+    #{ "sym": "sis_service_poll", "at": 0, "tag": "28972" },
     #{ "sym": "sis_boot_poll", "at": 0, "tag": "10146" },
 ];
 

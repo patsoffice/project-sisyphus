@@ -18,6 +18,7 @@
 #include "drive.h"      /* $12FD0 */
 #include "enemy.h"      /* $1844A */
 #include "attract.h"    /* $18DCA */
+#include "input.h"   /* $28972 */
 #include "biosabi.h"    /* $148, $15A and $160, $28788's BIOS services */
 #include "boot.h"       /* $10146 */
 #include "countdown.h"  /* $28A96 */
@@ -273,7 +274,7 @@ void sis_frame_service(void)
 #endif
     sis_countdown_service();
     sis_trackball_sample();
-    sis_rom_28972();
+    sis_service_poll();
 
     sis_watchdog_pet();
 

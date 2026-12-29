@@ -597,7 +597,7 @@ $(BUILD)/test_strip: tests/test_strip.c src/display_tiles.c src/sysctl.c \
 # THE SWITCH FOLD LINKS NOTHING ELSE: $2893C reads one board port and
 # three bytes of work RAM, and src/input.c carries the host side of the
 # port itself, so there is no leaf to stage and no table to read.
-$(BUILD)/test_input: tests/test_input.c src/input.c | $(BUILD)
+$(BUILD)/test_input: tests/test_input.c src/input.c src/sysctl.c | $(BUILD)
 	$(call hostlink)
 
 # THE COUNTDOWN takes its record as an argument and reads no cell of its

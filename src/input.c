@@ -7,10 +7,17 @@
 #include "membus.h"  /* at_b_live, the one read a compiler must not fold */
 #include "memmap.h"  /* SIS_INPORT_ADDR, the board-fixed switch port */
 #include "recmap.h"  /* the typed cell: sis_inputdbnc */
+#include "sysctl.h"  /* sis_halt, sis_irq_mask, sis_watchdog_pet */
+#include "romcall.h" /* sis_rom_28d02 */
+#include "players.h" /* sis_slots and its timer */
+#include "biosabi.h" /* BIOS_THUNK_472A, the $1CC start */
 
 #ifndef __m68k__
 uint8_t sis_switch_in;
 unsigned sis_switch_reads;
+int32_t sis_start_answer;
+unsigned sis_start_asks;
+uint8_t sis_start_arg;
 #endif
 
 /* THE PORT, READ ONCE. On the cartridge this is at_b_live and not
@@ -27,6 +34,125 @@ static uint8_t sis_switch_port(void)
     sis_switch_reads++;
     return sis_switch_in;
 #endif
+}
+
+/* THE BIOS START CALL, the same shape sis_switch_port has and for the
+ * same reason. $289A2 is `pea (1).w; jsr $1CC`, which only exists on
+ * a cartridge; the host side answers from a variable so a test can
+ * drive BOTH the acceptance and the refusal. A host side that always
+ * answered zero would make the refusal arm unfalsifiable, which is
+ * the trap src/bios.h warns about for bios_perform generally. */
+static int32_t sis_start_game(int32_t n)
+{
+#ifdef __m68k__
+    const uint32_t args[1] = { (uint32_t)n };
+
+    return (int32_t)bios_perform(BIOS_THUNK_472A, 1u, args);
+#else
+    sis_start_asks++;
+    sis_start_arg = (uint8_t)n;
+    return sis_start_answer;
+#endif
+}
+
+/* $28972, tagged for tools/audit.py (FUN_00028972).
+ *
+ * THE START BUTTONS AND THE SERVICE SWITCH, the ninth of $28788's
+ * per-frame calls. It samples the switches, answers a start press,
+ * then does whatever the service switch is asking for.
+ *
+ * EVERY BIT OF SIS_INPORT IS ACTIVE LOW, so a SET bit in the
+ * debounced state means that button is RELEASED and the tests below
+ * read inverted from how they look.
+ *
+ * A START PRESS ONLY COUNTS IN STATE 1, and the ORDER inside that
+ * arm is what a port gets wrong: $2899A clears the edge bit BEFORE
+ * asking the BIOS, so a refused press is still consumed, while a
+ * press arriving in the wrong state is not cleared at all and is
+ * still there on a later frame.
+ *
+ * THE SERVICE SWITCH HAS TWO ANSWERS AND THEY DIFFER BY ONE WRITE.
+ * Held with both start buttons released it reaches sis_halt, which
+ * masks and spins WITHOUT petting the watchdog, so the board resets
+ * and comes up in its self test: that is the mechanism, not a hang.
+ * Held with a start button down it freezes instead, petting the
+ * watchdog every pass until service is let go.
+ *
+ * THE FREEZE PAYS THE TIME BACK. Every slot that is alive and not in
+ * state 2 gains 60 seconds, capped at 360, so a game frozen for a
+ * service call is not also a game lost.
+ *
+ * BOTH SERVICE READS GO THROUGH sis_switch_port, which is at_b_live
+ * on the cartridge. A plain at_b would let the compiler test once
+ * and branch for ever, which is precisely the loop sis_halt wants
+ * and the exact opposite of this one. It also has to be that
+ * function and not at_b_live written out here: on a host SIS_AT
+ * would index sixteen megabytes into the fixture image, and going
+ * through the seam is what lets tests/test_input.c release service
+ * from inside the loop. */
+void sis_service_poll(void)
+{
+    uint8_t i;
+
+    sis_switch_sample();
+
+    if ((sis_inputdbnc.edges & 1u) != 0u && sis_master == 1) {
+        sis_inputdbnc.edges &= (uint8_t)~1u;
+        if (sis_start_game(1) != 0) {
+            sis_nslots = 1u;
+            sis_master = 5;
+        }
+    }
+
+    if ((sis_inputdbnc.edges & 2u) != 0u && sis_master == 1) {
+        sis_inputdbnc.edges &= (uint8_t)~2u;
+        if (sis_start_game(2) != 0) {
+            sis_nslots = 2u;
+            sis_master = 5;
+        }
+    }
+
+    if ((sis_switch_port() & 0x40u) != 0u) {
+        return;
+    }
+
+    if ((sis_inputdbnc.state & 1u) != 0u
+        && (sis_inputdbnc.state & 2u) != 0u) {
+        sis_halt();
+        return;
+    }
+
+    if ((sis_inputdbnc.state & 1u) == 0u) {
+        sis_rom_28d02(1);
+    }
+
+    sis_irq_mask();
+
+    while ((sis_switch_port() & 0x40u) == 0u) {
+        sis_watchdog_pet();
+    }
+
+    sis_irq_unmask();
+
+    for (i = 0; i != 2u; i++) {
+        const uint8_t st = sis_slots[i].status;
+
+        if (st != 0u && st != 2u) {
+            int16_t secs = (int16_t)(sis_slots[i].timer.secs + 0x3C);
+
+            if (secs > 0x168) {
+                secs = 0x168;
+            }
+
+            sis_slots[i].timer.secs = secs;
+        }
+    }
+
+    if ((sis_inputdbnc.state & 1u) == 0u) {
+        sis_rom_28d02(0);
+    }
+
+    sis_ram_3b2[0] = 0x40u;
 }
 
 /* $2893C, tagged for tools/audit.py (FUN_0002893c).

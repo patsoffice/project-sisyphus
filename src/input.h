@@ -49,6 +49,11 @@ SIS_CT_ASSERT(offsetof(struct sis_dbnc, edges) == 0x04);
  */
 void sis_switch_sample(void);
 
+/* $28972. Samples the switches, answers a start press in state 1,
+ * and serves the service switch: a reset into self test with both
+ * starts released, or a watchdog-petting freeze with one held. */
+void sis_service_poll(void);
+
 #ifndef __m68k__
 /* THE HOST SIDE OF THE PORT, and not a stub, for the reason sysctl.h
  * gives for its four: the board differential cannot see HOW MANY TIMES
@@ -62,6 +67,15 @@ void sis_switch_sample(void);
  * what the routine took. */
 extern uint8_t sis_switch_in;
 extern unsigned sis_switch_reads;
+
+/* THE HOST SIDE OF THE $1CC START CALL. sis_start_answer is what the
+ * BIOS is made to answer, so a vector can take the acceptance arm and
+ * the refusal arm; sis_start_asks counts the calls and sis_start_arg
+ * holds the last argument, which is how a vector tells the one-player
+ * arm from the two-player one. */
+extern int32_t sis_start_answer;
+extern unsigned sis_start_asks;
+extern uint8_t sis_start_arg;
 #endif
 
 #endif /* SISYPHUS_INPUT_H */

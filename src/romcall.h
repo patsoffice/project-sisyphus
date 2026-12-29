@@ -326,11 +326,16 @@ static inline void sis_rom_13ee6(void)
  * by address. */
 
 
-/* $28972, the ninth of $28788's unconditional per-frame calls and the
- * last before the watchdog kick. No arguments. */
-static inline void sis_rom_28972(void)
+/* $28D02, and what porting $28972 moved onto the frontier. It takes
+ * one long whose LOW BYTE is the argument, read at (15,SP), reads
+ * sis_yscroll, masks it to $FFF8 and derives a playfield address from
+ * it. $28972 calls it with 1 before the service freeze and 0 after,
+ * so the pair reads as putting something on screen and taking it off
+ * again, but nothing here has been shown that, and the name stays
+ * the address until it has. */
+static inline void sis_rom_28d02(int32_t n)
 {
-    SIS_ROM_FN(0x28972u, void (*)(void))();
+    SIS_ROM_FN(0x28D02u, void (*)(int32_t))(n);
 }
 
 /* $2822E, which $251DE calls when a slot's clock has passed 400. No
@@ -475,7 +480,7 @@ void sis_rom_1b4(int32_t rank, uint32_t rec);
 int32_t sis_rom_1a8(int32_t n);
 void sis_rom_1c0(int32_t n, int32_t value);
 void sis_rom_13ee6(void);
-void sis_rom_28972(void);
+void sis_rom_28d02(int32_t n);
 void sis_rom_2822e(void);
 int32_t sis_rom_13ade(struct sis_player_rec *rec);
 int32_t sis_rom_13d38(struct sis_player_rec *rec);
