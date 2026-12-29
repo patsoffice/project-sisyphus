@@ -1,5 +1,11 @@
-// diff_18a88.rhai - ROM-vs-C differential for $18A88, the
-// end-of-level bonus tally. Throws on mismatch.
+// diff_18a88.rhai - ROM-vs-C differential for $18A88, the game-over
+// tally, ported as sis_final_tally in src/score.c. Throws on
+// mismatch.
+//
+// THE GAME-OVER PAGE AND NOT THE PER-LEVEL ONE. $113D0's `case 6`
+// reaches it with every level behind the player, and the strings
+// say so: CONGRATULATIONS!, YOU HAVE COMPLETED, THE ULTIMATE RACE!,
+// FINAL SCORE:. $118D2 is the per-level screen.
 //
 // Usage:
 //   phosphor-script run tests/phosphor/diff_18a88.rhai \

@@ -31,6 +31,7 @@
 #include "romcall.h"
 #include "round.h"
 #include "score.h"
+#include "gameover.h" /* sis_final_tally, stubbed below */
 #include "setup.h"
 #include "sndcue.h"
 #include "text.h"
@@ -76,6 +77,9 @@ void sis_lvlpal_load(int16_t level) { note("lvlpal", level); }
 void sis_288f8(void) { note("cue3", 0); }
 void sis_15884(void) { note("snd884", 0); }
 void sis_bonus_show(void) { note("bonus", 0); }
+/* $18A88 was an inline romcall.h thunk here and needed no symbol; it
+ * is sis_final_tally in src/score.c now, so the link wants one. */
+void sis_final_tally(void) { note("tally", 0); }
 void sis_palette_clear(void) { note("palclr", 0); }
 void sis_text_init(void) { note("text", 0); }
 void sis_alpha_clear(int32_t row) { note("alpha", row); }
@@ -85,7 +89,6 @@ void sis_frame_hold(int32_t frames) { note("hold", frames); }
 void sis_round_start(void) { note("r10504", 0); }
 void sis_rom_16a20(void) { note("r16a20", 0); }
 void sis_tiles_clear_cols(void) { note("tileclr", 0); }
-void sis_rom_18a88(void) { note("r18a88", 0); }
 
 /* $11B18's answer is what state 2 branches on, so the stub serves it
  * rather than only counting the call. */
@@ -477,7 +480,7 @@ int main(void)
         assert(called("tiles"));
         assert(arg_of("lvlpal", 0) == 0);
         assert(arg_of("cue", 0) == 0x1B);
-        assert(called("r18a88"));
+        assert(called("tally"));
         assert(arg_of("hold", 0) == 0xB4);
         assert(sis_ram_3e8[0] == 0u);
         assert(sis_attract_count[0] == 0u);

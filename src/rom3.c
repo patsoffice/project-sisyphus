@@ -39,6 +39,7 @@
 #include "proximity.h"
 #include "proxwalk.h"
 #include "credits.h"
+#include "gameover.h"
 #include "gamestate.h"
 #include "playerstate.h"
 #include "region.h"
@@ -1548,6 +1549,14 @@ void rom3_118d2(void);
 __attribute__((section(".rom3_shim"))) void rom3_118d2(void)
 {
     sis_bonus_show();
+}
+
+/* $18A88: no arguments. */
+void rom3_18a88(void);
+
+__attribute__((section(".rom3_shim"))) void rom3_18a88(void)
+{
+    sis_final_tally();
 }
 
 /* $10FCE: no arguments. */

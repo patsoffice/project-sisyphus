@@ -269,14 +269,15 @@ static inline void sis_rom_118(uint32_t desc)
     SIS_ROM_FN(0x118u, void (*)(uint32_t))(desc);
 }
 
-/* $16A20, $11B18 and $18A88: the three callees of $1101E that are
- * still Atari's. $12186 has left the list. $11B18 is the only one with
- * an argument or an answer - it takes a slot and returns a byte state 2
+/* $16A20 and $11B18: the callees of $1101E that are still Atari's.
+ * $12186 and $18A88 have left the list. $11B18 is the only one with an
+ * argument or an answer - it takes a slot and returns a byte state 2
  * branches on.
  *
- * TWO OF THE THREE ARE ROUTINES NOTHING REACHES - $18A88 is on the
- * census's list of eleven that no recording enters, which is why
- * porting the pair would buy a check no instrument here can run. */
+ * BOTH ARE ROUTINES NOTHING REACHES, on the census's list of eleven
+ * that no recording enters, so porting them buys a check no instrument
+ * here can run. $18A88 went anyway: a staged host vector can reach a
+ * routine a movie cannot, which is what diff_18a88.rhai does. */
 static inline void sis_rom_16a20(void)
 {
     SIS_ROM_FN(0x16A20u, void (*)(void))();
@@ -285,11 +286,6 @@ static inline void sis_rom_16a20(void)
 static inline int32_t sis_rom_11b18(struct sis_player_rec *rec)
 {
     return SIS_ROM_FN(0x11B18u, int32_t (*)(struct sis_player_rec *))(rec);
-}
-
-static inline void sis_rom_18a88(void)
-{
-    SIS_ROM_FN(0x18A88u, void (*)(void))();
 }
 
 /* $13EE6, one of $10FCE's eleven calls that is Atari's still. It
@@ -429,7 +425,6 @@ void sis_rom_2ff40(int16_t sel);
 void sis_rom_118(uint32_t desc);
 void sis_rom_16a20(void);
 int32_t sis_rom_11b18(struct sis_player_rec *rec);
-void sis_rom_18a88(void);
 void sis_rom_160f6(int32_t rec, int32_t ground);
 struct sis_marble_rec;
 struct sis_actor_rec;

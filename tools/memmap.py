@@ -368,6 +368,19 @@ CELLS = [
         "known, and what the comparisons above need.",
     ),
     (
+        "sis_sidelabel",
+        0x1EEF0,
+        8,
+        ROM,
+        "TWO LONGS, the string tables $18A88 prints at column $C row 5 "
+        "to say which end of the cabinet a finished player was on: "
+        "$22E9A reaches '   LEFT PLAYER  ' and $22E9E '  RIGHT PLAYER "
+        " '. Indexed by the slot's own loop counter and read ONLY when "
+        "sis_nslots is 2, since a lone player has no other end to be "
+        "told apart from. Eight bytes and not more: sis_rescale_curve "
+        "starts at $1EEF8.",
+    ),
+    (
         "sis_rescale_curve",
         0x1EEF8,
         0x22,
@@ -1004,6 +1017,23 @@ CELLS = [
         "says so. The reach agrees: the builder runs from $16EC6, "
         "which $118D2 calls only while the level word is under 6, and "
         "sis_level is zero based, so the word here is 0 through 5.",
+    ),
+    (
+        "sis_gameover_desc",
+        0x22AAA,
+        108,
+        ROM,
+        "THE GAME-OVER PAGE'S FOUR DESCRIPTOR CHAINS, which $18A88 "
+        "blits once per finished slot, and the span ends exactly where "
+        "sis_roundlabel begins at $22B16. +$00 is a chain of SIX "
+        "records, the body: 'YOU HAVE COMPLETED' and 'THE ULTIMATE "
+        "RACE!' at rows 7 and 8, then four more down to row 19. +$48, "
+        "+$54 and +$60 are single records with zero links, printing "
+        "'FINAL' at column 4 row $16, 'SCORE:' at column $C row $18 "
+        "and 'CONGRATULATIONS!' at column 6 row 2. The body goes "
+        "through the WORD blitter at $142 and the other three through "
+        "the GLYPH blitter at $200, which is the only thing the four "
+        "differ in besides position.",
     ),
     (
         "sis_roundlabel",

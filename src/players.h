@@ -363,7 +363,8 @@ struct sis_player_rec {
      * a FALL, and $13D38, the marble being EATEN. So it counts the
      * times this slot's marble was lost and rebuilt, by either route.
      *
-     * $18A88, the end-of-level bonus screen, is the only reader, and it
+     * $18A88, the GAME-OVER screen and not the per-level one, is the
+     * only reader, and it
      * spends the count:
      *
      *     bonus = bonus_units * 1000 + 20000 - losses * 1000

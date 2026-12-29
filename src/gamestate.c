@@ -9,6 +9,7 @@
 #include "credits.h"
 #include "display_alpha.h"
 #include "display_mob.h"
+#include "gameover.h"
 #include "display_tiles.h"
 #include "gamestate.h"
 #include "membus.h"
@@ -335,7 +336,7 @@ void sis_game_step(void)
         sis_lvlpal_load(0);
         sis_sound_request(0x1B);
         sis_ram_3e8[0] = 0u;
-        sis_rom_18a88();
+        sis_final_tally();
         sis_frame_hold(0xB4);
         sis_attract_count[0] = 0u;
         sis_master = 2;

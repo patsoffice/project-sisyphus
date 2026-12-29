@@ -98,13 +98,21 @@ let vectors = 0;
 
 // WHICH ADDRESS A CALLEE IS AT, AND IT DEPENDS ON THE LEG. On the
 // stock image every callee is Atari's, at the ROM address this script
-// has always used. On the patched image twenty of them are OURS, and
+// has always used. On the patched image twenty-two of them are OURS, and
 // our $1101E calls them as C functions: the patched ROM entry is never
-// executed, so a break there never fires. The remaining three - $11B18,
-// $12186 and $18A88 - are still Atari's, reached through a shim
-// that jumps to the ROM address, so those breaks work unchanged on both
-// legs. So do the four BIOS routines, which this script breaks at the
-// SERVICE ($2678, $4686, $3F78, $4790) rather than at the thunk.
+// executed, so a break there never fires. ONLY $11B18 is still Atari's,
+// reached through a shim that jumps to the ROM address, so that break
+// works unchanged on both legs. So do the four BIOS routines, which this
+// script breaks at the SERVICE ($2678, $4686, $3F78, $4790) rather than
+// at the thunk.
+//
+// KEEPING THIS LIST IS PART OF PORTING A CALLEE, not a follow-up. A
+// routine missing from port_sym below is still broken at its ROM
+// address on the patched leg, where nothing executes it any more, and
+// the run dies as "the watchdog reset the machine before cpu 0 reached
+// $0xxxxx" rather than as anything naming the real cause. $18A88 did
+// exactly that. The comment above also claimed $12186 was Atari's long
+// after it was mapped, so trust the table, not the prose.
 fn port_sym(rom) {
     if rom == 0x10504 { return "sis_round_start"; }
     if rom == 0x10FCE { return "sis_frame_drive"; }
@@ -127,6 +135,7 @@ fn port_sym(rom) {
     if rom == 0x12174 { return "sis_tiles_clear"; }
     if rom == 0x12186 { return "sis_tiles_clear_cols"; }
     if rom == 0x28DB8 { return "sis_frame_hold"; }
+    if rom == 0x18A88 { return "sis_final_tally"; }
     ""
 }
 
@@ -627,7 +636,7 @@ for ported in [false, true] {
     through(m, ported, 0x12174, "1101e state6 playfield clear");
     through1(m, ported, 0x26B2A, 0, "1101e state6 level table");
     through1(m, ported, 0x158AC, 0x1B, "1101e state6 sound");
-    through(m, ported, 0x18A88, "1101e state6 unported leaf");
+    through(m, ported, 0x18A88, "1101e state6 game-over tally");
     through1(m, ported, 0x28DB8, 0xB4, "1101e state6 paces 180 frames");
     finish(m, "1101e state6");
     want(m.read(0, W6), 0, "1101e state 6 clears 400006");
