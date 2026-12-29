@@ -24,6 +24,12 @@ void sis_acid_walk(struct sis_acid_rec *rec);
  * cursor, stamps the matching animation, and sets the tick limit. */
 void sis_acid_move(struct sis_acid_rec *rec);
 
+/* $1730C. Answers 1 when a live acid pool already holds the path the
+ * given spawn entry names, and 0 otherwise. */
+struct sis_spawn_entry;
+
+int32_t sis_acidheld(const struct sis_spawn_entry *ent);
+
 /* $1725A. Ticks one pool's animation: advances the cursor when the
  * counter reaches the limit, and on the terminator reloads it and folds
  * the velocity pair into the position. */

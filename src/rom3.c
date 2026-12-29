@@ -853,6 +853,15 @@ __attribute__((section(".rom3_shim"))) void rom3_17044(void)
     sis_title_stamp();
 }
 
+/* $1730C: one pointer. $17346 is still Atari's, so the entry patch
+ * is the only way in and there is no call site to rewrite. */
+int32_t rom3_1730c(int32_t ent);
+
+__attribute__((section(".rom3_shim"))) int32_t rom3_1730c(int32_t ent)
+{
+    return sis_acidheld(SIS_AS_CONST(struct sis_spawn_entry, ent));
+}
+
 /* $286B0, the string printer. */
 void rom3_286b0(uint32_t table, int32_t col, int32_t row, int32_t mode);
 

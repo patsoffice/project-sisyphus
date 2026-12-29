@@ -11,6 +11,7 @@
 #include "players.h"
 #include "recmap.h"
 #include "romcall.h"
+#include "scriptdata.h" /* struct sis_spawn_entry */
 #include "screenpos.h"
 #include "sndcue.h"
 #include "setup.h"
@@ -278,6 +279,42 @@ void sis_acid_move(struct sis_acid_rec *rec)
             return;
         }
     }
+}
+
+/* $1730C, tagged for tools/audit.py (FUN_0001730c).
+ *
+ * IS ANY LIVE ACID POOL ALREADY ON THIS PATH? $17346 asks before it
+ * spawns, handing over the per-level spawn entry it is working from,
+ * and takes a nonzero answer as "skip this one".
+ *
+ * BOTH CONDITIONS ON THE SAME RECORD. A pool answers only when it is
+ * live at +$18 AND its path_start matches; a live pool on another
+ * path, or a dead record that happens to hold the path, is not a
+ * match. $1731C's `tst.b` and $17326's `cmp.l` are both inside the
+ * loop body, so splitting the two across two records answers 0.
+ *
+ * IT STOPS AT THE FIRST MATCH. $1732E branches out of the walk, so
+ * later records are not read at all.
+ *
+ * THE ENTRY'S PATH IS ITS MIDDLE LONG, `def`, which is the same four
+ * bytes $17346 later copies into the record's own +$2C and +$30.
+ *
+ * THE ANSWER IS A SIGN-EXTENDED BYTE: $1733C through $17340 widen
+ * D2's byte to a long, so a caller reading D0 as a long sees 0 or 1
+ * and never a leftover high half. */
+int32_t sis_acidheld(const struct sis_spawn_entry *ent)
+{
+    const sis_ptr want = (sis_ptr)rd_be32(ent->def);
+    uint8_t i;
+
+    for (i = 0; i != (uint8_t)SIS_ACIDREC_COUNT; i++) {
+        if (sis_acidrec[i].status != 0u
+            && sis_acidrec[i].path_start == want) {
+            return 1;
+        }
+    }
+
+    return 0;
 }
 
 /* $1725A, tagged for tools/audit.py (FUN_0001725a).

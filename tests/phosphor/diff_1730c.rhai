@@ -16,7 +16,17 @@
 // worth pinning separately: H3 splits them across two records
 // and gets 0.
 
+// IT OPENS romset-mod EXPLICITLY, because the machine --machine
+// builds is Atari's own chips. NAME THE EDIT: drop the open and every
+// vector below passes with sis_acidheld deleted.
+//
+// $17346 IS STILL ATARI'S, so nothing of ours calls this and the
+// entry patch is the only way in. h::plant goes through that patch,
+// which is why the vectors below did not need changing.
+
 import "mach" as h;
+
+let m = open_lenient("marblemadness", "build/romset-mod");
 
 const BASE = 0x401482;
 const STRIDE = 0x42;
