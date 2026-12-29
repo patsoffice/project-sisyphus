@@ -36,4 +36,10 @@ void sis_border_draw(void);
  * selector picks. Selector 3 is the global clock. */
 void sis_timer_show(const struct sis_timer *t, int32_t slot);
 
+/* $28FDE: place the blit descriptor's text at a column and row and ask
+ * the word blitter for it, with the descriptor and the attribute both
+ * fixed. Nothing live in Atari's program reaches it; see the
+ * definition. */
+void sis_blit_at(int32_t col, int32_t row);
+
 #endif /* SISYPHUS_TEXT_H */

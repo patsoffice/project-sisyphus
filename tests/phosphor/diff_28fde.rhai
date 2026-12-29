@@ -1,5 +1,5 @@
 // diff_28fde.rhai - ROM-vs-C differential for $28FDE, the fixed
-// text blit, ported as sis_28fde. Throws on mismatch.
+// text blit, ported as sis_blit_at. Throws on mismatch.
 //
 // Usage:
 //   phosphor-script run tests/phosphor/diff_28fde.rhai \
@@ -16,9 +16,21 @@
 // being passed on. J1 drives a negative position so that
 // extension is pinned rather than assumed.
 //
-// Both callees are BIOS and are stepped over: the port stages
-// them rather than performing them, and what this owns is which
-// calls happen with what.
+// WHAT CHANGED WHEN IT WAS PORTED, and it is not just a second
+// leg. This script used to break at $010C's sibling $13C, read
+// the three longs the ROM pushes, and return by hand without
+// running it. OUR PORT NEVER CALLS $13C: bios_desc writes the
+// three descriptor bytes directly, as every other caller in
+// src/text.c does, so that interception cannot happen on our
+// leg and asserting the pushed longs would only ever describe
+// Atari's calling sequence.
+//
+// SO THE DESCRIPTOR IS THE SUBJECT NOW. $13C is allowed to run
+// on the ROM leg - it writes three bytes and nothing else - and
+// both legs are then asked what landed at $400434. That is the
+// observable the two share, and it is what a caller downstream
+// would see. Only the blitter is still stepped over, because
+// performing a blit reaches hardware.
 
 import "mach" as h;
 
@@ -32,19 +44,28 @@ fn want(got, exp, what) {
     }
 }
 
-// Break at `entry`, read three longs of arguments, return by
-// hand without running it.
-fn through(m, entry) {
+fn leg(ported) {
+    let mm = open_lenient("marblemadness", if ported {
+        "build/romset-mod"
+    } else {
+        "build/romset-stock"
+    });
+    if ported { mm.load_elf("build/rom3.elf"); }
+    mm
+}
+
+// Break at `entry`, read two longs of arguments, return by hand
+// without running it.
+fn step_over(m, entry) {
     m.run_until(0, entry, 20000);
     let sp = m.regs(0)["A7"];
     let ret = h::rd32(m, sp);
     let a = h::rd32(m, sp + 4);
     let b = h::rd32(m, sp + 8);
-    let c = h::rd32(m, sp + 12);
 
     m.set_reg(0, "a7", sp + 4);
     m.set_reg(0, "pc", ret);
-    [a, b, c]
+    [a, b]
 }
 
 fn run(m, x, y) {
@@ -57,34 +78,57 @@ fn run(m, x, y) {
     m.set_reg(0, "pc", 0x28FDE);
 }
 
-h::arm_trap(m);
+// Sentinels in all three bytes the descriptor's writer touches, so
+// a port that wrote none of them fails rather than inheriting a
+// previous vector's values.
+fn arm(m) {
+    h::poke8(m, global::DESC, 0xAA);
+    h::poke8(m, global::DESC + 1, 0xBB);
+    h::poke8(m, global::DESC + 6, 0xCC);
+}
 
-// J0: the plain case. $255A takes the descriptor and the two
-// positions, then the blitter takes the descriptor and $3400.
-run(m, 5, 7);
-let s = through(m, 0x13C);
-let b = through(m, 0x142);
-m.run_until(0, 0x400160, 20000);
-h::check_clean(m, "j0");
-want(s[0], DESC, "j0 the stage takes the fixed descriptor");
-want(s[1], 5, "j0 and the x position");
-want(s[2], 7, "j0 and the y position");
-want(b[0], DESC, "j0 the blit takes the same descriptor");
-want(b[1], 0x3400, "j0 with the fixed attribute");
-vectors += 1;
-print("j0 ok");
+fn place(m, x, y, tag) {
+    arm(m);
+    run(m, x, y);
+    let b = step_over(m, 0x142);
+    m.run_until(0, 0x400160, 20000);
+    h::check_clean(m, tag);
+    want(b[0], global::DESC, tag + " the blit takes the fixed descriptor");
+    want(b[1], 0x3400, tag + " with the fixed attribute");
+    [h::rd8(m, global::DESC), h::rd8(m, global::DESC + 1),
+     h::rd8(m, global::DESC + 6)]
+}
 
-// J1: the arguments are the LOW WORDS of their longs and are
-// sign extended, so a high half of $FFFF is ignored and a
-// position of $FFFB arrives as -5 rather than $FFFB.
-run(m, 0xFFFFFFFB, 0xFFFF0007);
-let s2 = through(m, 0x13C);
-through(m, 0x142);
-m.run_until(0, 0x400160, 20000);
-h::check_clean(m, "j1");
-want(s2[1] & 0xFFFFFFFF, 0xFFFFFFFB, "j1 x sign-extends from the low word");
-want(s2[2], 7, "j1 and the high half of y is ignored");
-vectors += 1;
-print("j1 ok");
+fn run_leg(m, tag) {
+    h::arm_trap(m);
 
-print("diff_28fde: " + vectors + " vectors ok");
+    // J0: the plain case. Both positions land and the link byte is
+    // cleared, which is the third thing $2566 writes.
+    let d = place(m, 5, 7, tag + " j0");
+    want(d[0], 5, tag + " j0 the column lands");
+    want(d[1], 7, tag + " j0 the row lands");
+    want(d[2], 0, tag + " j0 the link byte is cleared");
+    print(tag + " j0 ok");
+
+    // J1: the arguments are the LOW WORDS of their longs, so a high
+    // half of $FFFF is ignored, and the descriptor keeps only the
+    // low BYTE of each - a position of $FFFB arrives as $FB.
+    let d1 = place(m, 0xFFFFFFFB, 0xFFFF0007, tag + " j1");
+    want(d1[0], 0xFB, tag + " j1 the column narrows to its low byte");
+    want(d1[1], 7, tag + " j1 and the high half of the row is ignored");
+    print(tag + " j1 ok");
+
+    // J2: a column whose low word is $0100 reaches the descriptor as
+    // zero, which is the narrowing J1 only half shows.
+    let d2 = place(m, 0x0100, 0x0200, tag + " j2");
+    want(d2[0], 0, tag + " j2 $0100 narrows to zero");
+    want(d2[1], 0, tag + " j2 $0200 narrows to zero");
+    print(tag + " j2 ok");
+
+    3
+}
+
+vectors += run_leg(leg(false), "rom");
+vectors += run_leg(leg(true), "ours");
+
+print("diff_28fde: " + vectors + " vectors ok over both images");

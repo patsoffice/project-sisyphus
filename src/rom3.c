@@ -819,6 +819,17 @@ __attribute__((section(".rom3_shim"))) void rom3_1286e(int32_t rec)
     sis_turn_vel(SIS_AS(struct sis_player_rec, rec));
 }
 
+/* $28FDE: two longs, read as their low words. Its only call site is
+ * inside $28E00, which nothing reaches, so this entry is here for
+ * diff_28fde to plant and for the instruments. */
+void rom3_28fde(int32_t col, int32_t row);
+
+__attribute__((section(".rom3_shim"))) void rom3_28fde(int32_t col,
+                                                       int32_t row)
+{
+    sis_blit_at(col, row);
+}
+
 /* $12186: no arguments. The level teardown in src/gamestate.c is ours
  * and calls sis_tiles_clear_cols directly, so this entry is for the
  * instruments. */

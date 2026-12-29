@@ -274,3 +274,44 @@ void sis_timer_show(const struct sis_timer *t, int32_t slot)
 
     bios_stage_blit(&timer_blit, BIOS_BLIT_GLYPH, SIS_BLITDESC_ADDR, attr);
 }
+
+#ifndef __m68k__ /* host witness only: see bios.h */
+static struct bios_blit fixed_blit;
+#endif
+
+/* $28FDE, tagged for tools/audit.py (FUN_00028fde).
+ *
+ * PLACE THE DESCRIPTOR'S TEXT AND ASK FOR IT, with both the descriptor
+ * and the attribute FIXED: sis_timer_show above picks an attribute by
+ * selector and sis_num_place takes one from its caller, while this one
+ * always stages SIS_BLITDESC_ADDR and always asks with $3400. That is
+ * the whole difference between the three, and it is why this is a
+ * separate routine rather than a call to either.
+ *
+ * ITS ARGUMENTS ARE THE LOW WORDS OF LONGS, sign extended on the way
+ * out: $28FDE and $28FE2 are both `move.w` of a low half followed by
+ * `ext.l`. The descriptor then narrows them again to the two bytes
+ * $2566 stores, so a column of $0100 reaches it as 0 and a position of
+ * $FFFB reaches it as $FB. diff_28fde's J1 drives a negative to pin
+ * the extension rather than assume it.
+ *
+ * NOTHING LIVE REACHES IT. Its only call site is $28E2E, inside
+ * $28E00, and that routine's address appears nowhere in the 128KB
+ * program - no jsr, no jmp, no bsr, no table entry, and zero Ghidra
+ * xrefs. So the whole pair is dead on Atari's cartridge and there is
+ * no routines.rhai row for either; diff_28fde plants the entry, which
+ * is the only way the code runs.
+ *
+ * $13C IS NOT CALLED BY THE PORT. bios_desc writes the three
+ * descriptor bytes directly, as every other caller in this file does,
+ * so a differential cannot intercept that BIOS entry on our leg and
+ * has to read the descriptor instead. */
+void sis_blit_at(int32_t col, int32_t row)
+{
+    bios_desc(SIS_BLITDESC_ADDR, (uint8_t)(int16_t)col,
+              (uint8_t)(int16_t)row);
+
+    /* $28FFC: the attribute is a literal here, not a selector. */
+    bios_stage_blit(&fixed_blit, BIOS_BLIT_WORDS, SIS_BLITDESC_ADDR,
+                    0x3400u);
+}
