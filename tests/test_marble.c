@@ -140,7 +140,11 @@ static void disp_note(int tag, int32_t rec)
     n_disp++;
 }
 
-void sis_rom_160d4(int32_t rec) { disp_note(D_RETARGET, rec); }
+/* cppcheck-suppress constParameterPointer */
+void sis_retarget(struct sis_marble_rec *rec)
+{
+    disp_note(D_RETARGET, (int32_t)SIS_OFF(rec));
+}
 /* cppcheck-suppress constParameterPointer */
 void sis_mark_footing(struct sis_player_rec *rec)
 {

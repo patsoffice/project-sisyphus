@@ -90,10 +90,19 @@ invocations do not vanish; they move inside the caller's shim, whose
 `check-effects` row compares every write below the stack floor - the
 callee's stores included. A callee's row is redundant once its caller
 has one, so the thing to guard is that the CALLER gets a row, not that
-the callee keeps its old one. This paragraph used to cite `$160D4`
-taking `$15D10`'s entries and a `rom3_160d4` row reading `def_cur`:
-`$160D4` is a ROM call today, there is no such shim, and the field is
-`path`. The rule held; all three of its particulars had rotted.
+the callee keeps its old one.
+
+**This paragraph has now named `$160D4` and `$15D10` through three
+different arrangements**, and the churn is the more useful lesson. It
+first cited a `rom3_160d4` row reading `def_cur`; then `$160D4` was a
+ROM call with no such shim and the field was `path`; now `$160D4` is
+ported again and the shim is back, dead on arrival because all five of
+its call sites are C. The rule survived all three. Every particular
+attached to it did not, including the correction written the same day
+as the port that undid it. **Do not name a routine in this file to
+illustrate a rule** - state the rule and let `make check-sub` and
+`make check-effects` name the routines, because they are regenerated
+and this sentence is not.
 
 Most rows retired to drift have a `check-effects` row; `$1A80A` cannot
 have one and does not need one, for the reason below. The current

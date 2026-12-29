@@ -672,7 +672,7 @@ void sis_chase_mode(struct sis_marble_rec *rec, int32_t force)
 
     if (was != rec->mode) {
         if (was == 0x21u)
-            sis_rom_160d4((int32_t)SIS_OFF(rec));
+            sis_retarget(rec);
         else
             forced = 1;
     }
@@ -809,4 +809,29 @@ void sis_nearest(struct sis_marble_rec *rec)
     }
 
     rec->path = at;
+}
+
+/* $160D4, tagged for tools/audit.py (FUN_000160d4).
+ *
+ * RE-TARGET A STUNNED MARBLE: three statements, which is the whole
+ * routine. The mode becomes $23, the search above picks a fresh node,
+ * and the steering speed is stamped at 7.0 in 16.16.
+ *
+ * THE ORDER IS THE ROM'S AND NOTHING CAN SEE IT. The three writes land
+ * in three different fields, and sis_nearest reads none of them, so no
+ * final state distinguishes this order from any other. It is written
+ * this way because $160DA, $160E2 and $160E8 are in this order, not
+ * because a check could tell.
+ *
+ * EVERY CALLER IS OURS, so the patched entry is never executed: $1BC88
+ * reaches it twice from bump.c, $158F6 twice from marble.c, and
+ * sis_chase_mode once from this file. Both of its instruments plant the
+ * call rather than wait for it, which is why a dead shim costs nothing
+ * here and is still worth emitting - the entry patch is what makes a
+ * planted Atari $160D4 reach OUR sis_nearest. */
+void sis_retarget(struct sis_marble_rec *rec)
+{
+    rec->mode = 0x23u;
+    sis_nearest(rec);
+    rec->speed.all = 0x70000u;
 }

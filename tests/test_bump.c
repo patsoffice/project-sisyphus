@@ -25,6 +25,7 @@
 
 #include "marble.h"
 #include "setup.h"
+#include "speed.h"   /* for the stub's prototype: $160D4 is ours */
 
 #include "membus.h"
 #include "mobrec.h"
@@ -52,7 +53,7 @@ int32_t sis_sound_request(int32_t id)
     return 0;
 }
 
-void sis_rom_160d4(int32_t rec)
+void sis_retarget(struct sis_marble_rec *rec)
 {
     (void)rec;
     stuns++;

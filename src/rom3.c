@@ -746,6 +746,17 @@ __attribute__((section(".rom3_shim"))) void rom3_15d10(int32_t rec)
     sis_nearest(SIS_AS(struct sis_marble_rec, rec));
 }
 
+/* $160D4: one record long at $4(SP). Dead by construction - all five
+ * call sites are C now - and emitted anyway so the entry carries its
+ * JMP, which is what lets diff_160d4 and the planted cost row reach our
+ * sis_nearest from Atari's own body. */
+void rom3_160d4(int32_t rec);
+
+__attribute__((section(".rom3_shim"))) void rom3_160d4(int32_t rec)
+{
+    sis_retarget(SIS_AS(struct sis_marble_rec, rec));
+}
+
 /* $286B0, the string printer. */
 void rom3_286b0(uint32_t table, int32_t col, int32_t row, int32_t mode);
 

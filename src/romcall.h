@@ -436,33 +436,6 @@ static inline void sis_rom_14e(void)
     SIS_ROM_FN(0x14Eu, void (*)(void))();
 }
 
-/* $160D4, the stun entry, reached from $1BC88 when a collision stuns a
- * non-player. Two stores and a call: the mode, $15D10, and $70000 into
- * +$68.
- *
- * THE REASON IT STOOD ON THE FRONTIER IS SETTLED, and $15D10 is ported.
- * project-sisyphus-wa3p recorded that $15D10 writes D6 to the record's
- * path cursor whether or not the loop ever set it, so an empty or
- * distant path stores the CALLER's register, which C cannot read. The
- * board answered both halves: planted with an immediate terminator and
- * again with a list whose nodes all lose to the $400 seed, Atari's
- * routine parks whatever D6 held - four sentinels, four matches, with a
- * control in range parking the node instead - and across 3000 frames of
- * attract and the 15457-frame playthrough not one of the 146 calls ever
- * took that arm. sis_nearest writes 0 there and diff_15d10 pins D6 to 0
- * so the arm is compared rather than excused.
- *
- * SO THIS ENTRY IS NOT BLOCKED ON ITS CALLEE ANY MORE. What is left to
- * port here is $160D4's own two stores and the call, and its jsr operand
- * is already rewritten to our shim.
- *
- * ONE RECORD PUSHED BARE, which may be a slot or a marble record: every
- * field it touches is at an offset both types agree on. */
-static inline void sis_rom_160d4(int32_t rec)
-{
-    SIS_ROM_FN(0x160D4u, void (*)(int32_t))(rec);
-}
-
 /* $180BE: fills sis_effortpair for a single-slot game. No arguments and
  * no answer: the pair in work RAM is the whole of its effect. */
 static inline void sis_rom_180be(void)
@@ -562,7 +535,6 @@ void sis_rom_2648c(int32_t rec);
 void sis_rom_160f6(int32_t rec, int32_t ground);
 void sis_rom_2ff28(int32_t bank);
 void sis_rom_1a41e(void);
-void sis_rom_160d4(int32_t rec);
 void sis_rom_180be(void);
 void sis_rom_17346(int32_t from, int32_t to);
 struct sis_marble_rec;

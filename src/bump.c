@@ -16,6 +16,7 @@
 #include "marble.h"
 #include "setup.h"
 #include "sndcue.h"
+#include "speed.h"   /* sis_retarget, $160D4, what a stun hands off to */
 
 /* THE CAST THIS FILE MAKES, AND WHAT MAKES IT SAFE. $24AC6 names four
  * records of TWO different types: sis_slots[0] and [1] are player
@@ -313,7 +314,7 @@ int32_t sis_marble_bump(struct sis_player_rec *rec)
             }
             m->mode = SIS_BUMP_MODE;
             m->drag = (uint8_t)(m->drag + SIS_BUMP_DRAG);
-            sis_rom_160d4((int32_t)SIS_OFF(m));
+            sis_retarget(m);
         }
         if (!theirs) {
             struct sis_marble_rec *m = (struct sis_marble_rec *)(void *)other;
@@ -323,7 +324,7 @@ int32_t sis_marble_bump(struct sis_player_rec *rec)
             }
             m->mode = SIS_BUMP_MODE;
             m->drag = (uint8_t)(m->drag + SIS_BUMP_DRAG);
-            sis_rom_160d4((int32_t)SIS_OFF(m));
+            sis_retarget(m);
         }
         sis_sound_request(mixed || !mine ? SIS_BUMP_CUE_MIXED
                                          : SIS_BUMP_CUE_PLAYERS);

@@ -67,4 +67,9 @@ void sis_path_step(struct sis_marble_rec *rec, int16_t idx);
  * when a mode of $23 found no match, and from Atari's $160D4. */
 void sis_nearest(struct sis_marble_rec *rec);
 
+/* $160D4. Sets the record's mode to $23, re-picks its path node through
+ * sis_nearest, and stamps the steering speed at $70000. Reached from
+ * $1BC88, $158F6 and sis_chase_mode, five call sites in all. */
+void sis_retarget(struct sis_marble_rec *rec);
+
 #endif /* SISYPHUS_SPEED_H */

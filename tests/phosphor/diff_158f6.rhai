@@ -97,12 +97,17 @@ import "mach" as h;
 let m = open_lenient("marblemadness", "build/romset-mod");
 m.load_elf("build/rom3.elf");
 
-// THE SIX CALLEES THAT ARE PORTS. $25FC2, $1B9CC, $1281C, $182BA,
-// $121B8 and $253BC are all substituted, so sis_marble_dispatch calls them
-// directly and their ROM entries are never reached: the order leg at
-// the foot of this file would see the status-2 chain as NO calls at all
-// without these, and the mover would go missing from the tail of three.
-// The one that remains is ROM still and is stopped at by address.
+// THE SEVEN CALLEES THAT ARE PORTS. $25FC2, $1B9CC, $1281C, $182BA,
+// $121B8, $253BC and $160D4 are all substituted, so sis_marble_dispatch
+// calls them directly and their ROM entries are never reached: the order
+// leg at the foot of this file would see the status-2 chain as NO calls
+// at all without these, and the mover would go missing from the tail of
+// three.
+//
+// $160D4 WAS THE LAST ONE STOPPED AT BY ADDRESS, and porting it made o3
+// and o4 read the countdown trio as a pair: the retarget simply vanished
+// from the front of the list. Every entry in this table is a resolved
+// symbol now, so there is no address left here to rot that way.
 //
 // $121B8 JOINED THEM AND THE TAIL OF THREE READ AS FOUR: with the
 // breakpoint left on its ROM entry the order leg no longer stopped at
@@ -115,18 +120,19 @@ let SYM_GATE = m.address(0, "sis_gate");
 let SYM_MOVER = m.address(0, "sis_roll_steer");
 let SYM_SHELL = m.address(0, "sis_roll_frame");
 let SYM_HEAD = m.address(0, "sis_mark_footing");
+let SYM_RETARGET = m.address(0, "sis_retarget");
 if SYM_RSTEP == () || SYM_TRACK == () || SYM_GATE == ()
-   || SYM_MOVER == () || SYM_SHELL == () || SYM_HEAD == () {
+   || SYM_MOVER == () || SYM_SHELL == () || SYM_HEAD == ()
+   || SYM_RETARGET == () {
     throw "158f6: sis_anim_step, sis_screen_track, sis_gate, " +
-        "sis_roll_steer or sis_roll_frame did not resolve, so a chain " +
-        "would read as no calls at all";
+        "sis_roll_steer, sis_roll_frame or sis_retarget did not " +
+        "resolve, so a chain would read as no calls at all";
 }
 
-// The five ROM entries and the three symbols, as one table the order
-// leg walks. A Rhai `fn` sees neither this nor a const, so calls_of
-// takes it as a parameter.
+// The seven symbols, as one table the order leg walks. A Rhai `fn` sees
+// neither this nor a const, so calls_of takes it as a parameter.
 let CALLEES = [
-    #{ "at": 0x160D4, "tag": "retarget" },
+    #{ "at": SYM_RETARGET, "tag": "retarget" },
     #{ "at": SYM_HEAD, "tag": "head" },
     #{ "at": SYM_MOVER, "tag": "mover" },
     #{ "at": SYM_SHELL, "tag": "shell" },

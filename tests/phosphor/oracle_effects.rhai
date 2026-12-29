@@ -1486,13 +1486,22 @@ let rows = [
     #{
         // The marble re-target, and the first row to take the longer
         // recording. ATTRACT NEVER ENTERS IT: the census reports none
-        // in the demo and six calls from frame 1595 of the 15457-frame
-        // playthrough, which is also why the probe count is 6 rather
-        // than the usual 40 - the window simply has no more.
+        // in the demo and six across the 15457-frame playthrough.
+        //
+        // SIX CALLS IS NOT A SIX-PROBE WINDOW, and this row asked for
+        // six from frame 1590 and collected ONE. The scan gives up
+        // after `run_until(..., 300)` misses, and the six entries are
+        // at frames 1595, 2027, 6222, 6280, 6518 and 12764 - measured
+        // on Atari's chips with the movie, which is what this harness
+        // runs. The first gap is 432 frames, so the scan took call one
+        // and stopped. Only 6222, 6280 and 6518 sit inside the budget,
+        // at 58 and 238 apart, so `from` is 6215 and three is the
+        // ceiling a single row can reach. A count of calls in a
+        // recording is not a count of probes a window will yield.
         //
         // Three writes a call, all inside the marble record: the mode
-        // byte at +$1A, the $70000 long at +$68, and def_cur at +$6E
-        // from sis_nearest, which this reaches through the SAME
+        // byte at +$1A, the $70000 long at +$68, and path at +$6E from
+        // sis_nearest, which this reaches through the SAME
         // substitution - $15D10's call site is patched too, so the row
         // witnesses both ports at once.
         "name": "160D4",
@@ -1500,9 +1509,9 @@ let rows = [
         "port": "sis_retarget",
         "nargs": 1,
         "movie": "full_playthrough",
-        "from": 1590,
-        "probes": 6,
-        "density": "attract none, 6 calls from frame 1595",
+        "from": 6215,
+        "probes": 3,
+        "density": "attract none; 1595, 2027, 6222, 6280, 6518, 12764",
     },
     #{
         "name": "1D1EC",

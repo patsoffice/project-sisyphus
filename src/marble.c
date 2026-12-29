@@ -19,7 +19,8 @@
 #include "score.h"  /* sis_award, the sequence the players arm runs */
 #include "sight.h"  /* sis_gate, $158F6's third tail call */
 #include "anim.h"   /* sis_anim_step, its status-2 head */
-#include "speed.h"  /* sis_roll_steer, $15984 in its tail */
+#include "speed.h"  /* sis_roll_steer, $15984 in its tail, and
+                      sis_retarget, $160D4, which it calls twice */
 #include "roll.h"  /* sis_roll_frame, the shell the dispatch tail-calls */
 
 /* A spawn entry, eight bytes, as sis_marbspawn's per-level lists hold
@@ -317,14 +318,14 @@ void sis_marble_dispatch(struct sis_marble_rec *rec)
     if (rec->unk_6c > 0) {
         rec->unk_6c = (int16_t)(rec->unk_6c - 1);
         if (rec->unk_6c == 0 && (rec->mode == 0x21u || rec->mode == 0x22u))
-            sis_rom_160d4((int32_t)SIS_OFF(rec));
+            sis_retarget(rec);
     }
 
     if (rec->mode == 0x24u) {
         if (rec->drag != 0u)
             rec->drag--;
         if (rec->drag == 0u)
-            sis_rom_160d4((int32_t)SIS_OFF(rec));
+            sis_retarget(rec);
     } else if (rec->status == 2u) {
         sis_anim_step((struct sis_player_rec *)(void *)rec);
         sis_screen_track((struct sis_player_rec *)(void *)rec,

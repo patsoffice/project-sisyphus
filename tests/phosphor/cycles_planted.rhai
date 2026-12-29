@@ -1467,13 +1467,12 @@ let rows = [
          * over the path_start list at +$72, so a zero record would cost
          * the walk nothing and compare two empty paths.
          *
-         * THIS ROW IS SKIPPED AND SAYS NOTHING, which is worth knowing
-         * before trusting it: rom3_160d4 does not exist, because $160D4
-         * is a ROM call and only its callee $15D10 was ported. The
-         * harness passes over a row whose shim is absent without a
-         * word, so the row has never measured anything. It is left here
-         * because the numbers above it are the ones to use when $160D4
-         * itself lands. */
+         * THIS ROW MEASURED NOTHING UNTIL $160D4 WAS PORTED. rom3_160d4
+         * did not exist, and the harness passes over a row whose shim
+         * is absent without printing a word, so for as long as only the
+         * callee $15D10 was substituted the row sat here looking like
+         * coverage. Check that a planted row's shim is in the image
+         * before counting it. */
         "name": "160D4", "at": 0x160D4, "shim": "rom3_160d4",
         "from": 9040, "args": [0x4009A4],
     },
