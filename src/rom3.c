@@ -1003,6 +1003,16 @@ void rom3_29cce(struct sis_player_rec *rec)
     sis_proxwalk(rec);
 }
 
+/* $28D02, the seam stash: a long in whose low byte is the direction,
+ * no answer. Both call sites are inside sis_service_poll, so only a
+ * fixture reaches this. */
+void rom3_28d02(int32_t save);
+
+__attribute__((section(".rom3_shim"))) void rom3_28d02(int32_t save)
+{
+    sis_seam_stash(save);
+}
+
 /* $176D2, the pull toward a pool's center: one record pointer, no
  * answer. Its only call site is inside $25850's chain, which is ported,
  * so only a fixture reaches this. */

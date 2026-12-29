@@ -23,6 +23,7 @@
 #include <stdint.h>
 #include <stdio.h>
 
+#include "display_tiles.h"
 #include "input.h"
 #include "players.h"
 #include "recmap.h"
@@ -44,7 +45,7 @@ static uint8_t fold(uint8_t prev, uint8_t state, uint8_t in)
 static unsigned n_28d02;
 static int32_t arg_28d02[4];
 
-void sis_rom_28d02(int32_t n)
+void sis_seam_stash(int32_t n)
 {
     if (n_28d02 < 4u) {
         arg_28d02[n_28d02] = n;

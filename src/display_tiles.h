@@ -27,6 +27,12 @@ void sis_tiles_clear_cols(void);
  * the playfield at $A00116, for the HIGH ROLLERS screen. */
 void sis_title_stamp(void);
 
+/* $28D02. Stash four words of each of sixteen seam rows aside and stamp
+ * the row index in their place, or put the stash back: non-zero saves,
+ * zero restores. Held open by sis_service_poll for as long as the
+ * service switch is. */
+void sis_seam_stash(int32_t save);
+
 /* $1A9CC. Two longs, a playfield row address and a cell-buffer address,
  * and no answer: pack 44 values into 54 bytes as 10-bit fields, six
  * rounds with the last cut short. display_tiles.c has the seams. */

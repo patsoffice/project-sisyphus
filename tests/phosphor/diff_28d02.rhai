@@ -1,9 +1,8 @@
 // diff_28d02.rhai - ROM-vs-C differential for $28D02, the scroll
-// seam save/restore reached from $28972.
+// seam save/restore reached from $28972, ported as sis_seam_stash.
 //
 // Usage:
-//   phosphor-script run tests/phosphor/diff_28d02.rhai \
-//     --machine marblemadness <roms>
+//   make check-phosphor-diff_28d02 MAME_ROMS=<roms>
 //
 // Takes one long argument whose LOW BYTE selects the direction:
 // non-zero saves the seam and marks it, zero restores what was
@@ -69,6 +68,13 @@ fn cursor(scroll) {
     let a0 = 0xA00440 + (scroll & 0xFFF8) * 16;
     a0
 }
+
+// OUR CHIPS AND NOT ATARI'S. Without this the script runs the
+// implicit --machine set, the genuine ROM with no entry patches, so
+// every plant below would land on Atari's own $28D02 and this file
+// would compare Atari with Atari. It read that way for as long as the
+// entry was unported.
+let m = open_lenient("marblemadness", "build/romset-mod");
 
 // ---------------- save ----------------
 

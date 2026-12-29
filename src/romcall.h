@@ -311,17 +311,13 @@ static inline void sis_rom_13ee6(void)
  * by address. */
 
 
-/* $28D02, and what porting $28972 moved onto the frontier. It takes
- * one long whose LOW BYTE is the argument, read at (15,SP), reads
- * sis_yscroll, masks it to $FFF8 and derives a playfield address from
- * it. $28972 calls it with 1 before the service freeze and 0 after,
- * so the pair reads as putting something on screen and taking it off
- * again, but nothing here has been shown that, and the name stays
- * the address until it has. */
-static inline void sis_rom_28d02(int32_t n)
-{
-    SIS_ROM_FN(0x28D02u, void (*)(int32_t))(n);
-}
+/* $28D02 HAS ITS NAME NOW and is sis_seam_stash in display_tiles.c.
+ * The note here used to say the pair "reads as putting something on
+ * screen and taking it off again, but nothing here has been shown
+ * that". The save branch shows it: $28D4C and the three after it store
+ * the row index and that index plus $10, $20 and $30 over the words
+ * they just read aside, and a playfield cell word is a tile code, so
+ * the stamp draws. */
 
 /* $2822E, which $251DE calls when a slot's clock has passed 400. No
  * arguments. */
@@ -437,7 +433,6 @@ void sis_rom_1b4(int32_t rank, uint32_t rec);
 int32_t sis_rom_1a8(int32_t n);
 void sis_rom_1c0(int32_t n, int32_t value);
 void sis_rom_13ee6(void);
-void sis_rom_28d02(int32_t n);
 void sis_rom_2822e(void);
 int32_t sis_rom_13d38(struct sis_player_rec *rec);
 void sis_rom_2ff40(int16_t sel);

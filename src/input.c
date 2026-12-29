@@ -10,7 +10,8 @@
 #include "sysctl.h"  /* sis_halt, sis_irq_mask, sis_watchdog_pet */
 #include "romcall.h" /* sis_rom_28d02 */
 #include "players.h" /* sis_slots and its timer */
-#include "biosabi.h" /* BIOS_THUNK_472A, the $1CC start */
+#include "biosabi.h"
+#include "display_tiles.h" /* BIOS_THUNK_472A, the $1CC start */
 
 #ifndef __m68k__
 uint8_t sis_switch_in;
@@ -123,7 +124,7 @@ void sis_service_poll(void)
     }
 
     if ((sis_inputdbnc.state & 1u) == 0u) {
-        sis_rom_28d02(1);
+        sis_seam_stash(1);
     }
 
     sis_irq_mask();
@@ -149,7 +150,7 @@ void sis_service_poll(void)
     }
 
     if ((sis_inputdbnc.state & 1u) == 0u) {
-        sis_rom_28d02(0);
+        sis_seam_stash(0);
     }
 
     sis_ram_3b2[0] = 0x40u;

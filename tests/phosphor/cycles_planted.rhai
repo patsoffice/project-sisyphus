@@ -211,6 +211,19 @@ let rows = [
         "from": 370, "args": [0x4009A4, 0],
     },
     #{
+        // $28D02, the seam stash, costed in its SAVE direction - the
+        // branch with the four stamps rather than the four copies, and
+        // the one the service switch enters first.
+        //
+        // NOTHING IS ARMED. It reads sis_yscroll and the playfield, and
+        // both are whatever the snapshot holds; the two legs restore
+        // the same one, so they read it alike. The scroll's low three
+        // bits are dropped either way, so a frame boundary cannot put
+        // the legs on different cursors.
+        "name": "28D02", "at": 0x28D02, "shim": "rom3_28d02",
+        "from": 370, "args": [1],
+    },
+    #{
         // $176D2, the pull toward a pool's center, on a staged record.
         //
         // ARMED TO READ A REAL RECORD, because sis_acidrec is all zeros

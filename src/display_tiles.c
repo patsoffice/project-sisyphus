@@ -169,6 +169,101 @@ void sis_title_stamp(void)
     } while (rows != 6u);
 }
 
+/* $28D02, tagged for tools/audit.py (FUN_00028d02).
+ *
+ * THE SEAM STASHED AND STAMPED WHILE THE GAME IS HELD. Its only caller
+ * is sis_service_poll, which calls it with 1, masks interrupts, spins
+ * on the service switch while petting the watchdog, adds sixty seconds
+ * to each active slot, and calls it again with 0. So the marker this
+ * stamps is what is on the playfield for exactly as long as the switch
+ * is held.
+ *
+ * SAVING ALSO WRITES, which is the half a port forgets. $28D4A reads a
+ * word aside and $28D4C immediately replaces it with the row index,
+ * then +$10, +$20 and +$30 for the other three. A save that only copied
+ * would leave the seam unmarked and the board would disagree on the
+ * first row. The order within each word matters too: the stash READ
+ * comes before the stamp WRITE at the same address.
+ *
+ * THE ARGUMENT IS ITS LOW BYTE ONLY. $28D06 reads sp@(15), which is the
+ * pushed long's last byte once the movem has put eight on the stack, so
+ * a direction of $100 restores rather than saves. Neither call site can
+ * produce one, and the byte is what the ROM tests.
+ *
+ * THE SIGN EXTENSION IS MASKED AWAY. $28D10's `ext.l` widens the scroll
+ * word signed and $28D12 then ands with $0000FFF8, so a negative scroll
+ * comes back as a small positive offset rather than reaching below the
+ * base. Written out because reading the two instructions in isolation
+ * says the opposite.
+ *
+ * THE STRIDE IS THE PLAYFIELD'S OWN $80. Four words take eight bytes
+ * and $28D76 adds the remaining $78 to each cursor, so a row step is
+ * 128 whichever branch ran. Both cursors wrap INDEPENDENTLY and after
+ * each row, unsigned against the cell's last byte, by subtracting its
+ * whole length - and the second cursor starts already wrapped when the
+ * scroll is high enough, which is why the wrap before the loop is only
+ * on that one. */
+void sis_seam_stash(int32_t save)
+{
+    const uint8_t dir = (uint8_t)save;
+    /* $28D0A-$28D22. The x16 is an `asl.l #3` and an add of the value
+     * to itself, which reads as x8 until the second instruction. */
+    uint32_t a = SIS_PLAYFIELD_ADDR + 0x440u
+                 + (((uint32_t)(int32_t)(int16_t)sis_yscroll & 0xFFF8u)
+                    * 16u);
+    /* $28D24-$28D2C. The gap is the ROM's own literal. */
+    uint32_t b = a + 0x1000u;
+    int16_t row;
+
+    if (b > SIS_PLAYFIELD_ADDR + SIS_PLAYFIELD_LEN - 1u) {
+        b -= SIS_PLAYFIELD_LEN;
+    }
+
+    row = 0;
+    do {
+        if (dir != 0u) {
+            /* $28D4A-$28D6A. */
+            at_put16(b, at_u16(a));
+            b += 2u;
+            at_put16(a, (uint16_t)row);
+            a += 2u;
+            at_put16(b, at_u16(a));
+            b += 2u;
+            at_put16(a, (uint16_t)(row + 0x10));
+            a += 2u;
+            at_put16(b, at_u16(a));
+            b += 2u;
+            at_put16(a, (uint16_t)(row + 0x20));
+            a += 2u;
+            at_put16(b, at_u16(a));
+            b += 2u;
+            at_put16(a, (uint16_t)(row + 0x30));
+            a += 2u;
+        } else {
+            /* $28D6E-$28D74. */
+            int16_t k = 0;
+
+            do {
+                at_put16(a, at_u16(b));
+                a += 2u;
+                b += 2u;
+                k++;
+            } while (k != 4);
+        }
+
+        /* $28D76-$28DA8. */
+        b += 0x78u;
+        if (b > SIS_PLAYFIELD_ADDR + SIS_PLAYFIELD_LEN - 1u) {
+            b -= SIS_PLAYFIELD_LEN;
+        }
+        a += 0x78u;
+        if (a > SIS_PLAYFIELD_ADDR + SIS_PLAYFIELD_LEN - 1u) {
+            a -= SIS_PLAYFIELD_LEN;
+        }
+        row++;
+    } while (row != 0x10);
+}
+
 /* $1A9CC, tagged for tools/audit.py (FUN_0001a9cc).
  *
  * PACK ONE PAINTER ROW. Eight values at `src` on an EIGHT-BYTE stride,

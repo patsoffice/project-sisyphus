@@ -182,6 +182,25 @@ fn routines(AT, LEN) {
         "answer": false
     },
     #{
+        "name": "28D02",
+        "control": 0x28D02,
+        // NOT ENTERED UNLESS THE SERVICE SWITCH IS HELD. Both call
+        // sites are inside sis_service_poll, which is ported, so our C
+        // reaches the port directly and the shim is dead; and the arm
+        // that calls it at all only runs while the switch is down,
+        // which nothing in attract does.
+        //
+        // diff_28d02 IS THE COVERAGE, 23 vectors over both directions,
+        // the eight-row scroll granularity, the independent wraps and
+        // the fifth word of a row it must not touch.
+        "port": "sis_seam_stash",
+        "unreachable": true,
+        "nargs": 1,
+        "inputs": [],
+        "outputs": [],
+        "after": []
+    },
+    #{
         "name": "176D2",
         "control": 0x176D2,
         // DEAD IN ATTRACT, and for a reason the map records rather than
