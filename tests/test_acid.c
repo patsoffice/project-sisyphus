@@ -13,6 +13,7 @@
 #include "mobrec.h"
 #include "players.h"
 #include "recmap.h"
+#include "screenpos.h"
 #include "romcall.h"
 #include "sndcue.h"
 #include "setup.h"
@@ -74,6 +75,12 @@ int32_t sis_sound_request(int32_t sound)
  * test what it had - which records arrived, in what order, and how
  * many. The mover runs only on a wrap and is counted apart.
  *
+ * THE PACKER IS OURS NOW and this stub stands in for it rather than for
+ * a ROM thunk, the way tests/test_marble.c stands in for sis_retarget.
+ * Linking the real sis_project would pull src/screenpos.c and its own
+ * callees in to witness a walk, and diff_1778e covers the arithmetic
+ * against the board instead.
+ *
  * WHAT THIS COSTS THE TEST, stated rather than papered over: the stub
  * used to fire for a dead record too, so the walk's own indifference to
  * status was visible from out here. It is not any more - the step's
@@ -83,7 +90,7 @@ static int n_step;
 static int n_move;
 static struct sis_acid_rec *stepped[16];
 
-void sis_rom_1778e(struct sis_acid_rec *rec)
+void sis_project(struct sis_acid_rec *rec)
 {
     if (n_step < (int)(sizeof stepped / sizeof stepped[0])) {
         stepped[n_step] = rec;

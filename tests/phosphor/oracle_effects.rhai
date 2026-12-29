@@ -1461,7 +1461,7 @@ let rows = [
         // would not.
         "name": "1778E",
         "at": 0x1778E,
-        "port": "sis_1778e",
+        "port": "sis_project",
         "nargs": 1,
         "movie": "all_levels",
         "from": 5080,

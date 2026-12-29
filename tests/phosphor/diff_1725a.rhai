@@ -87,6 +87,7 @@ fn plant_until(m, rec, stop) {
 }
 
 let m = open_lenient("marblemadness", "build/romset-mod");
+m.load_elf("build/rom3.elf");
 
 h::arm_trap(m);
 
@@ -199,11 +200,19 @@ print("j8 ok");
 
 // J9: THE PACKER RUNS FOR A POOL THAT DID NOT ADVANCE. The header has
 // always said so and nothing checked it: moving the call inside the
-// `reached the limit` arm passed all eight vectors, because $1778E
+// `reached the limit` arm passed all eight vectors, because the packer
 // writes nothing this script stages. A limit above the counter, so the
 // advance is skipped, and the stop proves the tail call still happens.
+//
+// IT STOPS AT OUR SYMBOL AND NOT AT $1778E. This breakpointed the ROM
+// entry, which worked only while the packer was Atari's. sis_project is
+// substituted now, so sis_acid_step calls it as a plain C call and that
+// address is never reached; the stop would miss and this vector would
+// report the packer skipped. J8 above still names $1D1EC by address
+// because the mover IS still Atari's, reached through its thunk - when
+// that one is ported this needs the same change.
 stage(m, REC, SEQ, ALT, 5, 1);
-if !plant_until(m, REC, 0x1778E) {
+if !plant_until(m, REC, m.address(0, "sis_project")) {
     throw "j9: the packer was skipped on a live pool that did not tick";
 }
 vectors += 1;

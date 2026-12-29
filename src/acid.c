@@ -11,6 +11,7 @@
 #include "players.h"
 #include "recmap.h"
 #include "romcall.h"
+#include "screenpos.h"
 #include "sndcue.h"
 #include "setup.h"
 
@@ -192,7 +193,7 @@ void sis_acid_step(struct sis_acid_rec *rec)
         }
     }
 
-    sis_rom_1778e(rec);
+    sis_project(rec);
 }
 
 /* $17230, tagged for tools/audit.py (FUN_00017230).

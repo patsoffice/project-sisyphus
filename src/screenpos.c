@@ -20,6 +20,58 @@
 #include "recmap.h" /* the typed cells: sis_pub_x, sis_pub_y, sis_tile_x,
                        sis_tile_y, sis_camtotal */
 
+/* $1778E, tagged for tools/audit.py (FUN_0001778e).
+ *
+ * THE ISOMETRIC PROJECTION, AND ATARI WROTE IT THREE TIMES.
+ * sis_bird_project carries the same lines against a bird record, and
+ * sis_screen_track below carries them a third time against a player's,
+ * differing only in where the row's bump comes from and that it packs
+ * into a local before pushing it. Three ROM routines, three copies
+ * here: the twins' differentials already pin the arithmetic, so what
+ * is new in this one is only which records arrive. Do not fold them
+ * together - each is a separate substitution with its own entry patch
+ * and its own size comparison against Atari's.
+ *
+ * THE TWO CELLS ARE NOT JUST A PUBLISH. $177A6 and $177AC write the
+ * position pair out, and then $177AE through $177B0 read them BACK to
+ * form the column. Writing them is part of the routine and not a
+ * side effect of it, which is why they are assigned before the
+ * column rather than after.
+ *
+ * THE ROW SHIFT IS ARITHMETIC. $177D2 is `asr.l #1` on the sign
+ * extended sum, so a position pair summing to a negative odd number
+ * rounds DOWN, where C's `/ 2` would round toward zero. The shift
+ * below is on a signed long for that reason.
+ *
+ * ONE RECORD FAMILY AND NOT TWO. The planted row said this runs on
+ * actor records as well, which would have wanted a shared prefix type.
+ * It does not: all three callers pass an acid pool. $17346 ends by
+ * walking $401482 on a $42 stride for seven records, and the records
+ * it projects earlier come from $172C2, which searches that same array
+ * for the first with a zero status and answers -1 when every one is
+ * taken. src/mobrec.h's own map refuses a prefix type in any case.
+ *
+ * THE HEIGHT COMES FROM A WORD INSIDE A LONG. $177BC reads
+ * ($40097E), the low half of sis_camtotal, which build/memmap.h
+ * explains the map cannot split: the cast is the view three other
+ * ports already take of it. */
+void sis_project(struct sis_acid_rec *rec)
+{
+    int16_t col;
+    int16_t row;
+
+    sis_pub_x = rec->pos_x.w.whole;
+    sis_pub_y = rec->pos_y.w.whole;
+
+    col = (int16_t)(sis_pub_y - sis_pub_x + 0x88);
+    row = (int16_t)((int16_t)sis_camtotal + rec->ground.w.whole + 0x54);
+    row = (int16_t)(row - (int16_t)(((int32_t)sis_pub_x
+                                     + (int32_t)sis_pub_y) >> 1));
+
+    rec->screen.all = ((uint32_t)(uint16_t)col << 16)
+                      | (uint32_t)(uint16_t)row;
+}
+
 /* $1B9CC, tagged for tools/audit.py (FUN_0001b9cc).
  *
  * Query the ground under a record, work out where it lands on screen,

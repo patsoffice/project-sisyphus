@@ -1408,10 +1408,17 @@ let rows = [
     #{
         /* The point publish. Movie-only, from frame 5099, and the
          * argument is an ACID record - $401482, seven on a $42 stride -
-         * because that is what dchain.c's caller passes and acid is
-         * live on level 3 where attract never goes. The routine runs on
-         * actor records too; both carry clear_28 at +$28, which is why
-         * its parameter is the shared prefix. */
+         * because acid is live on level 3 where attract never goes.
+         *
+         * IT DOES NOT RUN ON ACTOR RECORDS. This said it did, and that
+         * its parameter was therefore a shared prefix. All three
+         * callers pass an acid pool: $1725A hands over the record it
+         * was given, and $17346's two calls take theirs from $172C2,
+         * which searches $401482 for the first of the seven with a
+         * zero status. $17346 then walks that same array on the $42
+         * stride to close. sis_project takes struct sis_acid_rec for
+         * that reason, and src/mobrec.h's map refuses a prefix type
+         * anyway. */
         "name": "1778E", "at": 0x1778E, "shim": "rom3_1778e",
         "from": 5080, "args": [0x401482],
     },
@@ -1425,11 +1432,11 @@ let rows = [
      * call it sees returns on the first test. This window is where the
      * record is live, so this is the row that prices the work.
      *
-     * THE OTHER TWO STILL MEASURE NOTHING. $1D1EC and $1778E name
-     * shims that only exist once they are ported, and this script
-     * skips an absent shim in silence, so both have sat here reporting
-     * no finding and no figure. They are the frontier $1725A's port
-     * opened, and the rows are waiting for them. */
+     * $1D1EC STILL MEASURES NOTHING. Its shim exists only once it is
+     * ported, and this script skips an absent shim in silence, so the
+     * row has sat here reporting no finding and no figure. $1778E's
+     * twin of that problem is fixed: sis_project is in, and its row
+     * above now reports a figure. */
     #{
         "name": "1725A", "at": 0x1725A, "shim": "rom3_1725a",
         "from": 5080, "args": [0x401482],
