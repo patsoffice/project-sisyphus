@@ -23,6 +23,13 @@
 
 import "mach" as h;
 
+// OUR CHIPS AND NOT ATARI'S. Without this the script runs the implicit
+// --machine set, which is the genuine ROM with no entry patches, so
+// the plant below would land on Atari's own $16E8E and this file would
+// compare Atari with Atari. It read that way for as long as the entry
+// was unported, which is harmless until the moment it is not.
+let m = open_lenient("marblemadness", "build/romset-mod");
+
 const VID = 0xA03000;
 const MODE = 0x401F42;
 const SENT = 0x1111;

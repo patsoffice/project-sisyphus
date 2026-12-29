@@ -30,6 +30,7 @@
 
 #include "bios.h"
 #include "countdown.h"
+#include "display_alpha.h"
 #include "display_list.h"
 #include "display_mob.h"
 #include "upload.h"
@@ -247,7 +248,7 @@ void sis_timer_show(const struct sis_timer *t, int32_t slot)
     (void)slot;
 }
 
-void sis_rom_16e8e(int32_t from)
+void sis_alpha_clear_rows(int32_t from)
 {
     tr('z');
     n_clear16e8e++;

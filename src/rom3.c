@@ -1003,6 +1003,16 @@ void rom3_29cce(struct sis_player_rec *rec)
     sis_proxwalk(rec);
 }
 
+/* $16E8E, the message band: a long in, no answer. TWO OF ITS THREE
+ * CALL SITES ARE STILL ATARI'S - $16C8A and $16DD0 - so unlike most
+ * shims here this one is entered on every run, not only by a fixture. */
+void rom3_16e8e(int32_t from);
+
+__attribute__((section(".rom3_shim"))) void rom3_16e8e(int32_t from)
+{
+    sis_alpha_clear_rows(from);
+}
+
 /* $2648C, $29CCE's own callee: the record as a POINTER, where Atari's
  * call site at $29E92 pushes it as a long. The shim is what Atari's
  * side still enters - sis_proxwalk reaches the C directly. */

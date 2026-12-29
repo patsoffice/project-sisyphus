@@ -34,6 +34,7 @@
 #include "round.h"
 
 #include "cpuops.h"   /* asl_l and divs_w */
+#include "display_alpha.h" /* sis_alpha_clear_rows, $16E8E */
 #include "display_list.h" /* sis_display_build, $26F3E */
 #include "display_mob.h"  /* sis_mob_pageflip, $26E14 */
 #include "upload.h"   /* sis_upload, $1344C; sis_paint_rows, $16F6C */
@@ -539,7 +540,7 @@ void sis_round_start(void)
              * and it is whatever the loop last chose - or the original
              * heading if the loop never ran. */
             sis_rom_118(head);
-            sis_rom_16e8e(4);
+            sis_alpha_clear_rows(4);
 
             if (bought == 0) {
                 sis_sound_request(0x62);

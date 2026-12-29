@@ -274,11 +274,6 @@ static inline void sis_rom_118(uint32_t desc)
     SIS_ROM_FN(0x118u, void (*)(uint32_t))(desc);
 }
 
-static inline void sis_rom_16e8e(int32_t from)
-{
-    SIS_ROM_FN(0x16E8Eu, void (*)(int32_t))(from);
-}
-
 /* $16A20, $11B18 and $18A88: the three callees of $1101E that are
  * still Atari's. $12186 has left the list. $11B18 is the only one with
  * an argument or an answer - it takes a slot and returns a byte state 2
@@ -458,7 +453,6 @@ int32_t sis_rom_13d38(struct sis_player_rec *rec);
 void sis_rom_176d2(struct sis_player_rec *rec);
 void sis_rom_2ff40(int16_t sel);
 void sis_rom_118(uint32_t desc);
-void sis_rom_16e8e(int32_t from);
 void sis_rom_16a20(void);
 int32_t sis_rom_11b18(struct sis_player_rec *rec);
 void sis_rom_18a88(void);

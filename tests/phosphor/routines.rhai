@@ -182,6 +182,29 @@ fn routines(AT, LEN) {
         "answer": false
     },
     #{
+        "name": "16E8E",
+        "control": 0x16E8E,
+        // NO CALL IN ATTRACT, and unlike $2648C below that is not
+        // because our C swallowed it: two of the three call sites,
+        // $16C8A and $16DD0, are both inside $16A20, which is still
+        // Atari's and still on the frontier, so the shim would be
+        // entered if that routine ran. It does not. The third, $10E9C,
+        // is inside the round driver, which nothing enters. ab_cycles
+        // said "asked for but not reported", which is what a routine
+        // with no call looks like rather than a result.
+        //
+        // COSTED BY A PLANT INSTEAD. cycles_planted carries a $16E8E
+        // row with round.c's own argument of 4, reading 0.87x; that is
+        // where the inner loop's addressing mode is held, and
+        // diff_16e8e is what checks the words.
+        "port": "sis_alpha_clear_rows",
+        "unreachable": true,
+        "nargs": 1,
+        "inputs": [],
+        "outputs": [],
+        "after": []
+    },
+    #{
         "name": "2648C",
         "control": 0x2648C,
         // NO CALL TO PAIR, EVER. The one `jsr` at $29E94 wants both

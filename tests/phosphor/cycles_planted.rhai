@@ -211,6 +211,21 @@ let rows = [
         "from": 370, "args": [0x4009A4, 0],
     },
     #{
+        // $16E8E, the message band clear, with round.c's own argument.
+        // HERE AND NOT IN ab_cycles because attract never calls it:
+        // $10E9C is inside the round driver, which nothing enters, and
+        // its other two sites are still Atari's. ab_cycles reported
+        // exactly that - "asked for but not reported" - which is the
+        // shape of a routine with no call to pair rather than a result.
+        //
+        // 26 ROWS OF 36 WORDS at this argument, so what the two legs
+        // compare is almost entirely the inner clear, which is the loop
+        // src/display_alpha.c's note says GCC would not give Atari's
+        // addressing mode for.
+        "name": "16E8E", "at": 0x16E8E, "shim": "rom3_16e8e",
+        "from": 370, "args": [4],
+    },
+    #{
         // $26B10, the palette table copy: 32 words, no arguments.
         "name": "26B10", "at": 0x26B10, "shim": "rom3_26b10",
         "from": 370, "args": [],
