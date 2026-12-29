@@ -1003,6 +1003,17 @@ void rom3_29cce(struct sis_player_rec *rec)
     sis_proxwalk(rec);
 }
 
+/* $2648C, $29CCE's own callee: the record as a POINTER, where Atari's
+ * call site at $29E92 pushes it as a long. The shim is what Atari's
+ * side still enters - sis_proxwalk reaches the C directly. */
+void rom3_2648c(struct sis_player_rec *rec);
+
+__attribute__((section(".rom3_shim")))
+void rom3_2648c(struct sis_player_rec *rec)
+{
+    sis_restore_point(rec);
+}
+
 /* $10504, the round driver: no arguments and no answer. ITS CALL
  * REACHES SEVERAL SECONDS DEEP, which is unlike every other shim here;
  * src/round.h says what runs inside it.

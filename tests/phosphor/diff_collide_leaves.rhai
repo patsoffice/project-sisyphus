@@ -1,20 +1,34 @@
-// diff_t6g_leaves.rhai - ROM-vs-C differentials for the t6g
-// worker leaves: the $2648C slot publish, the $1216A absolute
+// diff_collide_leaves.rhai - ROM-vs-C differentials for three
+// leaves: the $2648C saved-point restore, the $1216A absolute
 // value, and the $13A98 bounded RNG. Each call pokes a
 // fixture into work RAM, calls the entry with its arguments,
 // then asserts registers and memory. Throws on mismatch.
 //
 // Usage:
-//   phosphor-script run tests/phosphor/diff_t6g_leaves.rhai \
+//   phosphor-script run tests/phosphor/diff_collide_leaves.rhai \
 //     --machine marblemadness <roms>
 //
-// The machine `m` is pre-bound by --machine. No boot is
-// needed or wanted: reset RAM is the clean slate and each
-// routine touches only its fixture, the stack, and (for the
+// No boot is needed or wanted: reset RAM is the clean slate and
+// each routine touches only its fixture, the stack, and (for the
 // RNG) the $4003A6 state cell. Sound delivery through the
 // low-RAM $23C handler is out of scope here.
+//
+// WHAT THIS FILE IS FOR. $2648C is reached by ONE `jsr`, at
+// $29E94, and only when both marbles are standing on the goal -
+// one call per two-player race, never in attract and never in a
+// movie. No ab_sub row can pair a call that never happens, so
+// routines.rhai marks it unreachable and the coverage is here, in
+// a PLANT. That is the pattern for an unreachable routine; the
+// thunk's own note in romcall.h used to call it unportable.
 
 import "mach" as h;
+
+// OUR CHIPS AND NOT ATARI'S. Without this the script runs the
+// implicit --machine set, which is the genuine ROM with no entry
+// patches, so the plant below would land on Atari's own $2648C
+// and this file would compare Atari with Atari. It read that way
+// for as long as all three leaves were unported.
+let m = open_lenient("marblemadness", "build/romset-mod");
 
 const TRAP = 0x400160;
 const STK = 0x400190;
@@ -22,9 +36,14 @@ const SLOT = 0x400800;
 
 h::arm_trap(m);
 
-// $2648C: publish takes the slot long at (SP+4). The
-// scratch slot starts zeroed; the routine plants the
-// three longs and touches nothing else.
+// $2648C: the restore takes the record long at (SP+4). The
+// scratch slot starts zeroed; the routine plants the three
+// longs and touches nothing else.
+//
+// LONGS, WHICH IS THE POINT. The staged values have non-zero
+// low halves, so a port that moved `.w.whole` and left the
+// fractions alone fails here - and the +$00/+$04 check below
+// is what catches one that walked the wrong offsets.
 h::poke32(m, 0x400684, 0x11111111);
 h::poke32(m, 0x400688, 0x22222222);
 h::poke32(m, 0x40068C, 0x33333333);

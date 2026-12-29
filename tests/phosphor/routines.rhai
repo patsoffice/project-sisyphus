@@ -182,6 +182,27 @@ fn routines(AT, LEN) {
         "answer": false
     },
     #{
+        "name": "2648C",
+        "control": 0x2648C,
+        // NO CALL TO PAIR, EVER. The one `jsr` at $29E94 wants both
+        // marbles standing on the goal, which is one call per
+        // two-player race: attract never gets there and neither does a
+        // movie. The row is here so the routine is on the table and
+        // ab_cycles skips it rather than costing a window with no call
+        // in it.
+        //
+        // WHAT COVERS IT IS A PLANT. diff_collide_leaves stages the
+        // three save longs and plants the entry, which is the only way
+        // to reach a routine the game will not call; see
+        // src/heightfield.c for why that is coverage and not a gap.
+        "port": "sis_restore_point",
+        "unreachable": true,
+        "nargs": 1,
+        "inputs": [],
+        "outputs": [],
+        "after": []
+    },
+    #{
         "name": "1A9CC",
         "control": 0x1A9CC,
         // IT WOKE UP STALE like the two above it, naming the port that

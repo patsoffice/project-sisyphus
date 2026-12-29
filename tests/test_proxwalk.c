@@ -14,8 +14,9 @@
  * cues at $2B19C and $2B1EE go to the sound board, which ab_sub does
  * not witness and the differential's own header rules out; the goal
  * arm's two forks want two live slots and the entry table at $1EFF6;
- * and $2648C is Atari's still, so only a counted stub can say whether
- * it was entered. All four are this file's subject.
+ * and $2648C is a port this file does not link - it lives in
+ * src/heightfield.c - so only a counted stub can say whether it was
+ * entered. All four are this file's subject.
  */
 
 #include <assert.h>
@@ -164,7 +165,12 @@ void sis_rspawn(struct sis_player_rec *rec, int32_t subop)
     last_subop = subop;
 }
 
-void sis_rom_2648c(int32_t rec)
+/* A COUNTED STUB AND NOT THE PORT, now that $2648C is one. What this
+ * file asserts is that the goal arm ENTERS it, in order, which the real
+ * sis_restore_point cannot report; what the copy itself does is
+ * diff_collide_leaves' subject. Linking src/heightfield.c here to get
+ * the real one would drag the whole grid in for three moves. */
+void sis_restore_point(struct sis_player_rec *rec)
 {
     logc('2');
     (void)rec;

@@ -1,9 +1,10 @@
 // diff_29cce.rhai - the two-leg differential for $29CCE, the walk
 // over the 25 drive records at $400A9C.
 //
-// TWO LEGS BECAUSE EVERY CARTRIDGE CALLEE IS OURS NOW. $29CCE's only
-// unported callee is $2648C, which the race's end reaches and no
-// vector here does, so the ported leg runs C the whole way down: the
+// TWO LEGS BECAUSE EVERY CARTRIDGE CALLEE IS OURS NOW, $2648C
+// included since sis_restore_point - no vector here reaches the
+// race's end that calls it, and diff_collide_leaves plants it
+// instead. So the ported leg runs C the whole way down: the
 // stock leg plants Atari's $29CCE on the unmodified set and the
 // ported leg plants sis_proxwalk on the patched one, and the vectors
 // below run twice against the same fixtures.

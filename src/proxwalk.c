@@ -61,7 +61,7 @@
 #include "proximity.h"    /* sis_prox and the shared octagonal metric */
 #include "recmap.h"       /* sis_driverec, sis_slots and the published words */
 #include "rng.h"          /* sis_rand, which case $0A and case $22 consult */
-#include "romcall.h"      /* sis_rom_2648c, the one callee still Atari's */
+#include "heightfield.h"  /* sis_restore_point, $2648C */
 #include "script.h"       /* sis_script_run */
 #include "setup.h"        /* sis_impact and sis_rspawn */
 #include "sndcue.h"       /* sis_15884 and sis_sound_request */
@@ -250,9 +250,9 @@ void sis_proxwalk(struct sis_player_rec *rec)
 
                     if (sis_nslots == 2u && other->status == 1u
                         && other->cls == 0x0Au) {
-                        /* $29E94. Both finished: Atari's own routine
-                         * still, and the velocities stop dead. */
-                        sis_rom_2648c((int32_t)SIS_OFF(rec));
+                        /* $29E94. Both finished: the saved point
+                         * goes back and the velocities stop dead. */
+                        sis_restore_point(rec);
                         rec->vel_y.all = 0u;
                         rec->vel_x.all = 0u;
                     } else {

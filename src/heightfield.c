@@ -779,6 +779,32 @@ void sis_publish_point(const struct sis_player_rec *rec)
     sis_quantize();
 }
 
+/* $2648C, tagged for tools/audit.py (FUN_0002648c).
+ *
+ * THE RACE'S END: put the saved point back into a record, three longs
+ * out of sis_save_x, sis_save_y and sis_save_gnd into pos_x, pos_y and
+ * ground. Five instructions, no guard of any kind, and nothing read
+ * back out of the record first.
+ *
+ * LONGS AND NOT WORDS, which is what separates it from the two above:
+ * $26492, $2649A and $264A2 are each a `move.l`, so the fraction under
+ * each pixel coordinate comes across too. A port that assigned
+ * `.w.whole` would agree with every vector that checks a position in
+ * pixels and still leave the low halves holding the record's own.
+ *
+ * NOTHING REACHES IT IN ATTRACT. The one `jsr`, at $29E94, is inside
+ * sis_proxwalk's flavor $0A arm and wants BOTH marbles standing on the
+ * goal, which is one call per two-player race. So no ab_sub row can
+ * pair it and routines.rhai marks it unreachable;
+ * diff_collide_leaves PLANTS the call instead, which is what covers
+ * this. */
+void sis_restore_point(struct sis_player_rec *rec)
+{
+    rec->pos_x.all = sis_save_x;
+    rec->pos_y.all = sis_save_y;
+    rec->ground.all = sis_save_gnd;
+}
+
 /* $1BB28, tagged for tools/audit.py (FUN_0001bb28).
  *
  * The same three lines for a type $29 row, and the only difference is

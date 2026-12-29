@@ -22,6 +22,12 @@ void sis_query_point(const struct sis_player_rec *rec);
  * three fields: pos_x and pos_y, never ground. */
 void sis_publish_point(const struct sis_player_rec *rec);
 
+/* $2648C. THE OTHER DIRECTION: the three saved longs back INTO a
+ * record, where the two above read a record and publish from it. It
+ * takes the same pointer and is not const, which is the whole of the
+ * difference in the signature. */
+void sis_restore_point(struct sis_player_rec *rec);
+
 /* $1BB28. The same two cells from a DIFFERENT record kind, which is why
  * this is a second entry and not a flag on the one above: a type $29 row
  * carries a tile pair in two signed bytes where a slot carries a
