@@ -202,8 +202,8 @@ void sis_frame_drive(void)
  * THE DEADMAN IS NOT A CRASH. $28836 compares sis_heartbeat[2] against
  * sis_heartbeat[0]. When they differ it copies one to the other and
  * clears the stall counter; when they AGREE it bumps the counter, and
- * once that passes 20 it calls $2822E, which is `addq.b #1,D0` and a
- * branch to itself. Nothing pets the watchdog from in there, so the
+ * once that passes 20 it calls $2822E - sis_deadman in sysctl.c now -
+ * which branches to itself. Nothing pets the watchdog from in there, so the
  * board resets: sis_heartbeat[0] is a byte somebody else is expected
  * to move and twenty frames of it standing still reboots the machine.
  * EXACTLY 20 IS STILL SAFE, $28854's `ble` taking the threshold itself
@@ -284,7 +284,7 @@ void sis_frame_service(void)
     } else {
         sis_deadman_stall++;
         if (sis_deadman_stall > 0x14) {
-            sis_rom_2822e();
+            sis_deadman();
         }
     }
 

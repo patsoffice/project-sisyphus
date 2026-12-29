@@ -256,7 +256,6 @@ UNTAGGED_OK = {
     # duplicate check report one routine with two ports.
     "sis_main_boot",
     "sis_main_frame",
-    "sis_deadman",
     "sis_halt",
     # sis_irq_mask is gone from here because src/sysctl.c's comment tags
     # $10110 (FUN_00010110), which claims it: the ratchet below reported

@@ -50,9 +50,11 @@
 // sis_player_step: our $251DE reaches it as a C call and the patched
 // entry at $253EC is executed by nothing, which this script learned
 // the hard way - it ran off to $402000 and faulted on a line-F
-// opcode. Its argument is still the witness. The rest - $1BBAA, $2822E, $17934, $1BAB2, $1CC62,
-// $1B9CC, $158AC and $285B0 - all have their own differentials
-// and are stepped over too.
+// opcode. Its argument is still the witness. The rest - $1BBAA,
+// $17934, $1BAB2, $1CC62, $1B9CC, $158AC and $285B0 - all have their
+// own differentials and are stepped over too. $2822E is NOT among them
+// any more: J6 and J8 run into it rather than over it, because it is
+// ours and it never returns.
 
 import "mach" as h;
 
@@ -68,8 +70,15 @@ m.load_elf("build/rom3.elf");
 // their ROM entries are never reached: stepping over the addresses
 // would wait for calls that no longer happen. The arguments are still
 // on the stack, this ABI passing them there, so pop_over reads them the
-// same way. $1BBAA, $2822E and $253EC are Atari's still and keep their
+// same way. $1BBAA and $253EC are Atari's still and keep their
 // addresses.
+//
+// $2822E IS OURS NOW, which is why SYM_DEAD below is a symbol and not an
+// address. The deadman is sis_deadman in src/sysctl.c, and it is the one
+// port with no shim and no entry patch - four bytes cannot hold a
+// six-byte JMP - so there is no $2822E for this script to wait at. The
+// three vectors that reach the deadman waited on the ROM address until
+// the port landed, and timed out into a watchdog reset when it did.
 let SYM_PICK = m.address(0, "sis_respawn_pick");
 let SYM_QUERY = m.address(0, "sis_query_point");
 let SYM_GROUND = m.address(0, "sis_ground");
@@ -77,9 +86,10 @@ let SYM_TRACK = m.address(0, "sis_screen_track");
 let SYM_SOUND = m.address(0, "sis_sound_request");
 let SYM_AWARD = m.address(0, "sis_award");
 let SYM_STEP = m.address(0, "sis_player_step");
+let SYM_DEAD = m.address(0, "sis_deadman");
 if SYM_PICK == () || SYM_QUERY == () || SYM_GROUND == ()
    || SYM_TRACK == () || SYM_SOUND == () || SYM_AWARD == ()
-   || SYM_STEP == () {
+   || SYM_STEP == () || SYM_DEAD == () {
     throw "251de: a ported callee did not resolve, so the respawn arm " +
         "would read as no calls at all";
 }
@@ -259,7 +269,7 @@ print("j5 ok");
 // which is the ROM's own way of saying the board is wedged.
 stage(m, 1, 0, 1, 0, 2, 1, 0);
 h::poke16(m, P0 + 0x6A, 0x191);
-m.run_until(0, 0x2822E, 200000);
+m.run_until(0, SYM_DEAD, 200000);
 h::check_clean(m, "j6 a score over $190 reaches the deadman");
 vectors += 1;
 print("j6 ok");
@@ -311,13 +321,13 @@ fn reached(m, step, stop) {
 // take it and $191 does, which J6 above cannot tell apart.
 stage(m, 1, 0, 1, 0, 2, 1, 0);
 h::poke16(m, P0 + 0x6A, 0x190);
-if reached(m, SYM_STEP, 0x2822E) {
+if reached(m, SYM_STEP, SYM_DEAD) {
     throw "j8: a clock of exactly $190 took the deadman";
 }
 stage(m, 1, 0, 1, 0, 2, 1, 0);
 h::poke16(m, P0 + 0x6A, 0x191);
-m.run_until(0, [0x2822E, SYM_STEP, 0x400160], 200000);
-if m.pc(0) != 0x2822E {
+m.run_until(0, [SYM_DEAD, SYM_STEP, 0x400160], 200000);
+if m.pc(0) != SYM_DEAD {
     throw "j8: a clock of $191 did not take the deadman first";
 }
 vectors += 2;

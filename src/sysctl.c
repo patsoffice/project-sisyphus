@@ -117,10 +117,35 @@ void sis_halt(void)
     }
 }
 
+/* $2822E, tagged for tools/audit.py (FUN_0002822e).
+ *
+ * THE DEADMAN'S HANG, and that is the whole routine: `addq.b #1,D0` and
+ * a branch to itself. It never returns and it never pets the watchdog,
+ * which is the point - the board resets. Both callers are ported, so
+ * both reach this C: the pace service when sis_heartbeat[0] has stood
+ * still for more than twenty frames, and the spawn service when a
+ * slot's clock passes 400.
+ *
+ * NO SHIM AND NO ENTRY PATCH, which is not a limitation. $2822E is four
+ * bytes where an entry JMP is six, so substitute.py could not patch it
+ * even if it needed to - and it does not need to. Both callers are
+ * substituted, so Atari's own `jsr`s at $25212 and $2885A never execute
+ * and those four bytes are unreachable in the patched image. A shim
+ * would only put an unpatchable address into redirects.txt.
+ *
+ * IT DOES NOT MASK FIRST, unlike sis_halt above: it is reached from
+ * inside the VBLANK handler, where the level already is.
+ *
+ * `for (;;)` IS A GUARANTEE AND NOT A HOPE. C carves an infinite loop
+ * with a CONSTANT controlling expression out of the forward-progress
+ * rule - C11 6.8.5p6 only lets an implementation assume termination
+ * when the expression is NOT constant - so GCC must emit the branch.
+ * That is C and not C++, where the same loop is undefined.
+ *
+ * DROPPING THE `addq.b` IS UNOBSERVABLE. Nothing reads D0 again,
+ * because nothing returns, so the two bytes buy nothing. */
 void sis_deadman(void)
 {
-    /* $2822E, which does NOT mask first - it is reached from
-     * inside the VBLANK handler, where the level already is. */
     for (;;) {
     }
 }

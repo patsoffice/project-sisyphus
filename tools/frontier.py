@@ -113,6 +113,26 @@ BIOS_THUNK_RE = re.compile(r"#define\s+BIOS_THUNK_[0-9A-Fa-f]+\s+0x([0-9A-Fa-f]+
 # biosabi.h, so adding a BIOS call cannot quietly widen this exemption -
 # it has to add the constant that reaches it. Only the modeled ones are
 # listed by hand, because a routine nobody calls has no constant to read.
+# CARTRIDGE ROUTINES OUR C REIMPLEMENTS WITHOUT A THUNK, which is not
+# the same exemption as BIOS_MODELED below and needs its own list: these
+# are cartridge addresses, so bios_seam() cannot reach them and the BIOS
+# comment's reasoning does not apply.
+#
+# A ROUTINE BELONGS HERE ONLY WHEN NO SHIM CAN EXIST. $2822E is four
+# bytes where an entry JMP is six, so substitute.py cannot patch it; and
+# it does not have to, because every one of its callers is substituted,
+# so Atari's own `jsr`s to it never execute. The ROM's call graph still
+# shows those `jsr`s - that is what put it on the frontier - but the
+# patched image cannot reach them.
+#
+# THIS IS NOT A PLACE TO PARK A ROUTINE THAT IS MERELY AWKWARD. The test
+# is that a shim is IMPOSSIBLE, not that one is inconvenient: anything
+# six bytes or larger takes an entry patch and belongs in romcall.h
+# until it is ported properly.
+CART_MODELED = {
+    0x2822E: "the deadman's hang, ported as sis_deadman in src/sysctl.c",
+}
+
 BIOS_MODELED = {
     0x13C: "$255A, the three descriptor bytes, modeled by bios_desc",
     0x178: "$4D68, the event-ring pop, modeled by bios_popev",
@@ -346,8 +366,9 @@ def check(inventory, owned, callees, indirect):
         reached |= indirect.get(a, set())
     have = declared()
     seam = bios_seam() & front
+    modeled = set(CART_MODELED) & front
     errors = []
-    for a in sorted(front - have - seam):
+    for a in sorted(front - have - seam - modeled):
         who = sorted(c for c in owned if a in callees.get(c, ()))
         errors.append(
             f"${a:05X} {inventory.get(a, '?')} is called by "
@@ -376,6 +397,14 @@ def check(inventory, owned, callees, indirect):
             f"; {len(seam)} of them a BIOS thunk src/bios.h accounts for "
             "instead (" + ", ".join(f"${a:05X}" for a in sorted(seam)) + ")"
             if seam
+            else ""
+        )
+        + (
+            f"; {len(modeled)} of them a cartridge routine our C reimplements "
+            "with no shim possible ("
+            + ", ".join(f"${a:05X}" for a in sorted(modeled))
+            + ")"
+            if modeled
             else ""
         )
         + (

@@ -17,7 +17,7 @@
 #include "recmap.h"
 #include "screenpos.h"
 #include "region.h"
-#include "romcall.h"  /* $1BBAA, $2822E and $253EC, all still Atari's */
+#include "sysctl.h"   /* sis_deadman, the hang a stalled clock takes */
 #include "score.h"    /* sis_award, $251DE's last call */
 #include "sndcue.h"   /* sis_sound_request, the fall's own cue */
 
@@ -327,7 +327,7 @@ void sis_players_watch(void)
         }
 
         if (p->timer.secs > 400)
-            sis_rom_2822e();
+            sis_deadman();
         sis_player_step(p);
 
         if (p->status == 2u) {

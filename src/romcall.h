@@ -319,12 +319,11 @@ static inline void sis_rom_13ee6(void)
  * they just read aside, and a playfield cell word is a tile code, so
  * the stamp draws. */
 
-/* $2822E, which $251DE calls when a slot's clock has passed 400. No
- * arguments. */
-static inline void sis_rom_2822e(void)
-{
-    SIS_ROM_FN(0x2822Eu, void (*)(void))();
-}
+/* $2822E IS sis_deadman IN sysctl.c NOW, and it is the one port with no
+ * shim and no entry patch: four bytes cannot hold a six-byte JMP, and
+ * with both its callers substituted Atari's `jsr`s to it never run, so
+ * there is nothing to redirect. The note here used to name only the
+ * $251DE site and never said the callee hangs. */
 
 /* $13D38, THE MARBLE BEING EATEN, which is a different event from
  * $13ADE above and not its other half. Case $A tests the full long. */
@@ -433,7 +432,6 @@ void sis_rom_1b4(int32_t rank, uint32_t rec);
 int32_t sis_rom_1a8(int32_t n);
 void sis_rom_1c0(int32_t n, int32_t value);
 void sis_rom_13ee6(void);
-void sis_rom_2822e(void);
 int32_t sis_rom_13d38(struct sis_player_rec *rec);
 void sis_rom_2ff40(int16_t sel);
 void sis_rom_118(uint32_t desc);

@@ -152,8 +152,15 @@ run(m);
 want(m.read(0, 0x4003F4), 20, "28788 a counter of 20 is still safe");
 vectors += 1;
 
-// Past 20 it reaches $2822E and never comes back, so this is a
+// Past 20 it reaches the deadman and never comes back, so this is a
 // reachability assertion: a plant would not return from it.
+//
+// BY SYMBOL, NOT BY $2822E. The deadman is sis_deadman in src/sysctl.c
+// now, and it is the one port with no shim and no entry patch - four
+// bytes cannot hold a six-byte JMP - so waiting at the ROM address
+// waits forever. This vector did exactly that when the port landed: it
+// read as "got false want true", the catch arm having swallowed the
+// timeout that proved the deadman was never reached.
 h::budget(m, 1);
 h::arm_trap(m);
 for j in 0..0x40 {
@@ -173,9 +180,14 @@ h::poke32(m, 0x401280, 0x400160);
 m.set_reg(0, "sr", 0x2700);
 m.set_reg(0, "a7", 0x401280);
 m.set_reg(0, "pc", 0x28788);
+let dead = m.address(0, "sis_deadman");
+if dead == () {
+    throw "28788: build/rom3.elf has no sis_deadman, so the catch arm " +
+          "below would report the deadman unreached for the wrong reason";
+}
 let reached = true;
 try {
-    m.run_until(0, 0x2822E, 20);
+    m.run_until(0, dead, 20);
 } catch (e) {
     reached = false;
 }

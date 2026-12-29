@@ -20,6 +20,7 @@
 #include "screenpos.h" /* sis_screen_track, with it */
 #include "sndcue.h"    /* sis_sound_request, with it */
 #include "spawnpoint.h"
+#include "sysctl.h"
 
 #include "region.h"
 
@@ -60,7 +61,7 @@ void sis_quantize(void)
  * landed in this file after sis_respawn_pick, which is what it exists
  * to use, and these seven are what it calls around it. Its own checks
  * are tests/phosphor/diff_251de.rhai, which plants the call on the
- * board where $253EC and $2822E are real: 35 vectors there, and 30 of
+ * board where $253EC is real and the deadman is ours: 35 vectors, 30 of
  * 31 deliberate breakages fail it, the one exception being a port that
  * reads the screen row unsigned and does not compile. Recording the
  * calls here as well would be a second count of the same thing, so
@@ -68,7 +69,7 @@ void sis_quantize(void)
 static int n_watch_calls;
 
 void sis_mark_regions(void) { n_watch_calls++; }
-void sis_rom_2822e(void) { n_watch_calls++; }
+void sis_deadman(void) { n_watch_calls++; }
 void sis_player_step(struct sis_player_rec *rec)
 {
     (void)rec;
