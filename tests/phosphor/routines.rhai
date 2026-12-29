@@ -182,6 +182,28 @@ fn routines(AT, LEN) {
         "answer": false
     },
     #{
+        "name": "13D38",
+        "control": 0x13D38,
+        // ONLY WHILE THE DISPATCHER HOLDS MODE $0A, which nothing in
+        // attract enters: the marble has to be eaten by a drive record
+        // first. oracle_effects arms that mode and the class byte to
+        // reach it at all, and its row says why the window stops short
+        // of the tick that answers 1.
+        //
+        // THREE THINGS COVER IT. diff_13d38 has five vectors over the
+        // three path zones, both flavor arms and the answer;
+        // oracle_effects compares 24 probes against Atari's own image;
+        // and cycles_planted costs it at 0.80x. The differential is the
+        // one that checks the offset table's alignment across a skipped
+        // particle, which is this routine's own trap.
+        "port": "sis_trail_step",
+        "unreachable": true,
+        "nargs": 1,
+        "inputs": [],
+        "outputs": [],
+        "after": []
+    },
+    #{
         "name": "28D02",
         "control": 0x28D02,
         // NOT ENTERED UNLESS THE SERVICE SWITCH IS HELD. Both call

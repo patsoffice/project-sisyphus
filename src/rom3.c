@@ -910,6 +910,15 @@ __attribute__((section(".rom3_shim"))) void rom3_28972(void)
     sis_service_poll();
 }
 
+/* $13D38: the same shape as $13ADE below. */
+int32_t rom3_13d38(struct sis_player_rec *rec);
+
+__attribute__((section(".rom3_shim"))) int32_t rom3_13d38(
+    struct sis_player_rec *rec)
+{
+    return sis_trail_step(rec);
+}
+
 /* $13ADE: the record off the stack, answering 0 or 1. */
 int32_t rom3_13ade(struct sis_player_rec *rec);
 

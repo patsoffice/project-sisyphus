@@ -136,6 +136,14 @@ fn check_trail(m, rec, offs, ptrs, seed, sub, kind, pos, label) {
     idx
 }
 
+// THE MACHINE MUST BE THE PATCHED ONE. Without this the script runs on
+// whatever romset the command line names, which is the STOCK set, and
+// every vector below compares Atari's $13D38 with the model instead of
+// ours. It passed that way with a deliberate offset-cursor bug in the
+// port, which is how the omission was found.
+let m = open_lenient("marblemadness", "build/romset-mod");
+m.load_elf("build/rom3.elf");
+
 h::arm_trap(m);
 
 // J0: a mid phase, so the trail spans all three segments.

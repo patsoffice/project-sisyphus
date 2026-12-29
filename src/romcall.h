@@ -325,13 +325,6 @@ static inline void sis_rom_13ee6(void)
  * there is nothing to redirect. The note here used to name only the
  * $251DE site and never said the callee hangs. */
 
-/* $13D38, THE MARBLE BEING EATEN, which is a different event from
- * $13ADE above and not its other half. Case $A tests the full long. */
-static inline int32_t sis_rom_13d38(struct sis_player_rec *rec)
-{
-    return SIS_ROM_FN(0x13D38u, int32_t (*)(struct sis_player_rec *))(rec);
-}
-
 /* $176D2, which case 9 runs ahead of the animation step. */
 /* $117B2 HAS NO SHIM LEFT HERE, and this is where its three stragglers
  * were. $11452 is sis_game_start, $1101E is sis_game_step and $1464A is
@@ -432,7 +425,6 @@ void sis_rom_1b4(int32_t rank, uint32_t rec);
 int32_t sis_rom_1a8(int32_t n);
 void sis_rom_1c0(int32_t n, int32_t value);
 void sis_rom_13ee6(void);
-int32_t sis_rom_13d38(struct sis_player_rec *rec);
 void sis_rom_2ff40(int16_t sel);
 void sis_rom_118(uint32_t desc);
 void sis_rom_16a20(void);

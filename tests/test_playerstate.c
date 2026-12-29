@@ -79,9 +79,11 @@ static void note(const char *name, int32_t arg)
     ++n_log;
 }
 
-/* WHAT THE TWO UNPORTED CALLEES ANSWER IS THE TEST'S TO CHOOSE, which
- * is the whole point of arms 4, $A and $B: each forks on it. */
-static int32_t ans_13d38;
+/* WHAT THE UNPORTED CALLEE ANSWERS IS THE TEST'S TO CHOOSE, which is
+ * the whole point of arms 4 and $B: each forks on it. ARM $A FORKS ON
+ * THE REAL ROUTINE NOW - $13D38 is sis_trail_step - so the cases below
+ * steer it with the count at +$57 rather than with an answer, which is
+ * the same lever the board has. */
 static int32_t ans_prox;
 
 /* cppcheck-suppress constParameterPointer */
@@ -133,12 +135,6 @@ int32_t sis_prox(const struct sis_player_rec *self, int32_t x, int32_t y,
     note("prox", radius);
     return ans_prox;
 }
-int32_t sis_rom_13d38(struct sis_player_rec *rec)
-{
-    (void)rec;
-    note("r13d38", 0);
-    return ans_13d38;
-}
 /* cppcheck-suppress constParameterPointer */
 void sis_acid_pull(struct sis_player_rec *rec) { note("r176d2", rec->mode); }
 
@@ -157,7 +153,6 @@ static void reset(uint8_t mode)
     memset(&image[SLOT_ADDR], 0, 0x100);
     memset(&image[DRIVE_ADDR], 0, 0x100);
     n_log = 0;
-    ans_13d38 = 0;
     ans_prox = 0;
     slot()->mode = mode;
 }
@@ -277,9 +272,12 @@ int main(void)
     at_put32(SIS_DRIVETAB_ADDR + 3u * 4u, DRIVE_ADDR);
     reset(0x0A);
     slot()->cls = 3;
-    ans_13d38 = 0;
+    slot()->countdown = 2;
     sis_player_step(slot());
-    assert(called("r13d38"));
+    /* THE TRAIL ITSELF IS THE WITNESS, there being no stub to log: it
+     * sets +$1C on every call and steps the count down. */
+    assert(slot()->shadow == 1);
+    assert(slot()->countdown == 1);
     assert(slot()->mode == 0x0A);
     assert(!called("script"));
 
@@ -289,7 +287,7 @@ int main(void)
     reset(0x0A);
     slot()->cls = 3;
     slot()->losses = 2;
-    ans_13d38 = 1;
+    slot()->countdown = 1;
     drive()->flavor = 0x0B;
     drive()->region = 0x1E;
     sis_player_step(slot());
@@ -306,7 +304,7 @@ int main(void)
     at_put32(SIS_DRIVETAB_ADDR + 3u * 4u, DRIVE_ADDR);
     reset(0x0A);
     slot()->cls = 3;
-    ans_13d38 = 1;
+    slot()->countdown = 1;
     drive()->flavor = 0x0C;
     drive()->region = 0x1E;
     sis_player_step(slot());
@@ -318,7 +316,7 @@ int main(void)
     at_put32(SIS_DRIVETAB_ADDR - 4u, DRIVE_ADDR);
     reset(0x0A);
     slot()->cls = 0xFF;
-    ans_13d38 = 1;
+    slot()->countdown = 1;
     drive()->flavor = 0x0B;
     drive()->region = 0x1E;
     sis_player_step(slot());
@@ -330,7 +328,7 @@ int main(void)
     reset(0x0A);
     slot()->cls = 3;
     slot()->region = 0x20;
-    ans_13d38 = 1;
+    slot()->countdown = 1;
     drive()->flavor = 0x0B;
     drive()->region = 0x1F;
     sis_player_step(slot());

@@ -47,6 +47,7 @@
 #define PS_SCRIPT_B 0x1D752u
 #define PS_SCRIPT_D 0x1D798u
 #define PS_FLAVOR_B 0x0Bu
+#define PS_FLAVOR_D 0x0Du
 
 /* The mode values the oscillator refuses, in the order $25416 tests. */
 static int osc_blocked(int16_t mode)
@@ -297,6 +298,138 @@ int32_t sis_ring_step(struct sis_player_rec *rec)
     return rec->countdown == 0u ? 1 : 0;
 }
 
+/* $13D38, tagged for tools/audit.py (FUN_00013d38).
+ *
+ * THE MARBLE BEING EATEN, which is a different event from $13ADE's
+ * re-forming above: eight particles strung along a path from the
+ * record's own position to the drive record that swallowed it.
+ *
+ * IT SHARES THREE THINGS WITH THE RING and differs in the fourth. The
+ * offset table, the crossed output arrays and the answer are the same;
+ * where the ring puts its particles around a circle, this walks them
+ * down a two-legged path.
+ *
+ * THE TARGET COMES THROUGH TWO INDIRECTIONS. +$58 indexes the pointer
+ * table at $1F016, which is sis_drivetab, and the drive record it names
+ * supplies the destination in its +$4E screen position. That record's
+ * flavor byte then picks one of two offset pairs, which is the only
+ * branch in the setup. $25658 sign-extends the class byte, so the
+ * caller's own lookup and this one read the same entry for a class of
+ * $FF: the one BEFORE the table.
+ *
+ * THE PHASE RUNS BACKWARDS AND THE PATH HAS THREE ZONES. The working
+ * value is $20 minus the count, less twice the particle number, so a
+ * particle ahead of the phase sits at the source, one past 8 is skipped
+ * outright, and the four in between interpolate - zone 0 to 3 along the
+ * first leg, 4 to 7 along the second.
+ *
+ * A SKIPPED PARTICLE STILL CONSUMES ITS TWO OFFSET BYTES, which is what
+ * a port drops: $13EC2's `addq.l #2,A3` is the skip arm's whole body.
+ * Indexing the table by the LOOP counter rather than by a cursor is
+ * what keeps that right here, since the cursor is the thing that would
+ * fall behind.
+ *
+ * THE SHIFTS FLOOR AND C WOULD TRUNCATE. $13E46 is `asr.l #2` on a
+ * signed product, so a negative delta rounds DOWN; writing the same
+ * thing as `/ 4` rounds toward zero and the differential's own model
+ * carries an fdiv helper for exactly this reason.
+ *
+ * THE FIELD NAMES BELONG TO THE OTHER TENANTS, as they do in the ring:
+ * +$A4 is $1C014's orientation descriptors and +$38 is sis_height's
+ * answers, both three-word triples that this effect fills with a tag,
+ * an x and a y. */
+int32_t sis_trail_step(struct sis_player_rec *rec)
+{
+    const int16_t ticks = (int16_t)(int8_t)rec->countdown;
+    const int16_t phase = (int16_t)(0x20 - ticks);
+    const struct sis_drive_rec *const d = SIS_AS_CONST(
+        struct sis_drive_rec,
+        at_u32(SIS_DRIVETAB_ADDR
+               + (uint32_t)((int32_t)(int8_t)rec->cls * 4)));
+    const int8_t *const offs = SIS_AS_CONST(int8_t, SIS_RINGOFFS_ADDR);
+    const int16_t sx = rec->trail[0].w.col;
+    const int16_t sy = rec->trail[0].w.row;
+    int16_t ax = d->screen.w.col;
+    int16_t ay = d->screen.w.row;
+    int16_t bx;
+    int16_t by;
+    int16_t legx;
+    int16_t legy;
+    int16_t endx;
+    int16_t endy;
+    int16_t placed = 0;
+    int16_t i;
+
+    rec->countdown = (uint8_t)(rec->countdown - 1u);
+
+    if (d->flavor == PS_FLAVOR_D) {
+        ax = (int16_t)(ax - 5);
+        ay = (int16_t)(ay + 5);
+        bx = (int16_t)(ax - 0x1C);
+        by = (int16_t)(ay - 0x0E);
+    } else {
+        ax = (int16_t)(ax + 3);
+        ay = (int16_t)(ay + 5);
+        bx = (int16_t)(ax + 0x1C);
+        by = (int16_t)(ay - 0x0E);
+    }
+
+    legx = (int16_t)(bx - sx);
+    legy = (int16_t)(by - sy);
+    endx = (int16_t)(ax - bx);
+    endy = (int16_t)(ay - by);
+
+    for (i = 0; i < 4; i++) {
+        rec->sight[i].first = 0;
+        rec->ori[i].code = 0;
+    }
+
+    for (i = 0; i < 8; i++) {
+        const int16_t at = (int16_t)(phase - (int16_t)(i * 2));
+        int16_t px;
+        int16_t py;
+
+        if (at >= 8) {
+            continue;
+        }
+
+        if (at < 0) {
+            px = sx;
+            py = sy;
+        } else if (at < 4) {
+            px = (int16_t)((int16_t)(((int32_t)at * legx) >> 2) + sx);
+            py = (int16_t)((int16_t)(((int32_t)at * legy) >> 2) + sy);
+        } else {
+            const int16_t e = (int16_t)(at - 4);
+
+            px = (int16_t)((int16_t)(((int32_t)e * endx) >> 2) + bx);
+            py = (int16_t)((int16_t)(((int32_t)e * endy) >> 2) + by);
+        }
+
+        {
+            const uint16_t tag = (uint16_t)(0x10B + i);
+            const int16_t x = (int16_t)(offs[(ptrdiff_t)i * 2] + px);
+            const int16_t y = (int16_t)(offs[(ptrdiff_t)i * 2 + 1] + py);
+
+            if (placed < 4) {
+                rec->ori[placed].code = (int16_t)tag;
+                rec->ori[placed].x = x;
+                rec->ori[placed].y = y;
+            } else {
+                rec->sight[placed - 4].first = tag;
+                rec->sight[placed - 4].off_x = x;
+                rec->sight[placed - 4].off_y = y;
+            }
+
+            placed++;
+        }
+    }
+
+    rec->shadow = 1u;
+
+    return rec->countdown == 0u ? 1 : 0;
+}
+
 /* $253EC, tagged for tools/audit.py (FUN_000253ec). */
 void sis_player_step(struct sis_player_rec *rec)
 {
@@ -485,7 +618,7 @@ void sis_player_step(struct sis_player_rec *rec)
     case 0x0A:
         /* THE FULL LONG HERE, unlike case 4: $2564E is `tst.l D0`. */
         sis_screen_track(rec, 1);
-        if (sis_rom_13d38(rec) != 0) {
+        if (sis_trail_step(rec) != 0) {
             struct sis_drive_rec *const d = SIS_AS(
                 struct sis_drive_rec,
                 at_u32(SIS_DRIVETAB_ADDR + (uint32_t)(
