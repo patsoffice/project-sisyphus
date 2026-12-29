@@ -871,6 +871,17 @@ __attribute__((section(".rom3_shim"))) int32_t rom3_172c2(void)
     return sis_acidfree();
 }
 
+/* $17346: two longs, no answer. src/scroll.c's crossing is ours and
+ * calls sis_acid_cross directly, so this entry is for Atari's own
+ * callers of the address. */
+void rom3_17346(int32_t from, int32_t to);
+
+__attribute__((section(".rom3_shim"))) void rom3_17346(int32_t from,
+                                                       int32_t to)
+{
+    sis_acid_cross(from, to);
+}
+
 /* $26D8A: no arguments. src/pace.c's vblank service is ours and
  * calls sis_yscroll_pub directly, so this entry is for the
  * instruments. */

@@ -834,7 +834,17 @@ struct sis_acid_rec {
      * when it spawns a pool, so they start equal. */
     sis_ptr path SIS_BE;     /* +$2C  struct sis_acid_node * */
     sis_ptr path_start SIS_BE; /* +$30 */
-    uint8_t res_34[6];       /* +$34..$39 */
+    /* +$34 AND +$36, THE BAND THIS POOL WAS SPAWNED FOR, copied from
+     * the spawn entry's two span bytes and sign extended to words.
+     * $17346 writes both when it spawns the pool and its own sweep is
+     * the only reader: a crossing that STARTS on one of these bounds
+     * and moves outside it retires the record. Words and not the
+     * entry's bytes, because both the write and the compares are
+     * `move.w` and `cmp.w` - the sign extension is what makes a
+     * negative bound compare right. */
+    int16_t band_lo;         /* +$34 */
+    int16_t band_hi;         /* +$36 */
+    uint8_t res_38[2];       /* +$38..$39 */
     sis_ptr anim SIS_BE;     /* +$3A  struct sis_frame ** */
     /* +$3E. WHERE anim RESTARTS. $17296 copies this into +$3A when the
      * advanced entry is the $FFFFFFFF terminator, so the pair is a
@@ -857,6 +867,8 @@ SIS_CT_ASSERT(offsetof(struct sis_acid_rec, path) == 0x2C);
 SIS_CT_ASSERT(offsetof(struct sis_acid_rec, path_start) == 0x30);
 SIS_CT_ASSERT(offsetof(struct sis_acid_rec, anim) == 0x3A);
 SIS_CT_ASSERT(offsetof(struct sis_acid_rec, screen) == 0x28);
+SIS_CT_ASSERT(offsetof(struct sis_acid_rec, band_lo) == 0x34);
+SIS_CT_ASSERT(offsetof(struct sis_acid_rec, band_hi) == 0x36);
 SIS_MOB_HEAD_AGREES(sis_acid_rec);
 
 /* Types $07, $08 and $09: nine records at $401890 on a $28 stride,

@@ -401,13 +401,6 @@ static inline void sis_rom_14e(void)
     SIS_ROM_FN(0x14Eu, void (*)(void))();
 }
 
-/* $17346: the third thing a band crossing tells, two longs and no
- * answer. Its own differential is tests/phosphor/diff_17346.rhai. */
-static inline void sis_rom_17346(int32_t from, int32_t to)
-{
-    SIS_ROM_FN(0x17346u, void (*)(int32_t, int32_t))(from, to);
-}
-
 /* $286EE: format the word at the first argument and place it, with the
  * second argument picking where. $28A96 is the only caller we have and
  * every one of its three calls hands over a timer, so that is the type
@@ -485,7 +478,6 @@ void sis_rom_2648c(int32_t rec);
 void sis_rom_160f6(int32_t rec, int32_t ground);
 void sis_rom_2ff28(int32_t bank);
 void sis_rom_1a41e(void);
-void sis_rom_17346(int32_t from, int32_t to);
 struct sis_marble_rec;
 struct sis_actor_rec;
 struct sis_mini_rec;

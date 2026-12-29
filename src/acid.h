@@ -30,6 +30,11 @@ struct sis_spawn_entry;
 
 int32_t sis_acidheld(const struct sis_spawn_entry *ent);
 
+/* $17346. Spawns the acid pools a band crossing has scrolled into and
+ * retires the ones it has scrolled out of, given the band the scroll
+ * was in and the one it is in now. */
+void sis_acid_cross(int32_t from, int32_t to);
+
 /* $172C2. Answers the address of the LAST acid record whose status
  * is zero, or -1 when every one of the seven is live. */
 int32_t sis_acidfree(void);

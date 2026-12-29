@@ -6,10 +6,13 @@
 #include "acid.h"
 
 #include "membus.h"
+#include "display_mob.h" /* sis_mob_add, sis_mob_remove */
+#include "heightfield.h" /* sis_publish_point, sis_ground */
 #include "memmap.h"
 #include "mobrec.h"
 #include "players.h"
 #include "recmap.h"
+#include "rng.h"       /* sis_rand */
 #include "romcall.h"
 #include "scriptdata.h" /* struct sis_spawn_entry */
 #include "screenpos.h"
@@ -349,6 +352,163 @@ int32_t sis_acidfree(void)
     }
 
     return found;
+}
+
+/* Plant one pool at `chain`, answering 0 when no slot was free.
+ *
+ * ATARI WROTE THIS BODY TWICE, at $173F2 and $174AC, identical but for
+ * where the chain comes from: the random arm walks a table and the
+ * fixed arm takes the entry's own. Both are 92 bytes of the same
+ * fourteen writes in the same order, so one helper is the honest
+ * shape; the duplication is the ROM's, not the port's.
+ *
+ * THE ORDER OF THE THREE CALLS IS THE ROUTINE. sis_publish_point runs
+ * on a record whose position is set but whose ground, velocity and
+ * status are still the previous tenant's, and sis_ground(1) is asked
+ * AFTER it, so the answer it stores describes the new position. Moving
+ * either call past the clears below changes what both of them see.
+ */
+static int sis_acid_plant(const struct sis_spawn_entry *ent, sis_ptr chain)
+{
+    const int32_t free = sis_acidfree();
+    struct sis_acid_rec *rec;
+    const struct sis_acid_node *node;
+
+    if (free == -1) {
+        return 0;
+    }
+
+    rec = SIS_AS(struct sis_acid_rec, (uint32_t)free);
+    node = SIS_AS_CONST(struct sis_acid_node, chain);
+
+    /* The cursor and the head start equal, as mobrec.h's note says. */
+    rec->path = chain;
+    rec->path_start = chain;
+    rec->region = ent->attr;
+    rec->band_lo = (int16_t)(int8_t)ent->lo;
+    rec->band_hi = (int16_t)(int8_t)ent->hi;
+
+    /* Node 0's tile is the spawn tile, shifted up nineteen: a signed
+     * byte into the whole of a 16.16 position. */
+    rec->pos_x.all = (uint32_t)(int32_t)node->x << 19u;
+    rec->pos_y.all = (uint32_t)(int32_t)node->y << 19u;
+
+    sis_publish_point((const struct sis_player_rec *)(const void *)rec);
+    rec->ground.all = sis_ground(1);
+
+    rec->vel_y.all = 0;
+    rec->vel_x.all = 0;
+    rec->status = 1u;
+    rec->res_1A = 0u;
+    rec->screen.all = 0;
+
+    /* $1D1EC AND NOT $1D242. sis_acid_walk advances the cursor past the
+     * node the pool is standing on and only then steps; sis_acid_move is
+     * the step alone. A pool spawns exactly ON node 0, so calling the
+     * inner one leaves the cursor where it started and the pool with no
+     * velocity at all: it never moves. */
+    sis_acid_walk(rec);
+    sis_project(rec);
+    sis_mob_add(0x0E, (int32_t)(int8_t)rec->index);
+
+    return 1;
+}
+
+/* $17346, tagged for tools/audit.py (FUN_00017346).
+ *
+ * WHAT A BAND CROSSING DOES TO THE ACID POOLS: spawn the pools the
+ * course has just scrolled into, then retire the ones it has left.
+ * src/scroll.c calls it with the band the scroll was in and the one it
+ * is in now, as two longs read for their low bytes only.
+ *
+ * THE GATE AND THE SWEEP ARE MIRRORS, and that is the whole routine.
+ * An entry spawns when the crossing ENTERS one of its bounds from
+ * outside the span: `now` equals lo or hi, and `was` lies beyond them.
+ * A live record retires when the crossing LEAVES one of the bounds it
+ * was spawned for: `was` sits exactly ON that bound and `now` is past
+ * it. Neither half fires on a crossing that stays inside a span.
+ *
+ * A FULL ARRAY ABANDONS THE WALK. $173FE and $174B8 both branch to the
+ * sweep when sis_acidfree answers -1, not to the next entry, so one
+ * full array stops every later entry on the level from spawning. The
+ * sweep still runs, which is what frees the slots.
+ *
+ * ONE RANDOM DRAW PER ENTRY AND NOT PER POOL. $173B0 asks sis_rand(2)
+ * once, before the loop, and the answer picks the sub-table the whole
+ * run of six comes out of. A port that drew inside the loop would mix
+ * two tables, and the LFSR would be six steps further on.
+ */
+void sis_acid_cross(int32_t from, int32_t to)
+{
+    const int8_t was = (int8_t)from;
+    const int8_t now = (int8_t)to;
+    const struct sis_spawn_entry *ent = SIS_AS_CONST(
+        struct sis_spawn_entry,
+        rd_be32(SIS_AT(SIS_ACIDLEVTAB_ADDR + (uint32_t)sis_level * 4u)));
+    uint8_t k;
+    int full = 0;
+
+    for (; !full && (int8_t)ent->lo != -1; ent++) {
+        const int8_t lo = (int8_t)ent->lo;
+        const int8_t hi = (int8_t)ent->hi;
+        const sis_ptr def = (sis_ptr)rd_be32(ent->def);
+
+        if (sis_acidheld(ent) != 0) {
+            continue;
+        }
+        if (now != lo && now != hi) {
+            continue;
+        }
+        if (was >= lo && was <= hi) {
+            continue;
+        }
+
+        if (def != 0u) {
+            if (sis_acid_plant(ent, def) == 0) {
+                break;
+            }
+        } else {
+            const int one = ent->attr == 5u;
+            const int16_t draw = sis_rand(2);
+            const uint32_t tab = one
+                ? (SIS_ACIDCHAINS_ADDR + (draw != 0 ? 4u : 0u))
+                : (SIS_ACIDCHAINS_ADDR + (draw != 0 ? 32u : 8u));
+            const uint8_t n = one ? 1u : 6u;
+            uint8_t i;
+
+            for (i = 0; i != n; i++) {
+                const sis_ptr chain =
+                    (sis_ptr)rd_be32(SIS_AT(tab + (uint32_t)i * 4u));
+
+                /* THE SWEEP STILL RUNS. $173FE branches to $17562 and
+                 * not past it, so a full array abandons the walk and
+                 * goes straight on to retire what it can. An early
+                 * return here would leave the pools the crossing has
+                 * left behind alive for ever. */
+                if (sis_acid_plant(ent, chain) == 0) {
+                    full = 1;
+                    break;
+                }
+            }
+        }
+    }
+
+    for (k = 0; k != (uint8_t)SIS_ACIDREC_COUNT; k++) {
+        struct sis_acid_rec *const rec = &sis_acidrec[k];
+
+        if (rec->status == 0u) {
+            continue;
+        }
+
+        if (!((int16_t)was == rec->band_lo && (int16_t)now < rec->band_lo)
+            && !((int16_t)was == rec->band_hi
+                 && (int16_t)now > rec->band_hi)) {
+            continue;
+        }
+
+        rec->status = 0u;
+        sis_mob_remove(0x0E, (int32_t)(int8_t)rec->index);
+    }
 }
 
 /* $1725A, tagged for tools/audit.py (FUN_0001725a).

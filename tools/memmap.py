@@ -3243,6 +3243,40 @@ CELLS = [
         "sis_dsttab and sis_rectab give each other.",
     ),
     (
+        "sis_acidlevtab",
+        0x23D4A,
+        24,
+        ROM,
+        "Six per-level pointers to the acid pools' spawn lists, the "
+        "table $17346 indexes with the level word times four. MEASURED "
+        "FROM THE ROM: all six are $0002xxxx longs, $23D9A, $23DA2, "
+        "$23DAA, $23DEA, $23DF2 and $23DFA, each the head of an "
+        "$FF-terminated run of struct sis_spawn_entry. THE LENGTH IS "
+        "SIX LEVELS and not a measured extent, and what follows at "
+        "$23D62 is a different table in the same shape, which is why "
+        "that one is its own cell below rather than more of this one. "
+        "This is one of the five lists scriptdata.h tables; the other "
+        "four walkers are still Atari's.",
+    ),
+    (
+        "sis_acidchains",
+        0x23D62,
+        56,
+        ROM,
+        "The chains $17346's RANDOM ARM picks from, when a spawn "
+        "entry's own +$2 is zero. FOUR SUB-TABLES IN ONE BLOCK, chosen "
+        "by the entry's region byte and one call to sis_rand(2): "
+        "region $05 takes a SINGLE long, $23D62 or $23D66, and any "
+        "other region takes SIX, $23D6A or $23D82. The counts are the "
+        "routine's own loop bound, 1 against 6, so the block is 4 + 4 "
+        "+ 24 + 24. MEASURED: the twelve six-long entries run $23E36 "
+        "to $240C2 without a gap, and $23D66 holds $23FFE, which is "
+        "the chain tests/phosphor/diff_17346.rhai names in its header. "
+        "ADJACENT TO sis_acidlevtab AND NOT PART OF IT: the walker "
+        "reaches this base from an immediate, never by running off the "
+        "end of the pointers.",
+    ),
+    (
         "sis_ringoffs",
         0x1EF32,
         16,

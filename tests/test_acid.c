@@ -9,6 +9,8 @@
 #include <string.h>
 
 #include "acid.h"
+#include "heightfield.h" /* prototypes for the two stubs below */
+#include "rng.h"         /* and for sis_rand */
 #include "memmap.h"
 #include "mobrec.h"
 #include "players.h"
@@ -20,7 +22,11 @@
 
 /* An image for the two indirections off a pool's anim: the pool holds
  * the address of a pointer, and the pointer holds the frame's. */
-#define IMAGE_LEN 0x400
+/* BIG ENOUGH FOR THE SPAWN TABLES. $17346 reaches sis_acidlevtab at
+ * $23D4A and the chains it names, so the image has to cover them; at
+ * $400 every one of those reads ran off the end. The pool tests below
+ * use the first page and nothing in between is touched. */
+#define IMAGE_LEN 0x24200
 #define SLOT_AT 0x100
 #define FRAME_AT 0x180
 static uint8_t image[IMAGE_LEN];
@@ -113,6 +119,72 @@ void sis_project(struct sis_acid_rec *rec)
     n_step++;
 }
 
+
+/* $17346's five callees, stubbed for the same reason sis_project above
+ * is: every one of them is ported C that lives in another file, and
+ * linking heightfield.c and display_mob.c in here would drag the whole
+ * extent rebuild into a test about the acid pools.
+ *
+ * THE MOB PAIR AND THE DRAW ARE WITNESSES and not just stubs. $17346
+ * adds an index to the type $0E list for every pool it plants and
+ * removes one for every pool it retires, so the two counts are what
+ * say the array and the list agree. sis_rand records its calls because
+ * the routine draws ONCE PER ENTRY, before the plant loop, and a port
+ * that drew per pool is otherwise invisible from out here. */
+static int n_publish;
+static int n_ground;
+static int n_rand;
+static int n_add;
+static int n_remove;
+static int32_t add_type[16];
+static int32_t add_index[16];
+static int32_t rm_type[16];
+static int32_t rm_index[16];
+static uint32_t ans_ground;
+
+static int seq;
+static int pub_at;
+static int gnd_at;
+
+void sis_publish_point(const struct sis_player_rec *rec)
+{
+    (void)rec;
+    n_publish++;
+    pub_at = ++seq;
+}
+
+uint32_t sis_ground(int32_t rebuild)
+{
+    (void)rebuild;
+    n_ground++;
+    gnd_at = ++seq;
+    return ans_ground;
+}
+
+int16_t sis_rand(int32_t bound)
+{
+    (void)bound;
+    n_rand++;
+    return 0;
+}
+
+void sis_mob_add(int32_t type, int32_t index)
+{
+    if (n_add < 16) {
+        add_type[n_add] = type;
+        add_index[n_add] = index;
+    }
+    n_add++;
+}
+
+void sis_mob_remove(int32_t type, int32_t index)
+{
+    if (n_remove < 16) {
+        rm_type[n_remove] = type;
+        rm_index[n_remove] = index;
+    }
+    n_remove++;
+}
 
 static struct sis_player_rec marble;
 
@@ -438,6 +510,82 @@ int main(void)
         assert(stepped[0] == &sis_acidrec[0]);
         assert(stepped[1] == &sis_acidrec[3]);
         assert(stepped[2] == &sis_acidrec[6]);
+    }
+
+    /* J: $17346, THE BAND CROSSING. The board differential covers both
+     * arms, the sweep and the random draw; what it cannot see is the
+     * ORDER of sis_publish_point and sis_ground, because the height
+     * table it stages makes the ground answer zero either way. Both are
+     * stubs here, so the order is simply observable.
+     *
+     * The tables are staged into the image at the addresses the ROM
+     * reads them from: one entry plus a terminator, and a two-node
+     * chain for it to spawn onto. */
+    {
+        const uint32_t ENTS = 0x23F00u;
+        const uint32_t CHAIN = 0x23F40u;
+
+        reset();
+        memset(&image[ENTS], 0, 0x80);
+        n_publish = 0;
+        n_ground = 0;
+        n_rand = 0;
+        n_add = 0;
+        n_remove = 0;
+        seq = 0;
+        pub_at = 0;
+        gnd_at = 0;
+        ans_ground = 0x1234u;
+        sis_level = 0;
+
+        /* The level word is zero, so the walk starts at the first of
+         * the six pointers. */
+        at_put32(SIS_ACIDLEVTAB_ADDR, ENTS);
+
+        /* One fixed entry spanning $10..$20, region 3, pointing at the
+         * chain; then the $FF that ends the list. */
+        image[ENTS + 0] = 0x10u;
+        image[ENTS + 1] = 0x20u;
+        at_put32(ENTS + 2u, CHAIN);
+        image[ENTS + 6] = 0x03u;
+        image[ENTS + 8] = 0xFFu;
+
+        /* Node 0 at tile (9, 11) pointing at node 1. */
+        image[CHAIN + 0] = 9u;
+        image[CHAIN + 1] = 11u;
+        image[CHAIN + 2] = 1u;
+        image[CHAIN + 4] = 10u;
+        image[CHAIN + 5] = 11u;
+        image[CHAIN + 6] = 0u;
+
+        /* Arriving at the lower bound from below spawns one pool. */
+        sis_acid_cross(0x0F, 0x10);
+
+        assert(n_publish == 1);
+        assert(n_ground == 1);
+        assert(pub_at == 1 && gnd_at == 2);  /* publish, THEN ground */
+        assert(n_rand == 0);                 /* a fixed entry draws none */
+        assert(n_add == 1);
+        assert(add_type[0] == 0x0E);
+
+        /* sis_acidfree answers the LAST free slot, so an empty array
+         * puts the pool in record 6 and the index it registers is that
+         * record's own. */
+        assert(sis_acidrec[6].status == 1u);
+        assert(add_index[0] == (int32_t)sis_acidrec[6].index);
+        assert(sis_acidrec[6].region == 3u);
+        assert(sis_acidrec[6].band_lo == 0x10);
+        assert(sis_acidrec[6].band_hi == 0x20);
+        assert(sis_acidrec[6].path_start == CHAIN);
+        assert(sis_acidrec[6].ground.all == 0x1234u);
+
+        /* And the sweep takes it away again when the crossing leaves
+         * the span it was spawned for, telling the mob list as it goes. */
+        n_remove = 0;
+        sis_acid_cross(0x20, 0x21);
+        assert(sis_acidrec[6].status == 0u);
+        assert(n_remove == 1);
+        assert(rm_type[0] == 0x0E);
     }
 
     printf("test_acid: ok\n");

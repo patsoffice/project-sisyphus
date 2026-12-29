@@ -5,6 +5,7 @@
  * See scroll.h for why this is its own file.
  */
 
+#include "acid.h"
 #include "scroll.h"
 
 #include "actor.h"
@@ -69,7 +70,7 @@ void sis_scroll_cross(int32_t from, int32_t to)
      * have to reproduce is that all four run before any level gate. */
     sis_marble_spawn(was, now);
     sis_actor_spawn(was, now);
-    sis_rom_17346(was, now);
+    sis_acid_cross(was, now);
     sis_drive_scroll(was, now);
 
     /* LEVEL 3 CHANGES PALETTE SETS AT BAND $29, one set each way.
