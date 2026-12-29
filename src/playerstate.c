@@ -14,6 +14,8 @@
  * whole block. So does a clear gate at +$D8. What survives both steps
  * the marble's color pulse. */
 
+#include <stddef.h>  /* ptrdiff_t, for the offset index */
+
 #include "playerstate.h"
 
 #include "anim.h"
@@ -121,6 +123,179 @@ static void roll_done(struct sis_player_rec *rec)
     sis_orient(rec);
 }
 
+/* THE FOUR-QUADRANT FOLD $13BA6 OPENS WITH. sis_sine is a quarter
+ * circle of 102 entries, round($4000 * cos(i / 64)), and the ring
+ * walks a full 402 steps - 2 * pi * 64 - so three quarters of the
+ * circle have to come out of the one quarter stored.
+ *
+ * THE BOUNDS ARE 100, 201, 301 AND 401 and the arms are not
+ * symmetric: the second quadrant reflects about 200 for the cosine
+ * and about 100 for the sine, the third about 201 and 301, the
+ * fourth about 401 and 301. Writing one reflection and reusing it
+ * gives the right answer in two quadrants and the wrong sign in the
+ * other two.
+ *
+ * It answers through pointers because the ROM answers in two
+ * registers, D2 and D4, and a caller that needed only one would
+ * still pay for both. */
+static void ring_fold(int16_t a, int16_t *c, int16_t *s)
+{
+    if (a <= 100) {
+        *c = (int16_t)sis_sine[a];
+        *s = (int16_t)sis_sine[100 - a];
+    } else if (a < 201) {
+        *c = (int16_t)-sis_sine[200 - a];
+        *s = (int16_t)sis_sine[a - 100];
+    } else if (a <= 301) {
+        *c = (int16_t)-sis_sine[a - 201];
+        *s = (int16_t)-sis_sine[301 - a];
+    } else {
+        *c = (int16_t)sis_sine[401 - a];
+        *s = (int16_t)-sis_sine[a - 301];
+    }
+}
+
+/* $13ADE, tagged for tools/audit.py (FUN_00013ade).
+ *
+ * THE MARBLE RE-FORMING AFTER A FALL: eight particles laid out
+ * around a ring that shrinks as the effect runs, drawn by whichever
+ * display walk reads the two arrays it writes.
+ *
+ * THE COUNTER AT +$57 IS EITHER A REQUEST OR A COUNT. $64, $65 and
+ * $66 are requests and reseed it to $30, $18 or $24, zeroing the
+ * angle; anything else is already a count. The byte is then
+ * decremented WHATEVER IT HELD, so a reseeded $30 leaves $2F on the
+ * very first call, and the routine answers 1 only when that
+ * decrement reaches zero.
+ *
+ * MODE $0B RUNS THE RADIUS BACKWARDS. $13B3C makes the working
+ * count $24 minus itself, so the ring grows where every other mode
+ * shrinks it.
+ *
+ * SPREAD DOES DOUBLE DUTY, as the ROM's register did: half of it is
+ * the radius, and the whole of it lifts the ring up the screen.
+ *
+ * THE CENTER IS ONE LONG AND THE ANGLE IS SOMEWHERE ELSE, which is
+ * the mistake this port made first and the differential caught on
+ * its first vector. $13B6A reads +$1E as a long and $13B72 shifts it
+ * right sixteen, so the center's column is that long's HIGH word and
+ * its row the low - trail[0] here, which is sis_screenpos and
+ * already says which half is which. The ANGLE is +$2E, a different
+ * field: $13B02 clears it on a reseed and $13B4A reads it back. Both
+ * are tenants' names, trail and fall_tile_x, and using one for both
+ * leaves the angle stuck at zero while every particle still lands
+ * somewhere plausible.
+ *
+ * THE ANGLE ADVANCES TWICE AND BY DIFFERENT AMOUNTS. $13B4E adds
+ * $A once per call, which is the ring turning; $13D04 adds $32 per
+ * particle, which is 402 / 8 and is the spacing between them. A
+ * port that used one constant for both would still draw a ring, and
+ * it would stop turning.
+ *
+ * THE TWO OUTPUT ARRAYS ARE CROSSED. Accepted particles 0 to 3 go
+ * to ori[] at +$A4 and 4 upwards to sight[] at +$38, which is the
+ * reverse of the order the arrays appear in. The index counts
+ * ACCEPTED particles; the sprite tag counts LOOP TURNS, $10B plus
+ * the turn, so a particle rejected by the bounds leaves a gap in
+ * the tags and none in the arrays.
+ *
+ * THE FIELD NAMES BELONG TO THE OTHER TENANTS. +$A4 is $1C014's
+ * orientation descriptors and +$38 is sis_height's answers; both
+ * are three-word triples and this effect writes a tag then an x
+ * then a y into each. Reading `code`, `first`, `off_x` here is
+ * ugly and it is the truth: a cast to a particle-shaped struct
+ * would read better and alias two live types. */
+int32_t sis_ring_step(struct sis_player_rec *rec)
+{
+    int16_t ticks = (int16_t)(int8_t)rec->countdown;
+    const int16_t cx = rec->trail[0].w.col;
+    const int16_t cy = rec->trail[0].w.row;
+    const int8_t *const offs = SIS_AS_CONST(int8_t, SIS_RINGOFFS_ADDR);
+    int16_t spread;
+    int16_t radius;
+    int16_t angle;
+    int16_t placed = 0;
+    int16_t i;
+
+    if (ticks == 0x64) {
+        rec->countdown = 0x30u;
+        rec->fall_tile_x = 0;
+    } else if (ticks == 0x65) {
+        rec->countdown = 0x18u;
+        rec->fall_tile_x = 0;
+    } else if (ticks == 0x66) {
+        rec->countdown = 0x24u;
+        rec->fall_tile_x = 0;
+    }
+
+    ticks = (int16_t)(int8_t)rec->countdown;
+    rec->countdown = (uint8_t)(rec->countdown - 1u);
+
+    if (rec->mode == 0x0Bu) {
+        spread = (int16_t)(0x24 - ticks);
+    } else {
+        spread = ticks;
+    }
+
+    radius = (int16_t)(spread >> 1);
+
+    angle = (int16_t)(rec->fall_tile_x + 0xA);
+    if (angle >= 0x192) {
+        angle = (int16_t)(angle - 0x192);
+    }
+    rec->fall_tile_x = angle;
+
+    for (i = 0; i < 4; i++) {
+        rec->sight[i].first = 0;
+        rec->ori[i].code = 0;
+    }
+
+    for (i = 0; i < 8; i++) {
+        int16_t cos_a;
+        int16_t sin_a;
+        int16_t rcos;
+        int16_t rsin;
+        int16_t x;
+        int16_t y;
+
+        ring_fold(angle, &cos_a, &sin_a);
+        rcos = (int16_t)(((int32_t)radius * cos_a) >> 12);
+        rsin = (int16_t)(((int32_t)radius * sin_a) >> 12);
+
+        x = (int16_t)(offs[(ptrdiff_t)i * 2]
+                      + (int16_t)(rsin + cx - rcos));
+        y = (int16_t)(offs[(ptrdiff_t)i * 2 + 1]
+                      + (int16_t)(spread + cy
+                                  - (int16_t)(((int32_t)rsin
+                                               + (int32_t)rcos) >> 1)));
+
+        if (x > -8 && x < 0x120 && y > -8 && y < 0xF0) {
+            const uint16_t tag = (uint16_t)(0x10B + i);
+
+            if (placed < 4) {
+                rec->ori[placed].code = (int16_t)tag;
+                rec->ori[placed].x = x;
+                rec->ori[placed].y = y;
+            } else {
+                rec->sight[placed - 4].first = tag;
+                rec->sight[placed - 4].off_x = x;
+                rec->sight[placed - 4].off_y = y;
+            }
+
+            placed++;
+        }
+
+        angle = (int16_t)(angle + 0x32);
+        if (angle >= 0x192) {
+            angle = (int16_t)(angle - 0x192);
+        }
+    }
+
+    rec->shadow = 1u;
+
+    return rec->countdown == 0u ? 1 : 0;
+}
+
 /* $253EC, tagged for tools/audit.py (FUN_000253ec). */
 void sis_player_step(struct sis_player_rec *rec)
 {
@@ -223,7 +398,7 @@ void sis_player_step(struct sis_player_rec *rec)
         int16_t done;
 
         sis_screen_track(rec, 1);
-        done = (int16_t)sis_rom_13ade(rec);
+        done = (int16_t)sis_ring_step(rec);
         if (done != 0 || (int8_t)rec->countdown < 2) {
             if (sis_prox(rec, rec->pos_x.w.whole, rec->pos_y.w.whole,
                          0x70)
@@ -333,7 +508,7 @@ void sis_player_step(struct sis_player_rec *rec)
 
     case 0x0B:
         sis_screen_track(rec, 1);
-        if (sis_rom_13ade(rec) != 0) {
+        if (sis_ring_step(rec) != 0) {
             rec->countdown = 0x65;
             sis_rspawn(rec, 4);
         }

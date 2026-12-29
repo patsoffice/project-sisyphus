@@ -80,7 +80,6 @@ static void note(const char *name, int32_t arg)
 
 /* WHAT THE TWO UNPORTED CALLEES ANSWER IS THE TEST'S TO CHOOSE, which
  * is the whole point of arms 4, $A and $B: each forks on it. */
-static int32_t ans_13ade;
 static int32_t ans_13d38;
 static int32_t ans_prox;
 
@@ -133,12 +132,6 @@ int32_t sis_prox(const struct sis_player_rec *self, int32_t x, int32_t y,
     note("prox", radius);
     return ans_prox;
 }
-int32_t sis_rom_13ade(struct sis_player_rec *rec)
-{
-    (void)rec;
-    note("r13ade", 0);
-    return ans_13ade;
-}
 int32_t sis_rom_13d38(struct sis_player_rec *rec)
 {
     (void)rec;
@@ -163,7 +156,6 @@ static void reset(uint8_t mode)
     memset(&image[SLOT_ADDR], 0, 0x100);
     memset(&image[DRIVE_ADDR], 0, 0x100);
     n_log = 0;
-    ans_13ade = 0;
     ans_13d38 = 0;
     ans_prox = 0;
     slot()->mode = mode;
@@ -253,18 +245,27 @@ int main(void)
     assert(called("track") && called("orient") && called("gate"));
 
     /* E: ARM $B, the other reader of $13ADE. A zero answer leaves the
-     * slot alone; a non-zero one arms the respawn. */
+     * slot alone; a non-zero one arms the respawn.
+     *
+     * IT DRIVES THE REAL RING NOW. $13ADE used to be a stub here that
+     * answered whatever the case set, and the arm was reached by
+     * setting that answer. sis_ring_step is ours, so the answer comes
+     * from the counter instead: the routine decrements +$57 whatever
+     * it held and answers 1 only when that reaches zero. A count of 7
+     * cannot arm the respawn and a count of 1 must.
+     *
+     * That also means the first case can no longer assert the counter
+     * is UNTOUCHED - the stub left it alone and the real routine does
+     * not. It steps down, which is the better witness of the two. */
     reset(0x0B);
     slot()->countdown = 7;
-    ans_13ade = 0;
     sis_player_step(slot());
-    assert(called("r13ade"));
-    assert(slot()->countdown == 7);
+    assert(slot()->countdown == 6);
+    assert(slot()->shadow == 1);
     assert(!called("rspawn"));
 
     reset(0x0B);
-    slot()->countdown = 7;
-    ans_13ade = 1;
+    slot()->countdown = 1;
     sis_player_step(slot());
     assert(slot()->countdown == 0x65);
     assert(arg_of("rspawn") == 4);

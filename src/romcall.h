@@ -345,16 +345,6 @@ static inline void sis_rom_2822e(void)
     SIS_ROM_FN(0x2822Eu, void (*)(void))();
 }
 
-/* $13ADE, THE REASSEMBLY, which cases 4 and $B of $253EC both ask
- * whether the marble has finished re-forming after a fall. Its answer
- * is a word in case 4 and a long in case $B: $255D6 is `move.w D0w,D2w`
- * where $2590E tests the whole register, so a caller reading the long
- * is reading whatever the high half held. */
-static inline int32_t sis_rom_13ade(struct sis_player_rec *rec)
-{
-    return SIS_ROM_FN(0x13ADEu, int32_t (*)(struct sis_player_rec *))(rec);
-}
-
 /* $13D38, THE MARBLE BEING EATEN, which is a different event from
  * $13ADE above and not its other half. Case $A tests the full long. */
 static inline int32_t sis_rom_13d38(struct sis_player_rec *rec)
@@ -482,7 +472,6 @@ void sis_rom_1c0(int32_t n, int32_t value);
 void sis_rom_13ee6(void);
 void sis_rom_28d02(int32_t n);
 void sis_rom_2822e(void);
-int32_t sis_rom_13ade(struct sis_player_rec *rec);
 int32_t sis_rom_13d38(struct sis_player_rec *rec);
 void sis_rom_176d2(struct sis_player_rec *rec);
 void sis_rom_2ff40(int16_t sel);

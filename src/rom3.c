@@ -898,6 +898,15 @@ __attribute__((section(".rom3_shim"))) void rom3_28972(void)
     sis_service_poll();
 }
 
+/* $13ADE: the record off the stack, answering 0 or 1. */
+int32_t rom3_13ade(struct sis_player_rec *rec);
+
+__attribute__((section(".rom3_shim"))) int32_t rom3_13ade(
+    struct sis_player_rec *rec)
+{
+    return sis_ring_step(rec);
+}
+
 /* $286B0, the string printer. */
 void rom3_286b0(uint32_t table, int32_t col, int32_t row, int32_t mode);
 

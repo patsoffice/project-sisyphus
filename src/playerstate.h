@@ -10,4 +10,9 @@
 
 void sis_player_step(struct sis_player_rec *rec);
 
+/* $13ADE. Lays eight particles around a shrinking ring, the marble
+ * re-forming after a fall. Answers 1 on the call whose decrement of
+ * the counter at +$57 reaches zero. */
+int32_t sis_ring_step(struct sis_player_rec *rec);
+
 #endif

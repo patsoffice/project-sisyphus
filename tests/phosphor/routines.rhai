@@ -1800,6 +1800,12 @@ fn routines(AT, LEN) {
         "after": [],
         // First fire is frame 604, from the census.
         "abtest": false,
+        /* OUR SYMBOL AND NOT THE SHIM. src/playerstate.c holds both
+         * callers and reaches sis_ring_step as a plain C call, so
+         * rom3_13ade is never entered and the default shim name would
+         * report no calls at all. objdump shows 25 references to the
+         * symbol, so it is a real call and the cost is a real one. */
+        "watch": "sis_ring_step",
         "warmup": 600,
         "answer": true
     },

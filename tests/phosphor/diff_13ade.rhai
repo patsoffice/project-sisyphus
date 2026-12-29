@@ -32,6 +32,11 @@
 
 import "mach" as h;
 
+// IT OPENS romset-mod EXPLICITLY, because the machine --machine
+// builds is Atari's own chips. NAME THE EDIT: drop this and every
+// vector below passes with sis_ring_step deleted.
+let m = open_lenient("marblemadness", "build/romset-mod");
+
 const REC = 0x401E00;
 const SINE = 0x1EDA2;
 const OFFS = 0x1EF32;
@@ -80,8 +85,22 @@ fn ring(m, tab, d3) {
 
 // Lay out one record the way the routine does, and check it.
 fn check_ring(m, rec, sine, offs, seed, mode, pos, label) {
+    check_ring_p(m, rec, sine, offs, seed, mode, pos, label, false)
+}
+
+// `poison` writes a sentinel into the eight tag words before the
+// call, so a slot the routine never places into can be told from one
+// it cleared. Without it the fixture's own zeroing stands in for the
+// routine's and the clear at $13B8E cannot be seen at all.
+fn check_ring_p(m, rec, sine, offs, seed, mode, pos, label, poison) {
     for k in 0..0xC0 {
         h::poke8(m, rec + k, 0);
+    }
+    if poison {
+        for e in 0..4 {
+            h::poke16(m, rec + 0xA4 + e * 6, 0x7777);
+            h::poke16(m, rec + 0x38 + e * 6, 0x7777);
+        }
     }
     h::poke8(m, rec + 0x57, seed & 0xFF);
     h::poke8(m, rec + 0x1A, mode);
@@ -161,5 +180,48 @@ print("j2 ok");
 check_ring(m, REC, SINE, OFFS, 0x20, 0, 0x00500050, "j3");
 vectors += 1;
 print("j3 ok");
+
+// J4: THE PRE-CLEAR AT $13B8E, which nothing above could see. The
+// routine zeroes the FIRST WORD of four entries in each array before
+// it places anything, and the driver's own zeroing hid that: with
+// the clear deleted every vector above stayed green, measured.
+//
+// The center sits near the right edge so some particles fall outside
+// and leave their slots unplaced. A sentinel goes in first, so an
+// unplaced slot reads $7777 if the routine never cleared it and zero
+// if it did.
+let placed4 = check_ring_p(m, REC, SINE, OFFS, 0x64, 0, 0x01100040,
+                           "j4", true);
+if placed4 >= 8 {
+    throw "j4: every particle passed, so the clear is still unwitnessed";
+}
+for e in placed4..8 {
+    let at = if e < 4 { REC + 0xA4 + e * 6 }
+             else { REC + 0x38 + (e - 4) * 6 };
+
+    want(h::rd16(m, at), 0, "j4 slot " + e + " was cleared");
+}
+vectors += 1;
+print("j4 ok (" + placed4 + " placed, " + (8 - placed4) + " slots cleared)");
+
+// J5: THE BOUNDS ARE STRICT, which no vector above could see either
+// because none landed a particle ON one. $13CB2 is `cmpi.w #$120`
+// with a BGE, so exactly $120 is OUT.
+//
+// Where particle 0 lands is worked out first and the center chosen to
+// put it exactly on the right edge, rather than hoping a round number
+// falls there. An inclusive port accepts it, every later particle
+// shifts down one slot, and the tags stop matching.
+let p0 = ring(m, SINE, 0x0A);
+let a1z = fdiv((0x30 / 2) * p0[0], 4096);
+let d0z = fdiv((0x30 / 2) * p0[1], 4096);
+let k0 = s8(h::rd16(m, OFFS) / 0x100) + d0z - a1z;
+let edge = 0x120 - k0;
+
+check_ring_p(m, REC, SINE, OFFS, 0x64, 0,
+             (edge * 65536) + 0x40, "j5", false);
+vectors += 1;
+print("j5 ok (center column $" + edge.to_hex()
+      + " puts particle 0 on $120 exactly)");
 
 print("diff_13ade: " + vectors + " vectors ok");
