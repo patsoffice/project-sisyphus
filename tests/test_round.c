@@ -187,7 +187,7 @@ void sis_records_free(void) { tr('f'); }
 void sis_rlink_seed(void) { tr('l'); n_seed++; }
 void sis_drive_tick(void) { tr('t'); }
 void sis_upload(void) { tr('c'); }
-void sis_rom_16f6c(void) { tr('b'); }
+void sis_paint_rows(void) { tr('b'); }
 /* MODE 6 IS GONE BY THE TIME THE ROUTINE RETURNS, because $10F42's
  * tail clears +$1A on every slot it finds alive. $259B4 at $10EEA is
  * the one reader between the write and that clear, so what it saw is

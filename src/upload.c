@@ -1,8 +1,9 @@
-/* $1344C, the pending-draw commit.
+/* The two playfield painters: $1344C, the pending-draw commit, and
+ * $16F6C, the level build's row painter.
  * Copyright (C) 2026.
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
- * ITS OWN FILE, AND THE REASON IS MEASURED. This started out appended
+ * ITS OWN FILE, AND THE REASON IS MEASURED. $1344C started out appended
  * to display_tiles.c, which is where the tile layer lives and where it
  * reads naturally. Adding it there recompiled the rest of that unit:
  * sis_terrain_build went from $1FC bytes to $1FA, GCC having made a
@@ -12,6 +13,22 @@
  * in that fixture - withdrawing the substitution did not fix it, and
  * padding the early return with nops did not either. A separate unit
  * leaves display_tiles.c byte for byte what it was.
+ *
+ * THE TWO BELONG TOGETHER, which is why $16F6C joined rather than
+ * starting a third unit. Both paint the playfield, both decode through
+ * $1A668, both index sis_tile_bits and sis_tile_pens, and both wrap the
+ * same $A00000-$A01FFF window - differently, which is a thing a reader
+ * should be able to see side by side.
+ *
+ * ADDING IT MOVED sis_upload BY TWO BYTES, $1E4 to $1E6, and GCC also
+ * outlined sis_rom_2ffb8 into a six-byte `jmp` trampoline once a third
+ * call site appeared. Both were checked rather than assumed: every
+ * other function in the image kept its size, and nothing reads
+ * sis_upload's stack frame, which is the thing that made the
+ * display_tiles.c attempt fail. diff_1344c and diff_1a444 both still
+ * pass. The trampoline is not a regression either - `jsr (A2)` is
+ * cheaper than `jsr abs.l` on the 68010, so the three sites pay about
+ * eight cycles each for it.
  */
 
 #include <stdint.h>
@@ -23,7 +40,8 @@
 
 #include "level.h"    /* struct sis_level_header, for the $19 path's tables */
 #include "mobrec.h"   /* struct sis_drawreq and struct sis_drive_rec */
-#include "romcall.h"  /* $2FFB8 and $1A668, Atari's still */
+#include "recmap.h"   /* the typed cells: sis_lvlrec, sis_level, the bank args */
+#include "romcall.h"  /* $2FFB8, $2FF40 and $1A668, Atari's still */
 
 /* $1344C, tagged for tools/audit.py (FUN_0001344C).
  *
@@ -253,4 +271,93 @@ void sis_upload(void)
     at_put32(SIS_DRAW_FRAME_ADDR, 0);
     /* $1364E: the restore, off the OTHER bank cell. */
     sis_rom_2ffb8((int32_t)(int16_t)at_u16(SIS_ACCESS_IDX_ARG_ADDR));
+}
+
+/* $16F6C, tagged for tools/audit.py (FUN_00016F6C).
+ *
+ * THE LEVEL BUILD'S ROW PAINTER: a column of playfield rows decoded
+ * straight into video RAM, one $1A668 call per row. $1A236 and $10504
+ * are the two callers, both of them after taking the screen down.
+ *
+ * THE NAME IS RECLAIMED. old-ports/tile.c carried this as sis_16f6c
+ * beside a second port of its loop called sis_paint_rows, and
+ * tools/coverage.py records that the split was never real: both are
+ * retired, so the clearer of the two names is free for the whole of it.
+ *
+ * THREE BANK CALLS, AND NOT A MATCHED PAIR. $16F80 selects with
+ * sis_access_fixed_arg, $16F90 hands sis_access_idx_arg to $2FF40 - a
+ * different routine, which writes into the Slapstic window rather than
+ * reading it - and $17036 restores with sis_access_idx_arg through
+ * $2FFB8 again. The old port made none of them, because it took the two
+ * table bases as parameters instead of reading them here.
+ *
+ * LEVEL 4 IS THE ONLY LEVEL THAT SHIFTS, and $16FAC compares the level
+ * word for EQUALITY, so every other value of it takes the plain run,
+ * 5 included - which is R3 of the differential. The header's +$12 extra,
+ * documented in level.h, then moves both source tables by
+ * (extra >> 3) - 1 entries, grows the run from $20 rows to $21, and
+ * steps the destination back one. That shift is signed and routinely
+ * negative: a zero extra gives -1 and walks both tables backward.
+ *
+ * THE ROW COUNTER IS A BYTE: $16FE4 clears D2b and $17028 compares it
+ * against D3b, which moveq set to $20 and addq.b raised to $21.
+ *
+ * tests/phosphor/diff_16f6c.rhai pins the row set, the count and the
+ * start. It cannot reach the decoded pixels, because $800E4 is inside
+ * the Slapstic window and that reads open bus in the emulator; see
+ * sis_tile_bits in the map.
+ */
+void sis_paint_rows(void)
+{
+    const struct sis_level_header *hdr;
+    uint32_t tiles;
+    uint32_t pens;
+    uint32_t dest = SIS_PLAYFIELD_ADDR + 6u;
+    uint8_t rows = 0x20u;
+    uint8_t n;
+
+    /* $16F80 and $16F90. */
+    sis_rom_2ffb8((int32_t)(int16_t)sis_access_fixed_arg);
+    sis_rom_2ff40((int16_t)sis_access_idx_arg);
+
+    /* $16F96: the header pointer is read after the calls, not before. */
+    hdr = sis_lvlrec;
+    tiles = rd_be32(hdr->tilesrc_ptr);
+    pens = rd_be32(hdr->pensrc_ptr);
+
+    /* $16FAC. */
+    if (sis_level == 4u) {
+        const int16_t adj =
+            (int16_t)(((int16_t)rd_be16(hdr->extra) >> 3) - 1);
+
+        tiles = (uint32_t)((int32_t)tiles + (int32_t)adj * 2);
+        pens = (uint32_t)((int32_t)pens + (int32_t)adj);
+        rows = (uint8_t)(rows + 1u);
+        /* $16FD0: back one row, and then the wrap. */
+        dest -= 0x80u;
+        if ((int32_t)dest < (int32_t)SIS_PLAYFIELD_ADDR) {
+            dest += SIS_PLAYFIELD_LEN;
+        }
+    }
+
+    for (n = 0u; n != rows; ++n) {
+        /* $16FEE then $16FF8: the pen byte zero-extends and the tile
+         * word sign-extends. */
+        const uint32_t pen = SIS_TILE_PENS_ADDR + at_b(pens);
+        const uint32_t bits = SIS_TILE_BITS_ADDR +
+            (uint32_t)(int32_t)(int16_t)at_u16(tiles);
+
+        pens += 1u;
+        tiles += 2u;
+        sis_rom_1a668(dest, bits, pen);
+        /* $1700E: forward one row, and then the wrap. */
+        dest += 0x80u;
+        if ((int32_t)dest >
+            (int32_t)(SIS_PLAYFIELD_ADDR + SIS_PLAYFIELD_LEN - 1u)) {
+            dest -= SIS_PLAYFIELD_LEN;
+        }
+    }
+
+    /* $17036: the restore, off the index cell again. */
+    sis_rom_2ffb8((int32_t)(int16_t)sis_access_idx_arg);
 }

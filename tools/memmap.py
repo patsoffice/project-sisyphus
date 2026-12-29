@@ -396,12 +396,19 @@ CELLS = [
         0x2BE18,
         202,
         ROM,
-        "THE PEN TABLE FOR THE $19 UPLOAD PATH, and the answer to the "
-        "202 bytes docs/level-format.md could say nothing about. "
+        "THE PEN TABLE THE PLAYFIELD PAINTERS INDEX, and the answer to "
+        "the 202 bytes docs/level-format.md could say nothing about. "
         "$1358C reads a byte from the level header's +$2A stream and "
         "$1358E adds it to this base with `addi.l #$2BE18,D1`, so the "
         "stream's bytes are INDICES into here and this is what they "
         "index. The result is handed to $1A668 as its third argument.\n"
+        "TWO ROUTINES READ IT, and the second is the general one. "
+        "$16FEE walks the same +$2A stream a byte at a time and "
+        "$16FF0 adds it to this base the same way, once per painted "
+        "row, on EVERY level build rather than only the $19 path. "
+        "The $1344C reader was found first and named the cell, which "
+        "is why the paragraph above reads narrower than the table is."
+        "\n"
         "THE LENGTH IS THE GAP AND IT IS EXACT: the directory above "
         "ends at $2BE17 and sis_level_dir's own note settles that the "
         "sixth long is the last, while the first header begins at "
@@ -418,10 +425,12 @@ CELLS = [
         0x800E4,
         2,
         HARD,
-        "THE TILE BITMAPS the $19 upload path decodes, INSIDE THE "
+        "THE TILE BITMAPS the playfield painters decode, INSIDE THE "
         "SLAPSTIC WINDOW: $13596 reads a word from the level header's "
         "+$04 stream and $1359A adds it to this base, handing the sum "
-        "to $1A668 as its second argument.\n"
+        "to $1A668 as its second argument. $16FF8 and $16FFC are the "
+        "second reader and do the same on every level build, which is "
+        "where the signed index below is witnessed twice.\n"
         "A BASE AND NOT A RUN, the same shape as sis_slap_window "
         "above, because the extent cannot be measured from here: "
         "$080000-$087FFF is four banks the Slapstic gates and it reads "
@@ -429,9 +438,12 @@ CELLS = [
         "off. The index is a SIGNED word, so the run reaches both ways "
         "from this address and a length would be a guess in two "
         "directions at once.\n"
-        "THIS IS WHY diff_1344c.rhai PINS ONLY THE RAW PATH. The $19 "
-        "path's source is open bus on the board, so a differential "
-        "cannot stage it; the host test covers the arithmetic.",
+        "THIS IS WHY diff_1344c.rhai PINS ONLY THE RAW PATH, and why "
+        "diff_16f6c.rhai asserts each painted row against the first "
+        "rather than against any expected pixels. The source is open "
+        "bus on the board, so a differential cannot stage it; what it "
+        "can still pin is that every row decoded the same garbage, "
+        "which is the row set, the count and the start.",
     ),
     (
         "sis_spawndir",

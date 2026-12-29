@@ -47,6 +47,7 @@
 #include "display_tiles.h"
 #include "romcall.h"
 #include "sndcue.h"
+#include "upload.h"   /* sis_paint_rows, $16F6C */
 #include "region.h"
 
 /* level.h for the header this reads the start positions out of: the
@@ -765,7 +766,7 @@ void sis_round_reset(void)
 
     sis_alpha_clear(0);
     sis_tiles_clear();
-    sis_rom_16f6c();
+    sis_paint_rows();
     sis_rom_1a41e();
 }
 

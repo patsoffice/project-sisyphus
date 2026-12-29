@@ -650,7 +650,9 @@ it also explains the two staging words the level entry sets. It hands
 staging word B to one dispatch (`$2FFB8`) and staging word A to another
 (`$2FF40`) - the pair the level entry clears and sets - then loads
 `#$A00006`, six into the playfield at `$A00000`, and walks `+$04` and
-`+$2A` against it, stepping `$80` at a time back toward `$A00000`.
+`+$2A` against it, stepping `$80` at a time AWAY from `$A00000` and
+wrapping back by `$2000` once it passes `$A01FFF`. Only the `+$12`
+path below steps backward, and only by the one row it adds.
 WHAT THE TWO DISPATCHES DO WITH THEIR WORD IS NOT KNOWN; this document
 can say which word reaches which, and no more.
 

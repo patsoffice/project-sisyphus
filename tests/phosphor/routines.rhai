@@ -4282,6 +4282,44 @@ fn routines(AT, LEN) {
         "answer": false
     },
     #{
+        // $16F6C is the level build's row painter: $20 playfield rows
+        // decoded through $1A668 straight into video RAM, or $21 shifted
+        // ones on level 4.
+        //
+        // COST ONLY, AND ONE CALL. Measured 2026-12-28: over attract
+        // sis_paint_rows is entered ONCE, at frame 369 on level 0, and
+        // not again inside the next 60 frames. Both of its callers,
+        // $1A236 and $10504, build a level, so that is the shape and not
+        // a sampling artifact.
+        //
+        // WHY NOT AN A/B OF THE STATE. The witness would have to be the
+        // playfield, through `after` at fixed addresses, and on this
+        // board that is worth less than it sounds: the bitstream at
+        // $800E4 is inside the Slapstic window and reads open bus, so
+        // the decode varies only with the PEN. diff_16f6c.rhai already
+        // compares every painted row against the decode its own pen
+        // gives, on four staged vectors including both level 4 arms, and
+        // it is teeth-tested on four breaks - swapping the two streams,
+        // a pen pointer that never advances, one that advances by two,
+        // and a missing level 4 shift. A one-shot row over the same
+        // open-bus decode would add the game's own header and nothing
+        // else, on the frame margin AGENTS.md warns a one-shot row
+        // lives on.
+        //
+        // WATCH AND NOT PORT. Both xrefs, $10638 and $1A274, sit inside
+        // routines that are ours, so our C calls sis_paint_rows directly
+        // and the patched entry is never executed.
+        "name": "16F6C",
+        "control": 0x16F6C,
+        "watch": "sis_paint_rows",
+        "nargs": 0,
+        "inputs": [],
+        "outputs": [],
+        "calls": 1,
+        "abtest": false,
+        "answer": false
+    },
+    #{
         // $15A12 plants the steel marbles this level calls for and
         // then sweeps away the one the marble has left behind. Two
         // byte arguments, a class pair the caller derives from the

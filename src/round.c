@@ -36,7 +36,7 @@
 #include "cpuops.h"   /* asl_l and divs_w */
 #include "display_list.h" /* sis_display_build, $26F3E */
 #include "display_mob.h"  /* sis_mob_pageflip, $26E14 */
-#include "upload.h"   /* sis_upload, $1344C */
+#include "upload.h"   /* sis_upload, $1344C; sis_paint_rows, $16F6C */
 #include "drive.h"    /* sis_drive_tick, $12FD0 */
 #include "input.h"    /* struct sis_dbnc, for the edge byte */
 #include "membus.h"
@@ -182,7 +182,7 @@ void sis_round_start(void)
         sis_yscroll_live = (uint16_t)(int16_t)-0xF0;
     }
 
-    sis_rom_16f6c();
+    sis_paint_rows();
     sis_setup();
     /* $10644: twice, and src/display_list.c's note on $26F3E rebuilding
      * every other frame is why that is not a mistake. */

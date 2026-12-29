@@ -51,7 +51,7 @@ was living it, twice now.
 | `$1A8D2` | - | - |
 | `$1A7A8` | - | list sort pass |
 | `$1A668` | - | - |
-| `$16F6C` | - | - |
+| `$16F6C` | `$1A668`, `$2FFB8`, `$2FF40` | tile-stream walk stays open: open bus |
 | `$1344C` | - | `$19`-path GUI check stays open |
 | `$253BC` | none (leaf) | - |
 | `$2648C` | - | - |

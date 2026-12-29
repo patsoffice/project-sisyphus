@@ -198,21 +198,18 @@ static inline void sis_rom_1c0(int32_t n, int32_t value)
     SIS_ROM_FN(0x1C0u, void (*)(int32_t, int32_t))(n, value);
 }
 
-/* $16F6C and $1A41E, the two $1A236 runs after taking the screen down.
- * Both take nothing and answer nothing.
+/* $1A41E, the other of the two $1A236 runs after taking the screen
+ * down. 38 bytes, the shortest routine on the frontier, it takes
+ * nothing and answers nothing, and $1A236 is its only caller.
  *
- * $16F6C, 216 bytes, is the level build: three sites call it and it is
- * where the per-level access words at $239A0 and $239AC are stored into
- * sis_access_idx_arg and sis_access_fixed_arg, which is why $1A236 sets
- * those two cells BEFORE calling it rather than after.
- *
- * $1A41E, 38 bytes, is the shortest routine on the frontier and the
- * only caller of it is $1A236. */
-static inline void sis_rom_16f6c(void)
-{
-    SIS_ROM_FN(0x16F6Cu, void (*)(void))();
-}
-
+ * $16F6C STOOD HERE AND IS NOW sis_paint_rows in upload.c. The note
+ * that went with it said $16F6C was "where the per-level access words
+ * at $239A0 and $239AC are stored into sis_access_idx_arg and
+ * sis_access_fixed_arg", and the disassembly does not bear that out:
+ * $16F6C only READS the two cells, at $16F76, $16F86 and $1702C, and
+ * hands them to the bank routines. It is $1A236 and $10504 that store
+ * them, which is the same reason the note gave for why they do it
+ * first. */
 static inline void sis_rom_1a41e(void)
 {
     SIS_ROM_FN(0x1A41Eu, void (*)(void))();
@@ -250,7 +247,11 @@ static inline void sis_rom_1a41e(void)
  * word from $87A28 to $87A48 + n * 2 with n the argument, which is a
  * write INTO the slapstic window and so another command to the PAL
  * rather than a store anybody reads back. Takes one long: $2BC5C
- * sign-extends the two flag bits before pushing them. */
+ * sign-extends the two flag bits before pushing them.
+ *
+ * TWO ROUTINES CALL IT, not one. $16F90 is the other, and it passes
+ * sis_access_idx_arg sign-extended the same way; sis_paint_rows makes
+ * that call now. */
 static inline void sis_rom_2ff40(int16_t sel)
 {
     SIS_ROM_FN(0x2FF40u, void (*)(int32_t))((int32_t)sel);
@@ -261,20 +262,9 @@ static inline void sis_rom_17044(void)
     SIS_ROM_FN(0x17044u, void (*)(void))();
 }
 
-/* $283C2, $1344C and $16E8E: the three callees of $10504 that are
- * still Atari's. None takes a record and only $16E8E takes anything.
- *
- * $283C2, 166 bytes, blanks the alpha layer's top three and bottom
- * three rows on all thirty lines through $37E4 and then prints the
- * coinage message through $3784, twelve entries on one player and
- * twenty-four on two.
- *
- * $1344C, 528 bytes, is the PENDING-DRAW COMMIT, and it is why $10504
- * clears sis_draw_frame, sis_draw_rec and sis_drawn_frame before
- * calling it: the routine returns at once when sis_draw_frame is null,
- * and otherwise paints that record's strip into the tile layer, copies
- * the queued word list behind it, publishes sis_drawn_frame and clears
- * the head again.
+/* $16E8E: the one callee of $10504 still Atari's, and it is the only
+ * one of them that ever took anything. $283C2 is sis_border_draw and
+ * $1344C is sis_upload; both stood in this note and are ported.
  *
  * $16E8E, 56 bytes, clears text rows from the argument up to row $1E,
  * $24 words each, through BIOS $224. It takes ONE LONG and reads only
@@ -564,7 +554,6 @@ void sis_rom_21e(int32_t index, int32_t value);
 void sis_rom_1b4(int32_t rank, uint32_t rec);
 int32_t sis_rom_1a8(int32_t n);
 void sis_rom_1c0(int32_t n, int32_t value);
-void sis_rom_16f6c(void);
 void sis_rom_13ee6(void);
 void sis_rom_1725a(struct sis_acid_rec *rec);
 void sis_rom_18dca(void);

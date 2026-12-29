@@ -50,6 +50,7 @@
 #include "screenpos.h"
 #include "setup.h"
 #include "sight.h"
+#include "upload.h"   /* for the stub's prototype: $16F6C is ours */
 #include "display_tiles.h" /* sis_terrain_build, stubbed below */
 
 static int fails;
@@ -2492,7 +2493,7 @@ void sis_tiles_clear(void)
     rr_n++;
 }
 
-void sis_rom_16f6c(void)
+void sis_paint_rows(void)
 {
     if (rr_n < 8)
         rr_order[rr_n] = 3;
