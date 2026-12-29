@@ -1019,56 +1019,53 @@ fn routines(AT, LEN) {
      * vector covers it; see src/rom3.c for why it is not
      * substituted. */
     #{
-        // $15D10 picks the nearest entry in a marble's target table and
+        // $15D10 picks the nearest node of a marble's path list and
         // stores its address in the record. One stack argument and no
-        // context at all - the table is def_base, a pointer in the
+        // context at all - the list is path_start, a pointer in the
         // record, so there was never a context cell to carry.
         //
-        // THE WITNESS IS THE ONE LONG IT WRITES, def_cur at +$6E, and
-        // +$6E is in `before` as well so a port that wrote nothing is
+        // THE WITNESS IS THE ONE LONG IT WRITES, path at +$6E, and +$6E
+        // is in `before` as well so a port that wrote nothing is
         // distinguishable from one that wrote the right answer. The
-        // inputs it actually consumes ride with it: the position pair
-        // at +$0C and the table pointer at +$72, because the same
-        // answer to a differently-phased input is not agreement.
+        // inputs it actually consumes ride with it: the position pair at
+        // +$0C and the list pointer at +$72, because the same answer to a
+        // differently-phased input is not agreement.
         //
-        // AND THE ANSWER MOVES, checked before the shim was written.
-        // Over the 24 attract calls from frame 2284 the stored long is
-        // $22786 for the first nineteen and $22780 for the last five,
-        // so the search genuinely re-picks and a port that latched
-        // either value would differ.
+        // AND THE ANSWER MOVES, checked before the shim was written. Over
+        // the 24 attract calls from frame 2284 the stored long is $22786
+        // for the first nineteen and $22780 for the last five, so the
+        // search genuinely re-picks and a port that latched either value
+        // would differ.
         //
-        // THE ROM LEAVES D6 UNINITIALISED on the arm where no entry
-        // beats the $400 seed - Ghidra reports `unaff_D6` for the
-        // stored value - and that arm cannot be written in C, which
-        // makes it the one thing that could have made this row lie.
-        // The same 24 calls say it never fires here: none hit an empty
-        // table, and the incoming D6 was $2 throughout while every
-        // stored value was a real entry pointer.
-        // RETIRED FROM AB_SUB WHEN $160D4 WAS SUBSTITUTED, and it is
-        // the timelines that parted rather than the answers. At frame
-        // 2420 the control run has 24 calls and the substituted 22, and
-        // the sequences are the SAME readings one call apart:
-        // substituted call 1 reads what control call 2 reads, call 2
-        // what control 3 reads, and so on down the window. A port that
-        // computed something else would differ in the VALUES for one
-        // set of inputs; this differs only in where the window lands,
-        // which is what a faster build does to a demo it does not drive.
+        // THE UNSET-D6 ARM IS SETTLED, and it was project-sisyphus-wa3p
+        // that asked. $15D30 seeds the best at $400 and $15DA6 is the
+        // only write to D6, so a call where nothing wins reaches $15DAC
+        // holding the CALLER's register and stores that; C cannot read
+        // it. Planted on the board the ROM parks $DEADBEEF, $12345678,
+        // $CAFEF00D and $11 in turn, from both routes in - an immediate
+        // terminator and a list whose nodes all lose to the seed - while
+        // a control with one node in range parks the node. So the arm is
+        // real. It is also unreached in play: 24 calls across 3000 frames
+        // of attract and 122 across the full-playthrough movie, 6 of them
+        // through $160D4 and 116 through $15DB6, every one on the winner
+        // arm. sis_nearest writes 0 there and diff_15d10 pins D6 to 0 so
+        // that arm is compared rather than left out.
         //
-        // IT KEEPS ITS OTHER TWO INSTRUMENTS. $15D10 has an
-        // oracle_effects row, which plants both calls from one snapshot
-        // and so cannot drift, and the nearest vectors in
-        // tests/test_slots.c check the search itself.
-        // A `watch`, NOT A `port`, SINCE $158F6 WAS SUBSTITUTED. Its
-        // shim rom3_15d10 is dead: every caller that still reached it
-        // was Atari's, through a patched call site, and $158F6 now
-        // reaches sis_nearest as a C call on two paths - sis_retarget
-        // (slots.c) and sis_mover's sis_match. $30428 goes unentered
-        // across 3000 frames of attract while sis_nearest itself fires
-        // at 2282, and ab_cycles reported that as "not reached -
-        // warmup 2270 may be too early", which it is not: the stock
-        // set still fires $15D10 at 2284 and the warmup clears both.
-        // Read a "not reached" against the SHIM before moving a
-        // warmup that was right.
+        // AB-TESTABLE AGAIN, AND THE RETIREMENT WAS STALE. This row
+        // carried `abtest: false` and a note saying it retired when
+        // $160D4 was substituted and the two timelines parted. $160D4 is
+        // a ROM call again - src/romcall.h holds the thunk, bump.c and
+        // marble.c call it - so the condition that forced the retirement
+        // is gone, and with it removed the row passes: 24 calls agreeing
+        // on arguments, reads, writes and answer. Read a retirement note
+        // against the tree before believing it.
+        //
+        // A `watch`, NOT A `port`, AND IT CATCHES BOTH ROUTES. $15DB6 is
+        // substituted, so sis_path_arrive reaches sis_nearest as an
+        // ordinary C call and never executes the patched entry; $160D4 is
+        // Atari's and does execute it. Watching rom3_15d10 would see only
+        // the second; watching sis_nearest sees both, because the shim
+        // calls it too.
         "name": "15D10",
         "control": 0x15D10,
         "watch": "sis_nearest",
@@ -1078,7 +1075,6 @@ fn routines(AT, LEN) {
         "outputs": [[0, 4, 0x6E]],
         "after": [],
         // First fire is frame 2284, from the census.
-        "abtest": false,
         "warmup": 2270,
         "answer": false
     },

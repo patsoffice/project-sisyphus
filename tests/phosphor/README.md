@@ -99,15 +99,28 @@ limits, each with a worked example in the tree:
   `diff_194ba.rhai` and `diff_1b5c2.rhai` both do this.
 
 Where a port deliberately differs from the ROM, the C says so
-already (`sis_nearest`'s uninitialized register, `sis_sound`'s
-unconditional 1). Do not assert against those; cite the comment.
+already (`sis_sound`'s unconditional 1). Do not assert against
+those; cite the comment.
 
-### The Slapstic window is off limits
+But check whether it has to stay unasserted. `sis_nearest` stood
+in that list because `$15D10` stores the caller's D6 when no node
+wins, which C cannot read. The arm became comparable the moment
+the fixture PINNED D6 to zero, which is what the port writes:
+`diff_15d10.rhai` asserts both routes into it now. A divergence
+the fixture controls one side of is a divergence you can test.
 
-`$080000-$087FFF` reads `$FFFF` throughout in this machine, and
-`docs/hw-seam-audits.md` forbids any ported module from reading
-it. A routine whose inputs come from there can only have its
-wrapper pinned, with the streams staged to match on both sides.
+### The Slapstic window reads open bus
+
+`$080000-$087FFF` is unmapped in this machine and reads `$FF` at
+every address, so a routine whose inputs come from there can only
+have its wrapper pinned, with the streams staged to match on both
+sides. That is a COVERAGE limit of the emulator and nothing more.
+
+This section used to say `docs/hw-seam-audits.md` forbids any
+ported module from reading the window. It says the opposite: the
+Slapstic is transparent to the C, a banked read is an ordinary
+read, and no port has ever been blocked by it. The sentence was
+copied into `diff_16f6c.rhai` before it was checked.
 See `diff_16f6c.rhai`.
 
 ## Wiring

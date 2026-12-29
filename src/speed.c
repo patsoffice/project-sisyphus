@@ -408,7 +408,7 @@ void sis_path_arrive(struct sis_marble_rec *rec)
     }
 
     if (rec->mode == 0x23u) {
-        sis_rom_15d10(rec);
+        sis_nearest(rec);
     } else {
         sis_chase_mode(rec, matched);
     }
@@ -741,4 +741,72 @@ void sis_path_step(struct sis_marble_rec *rec, int16_t idx)
 
     rec->path = rec->path_start
                 + (uint32_t)(uint16_t)link * sizeof(struct sis_spawn_node);
+}
+
+/* The ROM takes the magnitude by zero-extending the word difference into
+ * a long and negating the LONG, then reading the low word back. Only
+ * that word is ever used, so a 16-bit negate is the same value at every
+ * input, $8000 included, where the long route and C's own `-d` differ. */
+static uint16_t path_absdiff(int16_t a, int16_t b)
+{
+    const int16_t d = (int16_t)(a - b);
+
+    return (d < 0) ? (uint16_t)(0u - (uint32_t)(uint16_t)d) : (uint16_t)d;
+}
+
+/* $15D10, tagged for tools/audit.py (FUN_00015d10).
+ *
+ * THE NEAREST PATH NODE, parked in the record's cursor. The walk starts
+ * at path_start, steps one node at a time scoring each against the
+ * record's own tile position, and stores the winner's ADDRESS at +$6E -
+ * which is where sis_path_arrive and sis_path_step above both read it.
+ *
+ * THE CURSOR IS AN INTEGER, as it is in sis_path_step: the answer is an
+ * address in the machine's own space, and the host maps that space
+ * somewhere else, so building it out of a host pointer would store the
+ * host's. The reads still go through sis_spawn_node, so the stride is
+ * that type's size and not a literal 6.
+ *
+ * EITHER BYTE AT -1 ENDS THE WALK, not both. $15D36 and $15D3E test them
+ * separately and the loop continues only while both differ, so a node
+ * whose x is a terminator stops the search even when its y is a real
+ * coordinate and a later node would have won on score.
+ *
+ * THE SCORE IS THE OCTAGONAL ONE, the larger axis weighted by $10 plus
+ * the smaller weighted by 6, compared unsigned. The seed is $400 rather
+ * than the $800 $15C46 uses, so a node has to be nearer than 64 tiles on
+ * its larger axis to be taken at all. */
+void sis_nearest(struct sis_marble_rec *rec)
+{
+    const int16_t x = (int16_t)((int32_t)rec->pos_x.all >> 19);
+    const int16_t y = (int16_t)((int32_t)rec->pos_y.all >> 19);
+    sis_ptr p = rec->path_start;
+    sis_ptr at = 0u;
+    uint16_t best = 0x400u;
+
+    for (;;) {
+        const struct sis_spawn_node *const n =
+            SIS_AS_CONST(struct sis_spawn_node, p);
+        uint16_t dx;
+        uint16_t dy;
+        uint16_t d;
+
+        if (n->cell_x == -1 || n->cell_y == -1) {
+            break;
+        }
+        dx = (uint16_t)(path_absdiff(x, n->cell_x) * 0x10u);
+        dy = (uint16_t)(path_absdiff(y, n->cell_y) * 0x10u);
+        /* $15D80's `bls` takes the LARGER as the weighted term and sends
+         * the smaller through the >>3 and times-three that make it six
+         * sixteenths of itself. */
+        d = (dy < dx) ? (uint16_t)(dx + (uint16_t)((dy >> 3) * 3u))
+                      : (uint16_t)(dy + (uint16_t)((dx >> 3) * 3u));
+        if (d < best) {
+            best = d;
+            at = p;
+        }
+        p += sizeof(struct sis_spawn_node);
+    }
+
+    rec->path = at;
 }

@@ -736,6 +736,16 @@ __attribute__((section(".rom3_shim"))) void rom3_15db6(int32_t rec)
     sis_path_arrive(SIS_AS(struct sis_marble_rec, rec));
 }
 
+/* $15D10: one record long at $4(SP). Its shim stays live where
+ * rom3_15db6's caller does not reach it, because $160D4 is Atari's
+ * still and calls the patched entry. */
+void rom3_15d10(int32_t rec);
+
+__attribute__((section(".rom3_shim"))) void rom3_15d10(int32_t rec)
+{
+    sis_nearest(SIS_AS(struct sis_marble_rec, rec));
+}
+
 /* $286B0, the string printer. */
 void rom3_286b0(uint32_t table, int32_t col, int32_t row, int32_t mode);
 

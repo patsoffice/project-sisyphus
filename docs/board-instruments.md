@@ -41,17 +41,22 @@ are retired as not ab-testable with the reason written into the row, and
 7 stopped being reachable once a caller landed. `make check-sub` prints
 that split, which is the number to read rather than this sentence.
 
-`$15D10` is the clearest example: the control run had 24 calls at frame
-2420 and the substituted run 22, and the READINGS WERE IDENTICAL ONE
-CALL APART - substituted call 1 read what control call 2 read, and so on
-down the window. The values agreed; only the phase differed.
+Drift looks like this: a control run has 24 calls in a window and the
+substituted run 22, and the READINGS ARE IDENTICAL ONE CALL APART -
+substituted call 1 reads what control call 2 read, and so on down the
+window. The values agree; only the phase differs.
 
-**This file said that happened when `$160D4` was substituted, and in
-this port it never was.** `$160D4` sits on the frontier today, called
-from three of our routines and still Atari's. What retired `$15D10` here
-is `$158F6`, which reaches the same search as a C call on two paths. The
-mechanism is identical and the caller is not, which is exactly the trap
-a worked example sets when the port underneath it is replaced.
+**`$15D10` was this file's worked example for two ports running and is
+no longer one.** It was retired for drift, with the row first blaming
+`$160D4`'s substitution and then `$158F6`'s; when `$15D10` was ported
+again the `abtest: false` came off and the row passed unchanged, 24
+calls agreeing on arguments, reads, writes and answer. Nothing was fixed
+to make that happen - the caller that caused the drift is simply a ROM
+call again. Twice now this example named the wrong caller, and the third
+time it stopped describing the routine at all, which is the trap a
+worked example sets when the ports underneath it move. Read a row's
+retirement note against the tree before believing it, and retest a
+retirement rather than inheriting one.
 
 Two distinct causes, worth telling apart:
 
@@ -80,12 +85,15 @@ So the condition for a row to survive is not "some caller is still
 Atari's" but **"every substituted caller contributes no calls in the
 window"**. Check the call/frame header before reading the diff.
 
-**Coverage migrates upward.** When `$160D4` took `$15D10`'s entries,
-those invocations did not vanish; they moved inside `rom3_160d4`, whose
-`check-effects` row compares every write below the stack floor -
-including `sis_nearest`'s `def_cur` store. A callee's row is redundant
-once its caller has one. The thing to guard is that the CALLER gets a
-row, not that the callee keeps its old one.
+**Coverage migrates upward.** When a caller is substituted its callee's
+invocations do not vanish; they move inside the caller's shim, whose
+`check-effects` row compares every write below the stack floor - the
+callee's stores included. A callee's row is redundant once its caller
+has one, so the thing to guard is that the CALLER gets a row, not that
+the callee keeps its old one. This paragraph used to cite `$160D4`
+taking `$15D10`'s entries and a `rom3_160d4` row reading `def_cur`:
+`$160D4` is a ROM call today, there is no such shim, and the field is
+`path`. The rule held; all three of its particulars had rotted.
 
 Most rows retired to drift have a `check-effects` row; `$1A80A` cannot
 have one and does not need one, for the reason below. The current

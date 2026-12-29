@@ -1464,8 +1464,16 @@ let rows = [
          * THE ARGUMENT IS A MARBLE RECORD - $4009A4, the first of the
          * two on a $7C stride that $15A12's sweep walks. It has to be a
          * real one: the routine's work is almost all sis_nearest's walk
-         * over the def_base table at +$72, so a zero record would cost
-         * the walk nothing and compare two empty paths. */
+         * over the path_start list at +$72, so a zero record would cost
+         * the walk nothing and compare two empty paths.
+         *
+         * THIS ROW IS SKIPPED AND SAYS NOTHING, which is worth knowing
+         * before trusting it: rom3_160d4 does not exist, because $160D4
+         * is a ROM call and only its callee $15D10 was ported. The
+         * harness passes over a row whose shim is absent without a
+         * word, so the row has never measured anything. It is left here
+         * because the numbers above it are the ones to use when $160D4
+         * itself lands. */
         "name": "160D4", "at": 0x160D4, "shim": "rom3_160d4",
         "from": 9040, "args": [0x4009A4],
     },

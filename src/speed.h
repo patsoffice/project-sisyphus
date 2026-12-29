@@ -62,4 +62,9 @@ void sis_chase_mode(struct sis_marble_rec *rec, int32_t force);
  * speed.c for why a negative link byte steps forward. */
 void sis_path_step(struct sis_marble_rec *rec, int16_t idx);
 
+/* $15D10. Picks the nearest node of the record's path list and parks its
+ * address in the record's cursor at +$6E. Reached from sis_path_arrive
+ * when a mode of $23 found no match, and from Atari's $160D4. */
+void sis_nearest(struct sis_marble_rec *rec);
+
 #endif /* SISYPHUS_SPEED_H */

@@ -318,15 +318,6 @@ static inline void sis_rom_18a88(void)
     SIS_ROM_FN(0x18A88u, void (*)(void))();
 }
 
-/* $15D10, THE ARM $15DB6 TAKES WHEN A MODE OF $23 DID NOT MATCH, and
- * the only one of its two callees still Atari's: $15E24 is
- * sis_chase_mode. One record long and its answer is discarded at the
- * call site. */
-static inline void sis_rom_15d10(struct sis_marble_rec *rec)
-{
-    SIS_ROM_FN(0x15D10u, void (*)(struct sis_marble_rec *))(rec);
-}
-
 /* $13EE6, one of $10FCE's eleven calls that is Atari's still. It
  * takes no argument. */
 static inline void sis_rom_13ee6(void)
@@ -449,13 +440,21 @@ static inline void sis_rom_14e(void)
  * non-player. Two stores and a call: the mode, $15D10, and $70000 into
  * +$68.
  *
- * IT STAYS A ROM CALL FOR A REASON RECORDED IN project-sisyphus-wa3p.
- * $15D10, which it calls, writes D6 to the record's path cursor whether
- * or not the loop ever set D6, so an empty or distant path stores the
- * CALLER's register. C cannot reproduce that, and guessing a value
- * would be inventing behavior Atari did not write. Until the board says
- * whether either case is reachable, this entry and $15D10 stay on the
- * frontier.
+ * THE REASON IT STOOD ON THE FRONTIER IS SETTLED, and $15D10 is ported.
+ * project-sisyphus-wa3p recorded that $15D10 writes D6 to the record's
+ * path cursor whether or not the loop ever set it, so an empty or
+ * distant path stores the CALLER's register, which C cannot read. The
+ * board answered both halves: planted with an immediate terminator and
+ * again with a list whose nodes all lose to the $400 seed, Atari's
+ * routine parks whatever D6 held - four sentinels, four matches, with a
+ * control in range parking the node instead - and across 3000 frames of
+ * attract and the 15457-frame playthrough not one of the 146 calls ever
+ * took that arm. sis_nearest writes 0 there and diff_15d10 pins D6 to 0
+ * so the arm is compared rather than excused.
+ *
+ * SO THIS ENTRY IS NOT BLOCKED ON ITS CALLEE ANY MORE. What is left to
+ * port here is $160D4's own two stores and the call, and its jsr operand
+ * is already rewritten to our shim.
  *
  * ONE RECORD PUSHED BARE, which may be a slot or a marble record: every
  * field it touches is at an offset both types agree on. */
@@ -549,7 +548,6 @@ int32_t sis_rom_13ade(struct sis_player_rec *rec);
 int32_t sis_rom_13d38(struct sis_player_rec *rec);
 void sis_rom_176d2(struct sis_player_rec *rec);
 void sis_rom_1605c(int32_t rec);
-void sis_rom_15d10(struct sis_marble_rec *rec);
 void sis_rom_2ff40(int16_t sel);
 void sis_rom_17044(void);
 void sis_rom_118(uint32_t desc);
