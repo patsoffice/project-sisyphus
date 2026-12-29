@@ -55,6 +55,109 @@ enum Command {
     Parity(ParityArgs),
     /// Cut a render into 8x8 tiles and count the distinct ones.
     Decompose(DecomposeArgs),
+    /// Write a blank decal and the facet grid to draw it against.
+    Template(TemplateArgs),
+    /// Bring a drawn decal down to its finished size.
+    Downsample(DownsampleArgs),
+}
+
+#[derive(Args)]
+struct TemplateArgs {
+    /// Where to write the blank art. Its guide goes beside it, with
+    /// "-guide" on the stem.
+    out: PathBuf,
+    /// How many facets the decal spans, as WIDExTALL. The same pair a
+    /// decal line carries.
+    #[arg(long)]
+    cells: String,
+    /// Pixels to a facet. The default is for drawing in; `downsample`
+    /// is what brings a drawing down to the 8 that finished art uses.
+    #[arg(long, default_value_t = level_editor_art::template::DRAFT)]
+    pixels: u32,
+}
+
+#[derive(Args)]
+struct DownsampleArgs {
+    /// The drawing to reduce.
+    art: PathBuf,
+    /// Where to write the reduced art.
+    #[arg(long, short)]
+    out: PathBuf,
+    /// How many facets the decal spans, as WIDExTALL.
+    #[arg(long)]
+    cells: String,
+    /// Pixels to a facet in the result.
+    #[arg(long, default_value_t = level_editor_art::template::SCALE)]
+    pixels: u32,
+}
+
+/// A WIDExTALL pair, as `--cells` spells one.
+fn span(text: &str) -> Result<(u32, u32), String> {
+    let (w, h) = text
+        .split_once(['x', 'X'])
+        .ok_or_else(|| format!("a span is written WIDExTALL, and {text:?} has no x in it"))?;
+    let read = |s: &str| {
+        s.trim()
+            .parse::<u32>()
+            .map_err(|_| format!("{s:?} is not a number of facets"))
+    };
+    Ok((read(w)?, read(h)?))
+}
+
+fn template(args: &TemplateArgs) -> Result<(), String> {
+    use level_editor_art::template;
+    let cells = span(&args.cells)?;
+    let blank = template::canvas(cells, args.pixels)?;
+    level_editor_art::save(&blank, &args.out)?;
+    let guide = template::guide(cells, args.pixels)?;
+    let beside = {
+        let stem = args
+            .out
+            .file_stem()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "template".into());
+        let ext = args
+            .out
+            .extension()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "png".into());
+        args.out.with_file_name(format!("{stem}-guide.{ext}"))
+    };
+    level_editor_art::save(&guide, &beside)?;
+    println!(
+        "{}: {}x{} for {}x{} facets at {} pixels each",
+        args.out.display(),
+        blank.width(),
+        blank.height(),
+        cells.0,
+        cells.1,
+        args.pixels
+    );
+    println!("{}: the facet grid, to lay over it", beside.display());
+    println!(
+        "draw in the first, then: downsample {} --cells {}x{}",
+        args.out.display(),
+        cells.0,
+        cells.1
+    );
+    Ok(())
+}
+
+fn downsample(args: &DownsampleArgs) -> Result<(), String> {
+    let cells = span(&args.cells)?;
+    let drawn = level_editor_art::load(&args.art)?;
+    let small = level_editor_art::template::downsample(&drawn, cells, args.pixels)?;
+    level_editor_art::save(&small, &args.out)?;
+    println!(
+        "{} {}x{} -> {} {}x{}",
+        args.art.display(),
+        drawn.width(),
+        drawn.height(),
+        args.out.display(),
+        small.width(),
+        small.height()
+    );
+    Ok(())
 }
 
 #[derive(Args)]
@@ -386,6 +489,8 @@ fn run() -> Result<(), String> {
         Command::Sweep(args) => sweep(&args)?,
         Command::Parity(args) => parity(&args)?,
         Command::Decompose(args) => decompose(&args)?,
+        Command::Template(args) => template(&args)?,
+        Command::Downsample(args) => downsample(&args)?,
     }
     Ok(())
 }

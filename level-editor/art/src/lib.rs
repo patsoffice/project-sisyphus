@@ -13,6 +13,7 @@
 //! `core` does not change, and nothing else learns a file extension.
 
 pub mod sign;
+pub mod template;
 
 use std::path::Path;
 
