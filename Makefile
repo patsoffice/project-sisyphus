@@ -397,7 +397,7 @@ TESTS = test_acid test_actor test_anim test_spawnpoint test_attract test_enemy t
         test_mini test_script test_palette test_rlink test_bump \
         test_display_mob test_input test_countdown test_tsearch test_trackball \
         test_strip test_gamestate test_playerstate test_boot test_proxwalk \
-        test_round
+        test_round test_selftest
 
 check: $(MEMMAP_C) $(addprefix run-,$(TESTS))
 ifeq ($(strip $(TESTS)),)
@@ -533,6 +533,10 @@ $(BUILD)/test_proxwalk: tests/test_proxwalk.c src/proxwalk.c | $(BUILD)
 	$(call hostlink)
 
 $(BUILD)/test_acid: tests/test_acid.c src/acid.c | $(BUILD)
+	$(call hostlink)
+
+$(BUILD)/test_selftest: tests/test_selftest.c src/selftest.c src/slapstic.c \
+                        src/sysctl.c | $(BUILD)
 	$(call hostlink)
 
 $(BUILD)/test_enemy: tests/test_enemy.c src/enemy.c src/romdata.c \
@@ -847,6 +851,7 @@ ROM3_SRCS = src/rom3.c src/tile.c src/upload.c src/roll.c src/attractseq.c src/d
 	src/playerstate.c \
 	src/scroll.c src/coinage.c src/display_tiles.c src/display_alpha.c src/text.c \
 	src/blank.c src/boot.c src/sysctl.c src/slapstic.c src/proxwalk.c src/round.c \
+	src/selftest.c \
 	src/gameover.c
 # src/biosabi.S comes with it: bios.c's staged services call
 # bios_perform on m68k, and a blit nobody performs draws nothing.

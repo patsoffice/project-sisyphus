@@ -263,6 +263,33 @@ fn routines(AT, LEN) {
         "after": []
     },
     #{
+        "name": "1ACE0",
+        "control": 0x1ACE0,
+        // THE BIOS IS THE ONLY CALLER, and it arrives through the
+        // $4EF9 at $10054 rather than through any call in the
+        // cartridge: $1ACE0 appears as a longword exactly once in
+        // the whole program, at $10056, behind that JMP. The BIOS
+        // reaches it at frame 27, during its power-on self test.
+        //
+        // TOO EARLY FOR THIS GATE, which is why `unreachable` is
+        // here and is not a guess: without it ab_sub stops with
+        // "the control never reached $1ace0". Frame 27 is before
+        // its window opens, and the BIOS never calls the hook
+        // again, so the one call in a run is one the gate cannot
+        // see. That is a window problem, not a dead entry.
+        //
+        // NO OUTPUTS TO COMPARE EITHER. It writes only the watchdog
+        // and answers in D0. diff_1ace0 IS THE COVERAGE: its J2
+        // runs both images and compares the two verdicts, and its
+        // J0 pins the bank numbering on each.
+        "port": "sis_board_selftest",
+        "unreachable": true,
+        "nargs": 0,
+        "inputs": [],
+        "outputs": [],
+        "after": []
+    },
+    #{
         "name": "16E8E",
         "control": 0x16E8E,
         // NO CALL IN ATTRACT, and unlike $2648C below that is not
@@ -913,7 +940,16 @@ fn routines(AT, LEN) {
         // call N what the control held at N-1. That is phase, not a
         // wrong value. 300 pairs and so does 240; below about 180 the
         // routine is not reached at all.
-        "warmup": 300,
+        //
+        // AND RETUNED A SECOND TIME, to 240, when $1ACE0 was ported.
+        // That is the BIOS self-test: 32336 window reads at frame 27,
+        // about 2.8M cycles, and GCC's loop cannot match Atari's to
+        // the cycle - so every boot after it is phase shifted and 300
+        // stopped pairing. The nop discriminator is what proved that
+        // rather than a wrong value: padding the self-test's inner
+        // loops moved WHICH calls differed, 6,7,12,13 to 6,7,8,9.
+        // Another routine that size at boot will move this row again.
+        "warmup": 240,
         "answer": false
     },
     // $1B5A6 HAD A ROW AND IT IS GONE, removed when $1B5C2 was

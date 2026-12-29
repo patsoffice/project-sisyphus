@@ -1,5 +1,5 @@
-// diff_1ace0.rhai - ROM-vs-C differential for $1ACE0, the banked
-// ROM checksum, ported as sis_1ace0. Throws on mismatch.
+// diff_1ace0.rhai - ROM-vs-C differential for $1ACE0, the cartridge's
+// ROM self-test, ported as sis_board_selftest. Throws on mismatch.
 //
 // Usage:
 //   phosphor-script run tests/phosphor/diff_1ace0.rhai \
@@ -21,6 +21,13 @@
 // pushed, which is the one thing about the pass structure a port
 // can get wrong without the answer changing: summing the same
 // bank four times gives a plausible byte too.
+//
+// BOTH IMAGES RUN. The ported leg enters the same $1ACE0, which on
+// romset-mod holds the entry patch into rom3_1ace0, and waits at
+// sis_bank_read rather than $2FFB8 - substituting the caller took
+// its callee's entry with it, so the ROM address is never reached
+// there. J2 is the vector that compares the two answers, and it is
+// the only one that can fail for a wrong sum.
 
 import "mach" as h;
 
@@ -32,45 +39,87 @@ fn want(got, exp, what) {
     }
 }
 
-h::arm_trap(m);
+fn leg(ported) {
+    let mm = open_lenient("marblemadness", if ported {
+        "build/romset-mod"
+    } else {
+        "build/romset-stock"
+    });
+    if ported { mm.load_elf("build/rom3.elf"); }
+    mm
+}
 
 // J0: four selects, numbered 0 to 3, stepped over so the summing
 // runs against whatever bank is live. The answer is not asserted
 // here for exactly that reason.
-h::budget(m, 0);
-h::poke32(m, 0x401280, 0x400160);
-m.set_reg(0, "sr", 0x2700);
-m.set_reg(0, "a7", 0x401280);
-m.set_reg(0, "pc", 0x1ACE0);
+fn j0(m, ported, tag) {
+    h::arm_trap(m);
+    h::budget(m, 0);
+    h::poke32(m, 0x401280, 0x400160);
+    m.set_reg(0, "sr", 0x2700);
+    m.set_reg(0, "a7", 0x401280);
+    m.set_reg(0, "pc", 0x1ACE0);
 
-for k in 0..4 {
-    m.run_until(0, 0x2FFB8, 4000000);
-    let sp = m.regs(0)["A7"];
-    let ret = h::rd32(m, sp);
-    let bank = h::rd32(m, sp + 4);
+    let select = if ported { m.address(0, "sis_bank_read") } else { 0x2FFB8 };
 
-    want(bank, k, "j0 select " + k + " asks for bank " + k);
-    want(ret, 0x1ACF4, "j0 select " + k + " returns past the jsr");
-    m.set_reg(0, "a7", sp + 4);
-    m.set_reg(0, "pc", ret);
+    for k in 0..4 {
+        m.run_until(0, select, 4000000);
+        let sp = m.regs(0)["A7"];
+        let ret = h::rd32(m, sp);
+        let bank = h::rd32(m, sp + 4);
+
+        want(bank, k, tag + " select " + k + " asks for bank " + k);
+        // The ROM's return address is a constant; ours is wherever
+        // GCC put the call, and it may legitimately differ per pass
+        // if the outer loop is unrolled, so only the ROM is pinned.
+        if !ported {
+            want(ret, 0x1ACF4, tag + " select " + k + " returns past the jsr");
+        }
+        m.set_reg(0, "a7", sp + 4);
+        m.set_reg(0, "pc", ret);
+    }
+    m.run_until(0, 0x400160, 4000000);
+    h::check_clean(m, tag);
 }
-m.run_until(0, 0x400160, 4000000);
-h::check_clean(m, "j0");
-vectors += 1;
-print("j0 ok");
 
 // J1: a full run, selects and all. The answer has to be 0 or 1,
 // and nothing in the window changes, so a second pass must agree
 // with the first.
-let a = h::plant(m, 0x401280, 0x1ACE0, "j1a", 4000000, []);
-let b = h::plant(m, 0x401280, 0x1ACE0, "j1b", 4000000, []);
+fn j1(m, tag) {
+    let a = h::plant(m, 0x401280, 0x1ACE0, tag + "a", 4000000, []);
+    let b = h::plant(m, 0x401280, 0x1ACE0, tag + "b", 4000000, []);
 
-if a != 0 && a != 1 {
-    throw "j1: the answer is neither 0 nor 1, it is $" + a.to_hex();
+    if a != 0 && a != 1 {
+        throw tag + ": the answer is neither 0 nor 1, it is $" + a.to_hex();
+    }
+    want(b, a, tag + " the checksum repeats");
+    a
 }
-want(b, a, "j1 the checksum repeats");
-print("the board's own image answers " + a);
+
+let stock = leg(false);
+j0(stock, false, "j0 rom");
 vectors += 1;
-print("j1 ok");
+print("j0 rom ok");
+
+let mod = leg(true);
+j0(mod, true, "j0 ours");
+vectors += 1;
+print("j0 ours ok");
+
+let rom_answer = j1(leg(false), "j1 rom");
+print("the board's own image answers " + rom_answer);
+vectors += 1;
+print("j1 rom ok");
+
+let our_answer = j1(leg(true), "j1 ours");
+print("our image answers " + our_answer);
+vectors += 1;
+print("j1 ours ok");
+
+// J2: the differential proper. Same window, same four banks, same
+// gap - so the same byte and the same verdict.
+want(our_answer, rom_answer, "j2 the two images agree");
+vectors += 1;
+print("j2 ok");
 
 print("diff_1ace0: " + vectors + " vectors ok");

@@ -32,6 +32,7 @@
 
 #include "blank.h"
 #include "mathops.h"
+#include "selftest.h"
 #include "slapstic.h"
 #include "sysctl.h"
 #include "boot.h"
@@ -1865,6 +1866,16 @@ void rom3_1ac18(void);
 __attribute__((section(".rom3_shim"))) void rom3_1ac18(void)
 {
     sis_trackball_sample();
+}
+
+/* $1ACE0: no arguments, the verdict in D0. Its only caller is the
+ * BIOS, which arrives through the $4EF9 at $10054 rather than through
+ * this entry, so on romset-mod the shim is what diff_1ace0 plants. */
+int rom3_1ace0(void);
+
+__attribute__((section(".rom3_shim"))) int rom3_1ace0(void)
+{
+    return sis_board_selftest();
 }
 
 /* $14BCE: no arguments, the answer in D0. Its one call site is $14C6C
