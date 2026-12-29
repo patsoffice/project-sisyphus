@@ -199,11 +199,6 @@ static inline void sis_rom_1c0(int32_t n, int32_t value)
  * hands them to the bank routines. It is $1A236 and $10504 that store
  * them, which is the same reason the note gave for why they do it
  * first. */
-static inline void sis_rom_1a41e(void)
-{
-    SIS_ROM_FN(0x1A41Eu, void (*)(void))();
-}
-
 /* $1A444, THE TERRAIN BUILD $16EC6 HANDS OFF TO, and the whole reason
  * $16EC6 publishes sis_tsearch_bounds[0] first: $1A470 reads that cell
  * to compute the far end of the search. 548 bytes and on the frontier.
@@ -457,7 +452,6 @@ void sis_rom_16a20(void);
 int32_t sis_rom_11b18(struct sis_player_rec *rec);
 void sis_rom_18a88(void);
 void sis_rom_160f6(int32_t rec, int32_t ground);
-void sis_rom_1a41e(void);
 struct sis_marble_rec;
 struct sis_actor_rec;
 struct sis_mini_rec;

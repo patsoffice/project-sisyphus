@@ -40,7 +40,8 @@
 #include "heightfield.h"
 #include "level.h"
 #include "marble.h"    /* for $15BD0's stub: the port is not linked */
-#include "pace.h"      /* the same, for $28DEA's: a spin cannot run here */
+#include "pace.h"
+#include "palette.h"      /* the same, for $28DEA's: a spin cannot run here */
 #include "players.h"
 #include "proximity.h" /* for the stub's prototype: the port is not linked */
 #include "region.h"  /* the same, for $13966's */
@@ -2501,7 +2502,7 @@ void sis_paint_rows(void)
     rr_n++;
 }
 
-void sis_rom_1a41e(void)
+void sis_palette_scatter(void)
 {
     if (rr_n < 8)
         rr_order[rr_n] = 4;

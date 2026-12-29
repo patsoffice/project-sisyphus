@@ -211,6 +211,20 @@ let rows = [
         "from": 370, "args": [0x4009A4, 0],
     },
     #{
+        // $1A41E, the palette scatter. No arguments.
+        //
+        // HERE AND NOT IN ab_cycles for the same reason as $16E8E
+        // below: attract never calls it. One site is inside $1A236,
+        // whose own note records a breakpoint over 4000 frames that
+        // never fired, and the other is inside $1A286.
+        //
+        // THE TAIL IS PART OF WHAT IS COSTED. $1A43C is a `jsr` to
+        // $26B10 with nothing after it but the `rts`, so both legs run
+        // the 32-word table copy too, and GCC turns ours into a `jmp`.
+        "name": "1A41E", "at": 0x1A41E, "shim": "rom3_1a41e",
+        "from": 370, "args": [],
+    },
+    #{
         // $16E8E, the message band clear, with round.c's own argument.
         // HERE AND NOT IN ab_cycles because attract never calls it:
         // $10E9C is inside the round driver, which nothing enters, and

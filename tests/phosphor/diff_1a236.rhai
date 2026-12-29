@@ -27,20 +27,19 @@
 // bury what this routine does under what they do.
 //
 // IT RUNS BOTH IMAGES, and the two legs do not break at the same
-// places. THREE OF THE FOUR CALLEES ARE SUBSTITUTED: our port calls
-// sis_alpha_clear, sis_tiles_clear and sis_paint_rows DIRECTLY, so
-// on the patched image nothing reaches $28C7E, $12174 or $16F6C and
-// a leg waiting there would hang. Only $1A41E is still a reverse
-// entry, reached at its ROM address on both legs. So the patched leg
-// breaks at a symbol for the first three and at the ROM address for
-// the last, each leg collects the four subjects in the order it
-// meets them, and the two orders are compared.
+// places. ALL FOUR CALLEES ARE NOW SUBSTITUTED: our port calls
+// sis_alpha_clear, sis_tiles_clear, sis_paint_rows and
+// sis_palette_scatter DIRECTLY, so on the patched image nothing
+// reaches $28C7E, $12174, $16F6C or $1A41E and a leg waiting at any
+// of them would hang. The patched leg breaks at a symbol for every
+// one, each leg collects the four subjects in the order it meets
+// them, and the two orders are compared.
 //
-// $16F6C WAS IN THE SECOND GROUP AND MOVED TO THE FIRST when it was
-// ported, which is what this file is here to survive. The move is
-// not visible from $1A236: nothing about this routine changed. It is
-// visible as K1 faulting on the fourth run_until, having waited at a
-// ROM entry our C no longer executes.
+// $16F6C AND THEN $1A41E MOVED FROM THE SECOND GROUP TO THE FIRST as
+// each was ported, which is what this file is here to survive. Neither
+// move is visible from $1A236: nothing about this routine changed.
+// Each was visible as a leg faulting on a run_until, having waited at
+// a ROM entry our C no longer executes.
 //
 // THE PUSHED ARGUMENT IS A BOARD FACT. Atari pushes one zero for
 // four calls; in C it is sis_alpha_clear's own argument and the
@@ -58,15 +57,16 @@ const ROM3_ELF = "build/rom3.elf";
 // symbol the patched leg breaks at, or () where the call still goes
 // to the ROM through a reverse entry; a routine that gets ported
 // moves from the second form to the first, and until it does the
-// patched leg waits forever at an entry nothing executes. THE ORDER
-// HERE IS NOT ITSELF A
-// CHECK: both legs collect what they actually meet, and the
-// comparison is between the two collections.
+// patched leg waits forever at an entry nothing executes. All four
+// have made that move. THE ORDER HERE IS NOT ITSELF A CHECK: both
+// legs collect what they actually meet, and the comparison is between
+// the two collections.
 const SUBJECTS = [
     #{ "name": "alpha clear",    "at": 0x28C7E, "sym": "sis_alpha_clear" },
     #{ "name": "playfield clear","at": 0x12174, "sym": "sis_tiles_clear" },
     #{ "name": "level build",    "at": 0x16F6C, "sym": "sis_paint_rows" },
-    #{ "name": "1A41E",          "at": 0x1A41E, "sym": () },
+    #{ "name": "1A41E",          "at": 0x1A41E,
+       "sym": "sis_palette_scatter" },
 ];
 
 let vectors = 0;
@@ -150,8 +150,8 @@ let p = open_lenient("marblemadness", SUB_SET);
 p.load_elf(ROM3_ELF);
 h::arm_trap(p);
 
-// Where each call lands on this image: a symbol for the three that
-// are substituted, the ROM address for the one reverse entry. A
+// Where each call lands on this image: a symbol for every one of the
+// four, now that none of them is a reverse entry. A
 // symbol that is not in the image would make run_until a no-op and
 // the leg would collect nothing, so it is named as an error here
 // rather than discovered as an empty list.

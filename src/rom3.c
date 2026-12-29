@@ -1003,6 +1003,19 @@ void rom3_29cce(struct sis_player_rec *rec)
     sis_proxwalk(rec);
 }
 
+/* $1A41E, the palette scatter: no arguments, no answer.
+ *
+ * ONE OF ITS TWO CALL SITES STILL REACHES THIS SHIM. $1A27A is inside
+ * $1A236, which is ported as sis_round_reset and now calls the C
+ * directly; $1A2A0 is inside $1A286, which is NOT ported, so that call
+ * arrives here through the entry patch. */
+void rom3_1a41e(void);
+
+__attribute__((section(".rom3_shim"))) void rom3_1a41e(void)
+{
+    sis_palette_scatter();
+}
+
 /* $16E8E, the message band: a long in, no answer. TWO OF ITS THREE
  * CALL SITES ARE STILL ATARI'S - $16C8A and $16DD0 - so unlike most
  * shims here this one is entered on every run, not only by a fixture. */

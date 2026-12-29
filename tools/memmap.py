@@ -3709,6 +3709,30 @@ CELLS = [
         "nothing else reaches either.",
     ),
     (
+        "sis_palscatter_src",
+        0x24514,
+        0x180,
+        ROM,
+        "The 192 words $1A41E scatters into the palette, from its "
+        "`movea.l #$00024514,a1`. Read as a straight run, one word an "
+        "entry, against the pointer table below.",
+    ),
+    (
+        "sis_palscatter_dst",
+        0x24694,
+        0x300,
+        ROM,
+        "The 192 DESTINATIONS for those words, from $1A41E's `move.l "
+        "#$00024694,d1`: one long an entry, each an absolute address "
+        "inside sis_palette. NOT A STRAIGHT RUN - the first entries "
+        "step through $B00400 by twos and the last eight are $B002E0 "
+        "to $B002EE, so the table has to be READ rather than computed, "
+        "which is the whole reason $1A41E indirects at all. "
+        "THE TWO SIZES CHECK EACH OTHER AND THE MAP: 192 words put "
+        "this table's base exactly at the source's end, and 192 longs "
+        "end it exactly at sis_terrainbank, with no slack either side.",
+    ),
+    (
         "sis_proxrecs",
         0x24AC6,
         0x10,

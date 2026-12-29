@@ -182,6 +182,27 @@ fn routines(AT, LEN) {
         "answer": false
     },
     #{
+        "name": "1A41E",
+        "control": 0x1A41E,
+        // NO CALL IN ATTRACT. $1A27A is inside $1A236, whose own note
+        // in src/setup.c records a breakpoint at that entry over 4000
+        // frames of the stock set that never fired, and $1A2A0 is
+        // inside $1A286, which is not ported and is not entered
+        // either. The shim is still reachable in principle through
+        // that second site, which is why this row is here at all
+        // rather than deleted.
+        //
+        // diff_1a41e IS THE COVERAGE, planting the entry and checking
+        // all 192 scattered words plus the 32-word tail against staged
+        // destinations; cycles_planted carries the cost at 1.00x.
+        "port": "sis_palette_scatter",
+        "unreachable": true,
+        "nargs": 0,
+        "inputs": [],
+        "outputs": [],
+        "after": []
+    },
+    #{
         "name": "16E8E",
         "control": 0x16E8E,
         // NO CALL IN ATTRACT, and unlike $2648C below that is not

@@ -410,6 +410,60 @@ void sis_paltab_load(void)
     } while (n != 0x20u);
 }
 
+/* $1A41E, tagged for tools/audit.py (FUN_0001a41e).
+ *
+ * 192 WORDS SCATTERED THROUGH A POINTER TABLE, then the 32-word table
+ * copy above. $1A41E is the palette step of the setup sequence in
+ * sis_round_open - clear the alpha, clear the tiles, paint the rows,
+ * then this - and it is the only routine here that reaches the palette
+ * INDIRECTLY.
+ *
+ * WHY IT INDIRECTS AT ALL. Every one of the 192 destinations is inside
+ * sis_palette, and the first of them step through $B00400 by twos, so
+ * the obvious reading is a straight block copy with the table as
+ * decoration. It is not: the last eight entries are $B002E0 to $B002EE,
+ * more than a kilobyte below where the run began. The table has to be
+ * read. The map's note on sis_palscatter_dst carries the two sizes that
+ * check each other.
+ *
+ * THE TABLE CURSOR LIVES IN A DATA REGISTER, which is the one odd thing
+ * about Atari's loop: $1A42C copies D1 into A0 to dereference and
+ * $1A42E advances D1, rather than keeping the cursor in an address
+ * register and walking it with (A0)+.
+ *
+ * THE THREE SIS_REG ARE WHAT KEEP THE TWO CURSORS APART, and this is
+ * where this routine parts company with sis_lvlpal_load below, which
+ * does the same scatter in plain C and reads 0.90x. Written that way
+ * here, GCC STRENGTH-REDUCES BOTH CURSORS AND THE COUNTER INTO ONE: it
+ * walks the source, derives the table address from it as
+ * `tab = base + 2 * (src - src0)`, and spends a reloaded constant, an
+ * `addal` and a DOUBLE-INDEXED `movea.l (A1,A1.l)` every iteration to
+ * do it - four instructions where Atari has two. That reads 1.37x,
+ * 16901 cycles against 12321, while being four bytes smaller. Pinned,
+ * the body is Atari's instruction for instruction and reads 1.00x,
+ * 12335 cycles: the fourteen are the A2 save and restore GCC adds
+ * because it dereferences through a third register rather than
+ * reusing A0 as $1A42C does.
+ *
+ * THE COUNT IS A SIGNED WORD COMPARE, $1A436's `cmpi.w #$C0,D0` with
+ * `blt`, which at 192 iterations is the same loop a `!=` would give.
+ * The signedness is not reachable: nothing passes a count. */
+void sis_palette_scatter(void)
+{
+    SIS_REG(uint32_t, src, "a1") = SIS_PALSCATTER_SRC_ADDR;
+    SIS_REG(uint32_t, tab, "d1") = SIS_PALSCATTER_DST_ADDR;
+    SIS_REG(int16_t, n, "d0") = 0;
+
+    do {
+        at_put16(at_u32(tab), at_u16(src));
+        src += 2u;
+        tab += 4u;
+        n++;
+    } while (n < 0xC0);
+
+    sis_paltab_load();
+}
+
 /* $26B2A (FUN_00026b2a): load one level's palette, then the base block.
  *
  * THE DESTINATIONS ARE A SCATTER TABLE AND NOT A RANGE. sis_lvltab's

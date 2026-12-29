@@ -58,6 +58,7 @@
 #include "marble.h" /* sis_marble_despawn, for the impact's dead arm */
 #include "membus.h"  /* rd_be16, for the level header's big-endian fields */
 #include "orient.h"
+#include "palette.h"
 #include "players.h"
 #include "proximity.h" /* sis_prox, the scan the fallback walk asks per point */
 #include "recmap.h"   /* the typed cells: sis_slots, sis_nslots, sis_lvlrec */
@@ -768,7 +769,7 @@ void sis_round_reset(void)
     sis_alpha_clear(0);
     sis_tiles_clear();
     sis_paint_rows();
-    sis_rom_1a41e();
+    sis_palette_scatter();
 }
 
 /* $10392, tagged for tools/audit.py (FUN_00010392).
