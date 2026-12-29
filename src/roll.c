@@ -162,7 +162,7 @@ void sis_roll_frame(struct sis_player_rec *rec)
     if ((span < 4 && vel_x > vel_y) || (span > 0x11C && vel_y > vel_x)) {
         int32_t mid;
 
-        sis_rom_12886((int32_t)SIS_OFF(rec));
+        sis_swap_vel(rec);
         rec->pos_x.all = sis_save_x;
         rec->pos_y.all = sis_save_y;
         mid = (vel_y + vel_x) >> 1;
@@ -362,6 +362,29 @@ void sis_roll_frame(struct sis_player_rec *rec)
         sis_slope_push(rec);
 }
 
+
+/* $12886, tagged for tools/audit.py (FUN_00012886).
+ *
+ * THE VELOCITY PAIR, EXCHANGED. Five instructions, one argument, and
+ * the only memory it touches is the eight bytes it was handed.
+ *
+ * IT TAKES A PLAYER RECORD AND NOT A SHARED HEAD. The port in
+ * old-ports/slots.c typed the argument as a prefix that five record
+ * kinds embedded so they could share one signature. tools/memmap.py
+ * refuses that type by name, and it was never needed here:
+ * sis_roll_frame is the only caller and hands it a player record.
+ *
+ * $122FA IS THE ONE CALL SITE, and the guard above it says when: the
+ * screen column is below 4 or above $11C - the marble is at the left
+ * or right limit of the view - and the component carrying it further
+ * out is the larger of the two. Exchanging them turns it back. */
+void sis_swap_vel(struct sis_player_rec *rec)
+{
+    const uint32_t held = rec->vel_x.all;
+
+    rec->vel_x.all = rec->vel_y.all;
+    rec->vel_y.all = held;
+}
 
 /* $253BC, tagged for tools/audit.py (FUN_000253bc).
  *

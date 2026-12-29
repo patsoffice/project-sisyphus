@@ -9,4 +9,8 @@ struct sis_player_rec;
 void sis_mark_footing(struct sis_player_rec *rec);
 void sis_roll_frame(struct sis_player_rec *rec);
 
+/* $12886. Exchanges the record's velocity pair, which is the whole
+ * routine. */
+void sis_swap_vel(struct sis_player_rec *rec);
+
 #endif

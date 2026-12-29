@@ -2195,6 +2195,34 @@ let rows = [
         // pointing opcode 1 at the wrong sequence reads NONE, so no probe
         // in this window starts a move. The host groups are where that
         // arm is pinned, which is what the paragraph above is about.
+        // $12886, THE SCREEN-EDGE CORRECTION. It has this row because
+        // its A/B row cannot run: gcc inlines the sixteen bytes at
+        // their one call site, so no call exists for a row to watch,
+        // while planting the entry reaches our shim through the JMP
+        // and is indifferent to what the caller did. routines.rhai
+        // carries the long version.
+        //
+        // ATTRACT DRIVES IT, from frame 536 by the census, which is
+        // why there is no movie key here.
+        //
+        // ONE PROBE, AND THE MOVIE DOES NOT HELP: all_levels from
+        // frame 300 reports "no probe ran", because the marble is not
+        // at a view limit there. Attract's single call is the window
+        // on hand, and it is not vacuous - the two longs at that call
+        // are $1FD40 and $10F91, so the exchange is visible. The five
+        // vectors in diff_12886 carry the rest, which for four
+        // instructions is the whole of it. Before widening this,
+        // census the movie for a frame that calls $12886 rather than
+        // guessing one.
+        "name": "12886",
+        "at": 0x12886,
+        "port": "sis_swap_vel",
+        "nargs": 1,
+        "from": 520,
+        "probes": 1,
+        "density": "the marble at the view's left or right limit",
+    },
+    #{
         "name": "12896",
         "at": 0x12896,
         "port": "sis_script_run",

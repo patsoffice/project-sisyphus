@@ -11,7 +11,13 @@
 // write each back to the other's place. The first case mirrors
 // tests/test_slots.c's swapvel vectors.
 
+// IT OPENS romset-mod EXPLICITLY, because the machine --machine
+// builds is Atari's own chips. NAME THE EDIT: drop the open and every
+// vector below passes with sis_swap_vel deleted.
+
 import "mach" as h;
+
+let m = open_lenient("marblemadness", "build/romset-mod");
 
 const SLOT = 0x400900;
 
@@ -42,8 +48,12 @@ h::arm_trap(m);
 
 check(m, "12886", 0x11111111, 0x22222222);
 
-// Equal longs, so a swap that dropped one would still pass the
-// pair check but is covered by the guards.
+// Equal longs. THIS ONE PROVES LESS THAN IT READS: with both
+// longs the same, a port that dropped half the exchange passes
+// every assertion here, guards included, because the guards only
+// watch the four bytes either side. The case that catches a half
+// swap is the first one, and it does. Kept because a degenerate
+// input is still worth running, not because it is a witness.
 check(m, "12886-equal", 0x33333333, 0x33333333);
 
 // High bits set, to show the longs move whole.

@@ -782,9 +782,33 @@ fn routines(AT, LEN) {
         // Checked before the shim was written: at its one call in the
         // window the longs are $1FD40 and $10F91, so the swap is
         // observable. Equal values would have been vacuous.
+        //
+        // UNREACHABLE, WHICH IS THE OTHER DEATH AND NOT DRIFT. This
+        // is the case the skip above spells out in full: the caller
+        // is substituted so the ROM never reaches the shim, and our
+        // port is inlined into that caller so the symbol is not
+        // entered either. Measured rather than assumed - objdump
+        // finds exactly TWO references to sis_swap_vel in the image,
+        // the shim's tail call and the symbol itself, and none from
+        // the game path. Run as an A/B row it reported "1 calls,
+        // frame 596" against "0 calls, frame 580", which reads like
+        // drift and is not: our leg had no call to count. The effect
+        // still happens, inlined inside sis_roll_frame.
+        //
+        // `abtest: false` IS THE WRONG KEY HERE and was tried first:
+        // ab_cycles has no abtest check, so it still asked for a cost
+        // and check-cycles failed with "asked for but not reported".
+        //
+        // WHAT COVERS IT INSTEAD. oracle_effects plants at $12886 and
+        // so reaches our shim through the entry JMP whatever the
+        // caller does; diff_12886's five vectors compare the pair
+        // against Atari's with guards either side of the eight bytes.
+        // Do not restore this row by adding noinline to the C: that
+        // buys a jsr the port does not otherwise pay, to make a check
+        // work that two other instruments already make.
         "name": "12886",
         "control": 0x12886,
-        "port": "sis_swapvel",
+        "watch": "sis_swap_vel",
         "nargs": 1,
         "inputs": [],
         "before": [[0, 8]],
@@ -792,7 +816,8 @@ fn routines(AT, LEN) {
         "after": [],
         // First fire is frame 536, from the census.
         "warmup": 520,
-        "answer": false
+        "answer": false,
+        "unreachable": true
     },
     #{
         // $29CCE, the collision dispatch. ONE ARGUMENT on the machine

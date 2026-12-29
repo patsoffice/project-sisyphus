@@ -117,25 +117,19 @@ static inline int32_t sis_rom_23c(int32_t sound)
     return SIS_ROM_FN(0x23Cu, int32_t (*)(int32_t))(sound);
 }
 
-/* THE FOUR $121B8 STILL REACHES. Its port closed twenty-two call
+/* THE THREE $121B8 STILL REACHES. Its port closed twenty-two call
  * boundaries and opened five, which is the shape of substituting a
  * hub: every callee that was already ours stops being an entry patch
- * and those become new ones. $29CCE has since left the list, and
- * sis_rom_2648c below is what porting it opened.
+ * and those become new ones. $29CCE and $12886 have since left the
+ * list, and sis_rom_2648c below is what porting it opened.
  *
- * $12886 is the screen-edge correction, handed the record alone.
  * $160F6 takes the record AND the ground long $1CC62 just answered,
  * the only two-argument one. $18A1E is handed a HUD RECORD rather than
  * a player record, which is why its argument is spelled from
  * sis_hudrec at the call site. $1706C is the tail's last ROM call.
  *
- * All four discard their answers at the call site, so all four are
+ * All three discard their answers at the call site, so all three are
  * void here rather than guessing a return type from a register. */
-static inline void sis_rom_12886(int32_t rec)
-{
-    SIS_ROM_FN(0x12886u, void (*)(int32_t))(rec);
-}
-
 /* $2648C, THE RACE'S END, and the only callee sis_proxwalk still has to
  * leave to Atari. Its flavor $0A arm reaches it when BOTH marbles are
  * standing on the goal, which is one call per two-player race and never
@@ -533,7 +527,6 @@ int32_t sis_rom_11b18(struct sis_player_rec *rec);
 void sis_rom_12186(void);
 void sis_rom_18a88(void);
 void sis_rom_2ffb8(int32_t bank);
-void sis_rom_12886(int32_t rec);
 void sis_rom_2648c(int32_t rec);
 void sis_rom_160f6(int32_t rec, int32_t ground);
 void sis_rom_2ff28(int32_t bank);

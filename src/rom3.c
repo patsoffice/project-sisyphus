@@ -796,6 +796,16 @@ __attribute__((section(".rom3_shim"))) void rom3_1d242(int32_t rec)
     sis_acid_move(SIS_AS(struct sis_acid_rec, rec));
 }
 
+/* $12886: one record long at $4(SP). sis_roll_frame is ours and calls
+ * sis_swap_vel directly, so this entry exists for the instruments and
+ * for any caller still on Atari's side. */
+void rom3_12886(int32_t rec);
+
+__attribute__((section(".rom3_shim"))) void rom3_12886(int32_t rec)
+{
+    sis_swap_vel(SIS_AS(struct sis_player_rec, rec));
+}
+
 /* $286B0, the string printer. */
 void rom3_286b0(uint32_t table, int32_t col, int32_t row, int32_t mode);
 
