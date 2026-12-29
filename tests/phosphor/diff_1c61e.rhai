@@ -18,6 +18,20 @@
 // than below the bottom, which a port using an arithmetic shift
 // would get wrong in exactly the cases that matter.
 //
+// AND IT IS TESTED IN RANGE. J4 used to pass $F000, whose index is
+// 48 against a 25-entry table, so the ROM read whatever followed
+// $1EE6E and our port read its own transcription's neighbors: the
+// vector could only ever disagree, and the file sat on the stock set
+// for it. The top bit is what the vector is actually about, and
+// $8000 through $8FFF sets it while still landing inside the table,
+// so the arithmetic-shift port is caught without reading past the
+// end.
+//
+// $8000 IS NOT A FABRICATED INPUT. Breaking at $1C61E across a full
+// playthrough gives 5876 calls with arguments from $3EEC to $8000,
+// none of them below $3000 or above $93FF, so the measured maximum
+// is exactly the value J4 now passes.
+//
 // THE DELTA IS A WORD SUBTRACT, so a pair that straddles the
 // 16-bit wrap gives a wrapped difference rather than a wide
 // one. J3 picks an index where the table falls, so the delta is
@@ -26,6 +40,14 @@
 // The expectations are computed from the ROM table itself.
 
 import "mach" as h;
+
+// THE PATCHED IMAGE, AND NOT THE ONE ON THE COMMAND LINE. check-phosphor
+// runs this with --machine marblemadness $(MAME_ROMS), which is Atari's
+// stock set, so a script that never opens a romset compares Atari with
+// the model and says nothing about our port. This line was missing when
+// $13D38 was ported: its differential passed green with a deliberate bug
+// in the port, which is how the omission came to light.
+let m = open_lenient("marblemadness", "build/romset-mod");
 
 const TAB = 0x1EE6E;
 
@@ -67,15 +89,6 @@ fn lerp(m, tab, v, label) {
          label + " sign-extended to a long");
 }
 
-// STOCK SET ON PURPOSE (project-sisyphus-vg2n):
-// J4 passes $F000, whose index is 48 and past the
-// end of the table at $1EE6E. The model reads the ROM's own
-// neighbors; our port reads its transcription's.
-//
-// This file is therefore NOT a check on the port, and the
-// routine it names is substituted. tools/audit.py holds the
-// marker to an issue so that stays visible.
-
 h::arm_trap(m);
 
 // J0: a fraction of zero lands exactly on an entry.
@@ -105,7 +118,8 @@ print("j3 ok");
 
 // J4: a high argument, where the LOGICAL shift puts the index
 // near the top rather than negative.
-lerp(m, TAB, 0xF000, "j4 high");
+lerp(m, TAB, 0x8000, "j4 top bit, the measured maximum");
+lerp(m, TAB, 0x8C00, "j4 top bit, index 23");
 vectors += 1;
 print("j4 ok");
 

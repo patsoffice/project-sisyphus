@@ -17,8 +17,29 @@
 // return so the callee never runs. That keeps $14966's own work
 // - which has its own differential - out of these vectors
 // entirely, and it means the records need no staging at all.
+//
+// THE CALLEE IS sis_actor_tick AND NOT $14966. Our walk reaches it as
+// a C call, so the ROM entry is executed by nothing and a vector that
+// waits there runs to the planted sentinel; that is what this file did
+// for as long as it ran on the stock set.
+//
+// THE RETURN ADDRESS IS NO LONGER A CONSTANT, and what replaces it is
+// a stronger fact. Atari's four `jsr`s all returned to $14956 because
+// its walk is a loop; ours is a loop too, so the four returns are
+// EQUAL to each other without naming an address Atari chose. A port
+// that unrolled the walk would pass the argument checks and fail that
+// one.
 
 import "mach" as h;
+
+// THE PATCHED IMAGE, AND NOT THE ONE ON THE COMMAND LINE. check-phosphor
+// runs this with --machine marblemadness $(MAME_ROMS), which is Atari's
+// stock set, so a script that never opens a romset compares Atari with
+// the model and says nothing about our port. This line was missing when
+// $13D38 was ported: its differential passed green with a deliberate bug
+// in the port, which is how the omission came to light.
+let m = open_lenient("marblemadness", "build/romset-mod");
+m.load_elf("build/rom3.elf");
 
 const ACTORS = 0x401302;
 
@@ -32,30 +53,22 @@ fn want(got, exp, what) {
 
 // Break at $14966, read its pushed argument, then return by
 // hand without running it.
-fn through(m, ret_exp, what) {
-    m.run_until(0, 0x14966, 20000);
+fn through(m, what) {
+    let tick = m.address(0, "sis_actor_tick");
+
+    if tick == () {
+        throw what + ": build/rom3.elf has no sis_actor_tick, so this " +
+              "vector would wait at an address nothing enters";
+    }
+    m.run_until(0, tick, 20000);
     let sp = m.regs(0)["A7"];
     let ret = h::rd32(m, sp);
     let arg = h::rd32(m, sp + 4);
 
-    if ret != ret_exp {
-        throw what + ": returns to $" + ret.to_hex() + " want $"
-              + ret_exp.to_hex();
-    }
     m.set_reg(0, "a7", sp + 4);
     m.set_reg(0, "pc", ret);
-    arg
+    [arg, ret]
 }
-
-// STOCK SET ON PURPOSE (project-sisyphus-vg2n):
-// it watches $14966, which $1493C reaches four
-// times. Substituting the caller takes the callee's entry with it, so
-// the inner address is never reached and the run hits the planted
-// sentinel instead.
-//
-// This file is therefore NOT a check on the port, and the
-// routine it names is substituted. tools/audit.py holds the
-// marker to an issue so that stays visible.
 
 h::arm_trap(m);
 h::budget(m, 0);
@@ -64,12 +77,21 @@ m.set_reg(0, "sr", 0x2700);
 m.set_reg(0, "a7", 0x401280);
 m.set_reg(0, "pc", 0x1493C);
 
-// The four calls, each returning to the instruction after the
-// jsr at $14950, with the record base advancing by $60.
-for k in 0..4 {
-    let arg = through(m, 0x14956, "call " + k);
+// The four calls, each returning to the one call site our loop has,
+// with the record base advancing by $60.
+let rets = [];
 
-    want(arg, ACTORS + k * 0x60, "call " + k + " passes record " + k);
+for k in 0..4 {
+    let r = through(m, "call " + k);
+
+    want(r[0], ACTORS + k * 0x60, "call " + k + " passes record " + k);
+    rets.push(r[1]);
+    vectors += 1;
+}
+
+for k in 1..4 {
+    want(rets[k], rets[0],
+         "call " + k + " returns to the same site as call 0");
     vectors += 1;
 }
 

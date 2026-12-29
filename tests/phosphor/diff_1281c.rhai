@@ -33,10 +33,28 @@
 // it held before. J1 stages $5A there to catch a port that only
 // writes the byte on the way through.
 //
-// $264AA is stepped over: it is not ported, so what this file
-// pins is the two arguments it is handed.
+// $264AA IS PORTED, and this file waits at sis_sight rather than
+// at the ROM entry for that reason: what it pins is the two
+// arguments the builder is handed, which the stack still carries.
 
 import "mach" as h;
+
+// THE PATCHED IMAGE, AND NOT THE ONE ON THE COMMAND LINE. check-phosphor
+// runs this with --machine marblemadness $(MAME_ROMS), which is Atari's
+// stock set, so a script that never opens a romset compares Atari with
+// the model and says nothing about our port. This line was missing when
+// $13D38 was ported: its differential passed green with a deliberate bug
+// in the port, which is how the omission came to light.
+let m = open_lenient("marblemadness", "build/romset-mod");
+m.load_elf("build/rom3.elf");
+
+// THE BUILDER BY SYMBOL. sis_gate reaches sis_sight as a C call, so
+// $264AA's own entry is executed by nothing and a vector that waits
+// there runs to the planted sentinel instead. The arguments are still
+// on the stack, this ABI passing them there, so the reads below are
+// unchanged.
+// RESOLVED INSIDE THE FUNCTION BELOW, because a Rhai fn does not see
+// an outer let: binding it here reads as "Variable not found: SIGHT".
 
 const SLOT = 0x401E00;
 const P0 = 0x400018;
@@ -69,6 +87,12 @@ fn gate(m, slot, w20, mark, label) {
 
 // The same, but stopping at the builder to read its arguments.
 fn gate_to_builder(m, slot, w20, label) {
+    let sight = m.address(0, "sis_sight");
+
+    if sight == () {
+        throw "1281c: build/rom3.elf has no sis_sight, so this vector " +
+              "would wait at an address nothing enters";
+    }
     h::budget(m, 0);
     h::poke16(m, slot + 0x20, w20 & 0xFFFF);
     h::poke8(m, slot + 0x1C, 0x5A);
@@ -77,7 +101,7 @@ fn gate_to_builder(m, slot, w20, label) {
     m.set_reg(0, "sr", 0x2700);
     m.set_reg(0, "a7", 0x401280);
     m.set_reg(0, "pc", 0x1281C);
-    m.run_until(0, 0x264AA, 20000);
+    m.run_until(0, sight, 20000);
     let sp = m.regs(0)["A7"];
     let ret = h::rd32(m, sp);
     let a = h::rd32(m, sp + 4);
@@ -89,14 +113,6 @@ fn gate_to_builder(m, slot, w20, label) {
     h::check_clean(m, label);
     [h::rd16(m, slot + 0x1C) / 0x100, a, b]
 }
-
-// STOCK SET ON PURPOSE (project-sisyphus-vg2n):
-// it watches $264AA, reached from $1281C, and
-// substituting the caller takes that entry with it the same way.
-//
-// This file is therefore NOT a check on the port, and the
-// routine it names is substituted. tools/audit.py holds the
-// marker to an issue so that stays visible.
 
 h::arm_trap(m);
 

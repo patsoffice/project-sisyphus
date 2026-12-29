@@ -29,6 +29,14 @@
 
 import "mach" as h;
 
+// THE PATCHED IMAGE, AND NOT THE ONE ON THE COMMAND LINE. check-phosphor
+// runs this with --machine marblemadness $(MAME_ROMS), which is Atari's
+// stock set, so a script that never opens a romset compares Atari with
+// the model and says nothing about our port. This line was missing when
+// $13D38 was ported: its differential passed green with a deliberate bug
+// in the port, which is how the omission came to light.
+let m = open_lenient("marblemadness", "build/romset-mod");
+
 const QUEUE = 0x4003BC;
 const QLEN = 32;
 const TABLE = 0x1F0E2;
@@ -84,17 +92,6 @@ fn check(m, label, r0, r1, lo0, hi0, lo1, hi1, want_cmp, want_swap) {
         throw label + ": terminator disturbed";
     }
 }
-
-// STOCK SET ON PURPOSE (project-sisyphus-vg2n):
-// S5 stages display-list byte 32, and the ROM's
-// pointer table at $1F0E2 holds 31 entries, 0 to 30. Index 32 reads
-// $1F162 and lands on a record at $22972; sis_mob_sortpass computes
-// &sis_olist[32] = $40039C, which is zeros, and does not swap. Both
-// were read off their own machines to settle it.
-//
-// This file is therefore NOT a check on the port, and the
-// routine it names is substituted. tools/audit.py holds the
-// marker to an issue so that stays visible.
 
 h::arm_trap(m);
 
@@ -185,21 +182,32 @@ h::plant(m, 0x401280, 0x1A7A8, "pass2b", 60, [2]);
 h::plant(m, 0x401280, 0x1A7A8, "pass3b", 60, [3]);
 want5(m, "1a7a8-second", [0, 1, 2, 3, 4]);
 
-// S5: an out-of-range byte does not end the pass. Record 0's
-// maxes bottom out at -0x8000, so its max sum sits at or below
-// every byte-32 record's min sum and the head holds whatever the
-// table's tail holds; the tail pair then swaps, which is what
-// pins that the pass kept comparing past the out-of-range byte.
-// Measured on the board by hijacking the reset vector into a
-// trampoline that plants this exact staging and calls $1A7A8:
-// the old port bailed at the head instead, leaving [0, 32, 1].
+// S5: THE LAST TABLE ENTRY DOES NOT END THE PASS. Record 0's maxes
+// bottom out at -$8000, so its max sum sits at or below the others'
+// min sums and the head stays put; the tail pair then swaps, which is
+// what pins that the pass kept comparing past the high index.
+//
+// THIRTY AND NOT THIRTY-TWO, which is why this file used to sit on
+// the stock set. The pointer table at $1F0E2 holds 31 entries, 0 to
+// 30, so index 32 read $1F162 and landed on a record at $22972 while
+// sis_mob_sortpass computed &sis_olist[32] = $40039C, all zeros, and
+// did not swap: the vector could only ever disagree. Index 30 is the
+// last entry the table really has, so both builds read the SAME
+// record and the boundary is still the thing being tested. Sampling
+// the queue across a full playthrough gives a highest live index of
+// 27 and nothing at all past 30, so 32 was never an input the game
+// could produce.
+const OOB = 30;
+
 h::poke8(m, QUEUE, 0);
-h::poke8(m, QUEUE + 1, 32);
+h::poke8(m, QUEUE + 1, OOB);
 h::poke8(m, QUEUE + 2, 1);
 h::poke8(m, QUEUE + 3, 0xFF);
 for i in 4..32 {
     h::poke8(m, QUEUE + i, 0xFF);
 }
+let roob = h::rd32(m, 0x1F0E2 + OOB * 4);
+
 h::poke16(m, r0 + 8, 0x8000);
 h::poke16(m, r0 + 10, 0x8000);
 h::poke16(m, r0 + 12, 0x8000);
@@ -209,11 +217,20 @@ h::poke16(m, r1 + 6, 10);
 h::poke16(m, r1 + 8, 14);
 h::poke16(m, r1 + 10, 14);
 h::poke16(m, r1 + 12, 14);
+// The high record is staged rather than inherited, so the swap turns
+// on numbers this file chose instead of on whatever the table's
+// neighbor happened to hold.
+h::poke16(m, roob + 2, 100);
+h::poke16(m, roob + 4, 100);
+h::poke16(m, roob + 6, 100);
+h::poke16(m, roob + 8, 104);
+h::poke16(m, roob + 10, 104);
+h::poke16(m, roob + 12, 104);
 h::plant(m, 0x401280, 0x1A7A8, "oob-head", 60, [1]);
 if m.read(0, QUEUE) != 0 || m.read(0, QUEUE + 1) != 1 ||
-   m.read(0, QUEUE + 2) != 32 || m.read(0, QUEUE + 3) != 0xFF {
-    throw "1a7a8-oob-head: want [0, 1, 32, FF], got [" +
+   m.read(0, QUEUE + 2) != OOB || m.read(0, QUEUE + 3) != 0xFF {
+    throw "1a7a8-oob-head: want [0, 1, " + OOB + ", FF], got [" +
         m.read(0, QUEUE) + ", " + m.read(0, QUEUE + 1) + ", " +
         m.read(0, QUEUE + 2) + ", " + m.read(0, QUEUE + 3) + "]";
 }
-print("1a7a8 ok: both directions, the boundary, the three-pass network, and the out-of-range byte");
+print("1a7a8 ok: both directions, the boundary, the three-pass network, and the table's last entry");

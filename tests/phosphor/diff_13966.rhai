@@ -50,6 +50,15 @@
 
 import "mach" as h;
 
+// THE PATCHED IMAGE, AND NOT THE ONE ON THE COMMAND LINE. check-phosphor
+// runs this with --machine marblemadness $(MAME_ROMS), which is Atari's
+// stock set, so a script that never opens a romset compares Atari with
+// the model and says nothing about our port. This line was missing when
+// $13D38 was ported: its differential passed green with a deliberate bug
+// in the port, which is how the omission came to light.
+let m = open_lenient("marblemadness", "build/romset-mod");
+m.load_elf("build/rom3.elf");
+
 const STATE = 0x400394;
 const FLAGS = 0x40076A;
 const TIMER = 0x400768;
@@ -185,14 +194,50 @@ fn via_script(m, state, flags, cls, recs, idx, plant) {
     h::rd32(m, 0x400A9C + idx * 0x56 + 0x36)
 }
 
-// STOCK SET ON PURPOSE (project-sisyphus-vg2n):
-// R3 compares the script pointer left at +$36.
-// Ours points into our transcription of the script, $36776, where
-// Atari's points at $1D772. The bytes agree and the pointers cannot.
+// R3 COMPARES THE SCRIPT'S BYTES AND NOT ITS ADDRESS, which is the
+// only form of that check a port can pass. The pointer our port leaves
+// at +$36 points into our own transcription where Atari's points into
+// $1D7xx; the bytes agree and the addresses cannot. Comparing the
+// addresses is what kept this file on the stock set.
+
+// The script a +$36 pointer names, as its leading opcode bytes.
 //
-// This file is therefore NOT a check on the port, and the
-// routine it names is substituted. tools/audit.py holds the
-// marker to an issue so that stays visible.
+// SIX, BECAUSE BYTE SIX BEGINS A POINTER. The scripts carry embedded
+// addresses: at +6 ours reads $0004124C into our own transcription
+// where Atari's reads $0001D744 into $1D7xx. Those four bytes can
+// never agree and say nothing about which script was chosen, so the
+// window stops before them. Six is not enough to tell the two
+// flavors' scripts apart either - they agree over all of it - so the
+// symbol check below is what discriminates and this is what catches a
+// transcription that drifted.
+fn script_at(m, p) {
+    let out = [];
+
+    for i in 0..6 {
+        out.push(h::rd16(m, p + i) / 0x100);
+    }
+    out
+}
+
+// WHICH SCRIPT, BY NAME. src/region.c plants SIS_OFF(sis_script_scr0b)
+// and SIS_OFF(sis_script_scr0d), so the two arms are distinguishable
+// by symbol where they are not by content. Three checks together are
+// what make this non-circular: the symbol says the right arm was
+// taken, the ADVANCE says the chain ran as far along it as Atari's
+// does, and the byte window says the thing it points at is still
+// Atari's script.
+// DEREFERENCED, because the symbol is a POINTER VARIABLE and not the
+// script: scriptdata.h declares `const uint16_t *const`, so the ELF
+// address holds the script's address rather than its first opcode.
+fn script_sym(m, name) {
+    let a = m.address(0, name);
+
+    if a == () {
+        throw "13966: build/rom3.elf has no " + name + ", so the " +
+              "flavor arms below cannot be told apart";
+    }
+    h::rd32(m, a)
+}
 
 h::arm_trap(m);
 
@@ -270,25 +315,45 @@ let hit = [[1, 4, 0x1E, 0x0B]];
 let want0b = via_script(m, 3, 0, 0x1E, hit, 0, 0x1D766);
 check(m, "13966-rec0b", 3, 0, 0x1E, hit);
 let got0b = h::rd32(m, 0x400A9C + 0x36);
-if got0b != want0b {
-    throw "a flavour $0B record left +$36 as " + got0b +
-        " where planting $1D766 and running $12896 gives " +
-        want0b;
-}
 if got0b == 0x5A5A5A5A {
     throw "the flavour $0B record was never visited";
+}
+// THE ADVANCE, NOT THE ADDRESS. The chain does not store the script's
+// base: it stores the base plus however far $12896 ran, which is 12
+// for both flavors ($1D766 to $1D772 on Atari's side). Comparing the
+// two advances is exact and says nothing about where either script
+// lives.
+if got0b - script_sym(m, "sis_script_scr0b") != want0b - 0x1D766 {
+    throw "a flavor $0B record advanced its script by " +
+        (got0b - script_sym(m, "sis_script_scr0b")) +
+        " where planting $1D766 and running $12896 advances by " +
+        (want0b - 0x1D766);
+}
+if script_at(m, got0b) != script_at(m, want0b) {
+    throw "a flavor $0B record's +$36 names a script reading " +
+        script_at(m, got0b) + " where planting $1D766 and running " +
+        "$12896 gives one reading " + script_at(m, want0b);
 }
 let hitd = [[1, 4, 0x1E, 0x0D]];
 let want0d = via_script(m, 3, 0, 0x1E, hitd, 0, 0x1D7AC);
 check(m, "13966-rec0d", 3, 0, 0x1E, hitd);
 let got0d = h::rd32(m, 0x400A9C + 0x36);
-if got0d != want0d {
-    throw "a flavour $0D record left +$36 as " + got0d +
-        " where planting $1D7AC and running $12896 gives " +
-        want0d;
+if got0d - script_sym(m, "sis_script_scr0d") != want0d - 0x1D7AC {
+    throw "a flavor $0D record advanced its script by " +
+        (got0d - script_sym(m, "sis_script_scr0d")) +
+        " where planting $1D7AC and running $12896 advances by " +
+        (want0d - 0x1D7AC);
 }
-if got0d == want0b {
-    throw "the two flavours led to the same +$36, so the plant " +
+if script_at(m, got0d) != script_at(m, want0d) {
+    throw "a flavor $0D record's +$36 names a script reading " +
+        script_at(m, got0d) + " where planting $1D7AC and running " +
+        "$12896 gives one reading " + script_at(m, want0d);
+}
+// THE TWO ARMS MUST STILL LEAD SOMEWHERE DIFFERENT. Swapping the two
+// assignments in region.c is the error this catches, and the byte
+// windows cannot: the scripts agree over all six.
+if got0d == got0b {
+    throw "the two flavors led to the same +$36, so the plant " +
         "choice is unproven";
 }
 for probe in [[0, 4, 0x1E, 0x0B], [2, 4, 0x1E, 0x0B],
@@ -319,9 +384,16 @@ for i in 0..25 {
 }
 let want25 = via_script(m, 3, 0, 0x1E, twentyfive, 24, 0x1D766);
 check(m, "13966-last", 3, 0, 0x1E, twentyfive);
-if h::rd32(m, 0x400A9C + 24 * 0x56 + 0x36) != want25 {
-    throw "the 25th record was not reached, +$36 is " +
-        h::rd32(m, 0x400A9C + 24 * 0x56 + 0x36) + " not " + want25;
+// BY THE ADVANCE AGAIN, for the reason R3 gives: the stored pointer
+// is our script's base plus the run, and only the run is comparable.
+// The 24th record is flavor $0B above, so the base is the same one.
+let got25 = h::rd32(m, 0x400A9C + 24 * 0x56 + 0x36);
+
+if got25 - script_sym(m, "sis_script_scr0b") != want25 - 0x1D766 {
+    throw "the 25th record was not reached: +$36 advanced by " +
+        (got25 - script_sym(m, "sis_script_scr0b")) +
+        " where planting $1D766 and running $12896 advances by " +
+        (want25 - 0x1D766);
 }
 vectors += 1;
 
