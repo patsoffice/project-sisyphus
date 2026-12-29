@@ -447,7 +447,19 @@ void sis_paltab_load(void)
  *
  * THE COUNT IS A SIGNED WORD COMPARE, $1A436's `cmpi.w #$C0,D0` with
  * `blt`, which at 192 iterations is the same loop a `!=` would give.
- * The signedness is not reachable: nothing passes a count. */
+ * The signedness is not reachable: nothing passes a count.
+ *
+ * AND IT PINS REGISTERS WHILE ENDING IN A CALL, which the rule on
+ * SIS_REG forbids: a pinned local is not preserved across a call, and
+ * pinning one in a routine that calls out is a silent miscompile rather
+ * than an error. It is sound here because no pinned local is LIVE
+ * across the call. The loop is finished, nothing reads src, tab or n
+ * after it, and GCC emits a tail-call `jmp` to sis_paltab_load with the
+ * three registers already dead. The test is liveness, not whether a
+ * call appears - but it is written down here because the next reader
+ * will check this routine against the rule and find it broken. Note
+ * also that sis_paltab_load pins A0, A1 and D0 of its own, so a pinned
+ * value that DID live across this call could be clobbered by name. */
 void sis_palette_scatter(void)
 {
     SIS_REG(uint32_t, src, "a1") = SIS_PALSCATTER_SRC_ADDR;
