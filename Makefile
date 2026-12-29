@@ -1677,6 +1677,21 @@ romelf: $(BUILD)/marble.elf
 $(BUILD)/marble.elf: tools/romelf.py tools/rom_functions.txt | $(BUILD)
 	python3 tools/romelf.py --out $@
 
+# PER-ROUTINE SIZE, ours against Atari's, and report-only: nothing
+# depends on it and it asserts nothing. It came out with the cartridge
+# build in f07d5be because it read build/game.elf, which is not built
+# any more; it reads build/rom3.elf now.
+#
+# IT NEEDS THE REDIRECTS FILE AND NOT ONLY THE ELF. The ELF cannot say
+# which ROM address a port stands in for, and the port's NAME no longer
+# says either - sis_final_tally, not sis_18a88. redirects.txt is the map
+# tools/substitute.py patches the image with, so pairing through it
+# measures what actually ran. Without it the tool falls back to the old
+# naming guess, which matched 7 of 209.
+.PHONY: sizediff
+sizediff: $(ROM3_ELF) $(REDIRECTS_TXT) $(ATARI_ASSETS)/marble_program.bin
+	python3 tools/sizediff.py
+
 # THE PROFILING FORM, and a different artifact on purpose. The ELF
 # above names routines and carries NO ROM bytes, which is what makes it
 # safe anywhere; it cannot answer "which function is this PC in",
