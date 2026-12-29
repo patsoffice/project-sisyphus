@@ -601,11 +601,17 @@ vectors += 6;
 
 // ---------------- the display arm's own order ----------------
 //
-// The advance runs before the build. $18DCA is still Atari's, so its
-// ROM entry is the first stop and our symbol the second.
+// The advance runs before the build, and BOTH stops are now our own
+// symbols: this arm is what caught $18DCA's port, because its ROM
+// entry stopped being reached the moment the advance became ours and
+// the order came back one call short rather than wrong.
 let BUILD_SYM = m.address(0, "sis_display_build");
 if BUILD_SYM == () {
     throw "28788: sis_display_build is not in the image";
+}
+let ADV_SYM = m.address(0, "sis_attract_advance");
+if ADV_SYM == () {
+    throw "28788: sis_attract_advance is not in the image";
 }
 base(m);
 h::poke8(m, BUILD, 1);
@@ -620,14 +626,14 @@ while guard < 6 {
     if m.pc(0) == 0x400160 {
         break;
     }
-    let r = m.run_until(0, [0x18DCA, BUILD_SYM, 0x400160], 60000);
+    let r = m.run_until(0, [ADV_SYM, BUILD_SYM, 0x400160], 60000);
     if r == () {
         throw "28788 display arm: the call did not finish";
     }
     if m.pc(0) == 0x400160 {
         break;
     }
-    if m.pc(0) == 0x18DCA {
+    if m.pc(0) == ADV_SYM {
         order.push("18DCA");
     } else {
         order.push("26F3E");

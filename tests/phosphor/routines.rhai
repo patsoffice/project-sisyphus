@@ -1181,9 +1181,17 @@ fn routines(AT, LEN) {
          * substituted run a frame off, and a frame's difference in a
          * moving object's position is the whole of what this row then
          * reports. Measured by ab_cycles still. */
+        /* IT WATCHES OUR SYMBOL AND NOT THE SHIM, which `abtest`
+         * alone does not take care of: ab_cycles has no abtest check,
+         * so it still asks this row for a cost, and rom3_18dca is
+         * never entered now that src/pace.c's vblank service is ours
+         * and calls sis_attract_advance as a plain C call. Left as
+         * `port` the cost run reports "asked for but not reported"
+         * rather than a number. The routine is too big to inline, so
+         * our symbol is a real call and the measurement survives. */
         "name": "18DCA",
         "control": 0x18DCA,
-        "port": "sis_18dca",
+        "watch": "sis_attract_advance",
         "nargs": 0,
         "inputs": [[AT.sis_attract_count, 1]],
         "outputs": [],

@@ -834,6 +834,16 @@ __attribute__((section(".rom3_shim"))) void rom3_180be(void)
     sis_effort_pick();
 }
 
+/* $18DCA: no arguments. The vblank service in src/pace.c is ours and
+ * calls sis_attract_advance directly, so this entry is for the
+ * instruments. */
+void rom3_18dca(void);
+
+__attribute__((section(".rom3_shim"))) void rom3_18dca(void)
+{
+    sis_attract_advance();
+}
+
 /* $286B0, the string printer. */
 void rom3_286b0(uint32_t table, int32_t col, int32_t row, int32_t mode);
 

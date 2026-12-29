@@ -346,14 +346,6 @@ static inline void sis_rom_28972(void)
     SIS_ROM_FN(0x28972u, void (*)(void))();
 }
 
-/* $18DCA, the attract advance, which $28788 runs on the display-build
- * arm just before $26F3E. Its own port is in old-ports/ until it is
- * rewritten, so this entry is what keeps the arm whole. No arguments. */
-static inline void sis_rom_18dca(void)
-{
-    SIS_ROM_FN(0x18DCAu, void (*)(void))();
-}
-
 /* $2822E, which $251DE calls when a slot's clock has passed 400. No
  * arguments. */
 static inline void sis_rom_2822e(void)
@@ -508,7 +500,6 @@ int32_t sis_rom_1a8(int32_t n);
 void sis_rom_1c0(int32_t n, int32_t value);
 void sis_rom_13ee6(void);
 int32_t sis_rom_15c46(struct sis_marble_rec *rec);
-void sis_rom_18dca(void);
 void sis_rom_26d8a(void);
 void sis_rom_28972(void);
 void sis_rom_2822e(void);

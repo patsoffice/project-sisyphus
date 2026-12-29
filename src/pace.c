@@ -17,6 +17,7 @@
 #include "birds.h"      /* $19BAA */
 #include "drive.h"      /* $12FD0 */
 #include "enemy.h"      /* $1844A */
+#include "attract.h"    /* $18DCA */
 #include "biosabi.h"    /* $148, $15A and $160, $28788's BIOS services */
 #include "boot.h"       /* $10146 */
 #include "countdown.h"  /* $28A96 */
@@ -320,7 +321,7 @@ void sis_frame_service(void)
     if (sis_attract_count[0] != 0u) {
         sis_pageword_live = sis_pageword;
         at_put16(SIS_VREG_BANK_ADDR, sis_pageword);
-        sis_rom_18dca();
+        sis_attract_advance();
         sis_display_build();
     }
 }

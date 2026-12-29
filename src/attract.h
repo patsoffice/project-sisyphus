@@ -81,6 +81,10 @@ SIS_CT_ASSERT(offsetof(struct sis_attract_marble, kind) == 8);
  * is a number this port would have invented. The ROM bounds the walk by
  * sis_attract_count, which $18CD2 writes and $18DCA reads, and the region
  * does not even divide by the stride. */
+/* $18DCA. Advances every drifting marble by its velocity, turning it
+ * at the window's edges and leaving a turning marble where it was. */
+void sis_attract_advance(void);
+
 static inline struct sis_attract_marble *sis_attract_all(void)
 {
     return (struct sis_attract_marble *)(void *)sis_driverec;

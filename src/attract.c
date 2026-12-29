@@ -104,6 +104,63 @@ void sis_attract_spawn(int32_t count, int32_t kind)
     sis_attract_count[0] = (uint8_t)n;
 }
 
+/* $18DCA, tagged for tools/audit.py (FUN_00018dca).
+ *
+ * ADVANCE THE DRIFTING MARBLES, which sis_attract_spawn above laid
+ * out: the same five words on the same stride of ten, bounded by the
+ * same sis_attract_count, read back once a frame from the vblank
+ * service in src/pace.c.
+ *
+ * ONE CANDIDATE, TWO BOUNCES, ONE COMMIT. The candidate is the
+ * position plus the velocity; its pixel form is the candidate shifted
+ * right by four, which is `asr.w` and so signed. Each axis flips its
+ * velocity when the candidate leaves the window AND the velocity is
+ * still carrying it further out, and the position is written back
+ * only when the candidate is inside on BOTH axes.
+ *
+ * THE WINDOW IS 8 TO $148 ACROSS AND 0 TO $E0 DOWN, inclusive at
+ * every edge: $18E3E and $18E44 are `bgt`, $18E48 is `blt` and
+ * $18E4E is `bgt`, so a candidate exactly on a bound commits.
+ *
+ * A BOUNCING FRAME DOES NOT MOVE, and this is the part a port gets
+ * wrong. The commit test runs AFTER the negations but reads the
+ * candidate computed from the ORIGINAL velocity, so a marble that
+ * turns stays where it was for that frame and only its velocity
+ * changes. Committing first, or recomputing the candidate after
+ * negating, walks it into the wall instead.
+ *
+ * THE SIGN TEST IS WHAT STOPS A BOUNCE REPEATING. A marble already
+ * heading back inside is left alone even while its candidate is still
+ * outside, which it has to be: without that test the velocity would
+ * flip every frame and the marble would sit on the boundary. */
+void sis_attract_advance(void)
+{
+    struct sis_attract_marble *b = sis_attract_all();
+    uint8_t i;
+
+    for (i = 0; i != sis_attract_count[0]; i++) {
+        const int16_t cx = (int16_t)(b->x + b->dx);
+        const int16_t cy = (int16_t)(b->y + b->dy);
+        const int16_t px = (int16_t)(cx >> 4);
+        const int16_t py = (int16_t)(cy >> 4);
+
+        if ((px < 8 && b->dx < 0) || (px > 0x148 && b->dx > 0)) {
+            b->dx = (int16_t)-b->dx;
+        }
+
+        if ((py < 0 && b->dy < 0) || (py > 0xE0 && b->dy > 0)) {
+            b->dy = (int16_t)-b->dy;
+        }
+
+        if (px >= 8 && px <= 0x148 && py >= 0 && py <= 0xE0) {
+            b->x = cx;
+            b->y = cy;
+        }
+
+        b++;
+    }
+}
+
 /* $26CFA, tagged for tools/audit.py (FUN_00026cfa).
  *
  * REPAINT THE EIGHT MARBLE PALETTES, which is what $18CD2's kind of

@@ -22,17 +22,30 @@
 //
 //   commit x and y only when 8 <= px <= 328 and 0 <= py <= 224
 //
-// THE ORDER IS THE INTERESTING PART. The commit test runs after the
-// negations but uses the candidate computed from the ORIGINAL
-// velocity, so a frame that bounces does NOT move: the position
-// stays and only the velocity flips. A port that commits first, or
-// that recomputes the candidate after negating, moves the object
-// into the wall. Both are vectors below.
+// THE ORDER LOOKS INTERESTING AND IS NOT, and this was measured
+// rather than reasoned. The commit test does run after the negations
+// and does read the candidate built from the ORIGINAL velocity, so a
+// bouncing frame leaves the position alone. But moving the commit
+// ABOVE both bounces, or rebuilding the candidate from the flipped
+// velocity, leaves every vector here green - and correctly, because
+// the two are no-ops: per axis the bounce condition and the commit
+// condition are mutually exclusive, so an axis that flipped is an
+// axis the commit was never going to write. An earlier version of
+// this header claimed both were vectors below. What does break the
+// routine is committing WITHOUT the bounds test, which is caught.
 //
 // Each bounce also needs its velocity to agree in sign: an object
 // already heading back in-bounds is left alone even when its
 // candidate is outside the window. That is what stops a bounce
 // repeating every frame while the object climbs out.
+//
+// WITNESSING THAT NEEDS A NONZERO VELOCITY, which is the one thing
+// this file got wrong for a while. A record staged at the left edge
+// with dx of ZERO was here under a comment about an object heading
+// back inside, and it cannot see the sign test at all: negating zero
+// gives zero, so dropping the test entirely leaves the assertion
+// true. The four vectors at the end stage each wall with a velocity
+// that points back in and is one pixel a frame.
 //
 // Note on $4003E2: diff_26f3e.rhai stages the same cell as $26F3E's
 // nosort flag. Here it is a loop count. Both readings are of a bare
@@ -41,7 +54,13 @@
 // port takes it as a count here and a flag there, which is what
 // each routine does with it; nothing below depends on resolving it.
 
+// IT OPENS romset-mod EXPLICITLY, because the machine --machine
+// builds is Atari's own chips. NAME THE EDIT: drop the open and every
+// vector below passes with sis_attract_advance deleted.
+
 import "mach" as h;
+
+let m = open_lenient("marblemadness", "build/romset-mod");
 
 const REC = 0x400A9C;
 const COUNT = 0x4003E2;
@@ -91,8 +110,10 @@ want(h::rd16(m, 0x400A9C + 0), 8 * 16, "18dca pixel 8 is inside");
 want(h::rd16(m, 0x400A9C + 4), 0xFFF0, "18dca and does not flip there");
 vectors += 2;
 
-// Already heading right at the left edge: no flip, and no commit
-// either, because the candidate is still outside.
+// A zero dx at the left edge. This one is about the ZERO: neither
+// bound is crossed by a standing object and nothing moves. It cannot
+// witness the sign test, which is what the four vectors at the end
+// are for.
 one(m, 7 * 16, 100 * 16, 0, 0);
 want(h::rd16(m, 0x400A9C + 4), 0, "18dca a zero dx does not flip");
 want(h::rd16(m, 0x400A9C + 0), 7 * 16, "18dca and does not commit");
@@ -177,5 +198,38 @@ h::poke8(m, 0x4003E2, 0);
 h::plant(m, 0x401280, 0x18DCA, "18dca none", 30, []);
 want(h::rd16(m, 0x400A9C + 0), 100 * 16, "18dca a count of 0 walks nothing");
 vectors += 1;
+
+// THE SIGN AGREEMENT, one wall at a time and every velocity nonzero.
+// Each candidate is OUTSIDE the window and each velocity carries the
+// object back IN, so the ROM leaves both the velocity and the
+// position alone: no flip because the sign disagrees with the wall,
+// and no commit because the candidate is still out.
+//
+// NAME THE EDIT: drop either `&&` from the x bounce and the first
+// two fail; drop either from the y bounce and the last two do.
+
+// Left wall, heading right. 6 + 1 is pixel 7, still short of 8.
+one(m, 6 * 16, 100 * 16, 16, 0);
+want(h::rd16(m, REC + 4), 16, "18dca heading in at the left does not flip");
+want(h::rd16(m, REC + 0), 6 * 16, "18dca and does not commit either");
+vectors += 2;
+
+// Right wall, heading left. 330 - 1 is pixel 329, still past 328.
+one(m, 330 * 16, 100 * 16, 0xFFF0, 0);
+want(h::rd16(m, REC + 4), 0xFFF0, "18dca heading in at the right does not flip");
+want(h::rd16(m, REC + 0), 330 * 16, "18dca and holds its position");
+vectors += 2;
+
+// Top wall, heading down. -32 plus 16 is -16, whose pixel is -1.
+one(m, 100 * 16, 0xFFE0, 0, 16);
+want(h::rd16(m, REC + 6), 16, "18dca heading in at the top does not flip");
+want(h::rd16(m, REC + 2), 0xFFE0, "18dca and holds its position");
+vectors += 2;
+
+// Bottom wall, heading up. 226 - 1 is pixel 225, still past 224.
+one(m, 100 * 16, 226 * 16, 0, 0xFFF0);
+want(h::rd16(m, REC + 6), 0xFFF0, "18dca heading in at the bottom does not flip");
+want(h::rd16(m, REC + 2), 226 * 16, "18dca and holds its position");
+vectors += 2;
 
 print("diff_18dca ok: " + vectors + " vectors");

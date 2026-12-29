@@ -836,7 +836,7 @@ let rows = [
         // What does not follow is that a window cannot be compared
         // there, because a spill is only a problem if it happens INSIDE
         // the window, and $1CABA takes no chain at all. See its `also`.
-        "name": "18DCA", "at": 0x18DCA, "port": "sis_18dca",
+        "name": "18DCA", "at": 0x18DCA, "port": "sis_attract_advance",
         "nargs": 0, "from": 1330, "probes": 60,
         "density": "300 of 300 calls write from frame 1341",
     },
