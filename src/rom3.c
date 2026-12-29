@@ -871,6 +871,16 @@ __attribute__((section(".rom3_shim"))) int32_t rom3_172c2(void)
     return sis_acidfree();
 }
 
+/* $26D8A: no arguments. src/pace.c's vblank service is ours and
+ * calls sis_yscroll_pub directly, so this entry is for the
+ * instruments. */
+void rom3_26d8a(void);
+
+__attribute__((section(".rom3_shim"))) void rom3_26d8a(void)
+{
+    sis_yscroll_pub();
+}
+
 /* $286B0, the string printer. */
 void rom3_286b0(uint32_t table, int32_t col, int32_t row, int32_t mode);
 

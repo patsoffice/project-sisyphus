@@ -22,6 +22,7 @@
 #include "boot.h"       /* $10146 */
 #include "countdown.h"  /* $28A96 */
 #include "display_list.h" /* $26F3E */
+#include "display_mob.h" /* $26D8A */
 #include "marble.h"     /* $158CC */
 #include "mini.h"       /* $1912C */
 #include "romcall.h"    /* $13EE6 */
@@ -251,7 +252,7 @@ void sis_frame_service(void)
 
     if (sis_ram_006[2] != 0u && (int8_t)sis_ram_006[4] >= 2
         && sis_slip == 1u) {
-        sis_rom_26d8a();
+        sis_yscroll_pub();
     }
 
     sis_pulse_slow_step();

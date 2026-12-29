@@ -26,6 +26,69 @@
 #define DLIST_SCAN_END 0x1F
 #define DLIST_COPY_END 0x1E
 
+/* $26D8A, tagged for tools/audit.py (FUN_00026d8a).
+ *
+ * SCROLL THE SCREEN AND CARRY THE SPRITES WITH IT. The vblank
+ * service calls it once a frame: it advances sis_yscroll_live by a
+ * step, publishes that to the hardware's scroll register, and then
+ * adds the same step to the y field of every sprite in the live bank
+ * so the two move together.
+ *
+ * THE STEP IS HALVED AND MAY BE NEGATED. $26D8E reads sis_ram_006's
+ * +$4 as a SIGNED byte and $26D96 halves it with `asr.w`, so an odd
+ * speed rounds toward minus infinity rather than toward zero.
+ * sis_ram_004 of $FF then flips the sign.
+ *
+ * ITS CALLER'S ARM ALREADY REQUIRES THAT BYTE TO BE 2 OR MORE, so a
+ * step of zero does not arise on the live path. The halving and the
+ * sign are still done as the ROM does them, because the entry is
+ * also reachable from a plant and nothing here enforces the arm.
+ *
+ * THE SPRITE FIELD IS BITS 5 THROUGH 13. The step is shifted up five
+ * to meet it, the sum is masked to $3FE0 and the other bits are put
+ * back from the original word, so a y that overflows wraps INSIDE
+ * its field and never carries into the flip bit at 15 or the low
+ * five bits. A port that added to the whole word would corrupt both.
+ *
+ * IT STOPS AT THE SELF-REFERENCE, which is the terminator
+ * sis_display_build seeds and the hardware stops on too: entry i
+ * whose seq is i ends the list. The entry is written FIRST and the
+ * test comes after, so the terminator's own y is updated before the
+ * walk ends, and the walk is bounded at 60 whatever the stream says.
+ *
+ * ONE BANK OF THE EIGHT, chosen by bit 3 of sis_pageword_live, which
+ * is the same selector sis_display_build uses. */
+void sis_yscroll_pub(void)
+{
+    struct sis_mobbank *const banks =
+        SIS_AS(struct sis_mobbank, SIS_MOBRAM_ADDR);
+    struct sis_mobbank *page;
+    int16_t step = (int16_t)((int8_t)sis_ram_006[4] >> 1);
+    uint16_t shifted;
+    uint16_t i;
+
+    if (sis_ram_004[0] == 0xFFu) {
+        step = (int16_t)-step;
+    }
+
+    sis_yscroll_live = (uint16_t)(sis_yscroll_live + (uint16_t)step);
+    at_put16(SIS_VREG_YSCROLL_ADDR, sis_yscroll_live);
+
+    shifted = (uint16_t)((uint16_t)step << 5);
+    page = &banks[(sis_pageword_live >> 3) & 1u];
+
+    for (i = 0; i < 60u; i++) {
+        const uint16_t w = page->y[i];
+
+        page->y[i] = (uint16_t)(((uint16_t)(w + shifted) & 0x3FE0u)
+                                | (w & 0xC01Fu));
+
+        if (page->seq[i] == i) {
+            break;
+        }
+    }
+}
+
 /* $1A80A, tagged for tools/audit.py (FUN_0001a80a).
  *
  * The painter's-order comparison: should `cand` be drawn before

@@ -443,10 +443,18 @@ m.clear_watchpoints();
 
 // ---------------- the scroll arm ----------------
 //
-// Three conditions at once and no vector above set any of them. $26D8A
-// is still Atari's, so its ROM entry is the stop.
+// Three conditions at once and no vector above set any of them. The
+// stop is OUR symbol: $26D8A is ported, src/pace.c's service calls
+// sis_yscroll_pub as a plain C call, and the patched ROM entry is
+// never executed. Left as $26D8A every one of these answers false
+// and four of the five still pass, which is the trap: only the first
+// line below would have reported it.
+let SCROLL_SYM = m.address(0, "sis_yscroll_pub");
+if SCROLL_SYM == () {
+    throw "28788: sis_yscroll_pub is not in the image";
+}
 
-fn scroll_arm(m, two, four, slip) {
+fn scroll_arm(m, two, four, slip, sym) {
     base(m);
     h::poke8(m, 0x400008, two);
     h::poke8(m, 0x40000A, four);
@@ -455,22 +463,22 @@ fn scroll_arm(m, two, four, slip) {
     m.set_reg(0, "sr", 0x2700);
     m.set_reg(0, "a7", 0x401280);
     m.set_reg(0, "pc", 0x28788);
-    let r = m.run_until(0, [0x26D8A, 0x400160], 40000);
+    let r = m.run_until(0, [sym, 0x400160], 40000);
     if r == () {
         throw "28788 scroll arm: the call did not finish";
     }
-    m.pc(0) == 0x26D8A
+    m.pc(0) == sym
 }
 
-want(scroll_arm(m, 1, 2, 1), true, "28788 the scroll arm fires on 1, 2, 1");
-want(scroll_arm(m, 0, 2, 1), false, "28788 a clear +2 shuts the scroll arm");
-want(scroll_arm(m, 1, 1, 1), false, "28788 a +4 of 1 shuts the scroll arm");
-want(scroll_arm(m, 1, 2, 0), false, "28788 a slip of 0 shuts the scroll arm");
-want(scroll_arm(m, 1, 2, 2), false, "28788 a slip of 2 shuts it as well");
+want(scroll_arm(m, 1, 2, 1, SCROLL_SYM), true, "28788 the scroll arm fires on 1, 2, 1");
+want(scroll_arm(m, 0, 2, 1, SCROLL_SYM), false, "28788 a clear +2 shuts the scroll arm");
+want(scroll_arm(m, 1, 1, 1, SCROLL_SYM), false, "28788 a +4 of 1 shuts the scroll arm");
+want(scroll_arm(m, 1, 2, 0, SCROLL_SYM), false, "28788 a slip of 0 shuts the scroll arm");
+want(scroll_arm(m, 1, 2, 2, SCROLL_SYM), false, "28788 a slip of 2 shuts it as well");
 // AND THE +4 TEST IS SIGNED. $FF is -1, which is below 2, where an
 // unsigned reading makes it 255 and opens the arm.
-want(scroll_arm(m, 1, 0xFF, 1), false, "28788 a +4 of $FF is negative");
-want(scroll_arm(m, 1, 0x7F, 1), true, "28788 and $7F is not");
+want(scroll_arm(m, 1, 0xFF, 1, SCROLL_SYM), false, "28788 a +4 of $FF is negative");
+want(scroll_arm(m, 1, 0x7F, 1, SCROLL_SYM), true, "28788 and $7F is not");
 vectors += 7;
 
 // ---------------- the sound arm's three branches ----------------

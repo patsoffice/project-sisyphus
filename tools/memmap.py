@@ -2063,6 +2063,23 @@ CELLS = [
         "the same base. Board-fixed; nothing can move it.",
     ),
     (
+        "sis_ram_004",
+        0x400004,
+        1,
+        RAM,
+        "A FLAG $26D8A READS AS THE SCROLL'S DIRECTION: $FF there and the "
+        "step taken from sis_ram_006's +$4 is negated before it is added "
+        "into sis_yscroll_live, so the screen and every sprite move the "
+        "other way.\n"
+        "NAMED FOR ITS SHAPE AND NOT ITS MEANING, because twelve of its "
+        "thirteen references are inside $13EE6, which is not ported: that "
+        "routine pins it in A3 beside $40000A in A2 and $40000C in A4, "
+        "writes it once at $14498 and reads it eleven times. What it "
+        "means to $13EE6 is not settled here, and a name claiming more "
+        "would be a guess. $400005 is left unclaimed for the same reason: "
+        "nothing read so far says it belongs with this byte.",
+    ),
+    (
         "sis_ram_006",
         0x400006,
         6,

@@ -326,14 +326,6 @@ static inline void sis_rom_13ee6(void)
  * by address. */
 
 
-/* $26D8A, the scroll service, which $28788 reaches on one arm only:
- * $287D8 needs sis_ram_006 + 2 nonzero, sis_ram_006 + 4 at 2 or more,
- * and sis_slip at exactly 1. No arguments. */
-static inline void sis_rom_26d8a(void)
-{
-    SIS_ROM_FN(0x26D8Au, void (*)(void))();
-}
-
 /* $28972, the ninth of $28788's unconditional per-frame calls and the
  * last before the watchdog kick. No arguments. */
 static inline void sis_rom_28972(void)
@@ -495,7 +487,6 @@ int32_t sis_rom_1a8(int32_t n);
 void sis_rom_1c0(int32_t n, int32_t value);
 void sis_rom_13ee6(void);
 int32_t sis_rom_15c46(struct sis_marble_rec *rec);
-void sis_rom_26d8a(void);
 void sis_rom_28972(void);
 void sis_rom_2822e(void);
 int32_t sis_rom_13ade(struct sis_player_rec *rec);
