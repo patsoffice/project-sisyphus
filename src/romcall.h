@@ -346,6 +346,28 @@ static inline void sis_rom_21e(int32_t index, int32_t value)
     SIS_ROM_FN(0x21Eu, void (*)(int32_t, int32_t))(index, value);
 }
 
+/* $10C, the BIOS entry $28E00 calls to format a value as HEX. It lands
+ * at $3A08, which walks the value four bits at a time from the right:
+ * mask, add 7 above 9, add $30, store with predecrement, shift right
+ * four, loop on DBF. A value of zero gets a single '0' at $3A1C.
+ *
+ * THREE LONGS GO IN AND $3A08 READS FOUR. Value at 8(sp), destination
+ * at $C(sp) and width at $10(sp) are what $28E1A pushes; the compare at
+ * $3A3E reads a WORD at 22(sp) and tests it against 1, which picks a
+ * space over a '0' for the positions left once the value runs out. That
+ * long is never pushed, so the flag comes from the caller's own saved
+ * D2 - and $28E00 is the ONLY jsr to this slot in the 128KB program.
+ *
+ * SO THIS THUNK CANNOT BE COMPARED ON ITS OUTPUT, only on its
+ * arguments. Our stack holds something different at 22(sp) than
+ * Atari's does, by construction, and no port can fix that from this
+ * side. diff_28e00 steps the call over for exactly that reason. */
+static inline void sis_rom_10c(int32_t value, int32_t dest, int32_t width)
+{
+    SIS_ROM_FN(0x10Cu, void (*)(int32_t, int32_t, int32_t))(value, dest,
+                                                            width);
+}
+
 /* $14E, the BIOS entry $28580 calls before it writes its four
  * descriptor pointers. It lands at $31D0, which zeroes the blitter's
  * workspace from $401F00 to $401F42 and then every word of the alpha
@@ -415,6 +437,7 @@ struct sis_player_rec;
  * call from the ROM's own snapshot so both runs enter the genuine
  * callees with identical state. */
 int32_t sis_rom_23c(int32_t sound);
+void sis_rom_10c(int32_t value, int32_t dest, int32_t width);
 void sis_rom_14e(void);
 void sis_rom_21e(int32_t index, int32_t value);
 void sis_rom_1b4(int32_t rank, uint32_t rec);

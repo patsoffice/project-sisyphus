@@ -4881,6 +4881,21 @@ RECORDS = [
 BIOS_SLOTS = [
     ("bios_slot_100", 0x100, 0x2A24, "Blit a descriptor."),
     (
+        "bios_slot_10C",
+        0x10C,
+        0x3A08,
+        "THE HEX FORMATTER, and the sibling of $112 below: $3A08 masks "
+        "four bits, adds 7 above 9 and $30 to all of them, stores the "
+        "byte with predecrement and shifts the value right four. It "
+        "takes value, destination and width - AND A FOURTH ARGUMENT at "
+        "22(sp), compared against 1 at $3A3E, which picks a space over "
+        "a '0' for the positions left once the value runs out. ITS ONE "
+        "CALLER DOES NOT PUSH THAT FOURTH LONG: $28E1A hands it three, "
+        "so the pad flag is read from the caller's own saved D2, and "
+        "$28E00 is the only jsr to this slot in the whole program. That "
+        "is very likely why the pair is dead code.",
+    ),
+    (
         "bios_slot_112",
         0x112,
         0x3874,
@@ -4958,6 +4973,15 @@ BIOS_ROM = [
         "Format a value into the caller's buffer. The decimal path "
         "writes into a NUL-ended buffer; the selector the cartridge "
         "passes picks between three.",
+    ),
+    (
+        "bios_rom_3A08",
+        0x3A08,
+        "Format a value as HEX into the caller's buffer, right to "
+        "left: mask four bits, add 7 above 9, add $30, store with "
+        "predecrement, shift right four, loop on DBF. A value of "
+        "zero gets a single '0' at $3A1C. READS A FOURTH ARGUMENT "
+        "ITS ONE CALLER DOES NOT PUSH - see bios_slot_10C.",
     ),
     (
         "bios_rom_3DEA",

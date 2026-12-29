@@ -315,3 +315,44 @@ void sis_blit_at(int32_t col, int32_t row)
     bios_stage_blit(&fixed_blit, BIOS_BLIT_WORDS, SIS_BLITDESC_ADDR,
                     0x3400u);
 }
+
+/* $28E00, tagged for tools/audit.py (FUN_00028e00).
+ *
+ * FORMAT A VALUE AS HEX INTO THE BLIT DESCRIPTOR, THEN PLACE IT. Two
+ * calls and nothing else: the BIOS hex formatter at $10C fills the
+ * buffer the descriptor points at, and sis_blit_at above puts it on
+ * screen. The decimal twin of the first half is what sis_timer_show
+ * reaches through bios_fmt_dec.
+ *
+ * $28E12 PUSHES THE CONTENTS OF $400436, not that address: `move.l
+ * (0x400436).L,-(sp)`. That cell is the descriptor's own text pointer
+ * at +2, so the formatter writes into the buffer the descriptor
+ * already names rather than into the descriptor itself.
+ *
+ * ONE ARGUMENT WHOLE AND THREE AS LOW WORDS. $28E02 reads the value
+ * with a `move.l`, while the width, column and row are each a `move.w`
+ * of a low half followed by `ext.l`, so a high word in any of those
+ * three is dropped.
+ *
+ * THE BIOS CALL IS ONE ARGUMENT SHORT AND THAT IS ATARI'S BUG, not a
+ * porting choice. $3A08 compares a WORD at 22(sp) against 1 to pick a
+ * space over a '0' for the positions left once the value runs out, and
+ * $28E1A pushes only three longs - so that flag is read from the
+ * caller's saved D2. See the note on sis_rom_10c in romcall.h. The
+ * formatted text therefore cannot be compared between the two images,
+ * and diff_28e00 steps the call over rather than pretending it can.
+ *
+ * NOTHING CALLS THIS. Its address appears nowhere in the 128KB
+ * program: no jsr, no jmp, no bsr, no table entry, and zero Ghidra
+ * xrefs. It is also the only caller of $10C and of $28FDE, so the
+ * whole chain is dead - which the argument-count bug above is very
+ * likely the reason for. */
+void sis_hex_place(int32_t value, int32_t width, int32_t col, int32_t row)
+{
+    sis_rom_10c(value,
+                (int32_t)at_u32(SIS_BLITDESC_ADDR
+                                + offsetof(struct bios_desc_rec, text)),
+                (int32_t)(int16_t)width);
+
+    sis_blit_at((int32_t)(int16_t)col, (int32_t)(int16_t)row);
+}

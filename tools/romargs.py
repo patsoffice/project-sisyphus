@@ -124,6 +124,16 @@ JUSTIFIED = {
         "entries are byte-identical but for the placer they call, so "
         "they are miscounted identically and for the same reason",
     ),
+    "sis_hex_place": (
+        1,
+        "$28E20 reads the row as `move.w (0x22,SP),D0w` - $22 rather "
+        "than $12 because THREE longs went on the stack between the "
+        "prologue and that read, two of them arguments to the $10C "
+        "call at $28E1A. The scan stops at the first of those pushes "
+        "at $28E10, so it sees the three read before it; the fourth "
+        "is read after, and diff_28e00's J0 and J1 assert all four "
+        "arriving at the two callees",
+    ),
 }
 
 # THE DEBT, as it stood when this audit was written.

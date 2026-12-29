@@ -830,6 +830,19 @@ __attribute__((section(".rom3_shim"))) void rom3_28fde(int32_t col,
     sis_blit_at(col, row);
 }
 
+/* $28E00: four longs, the first read whole and the other three as
+ * their low words. Nothing in Atari's program reaches it, so this
+ * entry is for diff_28e00 to plant. */
+void rom3_28e00(int32_t value, int32_t width, int32_t col, int32_t row);
+
+__attribute__((section(".rom3_shim"))) void rom3_28e00(int32_t value,
+                                                       int32_t width,
+                                                       int32_t col,
+                                                       int32_t row)
+{
+    sis_hex_place(value, width, col, row);
+}
+
 /* $12186: no arguments. The level teardown in src/gamestate.c is ours
  * and calls sis_tiles_clear_cols directly, so this entry is for the
  * instruments. */

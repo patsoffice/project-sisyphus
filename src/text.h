@@ -42,4 +42,9 @@ void sis_timer_show(const struct sis_timer *t, int32_t slot);
  * definition. */
 void sis_blit_at(int32_t col, int32_t row);
 
+/* $28E00: format a value as hex into the blit descriptor's buffer and
+ * place it at a column and row. Dead on Atari's cartridge, and its one
+ * BIOS call is an argument short; see the definition. */
+void sis_hex_place(int32_t value, int32_t width, int32_t col, int32_t row);
+
 #endif /* SISYPHUS_TEXT_H */
