@@ -17,7 +17,16 @@
 // The -1 assert masks to the low long so it holds however
 // the engine signs D0.
 
+// IT OPENS romset-mod EXPLICITLY, because the machine --machine
+// builds is Atari's own chips. NAME THE EDIT: drop the open and every
+// case below passes with sis_acidfree deleted.
+//
+// $17346 IS STILL ATARI'S, so nothing of ours calls this and the
+// entry patch is the only way in. h::plant goes through that patch.
+
 import "mach" as h;
+
+let m = open_lenient("marblemadness", "build/romset-mod");
 
 // Poke the +0x18 bytes of all seven slots, clearing only
 // the keep-th.

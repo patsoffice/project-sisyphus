@@ -862,6 +862,15 @@ __attribute__((section(".rom3_shim"))) int32_t rom3_1730c(int32_t ent)
     return sis_acidheld(SIS_AS_CONST(struct sis_spawn_entry, ent));
 }
 
+/* $172C2: no arguments, and $17346 is still Atari's, so the entry
+ * patch is the only way in. */
+int32_t rom3_172c2(void);
+
+__attribute__((section(".rom3_shim"))) int32_t rom3_172c2(void)
+{
+    return sis_acidfree();
+}
+
 /* $286B0, the string printer. */
 void rom3_286b0(uint32_t table, int32_t col, int32_t row, int32_t mode);
 

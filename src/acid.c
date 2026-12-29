@@ -317,6 +317,40 @@ int32_t sis_acidheld(const struct sis_spawn_entry *ent)
     return 0;
 }
 
+/* $172C2, tagged for tools/audit.py (FUN_000172c2).
+ *
+ * FIND A FREE ACID SLOT for $17346 to spawn into, answering the
+ * record's address or -1 when all seven are live.
+ *
+ * IT ANSWERS THE LAST FREE SLOT, NOT THE FIRST. There is no early
+ * exit: $17302 runs the walk to all seven whatever it has found, so
+ * a later free record overwrites an earlier one in D3. A port that
+ * returned at the first match answers a different record on any
+ * level with two free slots, and the spawn lands somewhere else.
+ *
+ * FREE MEANS status ZERO, which is the opposite sense from
+ * sis_acidheld above: $172E2's `bne` SKIPS a record that is live.
+ *
+ * -1 AND NOT 0 is the empty answer, set once in D3 before the walk.
+ *
+ * The ROM recomputes the i * $42 index twice, once to test the
+ * status and once to form the address, which is what the second
+ * `ext.l`/`asl.l` pair at $172E4 is. The two are the same value and
+ * nothing between them can change it. */
+int32_t sis_acidfree(void)
+{
+    int32_t found = -1;
+    uint8_t i;
+
+    for (i = 0; i != (uint8_t)SIS_ACIDREC_COUNT; i++) {
+        if (sis_acidrec[i].status == 0u) {
+            found = (int32_t)SIS_OFF(&sis_acidrec[i]);
+        }
+    }
+
+    return found;
+}
+
 /* $1725A, tagged for tools/audit.py (FUN_0001725a).
  *
  * ONE POOL'S ANIMATION TICK. An idle pool leaves before anything moves.

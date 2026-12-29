@@ -30,6 +30,10 @@ struct sis_spawn_entry;
 
 int32_t sis_acidheld(const struct sis_spawn_entry *ent);
 
+/* $172C2. Answers the address of the LAST acid record whose status
+ * is zero, or -1 when every one of the seven is live. */
+int32_t sis_acidfree(void);
+
 /* $1725A. Ticks one pool's animation: advances the cursor when the
  * counter reaches the limit, and on the terminator reloads it and folds
  * the velocity pair into the position. */
