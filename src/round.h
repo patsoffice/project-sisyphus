@@ -43,6 +43,8 @@ void sis_round_start(void);
  * ONE RECORD AND NOT A RING, because the host test supplies
  * bios_stage_blit itself and logs the sequence there; this keeps the
  * count, which is the part a cartridge build can still carry. */
+#ifndef __m68k__ /* host witness only: see bios.h */
 extern struct bios_blit sis_round_blits;
+#endif
 
 #endif /* SISYPHUS_ROUND_H */

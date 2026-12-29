@@ -119,10 +119,35 @@ struct bios_blit {
     unsigned int n;
 };
 
-/* Record a blit request. The board's BIOS does the work; here the
- * call is only witnessed. */
+/* Ask for a blit. THE RECORD IS A HOST WITNESS AND NOTHING ELSE, so
+ * the cartridge does not carry it.
+ *
+ * ATARI STAGES NOTHING. $11654 is `PEA length; PEA descriptor; JSR
+ * $142; ADDQ.L #8`: the arguments go on the stack and no RAM is
+ * touched. bios_perform builds its own args[] as a local, so a thunk
+ * never reads a stage either. Nothing in src/ reads one, and - despite
+ * what the note here used to claim - NO BOARD DIFFERENTIAL NAMES ONE
+ * either: every assertion on these lives in tests/test_boot.c,
+ * test_round.c and test_score.c, which are host builds.
+ *
+ * WHY IT MATTERS WHERE THEY LIVE. Eleven of these records, 154 of the
+ * 254 bytes .bss had in sis_work_free, were written on the board and
+ * read by nobody, and they pushed .bss past $401D42, where ATARI'S OWN
+ * STACK is. That bought an address error at frame 319 inside
+ * sis_tsearch, reading an odd address in the Slapstic window, which
+ * looks like a banking fault and is not one. See the STACK_FLOOR note
+ * in tools/memmap.py.
+ *
+ * So on the cartridge the stage argument is dropped before it is ever
+ * evaluated, which is what lets the object not exist there at all. */
+#ifdef __m68k__
+void bios_blit_now(uint32_t entry, uint32_t desc, uint16_t arg);
+#define bios_stage_blit(stage, entry, desc, arg) \
+    bios_blit_now((entry), (desc), (arg))
+#else
 void bios_stage_blit(struct bios_blit *stage, uint32_t entry,
                      uint32_t desc, uint16_t arg);
+#endif
 
 /* One staged sound request, the $2B50 service's three longs. Same
  * shape as bios_blit above and for the same reason: `n` counts the
@@ -548,9 +573,17 @@ struct bios_reg {
     uint32_t live;   /* $401F30, four bytes, set to 1 */
 };
 
+/* Same split as bios_stage_blit above, and for the same reason. */
+#ifdef __m68k__
+int32_t bios_register_now(const struct bios_reg *r, uint32_t desc,
+                          uint16_t dst, uint16_t attr);
+#define bios_register(r, stage, desc, dst, attr) \
+    bios_register_now((r), (desc), (dst), (attr))
+#else
 int32_t bios_register(const struct bios_reg *r,
                       struct bios_blit *stage, uint32_t desc,
                       uint16_t dst, uint16_t attr);
+#endif
 
 /* BIOS $40D8, reached from the cartridge as $1A8: read one
  * operator audit counter.

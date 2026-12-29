@@ -221,6 +221,28 @@ static uint32_t bios_thunk_for(uint32_t entry)
 }
 #endif
 
+#ifdef __m68k__
+/* NO RECORD HERE: see the note on the prototype in bios.h. The BIOS is
+ * sitting in ROM and a blit nobody performs draws nothing, so making
+ * the call is the whole job.
+ *
+ * $11654's `PEA length; PEA descriptor; JSR $142; ADDQ.L #8` is the
+ * layout - descriptor first, length second, caller pops. */
+void bios_blit_now(uint32_t entry, uint32_t desc, uint16_t arg)
+{
+    uint32_t thunk = bios_thunk_for(entry);
+
+    if (thunk != 0) {
+        uint32_t args[2];
+
+        args[0] = desc;
+        args[1] = arg;
+        bios_perform(thunk, bios_nargs_for(entry), args);
+    }
+}
+#else
+/* And on the host there is no BIOS to call, so witnessing is the whole
+ * job. tests/test_boot.c, test_round.c and test_score.c read these. */
 void bios_stage_blit(struct bios_blit *stage, uint32_t entry,
                      uint32_t desc, uint16_t arg)
 {
@@ -228,28 +250,8 @@ void bios_stage_blit(struct bios_blit *stage, uint32_t entry,
     stage->desc = desc;
     stage->arg = arg;
     ++stage->n;
-
-#ifdef __m68k__
-    /* The record is kept on both targets, so every host vector and
-     * every board differential still asserts the same thing. On the
-     * cartridge the call is then actually made: the BIOS is sitting
-     * in ROM and a blit nobody performs draws nothing.
-     *
-     * $11654's `PEA length; PEA descriptor; JSR $142; ADDQ.L #8`
-     * is the layout - descriptor first, length second, caller pops. */
-    {
-        uint32_t thunk = bios_thunk_for(entry);
-
-        if (thunk != 0) {
-            uint32_t args[2];
-
-            args[0] = desc;
-            args[1] = arg;
-            bios_perform(thunk, bios_nargs_for(entry), args);
-        }
-    }
-#endif
 }
+#endif
 
 void bios_stage_audit(struct bios_audit *stage,
                       const uint32_t args[BIOS_AUDIT_ARGS])
@@ -707,12 +709,11 @@ int32_t bios_startgame(const struct bios_state *s, int32_t n)
     return 1;
 }
 
-SIS_PLACE(".text.setup")
-int32_t bios_register(const struct bios_reg *r,
-                      struct bios_blit *stage, uint32_t desc,
-                      uint16_t dst, uint16_t attr)
-{
 #ifdef __m68k__
+SIS_PLACE(".text.setup")
+int32_t bios_register_now(const struct bios_reg *r, uint32_t desc,
+                          uint16_t dst, uint16_t attr)
+{
     /* $2A24 does BOTH halves itself - the blit and the slot - so on
      * the cartridge the port must NOT also model the registration,
      * or the descriptor would take two slots. The record is still
@@ -731,14 +732,16 @@ int32_t bios_register(const struct bios_reg *r,
         args[0] = desc;
         args[1] = dst;
         args[2] = attr;
-        stage->entry = BIOS_BLIT_WORDS;
-        stage->desc = desc;
-        stage->arg = dst;
-        ++stage->n;
         (void)r;
         return (int32_t)bios_perform(BIOS_THUNK_2A24, 3u, args);
     }
+}
 #else
+SIS_PLACE(".text.setup")
+int32_t bios_register(const struct bios_reg *r,
+                      struct bios_blit *stage, uint32_t desc,
+                      uint16_t dst, uint16_t attr)
+{
     unsigned int i;
 
     /* $2A3C: the blit is asked for before the table is looked at,
@@ -761,8 +764,8 @@ int32_t bios_register(const struct bios_reg *r,
     }
     /* $2AB4: a full table answers 0, with the blit already made. */
     return 0;
-#endif /* __m68k__ */
 }
+#endif /* __m68k__ */
 
 SIS_PLACE(".text.setup")
 int32_t bios_counter(const struct bios_counter *c,

@@ -45,9 +45,16 @@
 // their ROM entries are never reached. The sixth was the BIOS thunk at
 // $142, and it is gone from this script for a different reason: a
 // substituted routine does not call the BIOS, it stages the request
-// through bios_stage_blit, so the descriptor and the page word are
-// read from THAT call's arguments. src/bios.c says why the staging
-// exists and what it does not model.
+// through the BIOS blit call, so the descriptor and the page word are
+// read from THAT call's arguments. src/bios.c says why.
+//
+// IT IS bios_blit_now AND NOT bios_stage_blit, and the difference is
+// one argument. The staging record is a HOST witness: eleven of them
+// sat in sis_work_free, written on the board and read by nobody, and
+// they pushed .bss into Atari's stack below $401D42. So the cartridge
+// build drops the `stage` pointer entirely and calls
+// bios_blit_now(entry, desc, arg). Every offset below is one long
+// lower than it was for that reason.
 
 import "mach" as h;
 
@@ -59,7 +66,7 @@ let SYM_HOLD = m.address(0, "sis_frame_hold");
 let SYM_SOUND = m.address(0, "sis_sound_request");
 let SYM_TERRAIN = m.address(0, "sis_level_enter");
 let SYM_ADD = m.address(0, "sis_score_add");
-let SYM_BLIT = m.address(0, "bios_stage_blit");
+let SYM_BLIT = m.address(0, "bios_blit_now");
 if SYM_FMT == () || SYM_HOLD == () || SYM_SOUND == () || SYM_TERRAIN == ()
    || SYM_ADD == () || SYM_BLIT == () {
     throw "118d2: a callee did not resolve, so every arm below would " +
@@ -203,15 +210,15 @@ h::poke8(m, P0 + 0xD8, 0x5A);
 h::poke8(m, P0 + 0x71, 0);
 h::poke8(m, P0 + 0x70, 0x5A);
 run_it(m);
-// bios_stage_blit(stage, entry, desc, arg): four longs. The page is a
+// bios_blit_now(entry, desc, arg): three longs. The page is a
 // uint16_t in the prototype and the ABI still gives it a whole long,
-// zero in the high half, which is why it reads at +0x10 with rd32: an
-// rd16 there reads that zero and reported $0 against $2000.
+// zero in the high half, which is why it reads with rd32: an rd16
+// there reads that zero and reported $0 against $2000.
 let b0sp = 0;
 m.run_until(0, SYM_BLIT, 200000);
 b0sp = m.regs(0)["A7"];
-let b0 = [h::rd32(m, b0sp + 8), h::rd32(m, b0sp + 12),
-          h::rd32(m, b0sp + 16)];
+let b0 = [h::rd32(m, b0sp + 4), h::rd32(m, b0sp + 8),
+          h::rd32(m, b0sp + 12)];
 m.set_reg(0, "pc", h::rd32(m, b0sp));
 m.set_reg(0, "a7", b0sp + 4);
 want(b0[0], 0x2572, "j2 the blit is the BIOS word blitter");
@@ -236,7 +243,7 @@ stage(m, 2, 0, 3, 5, 2, 6);
 run_it(m);
 m.run_until(0, SYM_BLIT, 200000);
 let b1sp = m.regs(0)["A7"];
-let b1 = [h::rd32(m, b1sp + 12), h::rd32(m, b1sp + 16)];
+let b1 = [h::rd32(m, b1sp + 8), h::rd32(m, b1sp + 12)];
 m.set_reg(0, "pc", h::rd32(m, b1sp));
 m.set_reg(0, "a7", b1sp + 4);
 want(b1[0], 0x22B9A, "j3 player 1 blits $22B9A");

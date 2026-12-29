@@ -67,7 +67,9 @@ void sis_text_init(void)
  * record is file-local because the board differential asserts the
  * DESCRIPTOR rather than the request, and score.c's own sis_score_blit
  * witnesses the sibling branch that paints the other heading. */
+#ifndef __m68k__ /* host witness only: see bios.h */
 static struct bios_blit print_blit;
+#endif
 
 /* $286B0, tagged for tools/audit.py (FUN_000286b0).
  *
@@ -208,7 +210,9 @@ void sis_border_draw(void)
     }
 }
 
+#ifndef __m68k__ /* host witness only: see bios.h */
 static struct bios_blit timer_blit;
+#endif
 
 /* $286EE, tagged for tools/audit.py (FUN_000286ee).
  *

@@ -56,7 +56,9 @@
 #include "text.h"     /* sis_print_string, sis_border_draw and
                          sis_timer_show */
 
+#ifndef __m68k__ /* host witness only: see bios.h */
 struct bios_blit sis_round_blits;
+#endif
 
 /* THE BIOS SLICE THIS ROUTINE CHARGES AGAINST, and the first one built
  * anywhere in src/: src/bios.h declared struct bios_state and modeled

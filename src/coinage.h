@@ -28,6 +28,8 @@ void sis_coin_line(void);
 /* The blit requests the line stages, for a host vector to count. The
  * ROM asks the word blitter four or five times a frame through one
  * `movea.l #$142,A2`, which this records in call order. */
+#ifndef __m68k__ /* host witness only: see bios.h */
 extern struct bios_blit sis_coin_blit;
+#endif
 
 #endif /* SISYPHUS_COINAGE_H */

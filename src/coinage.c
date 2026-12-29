@@ -15,7 +15,9 @@
 #include "recmap.h"
 #include "score.h"
 
+#ifndef __m68k__ /* host witness only: see bios.h */
 struct bios_blit sis_coin_blit;
+#endif
 
 /* The glyphs of one fraction, or three spaces. The ROM writes these
  * three bytes at a time through six arms of an if-chain, and the arms

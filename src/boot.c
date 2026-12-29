@@ -25,7 +25,9 @@ struct bios_vmode sis_boot_vmode;
  * was asked for at all. Both banners go through this one record, which
  * is right because the ROM never raises both: the fault block returns
  * to the entry before the sound check begins. */
+#ifndef __m68k__ /* host witness only: see bios.h */
 struct bios_blit sis_boot_blits;
+#endif
 
 /* The six tables $2A24 registers into, named from the map exactly as
  * src/credits.c names them. Read only by bios_register's host arm. */

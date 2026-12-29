@@ -33,7 +33,9 @@ extern struct bios_vmode sis_boot_vmode;
  * reason src/credits.h gives for sis_credit_blits: on the cartridge the
  * BIOS registers the descriptor itself and this goes unread, so it is
  * the only thing a host vector can assert a banner by. */
+#ifndef __m68k__ /* host witness only: see bios.h */
 extern struct bios_blit sis_boot_blits;
+#endif
 
 /* $100E0: hand the page word to the BIOS video service, then bump
  * the pass count, clear the flag byte and arm sis_snd_disable at

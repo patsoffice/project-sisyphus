@@ -37,8 +37,10 @@
  * differential can see is the descriptor chains' effect on the alpha
  * layer, not the request. */
 static struct bios_audit attract_audit;
+#ifndef __m68k__ /* host witness only: see bios.h */
 static struct bios_blit credits_a;
 static struct bios_blit credits_b;
+#endif
 
 /* $11452, tagged for tools/audit.py (FUN_00011452).
  *

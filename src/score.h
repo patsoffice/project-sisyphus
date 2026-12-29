@@ -75,7 +75,9 @@ void sis_num_place(int32_t col, int32_t row, int32_t mode);
 void sis_scores_show(int32_t inserted);
 
 /* The bonus panel's blit requests, one per finished player. */
+#ifndef __m68k__ /* host witness only: see bios.h */
 extern struct bios_blit sis_bonus_blit;
+#endif
 
 /* $118D2. The bonus panel between races: pay each finished player for
  * the seconds left on the clock, and take the screen over to say so. */
@@ -90,12 +92,16 @@ void sis_glyph_place(int32_t col, int32_t row, int32_t mode);
 /* THE BLIT REQUEST $28F62 MADE, for a host vector to read. See
  * src/score.c for why the file keeps one. */
 struct bios_blit;
+#ifndef __m68k__ /* host witness only: see bios.h */
 extern struct bios_blit sis_score_blit;
+#endif
 
 /* AND THE ONE $28FA0 MADE, kept apart from it rather than shared. The
  * two routines stage DIFFERENT blitter entries, so one record would
  * answer for whichever ran last and its `n` would count both. */
+#ifndef __m68k__ /* host witness only: see bios.h */
 extern struct bios_blit sis_glyph_blit;
+#endif
 
 /* $11AD8. The rank to start from, which Atari's callers push as a long
  * and the routine reads as its low byte. Two call sites, passing 0 and

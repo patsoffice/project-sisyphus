@@ -25,11 +25,15 @@
  * bios_stage_blit records every request so a host vector can say what
  * was asked for, and on the cartridge it then makes the call. One
  * record for the whole file, as $28F62 is the only asker here. */
+#ifndef __m68k__ /* host witness only: see bios.h */
 struct bios_blit sis_score_blit;
+#endif
 
 /* The same for $28FA0's glyph blit. Two askers in this file now, and
  * the note in score.h says why they do not share a record. */
+#ifndef __m68k__ /* host witness only: see bios.h */
 struct bios_blit sis_glyph_blit;
+#endif
 
 /* $28608, tagged for tools/audit.py (FUN_00028608).
  *
@@ -477,7 +481,9 @@ void sis_scores_show(int32_t inserted)
 
 /* The bonus panel's two blits, witnessed for the host vectors the way
  * sis_coin_blit witnesses the attract screen's. */
+#ifndef __m68k__ /* host witness only: see bios.h */
 struct bios_blit sis_bonus_blit;
+#endif
 
 /* THE BONUS PANEL'S PALETTE WORDS, as $118DA and $11A76 write them.
  * The panel takes the screen over for the length of a hold, so it

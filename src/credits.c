@@ -19,7 +19,9 @@
 #include "pace.h"
 #include "recmap.h"
 
+#ifndef __m68k__ /* host witness only: see bios.h */
 struct bios_blit sis_credit_blits;
+#endif
 
 /* THE SIX TABLES $2A24 REGISTERS INTO, named from the map rather than
  * from the comment in bios.h that used to be their only record. Only
