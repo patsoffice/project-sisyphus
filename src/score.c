@@ -354,7 +354,12 @@ void sis_num_print(int32_t value, int32_t flags, int32_t col, int32_t row,
 void sis_scores_default(int32_t rank)
 {
     int8_t i = (int8_t)rank;
-    uint32_t rec = SIS_DEFSCORES_ADDR + (uint32_t)((int32_t)i * 8);
+    /* AN INTEGER ADDRESS AND NOT &sis_defscores[i], because a negative
+     * rank starts BELOW the table and forming that as a pointer would
+     * be undefined where the ROM's own arithmetic is merely wasteful.
+     * initials.c hands $1B4 the address of a C object the same way. */
+    uint32_t rec = (uint32_t)(uintptr_t)sis_defscores
+                   + (uint32_t)((int32_t)i * 8);
 
     while (i != 10) {
         /* $11AFC sign-extends the byte before pushing it. */
@@ -405,8 +410,7 @@ void sis_scores_default(int32_t rank)
  * Q of tests/test_score.c. */
 void sis_scores_show(int32_t inserted)
 {
-    const struct sis_hiscore_rec *defs =
-        SIS_AS_CONST(struct sis_hiscore_rec, SIS_DEFSCORES_ADDR);
+    const struct sis_hiscore_rec *defs = sis_defscores;
     /* $11FFC reads the last byte of the pushed long. */
     const int8_t slot = (int8_t)inserted;
     int8_t pristine = 1;

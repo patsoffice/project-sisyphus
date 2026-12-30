@@ -229,19 +229,39 @@ static void reset(void)
  * one of them perturbs ONE side afterwards. The real table's contents
  * are tests/phosphor/diff_11ff8.rhai's business, which reads them off
  * the ROM. */
+/* ATARI'S TEN, SPELLED OUT. This is an answer key and not a copy of
+ * the table: staging the live entries FROM sis_defscores made $11FF8
+ * compare the carried array against itself, and corrupting an initial
+ * in the generator then left this file passing. Group P asserts the
+ * array against these, and stage_defaults builds the live table from
+ * these, so one break cannot move both sides.
+ *
+ * Before the defaults were carried this staged synthetic entries at
+ * SIS_DEFSCORES_ADDR and copied those into the BIOS table. The image
+ * copy is read by nothing now. */
+static const struct {
+    uint32_t score;
+    char initials[3];
+} hi_want[HI_ENTRIES] = {
+    { 14500u, { 'C', ' ', 'R' } }, { 14000u, { 'U', 'F', 'O' } },
+    { 13500u, { 'G', 'J', 'L' } }, { 13000u, { 'S', 'K', 'P' } },
+    { 12500u, { 'P', 'C', 'T' } }, { 12000u, { 'P', 'T', 'R' } },
+    { 11500u, { 'J', 'D', 'H' } }, { 11000u, { 'D', 'A', 'T' } },
+    { 10500u, { 'J', 'F', 'S' } }, { 10000u, { 'D', 'A', 'R' } },
+};
+
 static void stage_defaults(void)
 {
-    struct sis_hiscore_rec *defs =
-        SIS_AS(struct sis_hiscore_rec, SIS_DEFSCORES_ADDR);
     int i;
 
     for (i = 0; i < HI_ENTRIES; i++) {
-        defs[i].score = (uint32_t)(14500 - i * 500);
-        defs[i].initials[0] = (char)('A' + i);
-        defs[i].initials[1] = 'T';
-        defs[i].initials[2] = 'I';
-        defs[i].pad = 0;
-        hi_table[i] = defs[i];
+        int k;
+
+        hi_table[i].score = hi_want[i].score;
+        for (k = 0; k < 3; k++) {
+            hi_table[i].initials[k] = hi_want[i].initials[k];
+        }
+        hi_table[i].pad = 0;
     }
 }
 
@@ -833,7 +853,9 @@ int main(void)
         assert(n_insert == 10);
         for (k = 0; k < 10; k++) {
             assert(ins_rank[k] == k);
-            assert(ins_rec[k] == SIS_DEFSCORES_ADDR + (uint32_t)k * 8u);
+            assert(ins_rec[k]
+                   == (uint32_t)(uintptr_t)sis_defscores
+                          + (uint32_t)k * 8u);
         }
 
         /* N2: from rank 4, the argument the second call site passes,
@@ -844,9 +866,9 @@ int main(void)
         sis_scores_default(4);
         assert(n_insert == 6);
         assert(ins_rank[0] == 4);
-        assert(ins_rec[0] == SIS_DEFSCORES_ADDR + 32u);
+        assert(ins_rec[0] == (uint32_t)(uintptr_t)sis_defscores + 32u);
         assert(ins_rank[5] == 9);
-        assert(ins_rec[5] == SIS_DEFSCORES_ADDR + 72u);
+        assert(ins_rec[5] == (uint32_t)(uintptr_t)sis_defscores + 72u);
 
         /* N3: rank 9 is one call and rank 10 is none, $11AF2 branching
          * to the test before the body. */
@@ -872,7 +894,29 @@ int main(void)
         sis_scores_default(-1);
         assert(n_insert == 11);
         assert(ins_rank[0] == -1);
-        assert(ins_rec[0] == SIS_DEFSCORES_ADDR - 8u);
+        assert(ins_rec[0] == (uint32_t)(uintptr_t)sis_defscores - 8u);
+    }
+
+    /* ---- P: THE CARRIED DEFAULTS ARE ATARI'S ---------------------
+     *
+     * Group O below only shows that $11FF8 walks a MATCHING table to
+     * the end, and it stages that table from hi_want. What says the
+     * array the routine compares against holds the right bytes is this
+     * group, which is the only place the transcription is checked on
+     * the host at all. */
+    {
+        int8_t i;
+
+        for (i = 0; i != HI_ENTRIES; i = (int8_t)(i + 1)) {
+            int8_t k;
+
+            assert(sis_defscores[i].score == hi_want[i].score);
+            for (k = 0; k != 3; k = (int8_t)(k + 1)) {
+                assert(sis_defscores[i].initials[k]
+                       == hi_want[i].initials[k]);
+            }
+            assert(sis_defscores[i].pad == 0u);
+        }
     }
 
     /* ---- O: $11FF8's comparison against the defaults -------------- */

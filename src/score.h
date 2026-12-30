@@ -36,6 +36,12 @@ SIS_CT_ASSERT(sizeof(struct sis_hiscore_rec) == 8);
 SIS_CT_ASSERT(offsetof(struct sis_hiscore_rec, initials) == 4);
 SIS_CT_ASSERT(offsetof(struct sis_hiscore_rec, pad) == 7);
 
+/* $1EEA0, carried by tools/romdata.py: the ten defaults $11AD8 puts
+ * back and $11FF8 compares the live table against. Atari's own
+ * initials. The map's note on sis_bios_hirec says a ROM cell cannot be
+ * a record array; this is that array. */
+extern const struct sis_hiscore_rec sis_defscores[10];
+
 /* $28608. The slot to credit and the amount, which Atari's callers
  * push as a long. Five call sites, every one a bare `jsr`. */
 void sis_score_add(struct sis_player_rec *rec, int32_t delta);

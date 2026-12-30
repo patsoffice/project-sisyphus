@@ -38,8 +38,21 @@ import "mach" as h;
 // version of this script opened the stock set and compared
 // Atari's code with itself.
 let m = open_lenient("marblemadness", "build/romset-mod");
+m.load_elf("build/rom3.elf");
 
-const TAB = 0x1EEA0;   // sis_defscores
+// THE TABLE MOVED WITH THE DATA, the same way the return address
+// above moved with the code. $11AD8 hands $01B4 the address of the
+// carried sis_defscores now, so $1EEA0 is a byte of Atari's image
+// that nothing reads: the base comes from the ELF, and a build that
+// dropped the array fails here rather than comparing against a
+// constant that would still be in the ROM.
+let TAB = ();
+try { TAB = m.address(0, "sis_defscores"); } catch { TAB = (); }
+if TAB == () {
+    throw "no symbol sis_defscores in build/rom3.elf: $11AD8 passes "
+        + "its address to $01B4 and there is nothing to compare "
+        + "against without it";
+}
 
 let vectors = 0;
 
