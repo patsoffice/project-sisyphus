@@ -30,6 +30,7 @@
 #include <stdint.h>
 
 #include "romabi.h"   /* SIS_CT_ASSERT */
+#include "membus.h"   /* sis_ptr, for the header's eight pointers */
 
 /* THE DIRECTORY IS AN ARRAY OF POINTERS TO THE HEADER, and in the
  * original source it was almost certainly written as one:
@@ -96,16 +97,50 @@ extern struct sis_level_header *sis_level_data[6];
  * linked src/upload.c "would need real storage here first". The table is
  * transcribed now, so there is storage. */
 
-/* The header a directory entry points at. */
+/* The header a directory entry points at.
+ *
+ * BIG-ENDIAN STORAGE ORDER, so the eight pointers and the 36 colbits
+ * entries are sis_ptr rather than the byte quartets they used to be.
+ * Every field comment below said "a byte pair quartet rather than a
+ * sis_ptr ... because this struct carries no scalar_storage_order":
+ * that was the reason, and this attribute removes it. A quartet cannot
+ * be INITIALIZED with an address, only read, so a header of our own
+ * pointing at arrays of our own was impossible while they were bytes -
+ * the level data could be read out of Atari's cartridge and never
+ * carried. The attribute is a no-op on the 68010, where big-endian is
+ * native, and on a little-endian host it is what makes a read of
+ * Atari's bytes come back right.
+ *
+ * PACKED, AND THAT IS NOT DECORATION. classtab_ptr sits at +$26 and
+ * pensrc_ptr at +$2A, neither of them 4-byte aligned, so a uint32_t
+ * there is padded forward on any host that aligns longs to 4 and every
+ * offsetof assert below fails. The 68010 aligns longs to 2 and does
+ * not pad, so THE BOARD BUILD COMPILES EITHER WAY: the first attempt
+ * at this struct passed `make all` and failed the host build with
+ * eight negative-array errors. Guarding the byte order without
+ * guarding the alignment gets a struct that is right on the board and
+ * silently wrong off it.
+ *
+ * THE LAYOUT IS THEREFORE UNCHANGED, which the offsetof asserts below
+ * check: scalar_storage_order changes how a scalar is interpreted, not
+ * where it sits, and packed stops the compiler moving it, so a host
+ * test may still memcpy Atari's bytes over one of these.
+ *
+ * WHAT IT COSTS: GCC refuses to take the address of a scalar with
+ * reverse storage order, so `&hdr->colbits[col]` is an error on the
+ * host (it compiles on m68k, where the order is native - do not read
+ * a clean board build as proof). sis_sight reaches the table by byte
+ * offset from the STRUCT instead, which is what $266EE does anyway:
+ * `lea ($2e,A0),A0` and then the scaled column. */
 struct sis_level_header {
-    uint8_t keytab_ptr[4];  /* +$00 -> a long -> the tile-class table  */
+    sis_ptr keytab_ptr;     /* +$00 -> a long -> the tile-class table  */
     /* +$04, THE TILE-INDEX SOURCE for the $19 upload path, walked a
      * WORD at a time, one per painted row: $13552 adds this long to
      * the doubled index and $13596 then reads `move.w (A2)+,D1w` from
      * it. It was res_04 until $1344C was read. Only level 6's header
      * is ever used for it, because $1353E fetches the directory's
      * last long as an instruction literal rather than by index. */
-    uint8_t tilesrc_ptr[4]; /* +$04 -> a word per row, the tile index */
+    sis_ptr tilesrc_ptr;    /* +$04 -> a word per row, the tile index */
     /* +$08, THE RUN BITS, one per strip record per band, sixteen to a
      * word. $1A462 reads this pointer ONCE, before the band loop, and
      * the stream then runs on across bands: every band consumes its
@@ -113,22 +148,24 @@ struct sis_level_header {
      * depend on how many the bands before it did. That is why a fixture
      * cannot stage one band in isolation from the middle of a
      * level. */
-    uint8_t bits_ptr[4];    /* +$08 */
+    sis_ptr bits_ptr;       /* +$08 */
     /* +$0C, THE RUN-LENGTH STREAM OF REFERENCE WORDS, which $18FD0
      * expands into sis_refs: `movea.l (0xC,A0),A0` off this same base,
      * then word pairs of a count and a value until a count of zero. A
-     * byte pair quartet rather than a sis_ptr, like keytab_ptr above
-     * and for the same reason: no scalar_storage_order on this
-     * struct. */
-    uint8_t refs_ptr[4];    /* +$0C -> the reference-word stream */
+     * sis_ptr like keytab_ptr above and for the same reason: the
+     * struct's storage order is declared, so a scalar reads right on
+     * either endianness. */
+    sis_ptr refs_ptr;       /* +$0C -> the reference-word stream */
     /* +$10, THE LEVEL'S ORIGIN, signed, and the field $144E4 subtracts
      * from a scroll position before dividing by 16 to get a band. The
      * level entry sign-extends it into the long at $40097C and the
      * projection reads that long's low half, so this word is where the
      * camera total starts; see docs/level-format.md for the two values
-     * it takes, $C0F0 and $C114. A byte pair rather than an int16_t
-     * because this struct carries no scalar_storage_order, as the note
-     * on `start` below says. */
+     * it takes, $C0F0 and $C114. STILL A BYTE PAIR, though the storage
+     * order now makes an int16_t safe: the scalars were left alone when
+     * the eight pointers were converted, because only a pointer has to
+     * be INITIALIZED with a link-time address. Converting these is a
+     * separate change with its own risk, and nothing needs it yet. */
     uint8_t origin[2];      /* +$10 */
     /* +$12, THE LEVEL-4 EXTRA, signed, and read by exactly two
      * routines, both gated on level 4. $16F5A adds it to the camera
@@ -144,12 +181,10 @@ struct sis_level_header {
      * $259F6 `asr.w #8` and $259F8 `andi.w #$FF` for X, and a second
      * read at $25A0C with $25A10 `andi.w #$FF` for Y. A shift and a
      * mask off a word is what a `short` compiles to; a byte pair in
-     * the source would have compiled to two `move.b`. This was
-     * This stays a byte pair per slot, like every other field here,
-     * because the struct carries no scalar_storage_order and a
-     * uint16_t would be read in host order; what the note above
-     * changes is the ACCESS, which is now one rd_be16 per slot and a
-     * shift, rather than two byte reads we invented. */
+     * the source would have compiled to two `move.b`. This stays a byte
+     * pair per slot for the reason `origin` above gives, not because a
+     * uint16_t would misread: the ACCESS is one rd_be16 per slot and a
+     * shift, rather than the two byte reads we had invented. */
     uint8_t start[2][2];    /* +$14  X in the high byte, Y in the low */
     uint8_t rows[2];        /* +$18  the row bound $1CB1A compares */
     /* +$1A, HOW MANY STRIP RECORDS ONE BAND PAINTS. $1A45A reads it
@@ -164,7 +199,7 @@ struct sis_level_header {
      * this pointer at the TOP OF EVERY BAND, so each band paints the
      * same records from the start; it is the bit stream at +$08 that
      * carries the per-band difference. */
-    uint8_t runs_ptr[4];    /* +$1C */
+    sis_ptr runs_ptr;       /* +$1C */
     /* +$20, THE TABLE OF HEIGHT STREAMS, which a strip's `top & $1F`
      * indexes. $1AE44 adds this long to a register ALREADY HOLDING the
      * scaled index, so the field is the table's ADDRESS and the shape is
@@ -176,7 +211,7 @@ struct sis_level_header {
      * all that the $30 bytes between it and that level's strip records
      * allow, and `top & $1F` reaches 32. What a strip with a `top` above
      * 11 selects is not known; no level read so far has one. */
-    uint8_t streams_ptr[4]; /* +$20 */
+    sis_ptr streams_ptr;    /* +$20 */
     /* +$24, HOW MANY ENTRIES THE TERRAIN CLASS TABLE HOLDS. $1A470
      * doubles it, adds sis_tsearch_bounds[0] (which $16F34 copied from
      * classtab_ptr below) and subtracts two, which lands on the LAST
@@ -186,16 +221,15 @@ struct sis_level_header {
     /* +$26, THE TERRAIN CLASS TABLE'S FIRST ENTRY. $16F34 copies this
      * long whole into sis_tsearch_bounds[0], where $1A470 computes the
      * far end from the entry count and $1ABD4 binary-searches between
-     * them. A byte pair run rather than a pointer for the reason every
-     * other field here is one: the struct carries no
-     * scalar_storage_order. */
-    uint8_t classtab_ptr[4];/* +$26 */
+     * them. A sis_ptr, and the one whose OFFSET is why the struct had
+     * to be packed as well: +$26 is not 4-byte aligned. */
+    sis_ptr classtab_ptr;   /* +$26 */
     /* +$2A, THE PEN SOURCE, walked a BYTE at a time: $16F76 takes one
      * per painted column, and $1344C's $19 path one per painted row,
      * from this base plus $4E plus the row. $1358C reads the byte and
      * $1358E adds it to $2BE18, the pen table just past the level
      * directory, so the byte is an INDEX and not a pen. */
-    uint8_t pensrc_ptr[4];  /* +$2A -> a byte per row or column */
+    sis_ptr pensrc_ptr;     /* +$2A -> a byte per row or column */
     /* +$2E, THE PER-COLUMN ROW BITS, and a field rather than `+ 0x2e`
      * because $266EE reaches it off this same base: `movea.l
      * ($400474),A0` then `lea ($2e,A0),A0` then `adda.w D1w,A0` with
@@ -204,16 +238,29 @@ struct sis_level_header {
      * CONFIRMED ON THE BOARD AND NOT ONLY FROM THE SHIFT. At frame 9000
      * of the playthrough the header is at $2DE1E and the longs from
      * +$2E read $2E358, $2E376, $2E394, $2E3B2 and on, ASCENDING BY $1E
-     * EXACTLY: thirty-byte blocks, one per column, which at a bit per
-     * row is 240 rows. $264AA reads a byte of one as
-     * `*(ptr + (row >> 3))` and masks it with sis_firstbit[row & 7] to
-     * find the first set row at or after the one it is on.
+     * EXACTLY: one block per column, which at a bit per row covers the
+     * level's rows. $264AA reads a byte of one as `*(ptr + (row >> 3))`
+     * and masks it with sis_firstbit[row & 7] to find the first set row
+     * at or after the one it is on.
+     *
+     * THE BLOCK SIZE IS DERIVED FROM +$18, NOT A CONSTANT. This comment
+     * read "thirty-byte blocks ... 240 rows" until the blob was walked
+     * on 2026-12-30, and $1E is only LEVEL 5's value: that header is the
+     * one frame 9000 happened to be on, and its +$18 says 238 rows.
+     * The stride is ceil(rows / 8) rounded up to even, which holds for
+     * all six - 160 rows gives 20, 216 gives 28, 192 gives 24, 216
+     * gives 28, 238 gives 30 and 200 gives 26 - and each level's blocks
+     * then end exactly where the next level's header begins. Generalizing
+     * one level's measurement into a constant is what went wrong here;
+     * no code depended on it, because every reader indexes with
+     * `row >> 3` and never needs the total.
      *
      * THIRTY-SIX BECAUSE THAT IS THE COLUMN COUNT, the same $24 the
      * routine clamps to at $266D2 and the same length as sis_sightcol.
      * The three agreeing is why the count is not a guess. */
-    uint8_t colbits[36][4]; /* +$2E  -> a 30-byte row bitmap per column */
-};
+    sis_ptr colbits[36];    /* +$2E  -> a row bitmap per column */
+} __attribute__((packed, aligned(2),
+                 scalar_storage_order("big-endian")));
 
 SIS_CT_ASSERT(offsetof(struct sis_level_header, keytab_ptr) == 0x00);
 SIS_CT_ASSERT(offsetof(struct sis_level_header, refs_ptr) == 0x0C);

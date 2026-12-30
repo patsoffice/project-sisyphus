@@ -193,9 +193,9 @@ void sis_upload(void)
             /* $13544: the index is the low word of the strip's own
              * ADDRESS, taken from the register rather than read
              * through it. */
-            uint32_t tilep = rd_be32(lvl6->tilesrc_ptr) +
+            uint32_t tilep = lvl6->tilesrc_ptr +
                 (uint32_t)(((int32_t)(int16_t)block + (int32_t)s8) * 2);
-            uint32_t penp = rd_be32(lvl6->pensrc_ptr) + 0x4Eu +
+            uint32_t penp = lvl6->pensrc_ptr + 0x4Eu +
                 (uint32_t)(uint16_t)s8;
 
             for (n = 0; n != rows; ++n) {
@@ -324,8 +324,8 @@ void sis_paint_rows(void)
 
     /* $16F96: the header pointer is read after the calls, not before. */
     hdr = sis_lvlrec;
-    tiles = rd_be32(hdr->tilesrc_ptr);
-    pens = rd_be32(hdr->pensrc_ptr);
+    tiles = hdr->tilesrc_ptr;
+    pens = hdr->pensrc_ptr;
 
     /* $16FAC. */
     if (sis_level == 4u) {

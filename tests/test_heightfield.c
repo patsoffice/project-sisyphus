@@ -182,7 +182,7 @@ static void stage(uint16_t code)
 
     memset(image, 0, sizeof(image));
     sis_host_image = image;
-    wr_be32(lvl.keytab_ptr, KEYTAB_AT);
+    lvl.keytab_ptr = KEYTAB_AT;
     wr_be16(lvl.rows, STAGED_ROWS);
     sis_lvlrec = &lvl;
 
@@ -747,10 +747,10 @@ int main(void)
      * the same both times. */
     image[KEYTAB_AT2 + 0x43 + 0] = 0x22;
     image[KEYTAB_AT2 + 0x43 + 1] = 0x33;
-    wr_be32(lvl.keytab_ptr, KEYTAB_AT2);
+    lvl.keytab_ptr = KEYTAB_AT2;
     check(sis_height(10, 16, 0) == (int16_t)(0x33 - 0x80 + REF_AT_ROW),
           "H8 the corner base is the header's pointer");
-    wr_be32(lvl.keytab_ptr, KEYTAB_AT);
+    lvl.keytab_ptr = KEYTAB_AT;
 
     /* H9: THE TWO WAYS THE CORNER ARM ANSWERS NOTHING. A word with no
      * low twelve bits never reaches the key table, and a pair that

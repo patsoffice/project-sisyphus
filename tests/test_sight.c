@@ -93,8 +93,7 @@ static void stage_level(uint16_t level)
     sis_host_image = image;
     memset(&header, 0, sizeof(header));
     for (c = 0; c < 36; c++) {
-        wr_be32(header.colbits[c],
-                (uint32_t)(BITS_AT + c * COL_BYTES));
+        header.colbits[c] = (sis_ptr)(BITS_AT + c * COL_BYTES);
     }
     /* A FLOOR BIT IN EVERY COLUMN, because $26AE2's byte walk has no
      * bound: it steps forward until a byte is nonzero, so an all-zero

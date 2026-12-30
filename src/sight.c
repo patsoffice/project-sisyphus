@@ -243,7 +243,9 @@ void sis_sight(struct sis_mob_head *rec, int16_t mode)
      * THIS PORT HAS BEEN WATCHED, which is exactly why it is written out
      * rather than dropped: a port without it agrees with this one on
      * every window reachable today. */
-    bits = (const uint8_t *)&sis_lvlrec->colbits[col][0] + sis_ram_45c;
+    bits = (const uint8_t *)sis_lvlrec
+           + offsetof(struct sis_level_header, colbits)
+           + (ptrdiff_t)col * 4 + sis_ram_45c;
 
     for (c = col; c < (int16_t)(col + span); c++, step++) {
         const uint8_t *p;

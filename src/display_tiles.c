@@ -646,7 +646,7 @@ void sis_strip_paint(const struct sis_strip_rec *rec, int32_t diag0,
                                      + 2u);
         /* $1AE3E: two dereferences, the header's +$20 table and then the
          * entry `top & $1F` picks out of it. */
-        const uint32_t tab = rd_be32(sis_lvlrec->streams_ptr);
+        const uint32_t tab = sis_lvlrec->streams_ptr;
         const uint8_t *const sbase =
             SIS_AT(at_u32(tab + (uint32_t)(top & 0x1F) * 4u));
         struct strip_frame f;
@@ -787,7 +787,7 @@ void sis_terrain_build(void)
     const struct sis_level_header *const hdr = sis_lvlrec;
     const int16_t nruns = (int16_t)rd_be16(hdr->runs);
     const int16_t rows = (int16_t)rd_be16(hdr->rows);
-    const uint8_t *bits = SIS_AT(rd_be32(hdr->bits_ptr));
+    const uint8_t *bits = SIS_AT(hdr->bits_ptr);
     const int16_t *refs = sis_refs;
     int16_t word = 0;
     int16_t top = -0x18;
@@ -812,7 +812,7 @@ void sis_terrain_build(void)
             words[i] = 0;
         }
 
-        runs = SIS_AT(rd_be32(hdr->runs_ptr));
+        runs = SIS_AT(hdr->runs_ptr);
         sis_bank_read((int32_t)(int8_t)at_b(SIS_TERRAINBANK_ADDR
                                              + (uint32_t)(int32_t)
                                                    (int16_t)sis_level));

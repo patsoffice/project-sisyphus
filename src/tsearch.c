@@ -255,7 +255,7 @@ static int tclass_pair(int16_t r, int16_t c0, int16_t c1, int16_t c2,
 void sis_tclassify(int32_t flag, int32_t ref, struct sis_tilegroup *g)
 {
     const uint8_t *const keytab =
-        SIS_AS_CONST(uint8_t, rd_be32(sis_lvlrec->keytab_ptr));
+        SIS_AS_CONST(uint8_t, sis_lvlrec->keytab_ptr);
     const int16_t r = (int16_t)ref;
     const int16_t lo = (int16_t)(r - 0x40);
     const int16_t hi = (int16_t)(r + 0x40);

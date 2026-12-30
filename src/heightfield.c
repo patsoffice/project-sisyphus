@@ -383,7 +383,7 @@ __attribute__((noinline)) void sis_refill_grid(void)
 __attribute__((optimize("O2"))) void sis_refill_grid(void)
 {
     const struct sis_level_header *lvl = sis_lvlrec;
-    const uint8_t *keytab = SIS_AT(rd_be32(lvl->keytab_ptr));
+    const uint8_t *keytab = SIS_AT(lvl->keytab_ptr);
     int16_t rows = (int16_t)rd_be16(lvl->rows);
     int16_t row = (int16_t)(sis_tile_y + 1 + sis_tile_x - 0x15);
     int16_t col = (int16_t)(0x15 - sis_tile_x + (row >> 1));
@@ -945,7 +945,7 @@ int16_t sis_height(int32_t row, int32_t col, int32_t dir)
              * are the edge's corners and the ROM keeps the GREATER,
              * compared unsigned by $178BA's `bcc`. */
             const uint8_t *hs = SIS_AS_CONST(uint8_t,
-                                             rd_be32(sis_lvlrec->keytab_ptr))
+                                             sis_lvlrec->keytab_ptr)
                                 + (int16_t)w;
             uint8_t a = hs[sis_cornerpair[d][0]];
             uint8_t b = hs[sis_cornerpair[d][1]];
@@ -1670,7 +1670,7 @@ void sis_support_scan(void)
  * measurement rather than a guess. */
 void sis_refs_expand(void)
 {
-    const uint8_t *src = SIS_AT(rd_be32(sis_lvlrec->refs_ptr));
+    const uint8_t *src = SIS_AT(sis_lvlrec->refs_ptr);
     int16_t *dst = sis_refs;
 
     for (;;) {

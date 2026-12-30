@@ -114,10 +114,10 @@ static void paint_overlay(int16_t span)
         sis_decode_tile(dest,
                         SIS_TILE_BITS_ADDR
                         + (uint32_t)(int32_t)(int16_t)at_u16(
-                            rd_be32(alt->tilesrc_ptr)
+                            alt->tilesrc_ptr
                             + (uint32_t)(int32_t)((idx + (int16_t)src) * 2)),
                         SIS_OFF(sis_tile_pens)
-                        + at_b(rd_be32(alt->pensrc_ptr) + 0x4Eu
+                        + at_b(alt->pensrc_ptr + 0x4Eu
                                + (uint32_t)idx));
     } else {
         /* A straight word copy of the record's own row, not a decode. */
@@ -167,10 +167,10 @@ static void paint_row(void)
         sis_decode_tile(SIS_TILEROW_ADDR,
                         SIS_TILE_BITS_ADDR
                         + (uint32_t)(int32_t)(int16_t)at_u16(
-                            rd_be32(hdr->tilesrc_ptr)
+                            hdr->tilesrc_ptr
                             + (uint32_t)(int32_t)(idx * 2)),
                         SIS_OFF(sis_tile_pens)
-                        + at_b(rd_be32(hdr->pensrc_ptr) + (uint32_t)idx));
+                        + at_b(hdr->pensrc_ptr + (uint32_t)idx));
 
         if (at_u32(SIS_DRAWN_FRAME_ADDR) != 0u) {
             paint_overlay(span);
