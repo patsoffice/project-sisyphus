@@ -210,7 +210,7 @@ void sis_upload(void)
                 sis_decode_tile(dest,
                               SIS_TILE_BITS_ADDR +
                               (uint32_t)(int32_t)(int16_t)at_u16(tilep),
-                              SIS_TILE_PENS_ADDR + at_b(penp));
+                              SIS_OFF(sis_tile_pens) + at_b(penp));
                 penp += 1u;
                 tilep += 2u;
                 /* $135AE: a whole row, because the callee paints one. */
@@ -345,7 +345,7 @@ void sis_paint_rows(void)
     for (n = 0u; n != rows; ++n) {
         /* $16FEE then $16FF8: the pen byte zero-extends and the tile
          * word sign-extends. */
-        const uint32_t pen = SIS_TILE_PENS_ADDR + at_b(pens);
+        const uint32_t pen = SIS_OFF(sis_tile_pens) + at_b(pens);
         const uint32_t bits = SIS_TILE_BITS_ADDR +
             (uint32_t)(int32_t)(int16_t)at_u16(tiles);
 

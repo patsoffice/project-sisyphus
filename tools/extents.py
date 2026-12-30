@@ -129,6 +129,26 @@ RELOC_RUNS = [
     (0x2BE00, 0x2FF27, "sis_level_data", []),
 ]
 
+# MORE THAN ONE TABLE LIVES IN THE RUN, and the port reaches each as a
+# global rather than through the first one plus an offset. Atari's code
+# reaches them by literal - $1358E does `addi.l #$2BE18,D1` - and a
+# literal cannot follow a relocated symbol, so each table the port
+# names gets its own label here and src/ declares it extern.
+#
+# NAME THE EDIT THAT MAKES THIS FAIL: drop a label and the
+# whole-program link has an undefined reference from whichever file
+# declares it.
+#
+# {run_lo: [(offset, symbol), ...]}
+RUN_LABELS = {
+    0x2BE00: [
+        # $2BE18, the 202-byte pen table $1358C indexes with the level
+        # header's +$2A stream. It sits immediately after the six-long
+        # directory, which is what $18 is.
+        (0x18, "sis_tile_pens"),
+    ],
+}
+
 # Where the level data actually ends in the ROM, so the cut above can
 # be checked against what it discards.
 LEVEL_DATA_END = 0x2FF27
@@ -253,7 +273,15 @@ def emit_reloc(img, run, out):
             lines.append("    .byte " + ",".join(f"0x{b:02x}" for b in chunk))
 
     fix = dict(patches)
+    labels = {}
+    for off, label in RUN_LABELS.get(lo, []):
+        labels.setdefault(off, []).append(label)
     while i < len(blob):
+        if i in labels:
+            flush()
+            for label in labels[i]:
+                lines.append(f"    .global {label}")
+                lines.append(f"{label}:")
         if i in fix:
             flush()
             lines.append(

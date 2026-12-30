@@ -7306,10 +7306,23 @@ def emit_assert(path):
         " *",
         " * RAM cells only. A HARD cell is nowhere near work RAM and the",
         " * check would pass for a reason that says nothing.",
+        " *",
+        " * AND ONLY CELLS BELOW sis_work_free, for the same reason one",
+        " * step further: the slack is the TOP of what the game owns, and",
+        " * twelve cells sit above it - the blitter workspace at $401F04",
+        " * and the BIOS state from $401F44 up. A script allocates INSIDE",
+        " * the slack, so it cannot reach those however far it grows, and",
+        " * asserting they are below it demands the opposite of the truth.",
+        " * This fragment is included only by sys1.ld, which was dormant",
+        " * for long enough that the cells arrived without the check ever",
+        " * running: all twelve failed the first link that tried it.",
         " */",
     ]
-    for name, _, length, kind, _ in CELLS:
+    free_top = addr("sis_work_free")
+    for name, cell_addr, length, kind, _ in CELLS:
         if kind != RAM:
+            continue
+        if cell_addr >= free_top:
             continue
         lines.append(
             f"ASSERT({name} + {length} <= _memmap_limit,\n"
@@ -7472,6 +7485,17 @@ def emit_c(path):
         "   parameter. Defined here because this is already the file that",
         "   exists only for host builds. */",
         "uint8_t *sis_host_image;",
+        "",
+        "/* THE SIX LEVELS, which a board build gets from a linker symbol",
+        "   and a host build has to be given. src/level.h has which",
+        "   script defines it where; on a host there is no script, so a",
+        "   fixture fills this with real host pointers. Not a CELL_VARS",
+        "   cell because it is not RAM - the note on that list is right",
+        "   that a ROM table has no host storage to define, and this is",
+        "   the exception a relocated blob forces: the port indexes an",
+        "   array of pointers, so an accessor over a staged image cannot",
+        "   stand in for it. */",
+        "struct sis_level_header *sis_level_data[6];",
         "",
     ]
     for name, _, length, kind, _ in CELLS:

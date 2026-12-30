@@ -756,15 +756,11 @@ void sis_game_start(void)
  * order between them. */
 void sis_round_reset(void)
 {
-    const sis_level_dir *dir = SIS_AS_CONST(sis_level_dir,
-                                            SIS_LEVEL_DIR_ADDR);
-
     sis_level = 0;
     sis_access_idx_arg = 0;
     sis_access_fixed_arg = 1;
 
-    sis_lvlrec = SIS_AS(struct sis_level_header,
-                        rd_be32((*dir)[(int32_t)(int16_t)sis_level]));
+    sis_lvlrec = sis_level_data[(int32_t)(int16_t)sis_level];
 
     sis_alpha_clear(0);
     sis_tiles_clear();
@@ -865,16 +861,13 @@ void sis_records_free(void)
  * reads it and the port does not reproduce it. */
 void sis_level_enter(void)
 {
-    const sis_level_dir *dir = SIS_AS_CONST(sis_level_dir,
-                                            SIS_LEVEL_DIR_ADDR);
     const uint8_t *idxtab = SIS_AT(SIS_ACCESSTAB_IDX_ADDR);
     const uint8_t *fixedtab = SIS_AT(SIS_ACCESSTAB_FIXED_ADDR);
     int16_t level = (int16_t)sis_level;
     const struct sis_level_header *hdr;
     int32_t total;
 
-    sis_lvlrec = SIS_AS(struct sis_level_header,
-                        rd_be32((*dir)[level]));
+    sis_lvlrec = sis_level_data[level];
 
     sis_access_idx_arg = rd_be16(idxtab + (int16_t)(level * 2));
     sis_bank_read((int32_t)(int16_t)sis_access_idx_arg);

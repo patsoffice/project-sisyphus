@@ -133,6 +133,17 @@ SECTIONS
   ASSERT(SIZEOF(.data) == 0,
          "ROM3: .data is not empty; use .bss and assign in the shim")
 
+  /* THE LEVEL DIRECTORY IS ATARI'S HERE. rom3.elf links at $030000
+     and runs inside the genuine image, so the six longs at $2BE00 are
+     Atari's own bytes and the symbol is simply that address. The
+     whole-program cartridge relocates the blob instead and
+     src/cartdata.S defines the symbol; see src/level.h.
+
+     NAME THE EDIT THAT MAKES THIS FAIL: delete this line and the ROM3
+     link has an undefined reference from setup.o. */
+  sis_level_data = 0x2BE00;
+  sis_tile_pens = 0x2BE18;
+
   /* .bss IS ALLOWED, and it goes in sis_work_free - the slack above
      the record block, the one piece of work RAM that is ours rather
      than Atari's. A substituted routine needing a witness, like the

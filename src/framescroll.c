@@ -106,16 +106,19 @@ static void paint_overlay(int16_t span)
     if (kind == 0x19u) {
         /* THE LEVEL DIRECTORY'S SIXTH LONG IS THE RECORD HERE, not
          * sis_lvlrec: $13FD4 reaches it through $2BE14, and the pen
-         * index carries a fixed $4E. */
-        const uint32_t alt = at_u32(SIS_LEVEL_DIR_ADDR + 0x14u);
+         * index carries a fixed $4E. The directory's sixth ENTRY, not
+         * $2BE14, and its own fields rather than +$4 and +$2A: the
+         * whole-program cartridge relocates the blob. */
+        const struct sis_level_header *const alt = sis_level_data[5];
 
         sis_decode_tile(dest,
                         SIS_TILE_BITS_ADDR
                         + (uint32_t)(int32_t)(int16_t)at_u16(
-                            at_u32(alt + 4u)
+                            rd_be32(alt->tilesrc_ptr)
                             + (uint32_t)(int32_t)((idx + (int16_t)src) * 2)),
-                        SIS_TILE_PENS_ADDR
-                        + at_b(at_u32(alt + 0x2Au) + 0x4Eu + (uint32_t)idx));
+                        SIS_OFF(sis_tile_pens)
+                        + at_b(rd_be32(alt->pensrc_ptr) + 0x4Eu
+                               + (uint32_t)idx));
     } else {
         /* A straight word copy of the record's own row, not a decode. */
         uint32_t s = src + (uint32_t)(int32_t)(count * idx * 2);
@@ -166,7 +169,7 @@ static void paint_row(void)
                         + (uint32_t)(int32_t)(int16_t)at_u16(
                             rd_be32(hdr->tilesrc_ptr)
                             + (uint32_t)(int32_t)(idx * 2)),
-                        SIS_TILE_PENS_ADDR
+                        SIS_OFF(sis_tile_pens)
                         + at_b(rd_be32(hdr->pensrc_ptr) + (uint32_t)idx));
 
         if (at_u32(SIS_DRAWN_FRAME_ADDR) != 0u) {

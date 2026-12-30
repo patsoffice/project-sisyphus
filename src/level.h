@@ -62,7 +62,43 @@
  * board_level a SYMBOL for it. That path does not link today. When it
  * matters it is a question about where the data lives, not a reason
  * to thread a base back through a context. */
-typedef uint8_t sis_level_dir[6][4];
+/* THE SIX LEVELS. Atari wrote this as a table of pointers to level
+ * records and so do we: on the 68010 the six longs at $2BE00 ARE six
+ * `struct sis_level_header *`, big-endian by the CPU, so the port
+ * indexes the array and needs no accessor at all.
+ *
+ * WHERE IT LIVES IS THE LINKER'S PROBLEM, not the C's. ROM3 runs
+ * inside Atari's image, so rom3.ld sets the symbol to $2BE00 and the
+ * reads land on Atari's own bytes. The whole-program cartridge
+ * RELOCATES the blob - tools/extents.py rewrites every long that
+ * points back into it as `sis_level_data + delta` and sys1.ld drops it
+ * in region A1, because $2BE00 is inside B2 and B2 is full of our code
+ * - and src/cartdata.S defines the symbol there. Host builds get real
+ * storage, which a fixture fills with real host pointers.
+ *
+ * NAME THE EDIT THAT MAKES THIS FAIL: drop rom3.ld's definition and
+ * the ROM3 link has an undefined symbol; point it anywhere but $2BE00
+ * and diff_16ec6 reads the wrong record. In the cartridge, before this
+ * was a symbol at all, $400474 loaded $48780001 - our own `pea` opcode
+ * read as a record pointer - and the first level draw took an address
+ * error at $011FB2. */
+extern struct sis_level_header *sis_level_data[6];
+
+/* THE PEN TABLE, the run's other named table and the second global the
+ * relocation forces. $1358C reads a byte from a level header's +$2A
+ * stream and $1358E adds it to this base with `addi.l #$2BE18,D1`, so
+ * those bytes are indices into here. $2BE18 is the blob at offset $18,
+ * immediately after the six-long directory, and tools/extents.py emits
+ * the label; see RUN_LABELS there.
+ *
+ * REACHED WITH SIS_OFF, because Atari hands $1A668 a 32-bit address as
+ * its third argument and the port keeps that signature. On a host
+ * SIS_OFF subtracts the image base, which is nonsense for a symbol
+ * that is not in the image - acceptable only because no host test
+ * links src/upload.c or src/framescroll.c, the two files that read
+ * this. A host test that linked either would need real storage here
+ * first. */
+extern uint8_t sis_tile_pens[202];
 
 /* The header a directory entry points at. */
 struct sis_level_header {

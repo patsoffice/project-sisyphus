@@ -83,6 +83,16 @@ extern uint8_t *sis_host_image;
 /* Stage one entry of a pointer table: table[index] = address. The ROM's
  * tables are big-endian longs and SIS_AT reads them as such, so this
  * writes the bytes rather than assigning a host long. */
+/* THE LEVEL DIRECTORY IS NOT A STAGED TABLE ANY MORE. It is a global
+ * array of real pointers - src/level.h has why - so a fixture assigns
+ * host pointers instead of writing big-endian longs into the image.
+ * The addresses below stay the image offsets they always were, so the
+ * assertions still read `&image[...]` and still mean the same thing. */
+static void put_level(uint32_t index, uint32_t addr)
+{
+    sis_level_data[index] = (struct sis_level_header *)&image[addr];
+}
+
 static void put_ptr(uint32_t table, uint32_t index, uint32_t addr)
 {
     uint8_t *p = &image[table + index * 4u];
@@ -2646,8 +2656,8 @@ int main(void)
         /* The directory entry the routine must take, and a second one
          * it must not: putting a different address in entry 1 is what
          * makes "takes entry 0" mean something. */
-        put_ptr(SIS_LEVEL_DIR_ADDR, 0, 0x0002BE40u);
-        put_ptr(SIS_LEVEL_DIR_ADDR, 1, 0x0002BF80u);
+        put_level(0, 0x0002BE40u);
+        put_level(1, 0x0002BF80u);
 
         sis_level = 0x5A5A;
         sis_access_idx_arg = 0x5A5A;
@@ -2699,7 +2709,7 @@ int main(void)
         struct sis_level_header *lvl =
             (struct sis_level_header *)&image[0x0002BE40u];
 
-        put_ptr(SIS_LEVEL_DIR_ADDR, 3, 0x0002BE40u);
+        put_level(3, 0x0002BE40u);
         at_put16(SIS_ACCESSTAB_IDX_ADDR + 3u * 2u, 0x0011u);
         at_put16(SIS_ACCESSTAB_FIXED_ADDR + 3u * 2u, 0x0022u);
 
@@ -2741,7 +2751,7 @@ int main(void)
         check(rr_order[3] == 7, "GG then the terrain build");
 
         /* HH: THE LEVEL-4 EXTRA, which level 3 above did not take. */
-        put_ptr(SIS_LEVEL_DIR_ADDR, 4, 0x0002BE40u);
+        put_level(4, 0x0002BE40u);
         at_put16(SIS_ACCESSTAB_IDX_ADDR + 4u * 2u, 0x0033u);
         at_put16(SIS_ACCESSTAB_FIXED_ADDR + 4u * 2u, 0x0044u);
         sis_level = 4;
