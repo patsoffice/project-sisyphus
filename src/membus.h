@@ -384,6 +384,29 @@ static inline uint8_t at_b_live(uint32_t a)
     return *(const volatile uint8_t *)SIS_AT(a);
 }
 
+/* at_b_live FOR A LONG, and the read side of at_put32_live. The same
+ * argument as at_b_live's, one width up: $1A286's palette-test screen
+ * samples sis_bios_ticks and spins until the VBLANK handler changes it,
+ * so that load is the one a compiler must not lift out of the loop.
+ * With at_u32 the wait is a single `move.l` and then `bra` for ever.
+ *
+ * FOUR BYTE READS OFF THE BOARD for the same reason at_put32_live
+ * stores four: a host has no interrupt racing this, and byte order is
+ * what the host tests read. On m68k the first arm is the single
+ * `move.l` the spin wants. */
+static inline uint32_t at_u32_live(uint32_t a)
+{
+    SIS_EVEN(a, 4, "read");
+#ifdef SIS_NATIVE_MEMBUS
+    return *(const volatile sis_u32_alias *)(const void *)SIS_AT(a);
+#else
+    const volatile uint8_t *p = SIS_AT(a);
+
+    return ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16)
+           | ((uint32_t)p[2] << 8) | (uint32_t)p[3];
+#endif
+}
+
 static inline void at_put16(uint32_t a, uint16_t v)
 {
     wr_be16(SIS_AT(a), v);

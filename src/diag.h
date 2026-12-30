@@ -1,0 +1,13 @@
+/* The operator menu's diagnostic screens.
+ * Copyright (C) 2026.
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
+#ifndef SIS_DIAG_H
+#define SIS_DIAG_H
+
+/* $1A286: paint the color palette test and hold until PLAYER 1 START.
+ * Reached from the BIOS through cartridge jump-table slot $1003C,
+ * which the BIOS calls only after checking a JMP opcode is there. */
+void sis_paltest_screen(void);
+
+#endif /* SIS_DIAG_H */

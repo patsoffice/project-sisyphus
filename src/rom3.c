@@ -32,6 +32,7 @@
 
 #include "blank.h"
 #include "mathops.h"
+#include "diag.h"
 #include "selftest.h"
 #include "slapstic.h"
 #include "sysctl.h"
@@ -828,6 +829,16 @@ __attribute__((section(".rom3_shim"))) void rom3_28fde(int32_t col,
                                                        int32_t row)
 {
     sis_blit_at(col, row);
+}
+
+/* $1A286: no arguments and no answer. Atari reaches it through
+ * cartridge slot $1003C; substitute.py rewrites that operand along
+ * with the entry, so the BIOS lands here. */
+void rom3_1a286(void);
+
+__attribute__((section(".rom3_shim"))) void rom3_1a286(void)
+{
+    sis_paltest_screen();
 }
 
 /* $28E00: four longs, the first read whole and the other three as

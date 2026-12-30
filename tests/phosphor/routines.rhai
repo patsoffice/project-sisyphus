@@ -290,6 +290,36 @@ fn routines(AT, LEN) {
         "after": []
     },
     #{
+        "name": "1A286",
+        "control": 0x1A286,
+        // THE BIOS IS THE ONLY CALLER and it arrives through slot
+        // $1003C, guarded by `cmpi.w #$4EF9` on the slot exactly as
+        // the self-test hook at $10054 is guarded. Nothing in the
+        // cartridge calls it: $1A286 appears as a longword once in
+        // the program, at $1003E, behind that JMP.
+        //
+        // AND THE OPERATOR MENU IS WHERE THE BIOS GOES FOR IT, not
+        // the attract loop, so no window this gate can open reaches
+        // it. `unreachable` is what that costs, the same as $1ACE0
+        // above and for the same kind of reason.
+        //
+        // THE SCREEN IS THE COLOR PALETTE TEST: $238F0 reads "COLOR
+        // PALETTE TEST" and $23904 "Press PLAYER 1 START". It holds
+        // on bit 0 of sis_inport at both ends, so even reached it
+        // would never return inside a window.
+        //
+        // diff_1a286 IS THE COVERAGE. It plants the entry on both
+        // images and compares all 36 motion-object words, the two
+        // cells behind the BIOS pointer table, and the sequence
+        // stream's self-reference terminator.
+        "port": "sis_paltest_screen",
+        "unreachable": true,
+        "nargs": 0,
+        "inputs": [],
+        "outputs": [],
+        "after": []
+    },
+    #{
         "name": "16E8E",
         "control": 0x16E8E,
         // NO CALL IN ATTRACT, and unlike $2648C below that is not

@@ -1036,6 +1036,27 @@ CELLS = [
         "sis_level is zero based, so the word here is 0 through 5.",
     ),
     (
+        "sis_paltest_desc",
+        0x22A9E,
+        12,
+        "ROM",
+        "THE 'COLOR PALETTE TEST' BLIT DESCRIPTOR, twelve bytes whose "
+        "+2 long points at the string itself at $238F0. $1A2AC is the "
+        "only reference to it in the program: it belongs to the "
+        "operator's palette-test screen and to nothing else.",
+    ),
+    (
+        "sis_pressstart_desc",
+        0x22906,
+        12,
+        "ROM",
+        "THE 'Press PLAYER 1 START' BLIT DESCRIPTOR, text at $23904. "
+        "SHARED BY THE TWO OPERATOR SCREENS and so not named for "
+        "either: $1A026 inside $19FF4 pushes it and so does $1A2BC "
+        "inside $1A286. Both screens paint it and then spin on bit 0 "
+        "of sis_inport waiting for that button.",
+    ),
+    (
         "sis_gameover_desc",
         0x22AAA,
         108,

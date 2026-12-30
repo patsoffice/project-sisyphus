@@ -851,6 +851,7 @@ ROM3_SRCS = src/rom3.c src/tile.c src/upload.c src/roll.c src/attractseq.c src/d
 	src/playerstate.c \
 	src/scroll.c src/coinage.c src/display_tiles.c src/display_alpha.c src/text.c \
 	src/blank.c src/boot.c src/sysctl.c src/slapstic.c src/proxwalk.c src/round.c \
+	src/diag.c \
 	src/selftest.c \
 	src/gameover.c
 # src/biosabi.S comes with it: bios.c's staged services call
