@@ -4187,6 +4187,31 @@ fn routines(AT, LEN) {
         "answer": false
     },
     #{
+        "name": "11B18",
+        "control": 0x11B18,
+        // NOTHING REACHES IT WITHOUT A PLACING SCORE. Attract never
+        // finishes a game and neither recording places one, so there is
+        // no window to compare and this row exists to be skipped rather
+        // than to pass quietly.
+        //
+        // WHAT COVERS IT IS diff_11b18.rhai, 26 vectors over both
+        // images, which forces BIOS $1C6's answer to reach each arm and
+        // drives the entry loop by poking the button latch. Forcing the
+        // rank is the only way in: the routine returns 0 on a rank of
+        // ten having drawn nothing, and every other arm is behind that
+        // one answer.
+        "port": "sis_initials_enter",
+        // Neither entry executes, so ab_cycles skips it too. Removing
+        // this line is how the claim is tested: ab_sub then throws "the
+        // control never reached $11b18" instead of passing.
+        "unreachable": true,
+        "nargs": 1,
+        "inputs": [],
+        "outputs": [],
+        "after": [],
+        "answer": true
+    },
+    #{
         "name": "16EC6",
         "control": 0x16EC6,
         /* WATCHED, NOT ENTERED. $11452 was substituted and calls this

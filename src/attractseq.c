@@ -169,16 +169,17 @@ void sis_attract_step(void)
         if ((int8_t)*SIS_AT(SIS_RAM_3E4_ADDR) > 7) {
             uint8_t i = 0;
 
-            /* THREE BYTES OF res_C0 AND NOT FOUR, high to low. $1464A
-             * writes the same three the same way and nothing in this
-             * tree reads them at a fixed address, so they are left
-             * unnamed rather than guessed at: what is checked is the
-             * three offsets, the stride, and that the fourth byte and
-             * the rest of the slot do not move. */
+            /* THREE BYTES AND NOT FOUR, high to low. $1464A writes the
+             * same three the same way, and the fourth is the NUL both
+             * rely on already being there: $11B18 copies the field out
+             * with a loop that stops on it, so a reset writing four
+             * would be writing the terminator it needs. What is checked
+             * is the three offsets, the stride, and that the fourth
+             * byte and the rest of the slot do not move. */
             do {
-                sis_slots[i].res_C0[2] = 0x41u;
-                sis_slots[i].res_C0[1] = 0x41u;
-                sis_slots[i].res_C0[0] = 0x41u;
+                sis_slots[i].initials[2] = 0x41u;
+                sis_slots[i].initials[1] = 0x41u;
+                sis_slots[i].initials[0] = 0x41u;
                 i++;
             } while (i != 2u);
 

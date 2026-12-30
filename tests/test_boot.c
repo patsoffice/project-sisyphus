@@ -371,12 +371,12 @@ int main(void)
         assert(sis_slots[1].pulse_slow == 0xFFu);
         assert(sis_slots[1].pulse_fast == 0xFFu);
         /* "AAA", three bytes high to low, and the fourth left alone. */
-        assert(sis_slots[0].res_C0[0] == 0x41u);
-        assert(sis_slots[0].res_C0[1] == 0x41u);
-        assert(sis_slots[0].res_C0[2] == 0x41u);
-        assert(sis_slots[0].res_C0[3] == 0x5Au);
-        assert(sis_slots[1].res_C0[2] == 0x41u);
-        assert(sis_slots[1].res_C0[3] == 0x5Au);
+        assert(sis_slots[0].initials[0] == 0x41u);
+        assert(sis_slots[0].initials[1] == 0x41u);
+        assert(sis_slots[0].initials[2] == 0x41u);
+        assert(sis_slots[0].initials[3] == 0x5Au);
+        assert(sis_slots[1].initials[2] == 0x41u);
+        assert(sis_slots[1].initials[3] == 0x5Au);
         assert(sis_marbrec[0].status == 0u);
         assert(sis_marbrec[1].status == 0u);
 

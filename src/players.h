@@ -315,7 +315,19 @@ struct sis_player_rec {
      * `move.l`. The four bytes after it stay reserved - nothing this
      * tree has read touches them. */
     uint32_t score SIS_BE;   /* +$BC */
-    uint8_t res_C0[4];       /* +$C0..$C3 */
+    /* +$C0. THE THREE INITIALS AND THEIR TERMINATOR, which $11B18 is
+     * what settles: it copies the field out into a struct
+     * sis_hiscore_rec, lets the player edit it off the trackball, and
+     * copies it back only once BIOS $1B4 has taken the entry. Every
+     * loop over it stops on a NUL rather than counting to three, so it
+     * is a string and not three bytes.
+     *
+     * NOTHING EVER WRITES THE FOURTH BYTE. $1464A and the boot reset
+     * both store 'A' into the first three and leave it, which is only
+     * correct because the RAM clear already put a zero there - and is
+     * why tests/test_boot.c stages a 'Z' in it and asserts the resets
+     * do not move it. */
+    uint8_t initials[4];     /* +$C0..$C3 */
     uint16_t score_acc SIS_BE; /* +$C4 */
     /* +$C6..$C9 ARE THE TRACKBALL, two pairs rather than four bytes:
      * $1AC18 reads a raw sample from the port, subtracts the previous

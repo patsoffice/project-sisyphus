@@ -19,6 +19,7 @@
 #include "players.h"
 #include "recmap.h"
 #include "romcall.h"
+#include "initials.h" /* sis_initials_enter, the $11B18 screen */
 #include "round.h"   /* sis_round_start, the $10504 driver */
 #include "roundover.h" /* sis_round_over, the $16A20 interval */
 #include "score.h"
@@ -218,8 +219,8 @@ void sis_game_step(void)
         /* $112CA: both slots are offered to $11B18, whose answers decide
          * whether the attract sequence starts. */
         {
-            const int8_t a = (int8_t)sis_rom_11b18(&sis_slots[0]);
-            const int8_t b = (int8_t)sis_rom_11b18(&sis_slots[1]);
+            const int8_t a = (int8_t)sis_initials_enter(&sis_slots[0]);
+            const int8_t b = (int8_t)sis_initials_enter(&sis_slots[1]);
 
             sis_level = 1u;
             sis_master = 1;

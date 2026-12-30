@@ -734,7 +734,7 @@ PHOSPHOR_CHECKS = boot_600f level_vectors sight_1800f diff_prox \
 	diff_1010a \
 	diff_1281c diff_1a286 diff_117b2 diff_118d2 diff_251de diff_2822e \
 	diff_264aa \
-	diff_18a88 diff_13ee6 \
+	diff_18a88 diff_13ee6 diff_16a20 diff_11b18 \
 	diff_18a1e diff_1937c diff_2637a \
 	diff_261bc diff_26196 \
 	diff_1c676 \
@@ -853,7 +853,7 @@ ROM3_SRCS = src/rom3.c src/tile.c src/upload.c src/roll.c src/framescroll.c src/
 	src/tilt.c src/credits.c src/gamestate.c \
 	src/playerstate.c \
 	src/scroll.c src/coinage.c src/display_tiles.c src/display_alpha.c src/text.c \
-	src/blank.c src/boot.c src/sysctl.c src/slapstic.c src/proxwalk.c src/round.c src/roundover.c \
+	src/blank.c src/boot.c src/sysctl.c src/slapstic.c src/proxwalk.c src/initials.c src/round.c src/roundover.c \
 	src/diag.c \
 	src/selftest.c \
 	src/gameover.c

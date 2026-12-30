@@ -48,6 +48,7 @@
 #include "tilt.h"
 #include "framescroll.h"
 #include "roll.h"
+#include "initials.h"
 #include "roundover.h"
 #include "round.h"
 #include "setup.h"
@@ -1275,6 +1276,14 @@ void rom3_13ee6(void);
 __attribute__((section(".rom3_shim"))) void rom3_13ee6(void)
 {
     sis_frame_scroll();
+}
+
+int32_t rom3_11b18(struct sis_player_rec *rec);
+
+__attribute__((section(".rom3_shim"))) int32_t
+rom3_11b18(struct sis_player_rec *rec)
+{
+    return sis_initials_enter(rec);
 }
 
 void rom3_16a20(void);

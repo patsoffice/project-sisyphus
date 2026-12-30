@@ -176,6 +176,39 @@ static inline void sis_rom_1ba(int32_t mask)
     SIS_ROM_FN(0x1BAu, void (*)(int32_t))(mask);
 }
 
+/* $1C6, THE RANK LOOKUP, trampoline to $4686: hand it a score and it
+ * answers where that score places in the high score table, or TEN for a
+ * score that does not place. $11B18 asks first and returns 0 without
+ * drawing anything on ten, so this is the gate on the whole initials
+ * screen.
+ *
+ * TEN AND NOT -1, which is what the OTHER high score entry uses for the
+ * same condition: $1B4 answers -1 for a rank of ten or more, and
+ * $11AD8's note records that. A port testing for a negative answer here
+ * would draw the screen for every score. */
+static inline int32_t sis_rom_1c6(int32_t score)
+{
+    return SIS_ROM_FN(0x1C6u, int32_t (*)(int32_t))(score);
+}
+
+/* $142, THE DESCRIPTOR REGISTER, and $118 below is its other half: this
+ * one takes a slot, that one gives it back. $11B18 registers two
+ * descriptors on the way in and retires the same two on the way out,
+ * which is what puts its text on screen for the length of the entry and
+ * takes it off again.
+ *
+ * NOT bios_register, FOR THE REASON $118'S NOTE GIVES at its own site:
+ * the modeled form in src/bios.h needs the six registration tables as
+ * fields, and a host fixture that cannot fill them is handed a service
+ * that reads nothing. The thunk is called the way the ROM calls it and
+ * the model stays where it is.
+ *
+ * Answers the slot it took, and neither call site reads it. */
+static inline void sis_rom_142(uint32_t desc, int32_t attr)
+{
+    SIS_ROM_FN(0x142u, void (*)(uint32_t, int32_t))(desc, attr);
+}
+
 /* $1A8, the BIOS operator counter read, and $1C0, the write back. Both
  * belong to $1464A, the one routine in the cartridge that reads the
  * audit block at all: it takes counter $B, the credit setting, and
@@ -271,25 +304,19 @@ static inline void sis_rom_118(uint32_t desc)
     SIS_ROM_FN(0x118u, void (*)(uint32_t))(desc);
 }
 
-/* $11B18: the callee of $1101E that is still Atari's.
- * $12186 and $18A88 have left the list. $11B18 is the only one with an
- * argument or an answer - it takes a slot and returns a byte state 2
- * branches on.
+/* $11B18 WAS THE LAST CARTRIDGE ROUTINE IN THIS FILE and is
+ * sis_initials_enter now. $12186, $18A88, $13EE6, $2FF40 and $16A20 all
+ * left the list before it, and nothing cartridge-side is left to
+ * declare: every thunk below this point goes to the BIOS.
  *
- * IT IS A ROUTINE NOTHING REACHES, on the census's list of eleven that
- * no recording enters, so porting it buys a check no instrument here
- * can run. $18A88 and $16A20 went anyway: a staged host vector can
- * reach a routine a movie cannot, which is what diff_18a88.rhai and
- * diff_16a20.rhai do. $16A20's stepped over every one of its eight
- * callees to get there, since letting them run costs 420 frames a
- * vector and `run_until` throws past 60. */
-static inline int32_t sis_rom_11b18(struct sis_player_rec *rec)
-{
-    return SIS_ROM_FN(0x11B18u, int32_t (*)(struct sis_player_rec *))(rec);
-}
-
-/* $13EE6, one of $10FCE's eleven calls that is Atari's still. It
- * takes no argument. */
+ * ALL FIVE OF THE LAST ONES WERE ROUTINES NOTHING REACHES, on the
+ * census's list that no recording enters, and the note that stood here
+ * said porting them "buys a check no instrument here can run". That was
+ * true of ab_sub and false of the suite. A staged host vector reaches a
+ * routine a movie cannot: diff_18a88, diff_16a20 and diff_11b18 each
+ * step over every callee and compare the sequence of calls, and
+ * diff_11b18 goes further and FORCES a callee's answer, because
+ * $11B18's every arm sits behind what BIOS $1C6 reports. */
 /* $1D1EC AND $1778E, THE TWO CALLEES sis_acid_step STILL REACHES. The
  * first runs only when a pool's animation wraps onto its terminator and
  * the position has just been folded; the second runs for every live
@@ -455,10 +482,11 @@ void sis_rom_14e(void);
 void sis_rom_21e(int32_t index, int32_t value);
 void sis_rom_1b4(int32_t rank, uint32_t rec);
 void sis_rom_1ba(int32_t mask);
+int32_t sis_rom_1c6(int32_t score);
+void sis_rom_142(uint32_t desc, int32_t attr);
 int32_t sis_rom_1a8(int32_t n);
 void sis_rom_1c0(int32_t n, int32_t value);
 void sis_rom_118(uint32_t desc);
-int32_t sis_rom_11b18(struct sis_player_rec *rec);
 struct sis_marble_rec;
 struct sis_actor_rec;
 struct sis_mini_rec;

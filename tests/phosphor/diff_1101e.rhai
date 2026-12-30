@@ -100,11 +100,11 @@ let vectors = 0;
 // stock image every callee is Atari's, at the ROM address this script
 // has always used. On the patched image twenty-two of them are OURS, and
 // our $1101E calls them as C functions: the patched ROM entry is never
-// executed, so a break there never fires. ONLY $11B18 is still Atari's,
-// reached through a shim that jumps to the ROM address, so that break
-// works unchanged on both legs. So do the four BIOS routines, which this
-// script breaks at the SERVICE ($2678, $4686, $3F78, $4790) rather than
-// at the thunk.
+// executed, so a break there never fires. NONE OF THE CARTRIDGE CALLEES
+// IS ATARI'S ANY MORE - $11B18 was the last and is sis_initials_enter
+// below. The four BIOS routines still are, and this script breaks at the
+// SERVICE ($2678, $4686, $3F78, $4790) rather than at the thunk, so
+// those four work unchanged on both legs.
 //
 // KEEPING THIS LIST IS PART OF PORTING A CALLEE, not a follow-up. A
 // routine missing from port_sym below is still broken at its ROM
@@ -136,6 +136,7 @@ fn port_sym(rom) {
     if rom == 0x12186 { return "sis_tiles_clear_cols"; }
     if rom == 0x28DB8 { return "sis_frame_hold"; }
     if rom == 0x18A88 { return "sis_final_tally"; }
+    if rom == 0x11B18 { return "sis_initials_enter"; }
     ""
 }
 

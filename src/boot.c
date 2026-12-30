@@ -190,9 +190,9 @@ void sis_boot_init(void)
         sis_slots[i].timer.sixths = -1;
         sis_slots[i].pulse_fast = 0xFFu;
         sis_slots[i].pulse_slow = 0xFFu;
-        sis_slots[i].res_C0[2] = 0x41u;
-        sis_slots[i].res_C0[1] = 0x41u;
-        sis_slots[i].res_C0[0] = 0x41u;
+        sis_slots[i].initials[2] = 0x41u;
+        sis_slots[i].initials[1] = 0x41u;
+        sis_slots[i].initials[0] = 0x41u;
         sis_marbrec[i].status = 0;
         i++;
     } while (i != 2u);

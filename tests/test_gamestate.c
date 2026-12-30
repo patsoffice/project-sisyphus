@@ -8,6 +8,7 @@
 #include <string.h>
 
 #include "gamestate.h"
+#include "initials.h"
 
 /* THE HEADERS ARE HERE FOR THE STUBS, not for the port: each stub below
  * replaces a real function, and -Wmissing-prototypes wants the genuine
@@ -99,16 +100,22 @@ void sis_tiles_clear_cols(void) { note("tileclr", 0); }
 static int32_t b18_answer[2];
 static int n_b18;
 
-/* NOT CONST, THOUGH THIS STUB ONLY READS. $11B18 is the initials entry
- * screen and it writes the three characters back into the slot at +$C0
- * before it returns, so the shim's pointer is a writable one and a stub
- * that narrowed it would stop matching the declaration. */
+/* NOT CONST, THOUGH THIS STUB ONLY READS. The initials entry screen
+ * writes the three characters back into the slot at +$C0 before it
+ * returns, so the pointer is a writable one and a stub that narrowed it
+ * would stop matching the declaration.
+ *
+ * STILL A STUB NOW THAT $11B18 IS PORTED, because what this test is
+ * about is which slot gets asked and in what order. Linking the real
+ * sis_initials_enter would drag in nine callees and a frame loop to
+ * witness two pointer comparisons. diff_11b18.rhai is what checks the
+ * screen itself, on the board, against Atari's. */
 /* cppcheck-suppress constParameterPointer */
-int32_t sis_rom_11b18(struct sis_player_rec *rec)
+int32_t sis_initials_enter(struct sis_player_rec *rec)
 {
     const int32_t a = (n_b18 < 2) ? b18_answer[n_b18] : 0;
 
-    note("r11b18", (int32_t)(rec == &sis_slots[1]));
+    note("initials", (int32_t)(rec == &sis_slots[1]));
     ++n_b18;
     return a;
 }
@@ -401,8 +408,8 @@ int main(void)
             b18_answer[0] = A[k];
             b18_answer[1] = B[k];
             sis_game_step();
-            assert(arg_of("r11b18", 0) == 0);
-            assert(arg_of("r11b18", 1) == 1);
+            assert(arg_of("initials", 0) == 0);
+            assert(arg_of("initials", 1) == 1);
             assert(called("attract") == (A[k] == 0 && B[k] == 0));
             assert(sis_level == 1u);
             assert(sis_master == 1);
