@@ -185,7 +185,7 @@ void sis_palette_drain(void)
     for (;;) {
         sis_ptr cur = at_u32(SIS_DISPQ_ADDR);
         sis_ptr rec;
-        sis_ptr dsts;
+        const uint32_t *dsts;
         int16_t count;
         int16_t i;
 
@@ -209,15 +209,17 @@ void sis_palette_drain(void)
 
         count = (int16_t)(int8_t)at_b(rec);
 
-        /* The list index, sign-extended to a long BEFORE its shift. */
-        dsts = (sis_ptr)(SIS_DSTTAB_ADDR
-                         + (uint32_t)((int32_t)(int8_t)at_b(rec + 1u) * 4));
+        /* The list index, sign-extended to a long BEFORE its shift.
+         * Taken as a POINTER INTO sis_dsttab and not as an index on
+         * each read, because that is the ROM's shape: $26BC4 forms the
+         * list base once and $26BCE walks it. A negative index points
+         * before the array, which is what the ROM does too and what
+         * the note on the three sign-extensions says nothing reaches. */
+        dsts = &sis_dsttab[(int32_t)(int8_t)at_b(rec + 1u)];
 
         /* SIGNED, as `bge`: a negative count copies nothing. */
         for (i = 0; i < count; i++) {
-            const sis_ptr dst = at_u32(dsts + (uint32_t)i * 4u);
-
-            at_put16(dst, at_u16(rec + 2u + (uint32_t)i * 2u));
+            at_put16(dsts[i], at_u16(rec + 2u + (uint32_t)i * 2u));
         }
     }
 }

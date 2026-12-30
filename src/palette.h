@@ -78,6 +78,11 @@ extern const uint32_t sis_palscatter_dst[192];
  * says why; diff_26b10 is what gates them. */
 extern const uint16_t sis_paltab[32];
 
+/* $20840, the 67 color RAM addresses $26B88's records write through.
+ * A record's byte 1 picks where its own list starts in here, so the
+ * lists are runs of this one table. */
+extern const uint32_t sis_dsttab[67];
+
 /* $26B2A. One argument, the level, read as a word. Copies that level's
  * $C3 color words through sis_lvltab's scatter table and then calls
  * sis_paltab_load for the base block. */

@@ -13,6 +13,7 @@
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "membus.h"
@@ -20,11 +21,16 @@
 #include "palette.h"
 #include "recmap.h" /* the cycle's two counters, as typed variables */
 
-#define IMAGE_LEN 0x00401000u
+/* THE IMAGE REACHES COLOR RAM, which it did not need to while
+ * $26B88's destinations were staged by hand. They come from the
+ * carried sis_dsttab now, so they are the real $B002C2 and up and the
+ * drain writes there: a short image segfaults instead of asserting.
+ * Sized and allocated the way tests/test_attract.c does it. */
+#define IMAGE_LEN (SIS_PALETTE_ADDR + SIS_PALETTE_LEN)
 #define FLOOR (SIS_DISPQ_ADDR + 4u)
 #define CAP (SIS_DISPQ_ADDR + 7u)
 
-static uint8_t image[IMAGE_LEN];
+static uint8_t *image;
 
 /* Stage a cursor and clear the queue, then push one value. */
 static void push(uint32_t cursor, int16_t set)
@@ -36,6 +42,8 @@ static void push(uint32_t cursor, int16_t set)
 
 int main(void)
 {
+    image = calloc(1, IMAGE_LEN);
+    assert(image != NULL);
     sis_host_image = image;
 
     /* A: A CURSOR INSIDE THE QUEUE WRITES THERE AND ADVANCES ONE. */
@@ -180,13 +188,22 @@ int main(void)
      * shipped has a small positive one. Reading the byte unsigned
      * instead was mutated into the port and the board row passed.
      *
-     * STAGING TABLES AT THEIR REAL ADDRESSES, which is what the group
-     * above already does for the cursor: the addresses come from the
-     * map, not from this file, and the destination is a scratch word
-     * inside the image rather than color RAM, which the image does not
-     * reach. */
+     * THAT MUTATION IS NOW CAUGHT TWICE OVER, and the second catch came
+     * free with the carried table. An unsigned $FF count runs 255
+     * iterations, and sis_dsttab is a bounded 67-entry C array, so UBSan
+     * reports the read past its end at the line that makes it, before
+     * this block's own assertion is reached. While the destinations were
+     * a bus address, that overrun read whatever ROM followed the table
+     * and said nothing.
+     *
+     * STAGING THE RECORD AT ITS REAL ADDRESS, which is what the group
+     * above already does for the cursor: sis_rectab is still Atari's
+     * and still staged here. THE DESTINATION IS NOT STAGED ANY MORE.
+     * It comes from the carried sis_dsttab, so this case reads entry 0
+     * rather than writing one, and what it asserts on is the real
+     * color RAM word that entry names. */
     {
-        const uint32_t dst = 0x00400800u;
+        const uint32_t dst = sis_dsttab[0];
 
         memset(&image[SIS_DISPQ_ADDR], 0, 24);
 
@@ -196,7 +213,6 @@ int main(void)
         at_putb(0x00021001u, 0x00);      /* list 0 */
         at_put32(SIS_RECTAB_ADDR, 0x00021000u);
         at_put16(0x00021002u, 0xBEEFu);  /* the word it would copy */
-        at_put32(SIS_DSTTAB_ADDR, dst);
         at_put16(dst, 0x0000u);
 
         /* TWO ENTRIES, AND NOT ONE, so the second assertion can fail.
