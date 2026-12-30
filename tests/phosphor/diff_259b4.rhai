@@ -241,10 +241,33 @@ if m.read(0, 0x400018 + 0x18) != 3 {
 }
 vectors += 4;
 
-// P3: the state word. Below 2 clears +$6A as a SIGNED compare,
-// so $FFFF is -1 and clears; exactly 3 sets +$58 and +$59.
-for state in [0, 1, 2, 3, 4, 0xFFFF, 0x8000, 0x7FFF] {
-    check(m, "259b4-st" + state, state, [3, 3], [0x0804, 0x1008]);
+// P3: THE LEVEL WORD, and it really is the level. This loop called
+// $400394 "the state word"; memmap.py's sis_level note measures the
+// cell on the genuine ROM holding 0 through attract's level 1 demo
+// and 1 through level 2, and building level 6 when poked to 5.
+// Exactly 3 still sets +$58 and +$59, and below 2 still clears +$6A.
+//
+// THREE VALUES WERE REMOVED HERE AND MUST NOT COME BACK: $FFFF,
+// $8000 and $7FFF, which were driving the compare at +$6A to prove
+// it is SIGNED. The level indexes sis_sightcol[36][6], so anything
+// outside 0 through 5 reads past a table of ABSOLUTE pointers and
+// sis_sight then walks whatever word it found. Atari survives the
+// same three because its table holds 16-bit offsets added to a
+// base, so even a wild index lands somewhere in the ROM; a table of
+// real pointers cannot reproduce that and takes an address error
+// instead. Both sides are undefined there, so the three compared
+// nothing, and they passed only because the code layout of the day
+// happened to put a survivable address under the walk: adding
+// twelve bytes to .rom3_shim, for ANY routine, brought back a fault
+// at $340D2 reading $43870103, with the port of $160F6 not even
+// entered before it.
+//
+// So the signed compare is no longer claimed here. It needs a
+// negative level, the cell cannot hold one, and a whole-call plant
+// cannot watch the compare without also running the walk behind it.
+// Level 5 is new and valid, and covers the top of the table.
+for level in [0, 1, 2, 3, 4, 5] {
+    check(m, "259b4-lv" + level, level, [3, 3], [0x0804, 0x1008]);
     vectors += 1;
 }
 
