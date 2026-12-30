@@ -740,35 +740,45 @@ int main(void)
 
     /* ---- K: the ground, the hop table and the target index ----------- */
     {
-        /* K1: the record's ground is the hop byte in the high word plus
+        /* THE ARC IS NOT STAGED ANY MORE. sis_acthop is carried, so a
+         * write at SIS_ACTHOP_ADDR reaches nothing; these three read the
+         * entries they mean to out of the array. That costs nothing here
+         * and buys K2 a real value instead of a synthetic one.
+         *
+         * K1: the record's ground is the hop byte in the high word plus
          * the measured arc, and the arc is asked for with a 1. */
         stage_chase(1);
         stage_target(0x10000, 0x8000);
-        image[SIS_ACTHOP_ADDR] = 0x05;
         ground_first = 0x30000;
         ground_second = 0x30000;
         target()->ground.all = 0x30000;
         sis_actor_tick(actor());
-        assert(actor()->ground.all == 0x50000u + 0x30000u);
+        assert(actor()->ground.all
+               == (uint32_t)((int32_t)sis_acthop[0] << 16) + 0x30000u);
         assert(ground_arg[0] == 1);
         assert(ground_arg[1] == 1);
 
-        /* K2: THE HOP BYTE IS SIGNED, so a table entry of $FF lowers the
-         * record by a whole unit instead of raising it by 255. */
+        /* K2: THE HOP BYTE IS SIGNED, so the entry that ends the arc
+         * below the ground LOWERS the record instead of lifting it by
+         * 250. Phase 35 reads entry 29, which is Atari's own negative
+         * and the only one in the table. */
+        assert(sis_acthop[29] < 0);
         stage_chase(1);
+        actor()->phase = 35;
         stage_target(0x10000, 0x8000);
-        image[SIS_ACTHOP_ADDR] = 0xFF;
         sis_actor_tick(actor());
-        assert(actor()->ground.all == (uint32_t)(-0x10000 + 0x30000));
+        assert(actor()->ground.all
+               == (uint32_t)(((int32_t)sis_acthop[29] << 16) + 0x30000));
 
         /* K3: THE TABLE IS INDEXED BY THE PHASE LESS SIX. A phase of 8
-         * reads entry 2. */
+         * reads entry 2, which differs from entry 0. */
+        assert(sis_acthop[2] != sis_acthop[0]);
         stage_chase(1);
         actor()->phase = 8;
         stage_target(0x10000, 0x8000);
-        image[SIS_ACTHOP_ADDR + 2u] = 0x07;
         sis_actor_tick(actor());
-        assert(actor()->ground.all == 0x70000u + 0x30000u);
+        assert(actor()->ground.all
+               == (uint32_t)((int32_t)sis_acthop[2] << 16) + 0x30000u);
 
         /* K4: AND THE TARGET COMES THROUGH THE EXTENT TABLE at the word
          * index in +$56. Entry 1 names a record that is dead, so the

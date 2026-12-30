@@ -123,9 +123,7 @@ void sis_actor_tick(struct sis_actor_rec *rec)
             sis_publish_point(me);
             arc = sis_ground(1);
 
-            hop = (int8_t)*SIS_AT(SIS_ACTHOP_ADDR
-                                  + (uint32_t)(int16_t)(int8_t)
-                                    (rec->phase - 6));
+            hop = sis_acthop[(int8_t)(rec->phase - 6)];
             rec->ground.all = (uint32_t)(((int32_t)hop << 16)
                                          + (int32_t)arc);
 

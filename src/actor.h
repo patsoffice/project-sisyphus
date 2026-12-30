@@ -94,4 +94,11 @@ void sis_actor_tick_all(void);
  * nothing. One record, no answer. */
 void sis_actor_state(struct sis_actor_rec *rec);
 
+/* $2255A, carried by tools/romdata.py: a marble muncher's hop height,
+ * indexed by its chase phase less six. 32 entries are reachable, the
+ * guard at $14A0A admitting a phase over 5 and under $26, and the arc
+ * is 30 of them: it rises to $20, comes back down and ends below the
+ * ground it left. The last two read zero. */
+extern const int8_t sis_acthop[32];
+
 #endif /* SISYPHUS_ACTOR_H */
