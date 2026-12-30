@@ -1031,8 +1031,8 @@ int main(void)
         wr32(PATH_AT, 0x03050100u);     /* cell 3,5 and next 1 */
         s->path_at = PATH_AT;
         sis_actor_state(s);
-        assert(s->anim_home == 0x20C18u);
-        assert(s->anim == 0x20C18u);
+        assert(s->anim_home == SIS_OFF(sis_anim_rest));
+        assert(s->anim == SIS_OFF(sis_anim_rest));
         assert(s->vel_x.all == 0);
         assert(s->vel_y.all == 0);
         assert(s->step == 1);
@@ -1050,7 +1050,10 @@ int main(void)
         s = actor();
         s->pos_x.all = 0x80000u * 3u;
         s->pos_y.all = 0x80000u * 5u;
-        s->anim_home = 0x20C18u;
+        /* THE ARRAY AND NOT ATARI'S ADDRESS, because the arm compares
+         * against our own: staged as a literal this case stops being
+         * the one the comment describes and falls to the first arm. */
+        s->anim_home = SIS_OFF(sis_anim_rest);
         s->vel_x.all = 0x1234;
         s->step = -3;
         wr32(PATH_AT, 0x03050100u);
@@ -1991,8 +1994,8 @@ int main(void)
         assert(r->step == 1);
         assert(r->tick == 0u);
         assert(r->rate == 2u);
-        assert(r->anim == 0x20C18u);
-        assert(r->anim_home == 0x20C18u);
+        assert(r->anim == SIS_OFF(sis_anim_rest));
+        assert(r->anim_home == SIS_OFF(sis_anim_rest));
         assert(r->screen.all == 0);
         /* AND ALL FIVE SIGHT TRIPLES, not just the first: $14CB2 counts
          * to 5. Clearing one passed every gate until this line. */

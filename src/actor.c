@@ -400,8 +400,8 @@ void sis_actor_spawn(int32_t from, int32_t to)
         for (i = 0; i != 5u; i++) {
             rec->sight[i].first = 0;
         }
-        rec->anim_home = SIS_ACTOR_ANIM_REST;
-        rec->anim = SIS_ACTOR_ANIM_REST;
+        rec->anim_home = SIS_OFF(sis_anim_rest);
+        rec->anim = SIS_OFF(sis_anim_rest);
         rec->step = 1;
         rec->tick = 0u;
         rec->rate = 2u;
@@ -905,7 +905,7 @@ void sis_actor_state(struct sis_actor_rec *rec)
         at = SIS_AS_CONST(struct sis_waypoint, rec->path);
 
         if ((int16_t)at->cell_x == cx && (int16_t)at->cell_y == cy
-            && rec->anim_home != SIS_ACTOR_ANIM_REST) {
+            && rec->anim_home != SIS_OFF(sis_anim_rest)) {
             /* $151D2: THE REWIND. A mode 3 becomes a mode 0 here and in
              * the arm below, so the two differ only in what they do
              * about the sequence. */
@@ -913,7 +913,7 @@ void sis_actor_state(struct sis_actor_rec *rec)
                 rec->mode = 0;
             }
 
-            rec->anim_home = SIS_ACTOR_ANIM_REST;
+            rec->anim_home = SIS_OFF(sis_anim_rest);
             rec->vel_y.all = 0;
             rec->vel_x.all = 0;
             rec->step = 1;

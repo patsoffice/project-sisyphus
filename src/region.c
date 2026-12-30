@@ -135,7 +135,7 @@ void sis_region_entered(const struct sis_player_rec *rec)
  * them. $138CC and $138DE compare a drive record's flavor against these
  * and plant a script address; the addresses are cartridge addresses,
  * which is the one literal src/ carries, the same way
- * SIS_ACTOR_ANIM_REST does. */
+ * sis_anim_rest does. */
 #define SIS_REGION_FLAVOR_B 0x0Bu
 #define SIS_REGION_FLAVOR_D 0x0Du
 #define SIS_REGION_SCRIPT_B 0x1D752u

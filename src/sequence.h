@@ -24,13 +24,12 @@ struct sis_actor_rec;
  * spawned. Three sites rather than two, so the name covers the whole
  * life of the field: a spawn writes it, the stop arm compares against it
  * and writes it back. */
-#define SIS_ACTOR_ANIM_REST 0x20C18u
-
-/* THE OTHER TWELVE SEQUENCES $15460 CHOOSES BETWEEN, all of them literal
- * operands in its arms rather than entries in any table: there is
- * nothing at these addresses for romdata.py to transcribe, because the
- * routine stores the address and never reads through it. The walk at
- * $149A8 is what follows them.
+/* THE FOURTEEN SEQUENCES, declared in build/memmap.h from the map's own
+ * cells. These were thirteen #define of Atari's addresses, with a note
+ * here saying there was nothing at them for romdata.py to transcribe
+ * because $15460 stores the address and never reads through it. Both
+ * halves of that were wrong: the data is 150 frame pointers in runs
+ * ended by $FFFFFFFF, and $149A8 reading them is still a reader.
  *
  * NAMED FOR WHAT DECIDES THEM AND NOT FOR WHAT THEY SHOW. Modes 0 and 3
  * pick by the sign of the step they just chose, so those four carry an
@@ -38,19 +37,12 @@ struct sis_actor_rec;
  * longs has the larger magnitude, so those four carry the same; and the
  * remaining four belong to one mode each and are named for it. Watching
  * the screen would say what the sequences draw, and that is a different
- * claim from the one made here. */
-#define SIS_ACTOR_ANIM_X_POS 0x20C48u
-#define SIS_ACTOR_ANIM_X_NEG 0x20CB4u
-#define SIS_ACTOR_ANIM_Y_POS 0x20C6Cu
-#define SIS_ACTOR_ANIM_Y_NEG 0x20C90u
-#define SIS_ACTOR_ANIM_MODE1 0x20CD8u
-#define SIS_ACTOR_ANIM_MODE2 0x20D64u
-#define SIS_ACTOR_ANIM_MODE5 0x20E28u
-#define SIS_ACTOR_ANIM_MODE6 0x20D6Cu
-#define SIS_ACTOR_ANIM_M4_X_POS 0x20DD8u
-#define SIS_ACTOR_ANIM_M4_X_NEG 0x20E14u
-#define SIS_ACTOR_ANIM_M4_Y_POS 0x20DECu
-#define SIS_ACTOR_ANIM_M4_Y_NEG 0x20E00u
+ * claim from the one made here.
+ *
+ * sis_anim_rest is the one with three writers rather than one: $14CC4
+ * and $14CCA plant it in both fields when a record is spawned, and the
+ * stop arm compares against it and writes it back, so the name covers
+ * the whole life of the field. */
 
 /* THE STEP MODES 0 AND 3 TAKE, in whole cells on whichever axis is not
  * yet aligned: $154DA and $154E2 are `moveq` of -8 and 8 and nothing

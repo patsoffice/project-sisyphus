@@ -39,6 +39,10 @@ fn call_14c46(m, c1, c2, budget) {
 }
 
 let m = open_lenient("marblemadness", "build/romset-mod");
+// FOR sis_anim_rest, which the spawn plants in both fields. It was a
+// hex literal here and a #define in src/sequence.h; the port names our
+// own array now, so this has to name the same object.
+m.load_elf("build/rom3.elf");
 
 h::arm_trap(m);
 
@@ -107,10 +111,10 @@ if m.read(0, s + 0x24) != 0 {
 if m.read(0, s + 0x25) != 2 {
     throw "r1: want flavor set";
 }
-if h::rd32(m, s + 0x5C) != 0x20C18 {
+if h::rd32(m, s + 0x5C) != m.address(0, "sis_anim_rest") {
     throw "r1: want sequence pointer hi";
 }
-if h::rd32(m, s + 0x58) != 0x20C18 {
+if h::rd32(m, s + 0x58) != m.address(0, "sis_anim_rest") {
     throw "r1: want sequence pointer lo";
 }
 if m.read(0, 0x401302 + 0x18) != 0 {

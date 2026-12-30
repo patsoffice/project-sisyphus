@@ -102,6 +102,11 @@ fn call_15148(m, foe, label) {
 // never made. See beads project-sisyphus-8mvb; tools/audit.py keeps it
 // true from here on.
 let m = open_lenient("marblemadness", "build/romset-mod");
+// FOR sis_anim_rest. J4 stages it to make the reset arm's second
+// test FALSE, so it has to be the address the port compares against
+// and not Atari's copy: staged as a literal it flips the branch and
+// J4's own assertion cannot tell, both arms advancing the pointer.
+m.load_elf("build/rom3.elf");
 
 h::arm_trap(m);
 
@@ -162,7 +167,7 @@ put_way(m, WAY, 0, 5, 5, 0);
 put_way(m, WAY, 1, 0, 0, 3);
 put_way(m, WAY, 3, 7, 7, 0);
 h::poke32(m, FOE + 0x4A, WAY + 4);
-h::poke32(m, FOE + 0x5C, 0x20C18);
+h::poke32(m, FOE + 0x5C, m.address(0, "sis_anim_rest"));
 call_15148(m, FOE, "j4");
 want(h::rd32(m, FOE + 0x4A), WAY + 12, "j4 current hit advances");
 vectors += 1;

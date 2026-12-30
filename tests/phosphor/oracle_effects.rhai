@@ -232,6 +232,112 @@ const CART_HI = 0xA00000;
 const WINDOW_LO = 0x080000;
 const WINDOW_HI = 0x088000;
 
+// THE ANIMATION SEQUENCES, AT TWO ADDRESSES. Atari's thirteen runs of
+// frame pointers live at $20C18-$20EA3; ours are the same values in
+// src/romdata.c, so a record's +$58 and +$5C hold a different number in
+// each image while naming the same object.
+//
+// THIS ORACLE RUNS ON THE STOCK SET, so the state a probe captures
+// holds Atari's address. A row that declares `seqptr` has those fields
+// translated to ours before our run and back again before the compare:
+// without it $15148 reports forty findings, every one of them the two
+// pointers and the velocity the reset arm clears when the comparison at
+// $151C6 stops matching.
+const SEQ_ROM_ADDRS = [
+    0x20C18, 0x20C48, 0x20C6C, 0x20C90, 0x20CB4, 0x20CD8, 0x20D64,
+    0x20D6C, 0x20DD8, 0x20DEC, 0x20E00, 0x20E14, 0x20E28,
+];
+// THE FOUR ACTOR RECORDS, for a row that sweeps them instead of being
+// handed one: sis_actorrec is $401302 and 384 bytes, four records of
+// $60. A sweeper takes no arguments, so `seqptr` has no base to work
+// from and the row names these instead.
+const SEQ_ACTORRECS = [0x401302, 0x401362, 0x4013C2, 0x401422];
+
+// THE LENGTH OF EACH, in bytes, from the map's own cells: a sequence is
+// its frames and the $FFFFFFFF that ends them, so these are (frames+1)
+// times four and they abut across $20C18-$20EA3.
+//
+// NEEDED BECAUSE +$58 IS A CURSOR. $13068 advances it through the run
+// one long at a time, so the field holds start+4k rather than a start,
+// and a translation that only matched starts left three bytes of every
+// $1493C probe differing while fixing +$5C beside it.
+const SEQ_LENS = [48, 36, 36, 36, 36, 140, 8, 108, 20, 20, 20, 20, 124];
+const SEQ_SYMS = [
+    "sis_anim_rest", "sis_anim_x_pos", "sis_anim_y_pos", "sis_anim_y_neg",
+    "sis_anim_x_neg", "sis_anim_mode1", "sis_anim_mode2", "sis_anim_mode6",
+    "sis_anim_m4_x_pos", "sis_anim_m4_y_pos", "sis_anim_m4_y_neg",
+    "sis_anim_m4_x_neg", "sis_anim_mode5",
+];
+
+// OUR ADDRESS FOR EACH OF ATARI'S, resolved from the ELF. A symbol the
+// link dropped throws rather than being skipped: a missing one would
+// leave that sequence untranslated and report it as a divergence.
+fn seq_ours(m) {
+    let out = [];
+    for s in global::SEQ_SYMS { out.push(m.address(0, s)); }
+    out
+}
+
+// Atari's value in a record field becomes ours, so our routine's own
+// compare against sis_anim_rest sees what the ROM's saw.
+// WHICH RECORDS A ROW'S SEQUENCE POINTERS LIVE IN. A row handed one
+// record translates that record; a sweeper names its own.
+fn seq_bases(r, args) {
+    if r.seqrecs != () { return r.seqrecs; }
+    [args[0]]
+}
+
+// ONE POINTER, FROM EITHER SIDE'S RUNS TO THE OTHER'S. The offset
+// within the run is carried, which is what makes a cursor translate.
+// A value in none of the runs is returned unchanged.
+fn seq_xlate(v, from, to) {
+    let i = 0;
+    while i < from.len() {
+        if v >= from[i] && v < from[i] + global::SEQ_LENS[i] {
+            return to[i] + (v - from[i]);
+        }
+        i += 1;
+    }
+    v
+}
+
+fn seq_in(m, rec, offs, ours) {
+    for off in offs {
+        let at = rec + off;
+        let v = rd(m, at, 4);
+        let t = seq_xlate(v, global::SEQ_ROM_ADDRS, ours);
+        if t != v { m.write_bytes(0, at, belong(t)); }
+    }
+}
+
+// And back, in the state our run left: a field we wrote holds our
+// address, which has to read as Atari's for the byte compare.
+fn seq_out(st, rec, offs, ours) {
+    for off in offs {
+        let at = rec + off;
+        let v = 0;
+        let i = 0;
+        let whole = true;
+        while i < 4 {
+            let k = "$" + (at + i).to_hex();
+            if !st.contains(k) { whole = false; break; }
+            v = (v << 8) | st[k];
+            i += 1;
+        }
+        if !whole { continue; }
+        let t = seq_xlate(v, ours, global::SEQ_ROM_ADDRS);
+        if t != v {
+            let b = belong(t);
+            i = 0;
+            while i < 4 {
+                st["$" + (at + i).to_hex()] = b[i];
+                i += 1;
+            }
+        }
+    }
+    st
+}
+
 fn comparable(addr, also) {
     if addr >= global::WINDOW_LO && addr < global::WINDOW_HI {
         return false;
@@ -2276,6 +2382,8 @@ let rows = [
         // covers that byte's sign.
         "name": "15148",
         "at": 0x15148,
+        // +$58 and +$5C, the two sequence pointers. See SEQ_ROM_ADDRS.
+        "seqptr": [0x58, 0x5C],
         "port": "sis_actor_state",
         "nargs": 1,
         "movie": "all_levels",
@@ -2306,6 +2414,8 @@ let rows = [
         // claim and the band.
         "name": "15670",
         "at": 0x15670,
+        // Through $15460, which writes both. See SEQ_ROM_ADDRS.
+        "seqptr": [0x58, 0x5C],
         "port": "sis_actor_target",
         "nargs": 1,
         "args": [0x401302],
@@ -3016,6 +3126,10 @@ let rows = [
         // it: 40 of 40 probes, up to 42 bytes each, naming $400751 and
         // $40098B and then the triples of the live records. The row
         // above is the single-call confirmation of the same thing.
+        // Through the chain to $15460, on all four records. See
+        // SEQ_ROM_ADDRS.
+        "seqptr": [0x58, 0x5C],
+        "seqrecs": SEQ_ACTORRECS,
         "name": "1493C",
         "at": 0x1493C,
         "port": "sis_actor_tick_all",
@@ -3035,6 +3149,10 @@ let rows = [
         // the record's screen pair rather than its sight buffer, this
         // read `$40098b: rom=1 our=0` on all 40 probes - the low byte of
         // sis_probebias - and the sight triples on the later ones.
+        // Through the chain to $15460, on all four records. See
+        // SEQ_ROM_ADDRS.
+        "seqptr": [0x58, 0x5C],
+        "seqrecs": SEQ_ACTORRECS,
         "name": "14966",
         "at": 0x14966,
         "port": "sis_actor_tick",
@@ -4130,6 +4248,7 @@ for r in rows {
     // attract and from a recorded game, which reach different arms.
     // Such a row names its shim with `shim`, since `rom3_1b12a_movie`
     // is not a symbol and the skip above would hide the row forever.
+    let SEQ_OURS = if r.seqptr != () { seq_ours(m) } else { [] };
     let shim_name = if r.shim != () { r.shim } else { "rom3_" + r.name.to_lower() };
     let shim = ();
     try { shim = m.address(0, shim_name); } catch { shim = (); }
@@ -4291,6 +4410,13 @@ for r in rows {
         let bytes = [];
         for a in args { bytes += belong(a); }
         if bytes.len() > 0 { m.write_bytes(0, CALL_SP + 4, bytes); }
+        // See SEQ_ROM_ADDRS: the same object, at a different address in
+        // each image.
+        if r.seqptr != () {
+            for rec in seq_bases(r, args) {
+                seq_in(m, rec, r.seqptr, SEQ_OURS);
+            }
+        }
         let c = m.plant_call(#{
             "entry": shim,
             "stack": CALL_SP,
@@ -4298,6 +4424,11 @@ for r in rows {
             "max_frames": 300,
         });
         let our_fx = final_state(c, ALSO);
+        if r.seqptr != () {
+            for rec in seq_bases(r, args) {
+                our_fx = seq_out(our_fx, rec, r.seqptr, SEQ_OURS);
+            }
+        }
         let our_d0 = if WANT_ANSWER { m.regs(0)["D0"] } else { 0 };
 
         probes += 1;

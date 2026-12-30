@@ -3896,6 +3896,133 @@ CELLS = [
         "same chain $1B12A's tables sit in. Loaded as a long immediate "
         "at $1A7C0 and read by the sort's compare.",
     ),
+    # THE FOURTEEN ANIMATION SEQUENCES at $20C14-$20EA3, thirteen of
+    # them here and sis_animempty above the fifth. A sequence is a run
+    # of longs naming one frame each and ended by $FFFFFFFF; $149A8 is
+    # the walk that follows one.
+    #
+    # MAPPED 2026-12-30, and src/sequence.h had thirteen #define of
+    # these addresses before that. Its note said there was nothing here
+    # for romdata.py to transcribe because $15460 stores the address
+    # and never reads through it, which was wrong twice over: the data
+    # is 150 frame pointers, and a reader elsewhere is still a reader.
+    (
+        "sis_anim_rest",
+        0x20C18,
+        48,
+        ROM,
+        "THE SEQUENCE A RECORD FALLS BACK TO. $14CC4 and $14CCA plant it in both fields at a spawn, the stop arm compares against it, and $15460's modes 0 and 3 reach it when neither axis wants to move. FRAME POINTERS AND A SENTINEL, 11 of each: a sequence is a "
+        "run of longs naming one frame each, ended by $FFFFFFFF. The "
+        "walk at $149A8 follows it and stops on that long.",
+    ),
+    (
+        "sis_anim_x_pos",
+        0x20C48,
+        36,
+        ROM,
+        "Modes 0 and 3, stepping toward a larger x. FRAME POINTERS AND A SENTINEL, 8 of each: a sequence is a "
+        "run of longs naming one frame each, ended by $FFFFFFFF. The "
+        "walk at $149A8 follows it and stops on that long.",
+    ),
+    (
+        "sis_anim_y_pos",
+        0x20C6C,
+        36,
+        ROM,
+        "Modes 0 and 3, stepping toward a larger y. y wins when both axes want to move. FRAME POINTERS AND A SENTINEL, 8 of each: a sequence is a "
+        "run of longs naming one frame each, ended by $FFFFFFFF. The "
+        "walk at $149A8 follows it and stops on that long.",
+    ),
+    (
+        "sis_anim_y_neg",
+        0x20C90,
+        36,
+        ROM,
+        "Modes 0 and 3, stepping toward a smaller y. FRAME POINTERS AND A SENTINEL, 8 of each: a sequence is a "
+        "run of longs naming one frame each, ended by $FFFFFFFF. The "
+        "walk at $149A8 follows it and stops on that long.",
+    ),
+    (
+        "sis_anim_x_neg",
+        0x20CB4,
+        36,
+        ROM,
+        "Modes 0 and 3, stepping toward a smaller x. FRAME POINTERS AND A SENTINEL, 8 of each: a sequence is a "
+        "run of longs naming one frame each, ended by $FFFFFFFF. The "
+        "walk at $149A8 follows it and stops on that long.",
+    ),
+    (
+        "sis_anim_mode1",
+        0x20CD8,
+        140,
+        ROM,
+        "Mode 1's own, and the longest of the fourteen. FRAME POINTERS AND A SENTINEL, 34 of each: a sequence is a "
+        "run of longs naming one frame each, ended by $FFFFFFFF. The "
+        "walk at $149A8 follows it and stops on that long.",
+    ),
+    (
+        "sis_anim_mode2",
+        0x20D64,
+        8,
+        ROM,
+        "Mode 2's own, a single frame. The arm that reads what is already there, stepping back while the cursor is within four entries of home. FRAME POINTERS AND A SENTINEL, 1 of each: a sequence is a "
+        "run of longs naming one frame each, ended by $FFFFFFFF. The "
+        "walk at $149A8 follows it and stops on that long.",
+    ),
+    (
+        "sis_anim_mode6",
+        0x20D6C,
+        108,
+        ROM,
+        "Mode 6's own. FRAME POINTERS AND A SENTINEL, 26 of each: a sequence is a "
+        "run of longs naming one frame each, ended by $FFFFFFFF. The "
+        "walk at $149A8 follows it and stops on that long.",
+    ),
+    (
+        "sis_anim_m4_x_pos",
+        0x20DD8,
+        20,
+        ROM,
+        "Mode 4 facing a larger x, from the velocity copy at +$1C. FRAME POINTERS AND A SENTINEL, 4 of each: a sequence is a "
+        "run of longs naming one frame each, ended by $FFFFFFFF. The "
+        "walk at $149A8 follows it and stops on that long.",
+    ),
+    (
+        "sis_anim_m4_y_pos",
+        0x20DEC,
+        20,
+        ROM,
+        "Mode 4 facing a larger y. The tie goes to y, $155E2's cmp.l being followed by ble. FRAME POINTERS AND A SENTINEL, 4 of each: a sequence is a "
+        "run of longs naming one frame each, ended by $FFFFFFFF. The "
+        "walk at $149A8 follows it and stops on that long.",
+    ),
+    (
+        "sis_anim_m4_y_neg",
+        0x20E00,
+        20,
+        ROM,
+        "Mode 4 facing a smaller y. FRAME POINTERS AND A SENTINEL, 4 of each: a sequence is a "
+        "run of longs naming one frame each, ended by $FFFFFFFF. The "
+        "walk at $149A8 follows it and stops on that long.",
+    ),
+    (
+        "sis_anim_m4_x_neg",
+        0x20E14,
+        20,
+        ROM,
+        "Mode 4 facing a smaller x. FRAME POINTERS AND A SENTINEL, 4 of each: a sequence is a "
+        "run of longs naming one frame each, ended by $FFFFFFFF. The "
+        "walk at $149A8 follows it and stops on that long.",
+    ),
+    (
+        "sis_anim_mode5",
+        0x20E28,
+        124,
+        ROM,
+        "Mode 5's own. FRAME POINTERS AND A SENTINEL, 30 of each: a sequence is a "
+        "run of longs naming one frame each, ended by $FFFFFFFF. The "
+        "walk at $149A8 follows it and stops on that long.",
+    ),
     (
         "sis_acidseq_xpos",
         0x20EA4,
@@ -6938,6 +7065,84 @@ LEGACY_COUNTS = {}
 # (cell, element C type, count, note)
 ROMDATA = [
     (
+        "sis_anim_rest",
+        "uint32_t",
+        12,
+        "THE SEQUENCE A RECORD FALLS BACK TO. $14CC4 and $14CCA plant it in both fields at a spawn, the stop arm compares against it, and $15460's modes 0 and 3 reach it when neither axis wants to move.",
+    ),
+    (
+        "sis_anim_x_pos",
+        "uint32_t",
+        9,
+        "Modes 0 and 3, stepping toward a larger x.",
+    ),
+    (
+        "sis_anim_y_pos",
+        "uint32_t",
+        9,
+        "Modes 0 and 3, stepping toward a larger y. y wins when both axes want to move.",
+    ),
+    (
+        "sis_anim_y_neg",
+        "uint32_t",
+        9,
+        "Modes 0 and 3, stepping toward a smaller y.",
+    ),
+    (
+        "sis_anim_x_neg",
+        "uint32_t",
+        9,
+        "Modes 0 and 3, stepping toward a smaller x.",
+    ),
+    (
+        "sis_anim_mode1",
+        "uint32_t",
+        35,
+        "Mode 1's own, and the longest of the fourteen.",
+    ),
+    (
+        "sis_anim_mode2",
+        "uint32_t",
+        2,
+        "Mode 2's own, a single frame. The arm that reads what is already there, stepping back while the cursor is within four entries of home.",
+    ),
+    (
+        "sis_anim_mode6",
+        "uint32_t",
+        27,
+        "Mode 6's own.",
+    ),
+    (
+        "sis_anim_m4_x_pos",
+        "uint32_t",
+        5,
+        "Mode 4 facing a larger x, from the velocity copy at +$1C.",
+    ),
+    (
+        "sis_anim_m4_y_pos",
+        "uint32_t",
+        5,
+        "Mode 4 facing a larger y. The tie goes to y, $155E2's cmp.l being followed by ble.",
+    ),
+    (
+        "sis_anim_m4_y_neg",
+        "uint32_t",
+        5,
+        "Mode 4 facing a smaller y.",
+    ),
+    (
+        "sis_anim_m4_x_neg",
+        "uint32_t",
+        5,
+        "Mode 4 facing a smaller x.",
+    ),
+    (
+        "sis_anim_mode5",
+        "uint32_t",
+        31,
+        "Mode 5's own.",
+    ),
+    (
         "sis_difftab",
         "int16_t",
         97,
@@ -7159,6 +7364,19 @@ ROMDATA_WIDTH = {
 # below, or in the DERIVED row in tools/romdata.py, and the build stops
 # at the conflicting declaration.
 PORTED_ROMDATA = {
+    "sis_anim_rest": ("sis_anim_rest", "transcribed"),
+    "sis_anim_x_pos": ("sis_anim_x_pos", "transcribed"),
+    "sis_anim_y_pos": ("sis_anim_y_pos", "transcribed"),
+    "sis_anim_y_neg": ("sis_anim_y_neg", "transcribed"),
+    "sis_anim_x_neg": ("sis_anim_x_neg", "transcribed"),
+    "sis_anim_mode1": ("sis_anim_mode1", "transcribed"),
+    "sis_anim_mode2": ("sis_anim_mode2", "transcribed"),
+    "sis_anim_mode6": ("sis_anim_mode6", "transcribed"),
+    "sis_anim_m4_x_pos": ("sis_anim_m4_x_pos", "transcribed"),
+    "sis_anim_m4_y_pos": ("sis_anim_m4_y_pos", "transcribed"),
+    "sis_anim_m4_y_neg": ("sis_anim_m4_y_neg", "transcribed"),
+    "sis_anim_m4_x_neg": ("sis_anim_m4_x_neg", "transcribed"),
+    "sis_anim_mode5": ("sis_anim_mode5", "transcribed"),
     "sis_sinetab": ("sis_sine", "computed"),
     # COMPUTED FOR THE SAME REASON, and it is the second row that can
     # say so: round(sqrt((i + 12) / 16) * $4000) is arithmetic, and the

@@ -56,6 +56,8 @@ import "mach" as h;
 // written against `--machine`, the STOCK romset, where the entry
 // patch is absent: as committed it compared Atari with Atari.
 let m = open_lenient("marblemadness", "build/romset-mod");
+// For the sequence arrays the port names; see fn model below.
+m.load_elf("build/rom3.elf");
 
 const SLOT = 0x400900;
 const TGT = 0x400A00;
@@ -106,7 +108,11 @@ fn stage(m, st) {
 }
 
 // [p5c, v0, v4, m26, m27, p58, m24, m25]
-fn model(st) {
+// THE SEQUENCES BY NAME. These were thirteen hex literals, which is
+// what src/sequence.h carried too; the port stores the address of our
+// own array now, so the model has to name the same object rather than
+// Atari's copy of its bytes. The machine is passed in for that.
+fn model(m, st) {
     let mode = s8(st[0]);
     let p5c = st[7] & 0xFFFFFFFF;
     let v0 = st[5] & 0xFFFFFFFF;
@@ -133,24 +139,24 @@ fn model(st) {
         else if s3 < s7 { c11 = 8; }
 
         if c9 < 1 {
-            if c9 < 0 { p5c = 0x20C90; }
+            if c9 < 0 { p5c = m.address(0, "sis_anim_y_neg"); }
             else if c11 < 1 {
-                if c11 < 0 { p5c = 0x20CB4; }
-                else { p5c = 0x20C18; }
-            } else { p5c = 0x20C48; }
-        } else { p5c = 0x20C6C; }
+                if c11 < 0 { p5c = m.address(0, "sis_anim_x_neg"); }
+                else { p5c = m.address(0, "sis_anim_rest"); }
+            } else { p5c = m.address(0, "sis_anim_x_pos"); }
+        } else { p5c = m.address(0, "sis_anim_y_pos"); }
         v0 = (c11 << 16) & 0xFFFFFFFF;
         v4 = (c9 << 16) & 0xFFFFFFFF;
         touched4 = true;
         m26 = 1;
     } else if mode == 1 {
-        p5c = 0x20CD8;
+        p5c = m.address(0, "sis_anim_mode1");
         m27 = 0;
         m26 = 1;
     } else if mode == 2 {
-        if (st[7] & 0xFFFFFFFF) != 0x20D64 {
+        if (st[7] & 0xFFFFFFFF) != m.address(0, "sis_anim_mode2") {
             if (st[6] & 0xFFFFFFFF) == (st[7] & 0xFFFFFFFF) {
-                p5c = 0x20D64;
+                p5c = m.address(0, "sis_anim_mode2");
                 m26 = 1;
             } else {
                 let d = s16((s32(st[6]) - s32(st[7])) >> 2);
@@ -163,14 +169,14 @@ fn model(st) {
         let a10 = if i1 < 0 { -i1 } else { i1 };
         let a8 = if i2 < 0 { -i2 } else { i2 };
         if a8 < a10 {
-            if i1 < 1 { p5c = 0x20E14; } else { p5c = 0x20DD8; }
-        } else if i2 < 1 { p5c = 0x20E00; }
-        else { p5c = 0x20DEC; }
+            if i1 < 1 { p5c = m.address(0, "sis_anim_m4_x_neg"); } else { p5c = m.address(0, "sis_anim_m4_x_pos"); }
+        } else if i2 < 1 { p5c = m.address(0, "sis_anim_m4_y_neg"); }
+        else { p5c = m.address(0, "sis_anim_m4_y_pos"); }
         m26 = 1;
     } else if mode == 5 {
-        p5c = 0x20E28;
+        p5c = m.address(0, "sis_anim_mode5");
     } else if mode == 6 {
-        p5c = 0x20D6C;
+        p5c = m.address(0, "sis_anim_mode6");
     }
 
     let mb = st[0] & 0xFF;
@@ -179,7 +185,7 @@ fn model(st) {
 }
 
 fn check(m, label, st) {
-    let want = model(st);
+    let want = model(m, st);
     stage(m, st);
     h::plant(m, 0x401280, 0x15460, label, 6, [0x400900]);
 
@@ -278,7 +284,7 @@ if p0.len() < 5 {
 
 // M3: mode 2's three branches - already at $20D64, +$58 equal to
 // +$5C, and the gap measurement on both sides of 4.
-check(m, "15460-m2at", [2, 0, 0, 0, 0, 0, 0, 0x20D64, 0, 0]);
+check(m, "15460-m2at", [2, 0, 0, 0, 0, 0, 0, m.address(0, "sis_anim_mode2"), 0, 0]);
 check(m, "15460-m2eq", [2, 0, 0, 0, 0, 0, 0x1000, 0x1000, 0, 0]);
 let g = check(m, "15460-m2gap",
               [2, 0, 0, 0, 0, 0, 0x1000 + 0x10, 0x1000, 0, 0]);
@@ -352,7 +358,7 @@ for v in 0..200 {
     seed = (seed * 1103515245 + 12345) & 0x7FFFFFFF;
     s[6] = (seed >> 5) & 0xFFFFFFFF;
     seed = (seed * 1103515245 + 12345) & 0x7FFFFFFF;
-    s[7] = if ((seed >> 13) & 3) == 0 { 0x20D64 } else { (seed >> 5) & 0xFFFFFFFF };
+    s[7] = if ((seed >> 13) & 3) == 0 { m.address(0, "sis_anim_mode2") } else { (seed >> 5) & 0xFFFFFFFF };
     seed = (seed * 1103515245 + 12345) & 0x7FFFFFFF;
     s[8] = (seed >> 5) & 0xFFFFFFFF;
     seed = (seed * 1103515245 + 12345) & 0x7FFFFFFF;
@@ -362,9 +368,9 @@ for v in 0..200 {
     // mode leaves +$5C holding whatever the sweep staged, so
     // counting every distinct value would flatter the sweep
     // with numbers that prove nothing.
-    let planted = [0x20C90, 0x20CB4, 0x20C18, 0x20C48, 0x20C6C,
-                   0x20CD8, 0x20D64, 0x20E14, 0x20DD8, 0x20E00,
-                   0x20DEC, 0x20E28, 0x20D6C];
+    let planted = [m.address(0, "sis_anim_y_neg"), m.address(0, "sis_anim_x_neg"), m.address(0, "sis_anim_rest"), m.address(0, "sis_anim_x_pos"), m.address(0, "sis_anim_y_pos"),
+                   m.address(0, "sis_anim_mode1"), m.address(0, "sis_anim_mode2"), m.address(0, "sis_anim_m4_x_neg"), m.address(0, "sis_anim_m4_x_pos"), m.address(0, "sis_anim_m4_y_neg"),
+                   m.address(0, "sis_anim_m4_y_pos"), m.address(0, "sis_anim_mode5"), m.address(0, "sis_anim_mode6")];
     if planted.contains(r[0]) && !sweep.contains(r[0]) {
         sweep.push(r[0]);
     }

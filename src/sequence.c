@@ -2,6 +2,7 @@
 
 #include "cpuops.h"
 #include "membus.h"
+#include "memmap.h"
 #include "mobrec.h"
 
 /* $15460, tagged for tools/audit.py (FUN_00015460).
@@ -105,15 +106,15 @@ void sis_actor_sequence(struct sis_actor_rec *rec)
         }
 
         if (step_y > 0) {
-            rec->anim_home = SIS_ACTOR_ANIM_Y_POS;
+            rec->anim_home = SIS_OFF(sis_anim_y_pos);
         } else if (step_y < 0) {
-            rec->anim_home = SIS_ACTOR_ANIM_Y_NEG;
+            rec->anim_home = SIS_OFF(sis_anim_y_neg);
         } else if (step_x > 0) {
-            rec->anim_home = SIS_ACTOR_ANIM_X_POS;
+            rec->anim_home = SIS_OFF(sis_anim_x_pos);
         } else if (step_x < 0) {
-            rec->anim_home = SIS_ACTOR_ANIM_X_NEG;
+            rec->anim_home = SIS_OFF(sis_anim_x_neg);
         } else {
-            rec->anim_home = SIS_ACTOR_ANIM_REST;
+            rec->anim_home = SIS_OFF(sis_anim_rest);
         }
 
         /* THE STEP GOES IN THE HIGH WORD, which is a `swap` in the ROM
@@ -128,14 +129,14 @@ void sis_actor_sequence(struct sis_actor_rec *rec)
         break;
     }
     case 1:
-        rec->anim_home = SIS_ACTOR_ANIM_MODE1;
+        rec->anim_home = SIS_OFF(sis_anim_mode1);
         rec->phase = 0u;
         rec->step = 1;
         break;
     case 2:
-        if (rec->anim_home != SIS_ACTOR_ANIM_MODE2) {
+        if (rec->anim_home != SIS_OFF(sis_anim_mode2)) {
             if (rec->anim_home == rec->anim) {
-                rec->anim_home = SIS_ACTOR_ANIM_MODE2;
+                rec->anim_home = SIS_OFF(sis_anim_mode2);
                 rec->step = 1;
             } else {
                 int16_t into = (int16_t)(((int32_t)rec->anim
@@ -151,21 +152,21 @@ void sis_actor_sequence(struct sis_actor_rec *rec)
 
         if (ay < ax) {
             rec->anim_home = (int32_t)rec->catch_vel_x.all > 0
-                                 ? SIS_ACTOR_ANIM_M4_X_POS
-                                 : SIS_ACTOR_ANIM_M4_X_NEG;
+                                 ? SIS_OFF(sis_anim_m4_x_pos)
+                                 : SIS_OFF(sis_anim_m4_x_neg);
         } else {
             rec->anim_home = (int32_t)rec->catch_vel_y.all > 0
-                                 ? SIS_ACTOR_ANIM_M4_Y_POS
-                                 : SIS_ACTOR_ANIM_M4_Y_NEG;
+                                 ? SIS_OFF(sis_anim_m4_y_pos)
+                                 : SIS_OFF(sis_anim_m4_y_neg);
         }
         rec->step = 1;
         break;
     }
     case 5:
-        rec->anim_home = SIS_ACTOR_ANIM_MODE5;
+        rec->anim_home = SIS_OFF(sis_anim_mode5);
         break;
     default:
-        rec->anim_home = SIS_ACTOR_ANIM_MODE6;
+        rec->anim_home = SIS_OFF(sis_anim_mode6);
         break;
     }
 
