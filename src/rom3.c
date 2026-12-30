@@ -1276,6 +1276,13 @@ __attribute__((section(".rom3_shim"))) void rom3_13ee6(void)
     sis_frame_scroll();
 }
 
+void rom3_2ff40(int32_t n);
+
+__attribute__((section(".rom3_shim"))) void rom3_2ff40(int32_t n)
+{
+    sis_bank_write_at(n);
+}
+
 __attribute__((section(".rom3_shim"))) void rom3_2ff28(int32_t n)
 {
     sis_bank_write(n);

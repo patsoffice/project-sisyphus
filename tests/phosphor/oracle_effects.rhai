@@ -209,7 +209,33 @@ const CART_HI = 0xA00000;
 // was put there to stop, and they will look like record fields. Adding
 // one means arguing that nothing in the window pushes there, and the
 // teeth test for the row is what settles it.
+// THE SLAPSTIC WINDOW IS NOT STATE, and no routine's writes into it
+// are an effect. $080000-$087FFF is banked ROM: a write there is a
+// command to the PAL, which decodes the ADDRESS and discards the data,
+// and reading it back gives whatever bank is mapped rather than what
+// was written. That is true of Atari's code as much as ours - $2FF40's
+// own `move.w (A1),(A2)` stores nothing on real hardware.
+//
+// IT TOOK PORTING $2FF40 TO NOTICE. The window sits below STACK_LO, so
+// the first clause of comparable() accepted it and the two sides agreed
+// only because both were performing the same store. Our selectors are
+// proven alternate-select FRAGMENTS ending in `cmpm.b (a0)+,(a1)+`,
+// which READS the select address where Atari writes it - the chip
+// cannot tell, A1 being in no matcher - and $1AD54 promptly reported 22
+// findings, every one of them a byte at $87A4A through $87A4F.
+//
+// NOTHING IS LOST BY EXCLUDING IT. What a window access MEANS is which
+// bank it selects, and that is checked where it can be: diff_2ff28's J5
+// pins the access sequence per argument, J6 pins each fragment's select
+// address, and `disasm slapstic-trace` compares the resulting bank
+// sequence across the whole image - 44 changes, identical to stock.
+const WINDOW_LO = 0x080000;
+const WINDOW_HI = 0x088000;
+
 fn comparable(addr, also) {
+    if addr >= global::WINDOW_LO && addr < global::WINDOW_HI {
+        return false;
+    }
     if addr < global::STACK_LO ||
        (addr >= global::CART_LO && addr < global::CART_HI) ||
        (addr >= global::PLAY_LO && addr < global::PLAY_HI) ||

@@ -83,7 +83,20 @@ fn seq(m, flags, label) {
 
 // The same, stopping at $2FF40 to read the argument it was
 // handed, then stepping over it.
-fn seq_to_copy(m, flags, label) {
+//
+// THE STOP IS PER LEG SINCE $2FF40 WAS SUBSTITUTED. Our sis_bank_select
+// calls sis_bank_write_at by symbol, so the ROM entry at $2FF40 is
+// never fetched on the ported leg and a breakpoint there runs to the
+// trap instead: "took an exception before reaching $02FF40" is what
+// that looks like, and it says nothing about the argument this vector
+// is for. The entry is where the stack still holds [return, argument]
+// on either side.
+fn seq_to_copy(m, ported, flags, label) {
+    let stop = if ported {
+        m.address(0, "sis_bank_write_at")
+    } else {
+        0x2FF40
+    };
     h::budget(m, 0);
     h::poke32(m, 0x401280, 0x400160);
     h::poke32(m, 0x401284, flags);
@@ -91,7 +104,7 @@ fn seq_to_copy(m, flags, label) {
     m.set_reg(0, "sr", 0x2700);
     m.set_reg(0, "a7", 0x401280);
     m.set_reg(0, "pc", 0x2BC5C);
-    m.run_until(0, 0x2FF40, 20000);
+    m.run_until(0, [stop], 20000);
     let sp = m.regs(0)["A7"];
     let ret = h::rd32(m, sp);
     let arg = h::rd32(m, sp + 4);
@@ -219,7 +232,7 @@ print("j0 ok");
 // J1: bit 4 alone calls $2FF40 with 0, bits 2 and 3 being
 // clear.
 for i in 0..2 {
-    want(seq_to_copy(legs[i], 0x10, "j1 " + names[i]), 0, names[i] + " j1 bit 4 calls $2FF40 with 0");
+    want(seq_to_copy(legs[i], i == 1, 0x10, "j1 " + names[i]), 0, names[i] + " j1 bit 4 calls $2FF40 with 0");
     vectors += 1;
 }
 print("j1 ok");
@@ -227,14 +240,14 @@ print("j1 ok");
 // J2: bits 2 and 3 become the argument, shifted down to 3. A
 // port handing over the flag word would pass $1C.
 for i in 0..2 {
-    want(seq_to_copy(legs[i], 0x1C, "j2 " + names[i]), 3, names[i] + " j2 bits 2 and 3 shift down");
+    want(seq_to_copy(legs[i], i == 1, 0x1C, "j2 " + names[i]), 3, names[i] + " j2 bits 2 and 3 shift down");
     vectors += 1;
 }
 print("j2 ok");
 
 // J3: bit 2 alone is 1, which tells the shift from a mask.
 for i in 0..2 {
-    want(seq_to_copy(legs[i], 0x14, "j3 " + names[i]), 1, names[i] + " j3 bit 2 alone is 1");
+    want(seq_to_copy(legs[i], i == 1, 0x14, "j3 " + names[i]), 1, names[i] + " j3 bit 2 alone is 1");
     vectors += 1;
 }
 print("j3 ok");

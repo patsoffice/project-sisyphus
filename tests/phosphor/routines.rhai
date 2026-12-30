@@ -172,9 +172,32 @@ fn routines(AT, LEN) {
         // ours is void, because nothing on either side reads it. What
         // the row pins is the ARGUMENT, through nargs, and what the
         // routine DOES is its two accesses, which diff_2ff28's J5
-        // watches. $2FF40, which was a third row here, is gone: it
-        // cannot be ported at all - see src/slapstic.h.
+        // watches.
         "watch": "sis_bank_write",
+        "nargs": 1,
+        "inputs": [],
+        "outputs": [],
+        "after": [],
+        "answer": false
+    },
+    #{
+        "name": "2FF40",
+        "control": 0x2FF40,
+        // THE ROW THAT CAME BACK. It stood here, was removed when the
+        // routine was called unportable, and the note that replaced it
+        // said as much: "it cannot be ported at all". It is ported now,
+        // as sis_bank_write_at over the proven fragments in
+        // src/slapswitch.S, so the row returns with it.
+        //
+        // WATCHED, LIKE ITS TWO NEIGHBORS, because both callers are
+        // ports and nothing enters a shim. Same shape as $2FF28 and for
+        // the same reasons: the argument is what nargs pins, no answer
+        // exists on our side to compare, and what the routine DOES is
+        // its two accesses. Those are diff_2ff28's J5, which had to
+        // start watching READS of the select address as well as writes
+        // - our fragments end in a compare where Atari's ends in a
+        // move, and the chip decodes the address, not the direction.
+        "watch": "sis_bank_write_at",
         "nargs": 1,
         "inputs": [],
         "outputs": [],

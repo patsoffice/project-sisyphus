@@ -4,7 +4,7 @@
 
 #include "membus.h"
 #include "memmap.h"
-#include "romcall.h"  /* sis_rom_2ff40, $2BC5C's one callee */
+#include "slapstic.h"  /* sis_bank_write_at, $2BC5C's one callee */
 
 /* NO `mem` AND NO ADDRESS. $28A24 is `clr.w $880000`, a board-fixed
  * cell, so neither the image base nor the address was ever a caller's
@@ -249,7 +249,7 @@ uint32_t sis_bank_select(int16_t flags)
         at_rd16_io(SIS_SLAP_WINDOW_ADDR);
     }
     if ((flags & 0x10) != 0) {
-        sis_rom_2ff40((int16_t)((flags & 0x0C) >> 2));
+        sis_bank_write_at((int32_t)(int16_t)((flags & 0x0C) >> 2));
     }
     if ((flags & 0x80) != 0) {
         at_rd16_io(SIS_SLAP_WINDOW_ADDR);

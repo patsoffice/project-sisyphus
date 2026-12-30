@@ -611,7 +611,10 @@ $(BUILD)/test_strip: tests/test_strip.c src/display_tiles.c src/sysctl.c \
 # THE SWITCH FOLD LINKS NOTHING ELSE: $2893C reads one board port and
 # three bytes of work RAM, and src/input.c carries the host side of the
 # port itself, so there is no leaf to stage and no table to read.
-$(BUILD)/test_input: tests/test_input.c src/input.c src/sysctl.c | $(BUILD)
+# src/slapstic.c comes with src/sysctl.c: $2BC5C calls $2FF40, and both
+# are ports now, so the real sis_bank_write_at links rather than a stub.
+$(BUILD)/test_input: tests/test_input.c src/input.c src/sysctl.c \
+                     src/slapstic.c | $(BUILD)
 	$(call hostlink)
 
 # THE COUNTDOWN takes its record as an argument and reads no cell of its
@@ -860,8 +863,32 @@ ROM3_SRCS = src/rom3.c src/tile.c src/upload.c src/roll.c src/framescroll.c src/
 # src/rom3asm.S comes with it too, and for a sharper reason: $13A98's
 # shim has to merge the caller's own D0 high word into its answer, which
 # no C signature can express. The file says what the board oracle found.
+#
+# src/slapswitch.S is the third, and it is GENERATED rather than
+# written: `disasm slapstic-encode` proves each of $2FF40's four
+# selectors on the emulator's own core with every bus cycle fed to the
+# chip, instruction fetches included, because the chip decodes the
+# addresses our code is FETCHED FROM. Its NOP runs keep those prefetches
+# off the alternate-address matchers, so the block only holds at the org
+# it was proven at and rom3.ld asserts it lands there. Change
+# SLAPSWITCH_ORG and regenerate together; the link insists on it.
+SLAPSWITCH_ORG = 0x48000
 ROM3_OBJS = $(patsubst src/%.c,$(BUILD)/rom3/%.o,$(ROM3_SRCS)) \
-            $(BUILD)/rom3/biosabi.o $(BUILD)/rom3/rom3asm.o
+            $(BUILD)/rom3/biosabi.o $(BUILD)/rom3/rom3asm.o \
+            $(BUILD)/rom3/slapswitch.o
+
+.PHONY: slapswitch-regen
+# Regenerate the selectors at SLAPSWITCH_ORG. Deliberately NOT wired
+# into the build: the bytes are checked in so an ordinary build needs no
+# disassembler, and regenerating is an act with a proof attached.
+slapswitch-regen:
+	disasm slapstic-encode --chip 103 \
+		--switch sel0=0:alt:select --switch sel1=1:alt:select \
+		--switch sel2=2:alt:select --switch sel3=3:alt:select \
+		--org $(SLAPSWITCH_ORG) --out-source src/slapswitch.S.new \
+		--out-code $(BUILD)/slapswitch.bin
+	@echo "wrote src/slapswitch.S.new; rename selN_alt_select to"
+	@echo "sis_slap_selN and set sis_slapswitch_org to $(SLAPSWITCH_ORG)"
 ROM3_ELF = $(BUILD)/rom3.elf
 ROM3_BIN = $(BUILD)/rom3.bin
 

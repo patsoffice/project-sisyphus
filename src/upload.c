@@ -320,7 +320,7 @@ void sis_paint_rows(void)
 
     /* $16F80 and $16F90. */
     sis_bank_read((int32_t)(int16_t)sis_access_fixed_arg);
-    sis_rom_2ff40((int16_t)sis_access_idx_arg);
+    sis_bank_write_at((int32_t)(int16_t)sis_access_idx_arg);
 
     /* $16F96: the header pointer is read after the calls, not before. */
     hdr = sis_lvlrec;

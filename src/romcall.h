@@ -221,20 +221,6 @@ static inline void sis_rom_1c0(int32_t n, int32_t value)
  * and is sis_level_enter already, so $11452 calls it directly. The
  * frontier check is what said so, and it is the reason it exists. */
 
-/* $2FF40 (FUN_0002ff40): $2BC5C's only callee, and a leaf. It copies a
- * word from $87A28 to $87A48 + n * 2 with n the argument, which is a
- * write INTO the slapstic window and so another command to the PAL
- * rather than a store anybody reads back. Takes one long: $2BC5C
- * sign-extends the two flag bits before pushing them.
- *
- * TWO ROUTINES CALL IT, not one. $16F90 is the other, and it passes
- * sis_access_idx_arg sign-extended the same way; sis_paint_rows makes
- * that call now. */
-static inline void sis_rom_2ff40(int16_t sel)
-{
-    SIS_ROM_FN(0x2FF40u, void (*)(int32_t))((int32_t)sel);
-}
-
 /* $16E8E: the one callee of $10504 still Atari's, and it is the only
  * one of them that ever took anything. $283C2 is sis_border_draw and
  * $1344C is sis_upload; both stood in this note and are ported.
@@ -317,10 +303,28 @@ static inline int32_t sis_rom_11b18(struct sis_player_rec *rec)
  * reached as an ordinary C call. The other five went first: $100E0,
  * $13A98, $158AC, $26F3E and $28DEA. */
 
-/* $2FFB8 AND $2FF28 WERE HERE, and both are ports now: see
- * src/slapstic.h. $2FF40 below is NOT, and cannot be - its own
- * instruction prefetch at $2FF5A is what arms the slapstic's
- * alt-select, so relocating the code removes the unlock. */
+/* $2FFB8, $2FF28 AND $2FF40 WERE ALL HERE, and all three are ports
+ * now: see src/slapstic.h.
+ *
+ * THE NOTE HERE SAID $2FF40 "is NOT, and cannot be" one, because "its
+ * own instruction prefetch at $2FF5A is what arms the slapstic's
+ * alt-select, so relocating the code removes the unlock". THE
+ * MECHANISM WAS EXACTLY RIGHT, to the address: slapstic-trace reports
+ * 2FF54@2FF5A active -> alt-valid. Porting the routine as plain C on
+ * 2026-12-29 reproduced project-sisyphus-z83d's failure chain, an
+ * address error at $818B9 inside sis_tsearch.
+ *
+ * WHAT WAS WRONG WAS "CANNOT". The address is a parameter, not a
+ * barrier: `disasm slapstic-encode` proves code at a given org on the
+ * emulator's own core with every bus cycle fed to the chip, and pads
+ * it with NOPs until no prefetch of ours reaches a matcher. What it
+ * took was asking for a FRAGMENT - no arm, no commit - rather than for
+ * a bank switch, because $2FF40 is one step inside $2BC5C's
+ * transaction and a whole switch spliced into the middle of one
+ * performs the arm and the commit twice. That mistake is worth
+ * recording too: it left the bank on 2 where Atari leaves it on 1,
+ * with the chip never faulting and the trampolines doing exactly what
+ * they were proven to do. */
 
 /* $21E, the BIOS entry $28C7E calls once per alpha cell. It lands at
  * $383A, which reads a LONG index at +4 and a WORD value at +$A - the
@@ -432,7 +436,6 @@ void sis_rom_21e(int32_t index, int32_t value);
 void sis_rom_1b4(int32_t rank, uint32_t rec);
 int32_t sis_rom_1a8(int32_t n);
 void sis_rom_1c0(int32_t n, int32_t value);
-void sis_rom_2ff40(int16_t sel);
 void sis_rom_118(uint32_t desc);
 void sis_rom_16a20(void);
 int32_t sis_rom_11b18(struct sis_player_rec *rec);

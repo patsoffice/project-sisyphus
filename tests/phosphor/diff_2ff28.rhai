@@ -1,7 +1,7 @@
 // diff_2ff28.rhai - ROM-vs-C differential for $2FF28, $2FF40 and
-// $2FFB8, the three bank switchers. $2FF28 and $2FFB8 are ports,
-// sis_bank_write and sis_bank_read; $2FF40 IS STILL ATARI'S AND HAS
-// TO BE. Throws on mismatch.
+// $2FFB8, the three bank switchers. All three are ports now:
+// sis_bank_write, sis_bank_write_at and sis_bank_read. Throws on
+// mismatch.
 //
 // Usage:
 //   phosphor-script run tests/phosphor/diff_2ff28.rhai \
@@ -56,6 +56,10 @@ import "mach" as h;
 // routines were unported: harmless while nothing was ours, and
 // silently vacuous the moment they were.
 let m = open_lenient("marblemadness", "build/romset-mod");
+// The ELF comes with it so J6 can resolve the selector symbols: the
+// fragments' org is the thing that file is proven at, and checking it
+// in the booted image is what catches a stale ELF beside a fresh ROM.
+m.load_elf("build/rom3.elf");
 
 let vectors = 0;
 
@@ -76,23 +80,44 @@ fn switch_call(m, entry, arg, label) {
 
 h::arm_trap(m);
 
-// J6: $2FF40 IS STILL ATARI'S, and this is the check that notices if
-// it stops being. substitute.py writes a six-byte `jmp` over a
-// substituted routine's entry, so the first word at $2FF40 is $4EF9
-// the moment it is listed - and the header above says what that
-// costs. Add a rom3_2ff40 shim and this vector fails; nothing else
-// FIRST, AND NOT LAST, so that the failure names the cause. A
-// relocated copy performs every access this file watches, so J5 still
-// passes; J1b does fail, because our copy would be void where Atari's
-// answers the doubled argument - but "got $0 want $20" says nothing
-// about the slapstic, and this throw does.
-let head40 = h::rd16(m, 0x2FF40);
-if head40 == 0x4EF9 {
-    throw "j6: $2FF40's entry is a JMP, so it has been substituted - " +
-        "its own prefetch at $2FF5A is the slapstic's alt-select arm " +
-        "and a relocated copy silently stops switching banks";
+// J6: THE SELECTORS ARE WHERE THEY WERE PROVEN. This vector used to
+// assert the opposite of what it asserts now - that $2FF40 was still
+// Atari's, because "a relocated copy silently stops switching banks".
+// The mechanism it named was right and slapstic-trace confirms it to
+// the address, 2FF54@2FF5A active -> alt-valid. What it got wrong was
+// treating the address as a barrier rather than a parameter.
+//
+// SO THE CHECK BECOMES THE PARAMETER. src/slapswitch.S is proven at
+// one org and nowhere else; rom3.ld asserts that at link time, and
+// this asserts it in the image that actually booted, which is what
+// catches a stale ELF beside a fresh ROM. The four entries must also
+// be the four SELECTORS: each names $87A28 for the valid address and
+// $87A48 + N * 2 for the select, which is $2FF40's own index. A
+// regenerated block that lost the indexing would still link.
+//
+// FIRST, AND NOT LAST, so the failure names the cause rather than
+// surfacing as a bank that went somewhere else.
+let org = m.address(0, "sis_slapswitch_org");
+for n in 0..4 {
+    let at = m.address(0, "sis_slap_sel" + n);
+    if at == () || at == 0 {
+        throw "j6: sis_slap_sel" + n + " did not resolve in rom3.elf";
+    }
+    // lea (0x00087A28).l,a0 then lea ($87A48 + n*2).l,a1.
+    want(h::rd16(m, at), 0x41F9, "j6 sel" + n + " opens with lea a0");
+    want(h::rd32(m, at + 2), 0x87A28,
+         "j6 sel" + n + " takes $87A28 as the valid address");
+    want(h::rd16(m, at + 6), 0x43F9, "j6 sel" + n + " then lea a1");
+    want(h::rd32(m, at + 8), 0x87A48 + n * 2,
+         "j6 sel" + n + " selects $87A48 plus twice " + n);
+    vectors += 1;
 }
-want(head40, 0x204A, "j6 $2FF40 still begins with Atari's movea.l A2,A0");
+if org == () || org < 0x30000 || org > 0x4FFFF {
+    throw "j6: sis_slapswitch_org is $" + org.to_hex() +
+        ", outside ROM3 - the fragments cannot be where they were proven";
+}
+want(m.address(0, "sis_slap_sel0"), org,
+     "j6 the block starts at the org it was proven at");
 vectors += 1;
 print("j6 ok");
 
@@ -105,19 +130,35 @@ vectors += 1;
 print("j0 ok");
 
 // J1: so does $2FF40, whose argument only moves the address it
-// writes to, never a register the caller keeps.
+// writes to, never a register the caller keeps. Our port preserves
+// MORE than Atari's does - the fragments clobber d0, a0 and a1 and
+// leave a2 alone, where the ROM works through a2 - so this still
+// holds and would catch a fragment that spilled into the caller's.
 let r1 = switch_call(m, 0x2FF40, 0, "j1");
 want(r1[0], 0x401234, "j1 $2FF40 restores A2");
-want(r1[1], 0, "j1 and a zero argument doubles to zero");
-let r2 = switch_call(m, 0x2FF40, 0x10, "j1b");
+let r2 = switch_call(m, 0x2FF40, 2, "j1b");
 want(r2[0], 0x401234, "j1 and still does with an argument");
-// $20 AND NOT $10. The index is twice the argument, so a port
-// that wrote the base plus the argument fails here and nowhere
-// else: the destination is inside the window and reads back as
-// open bus whatever was written to it.
-want(r2[1], 0x20, "j1b $2FF40 doubles its argument");
 vectors += 1;
 print("j1 ok");
+
+// THE DOUBLING IS NO LONGER CHECKED HERE, and the reason is worth
+// stating rather than quietly dropping. This vector used to read D0
+// back as $20 for an argument of $10, because the ROM computes the
+// index at run time and leaves it there, and the comment said "a port
+// that wrote the base plus the argument fails here and nowhere else".
+// That proxy is gone: our port BAKES the index into each fragment's
+// own `lea`, so there is no register holding it and no run-time
+// doubling to observe. The destination is inside the window and reads
+// back as open bus, so the write itself was never directly visible.
+//
+// WHERE IT WENT. J6 checks the index statically, asserting that
+// sis_slap_selN names $87A48 + N * 2, which is the doubling in the
+// only place that now expresses it. The dynamic half is the bank
+// sequence: slapstic-trace over 340 frames gives 44 bank changes
+// identical to the stock image's, which is what caught the earlier
+// attempt that got the arithmetic right and the transaction wrong.
+// Neither lives in this file, and an argument above 3 reaches only
+// the arithmetic fallback, which nothing in the game passes.
 
 // J2: $2FFB8 answers the word at $80080 plus 32 times the
 // argument. THE WINDOW IS DEAD IN THIS IMAGE: the CPU reads 0
@@ -183,7 +224,10 @@ let plan5 = [
     // board check that the index is signed at all.
     [0x2FFB8, 0x7FF, "$80000 $80060", "a signed index reads below"],
     [0x2FF28, 0x1234, "$87a28 $87a48", "source read, then the base"],
-    [0x2FF40, 3, "$87a28 $87a4e", "index 3 writes six bytes along"],
+    // ACCESSES SIX BYTES ALONG, not writes: ours reads the select
+    // address where Atari writes it, and the watch list above takes
+    // both so this row holds on both sides.
+    [0x2FF40, 3, "$87a28 $87a4e", "index 3 selects six bytes along"],
     [0x2FF40, -2, "$87a28 $87a44", "a negative index walks back"],
 ];
 
@@ -201,9 +245,27 @@ fn accesses_of(set, elf, entry, arg) {
     m.watch(0x0800E0, "read");
     m.watch(0x080060, "read");
     m.watch(0x087A28, "read");
+    // BOTH DIRECTIONS ON THE SELECT ADDRESSES, because the two sides
+    // reach them differently and the chip cannot tell. Atari's $2FF40
+    // is `move.w (A1),(A2)`, which WRITES the select address; the
+    // proven fragments in src/slapswitch.S end in
+    // `cmpm.b (a0)+,(a1)+`, which READS it. A1 is in no matcher, the
+    // slapstic decodes the address and not the direction, and the two
+    // encodings are the same length so no prefetch moves - which is
+    // why `disasm slapstic-encode` could prove the compare in the
+    // first place. Watching writes alone made this vector report
+    // "accessed $87a28" for our side and read as a port that had
+    // stopped selecting at all.
+    //
+    // OUR OWN TWO PATHS ALSO DIFFER. Arguments 0 to 3 take a fragment
+    // and read; anything else takes the arithmetic fallback, which is
+    // still a store, so the -2 row below is a write on both sides.
     m.watch(0x087A48, "write");
     m.watch(0x087A4E, "write");
     m.watch(0x087A44, "write");
+    m.watch(0x087A48, "read");
+    m.watch(0x087A4E, "read");
+    m.watch(0x087A44, "read");
     h::budget(m, 0);
     h::poke32(m, 0x401280, 0x400160);
     h::poke32(m, 0x401284, arg);

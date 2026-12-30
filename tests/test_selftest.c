@@ -29,16 +29,11 @@ extern uint8_t *sis_host_image;
  *
  * The sum itself, against the real banks, is diff_1ace0's J2. */
 
-/* ARRIVES WITH src/sysctl.c AND IS NEVER REACHED. $1ACE0 selects a
- * bank through sis_bank_read, which is its own routine; sis_bank_select
- * is the other one, and nothing here calls it. An abort is the honest
- * body: a zero stub would let a port start calling it unnoticed. */
-void sis_rom_2ff40(int16_t sel)
-{
-    (void)sel;
-    assert(0 && "the self-test does not use sis_bank_select");
-}
-
+/* sis_rom_2ff40 STOOD HERE, aborting rather than returning zero so that
+ * "a port would start calling it unnoticed" could not happen. $2FF40 is
+ * a port now and this test already links src/slapstic.c, so the real
+ * sis_bank_write_at resolves it and the abort has nothing left to
+ * guard. $1ACE0 still reaches the window only through sis_bank_read. */
 static unsigned pets;
 
 static void count_pet(void)

@@ -249,6 +249,19 @@ NAMED_RE = re.compile(r"^sis_([0-9a-f]{4,6})$")
 # count with a (FUN_000xxxxx) tag or a name that is its address; the
 # only thing that belongs below is code the ROM has no routine for.
 UNTAGGED_OK = {
+    # $2FF40'S FOUR SELECTORS, which sis_bank_write_at is tagged for.
+    # They are not four ports: they are one routine's four reachable
+    # index values, each a proven alternate-select FRAGMENT in
+    # src/slapswitch.S, and tagging any of them would make the duplicate
+    # check report one routine with five ports. They carry no C body to
+    # tag either - the declarations here are of assembly the linker
+    # places at a fixed org, and what binds them to $2FF40 is the
+    # dispatch in sis_bank_write_at plus diff_2ff28's J6, which asserts
+    # each selects $87A48 + N * 2.
+    "sis_slap_sel0",
+    "sis_slap_sel1",
+    "sis_slap_sel2",
+    "sis_slap_sel3",
     # THE TWO HALVES OF $117B2, which sis_main_loop is tagged for. The
     # routine never returns, so a fixture can enter it but never leave
     # it: the prologue and one pass of the body are separate functions

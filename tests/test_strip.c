@@ -34,8 +34,7 @@
 #include "membus.h"
 #include "memmap.h"
 #include "recmap.h"
-#include "romcall.h"   /* sis_rom_2ff40, still Atari's */
-#include "slapstic.h"  /* sis_bank_read, $2FFB8's port */
+#include "slapstic.h"  /* sis_bank_read and sis_bank_write_at, both ports */
 #include "tsearch.h"
 
 #define IMAGE_LEN 0x402000
@@ -64,9 +63,13 @@ void sis_bank_read(int32_t sel)
     assert(0 && "the strip painter does not arm a bank");
 }
 
-void sis_rom_2ff40(int16_t sel)
+/* WAS sis_rom_2ff40 AND IS THE SAME ABORT. $2FF40 is a port now, so the
+ * name changed and the claim did not: this file stubs both window
+ * routines rather than linking src/slapstic.c, because what it asserts
+ * is that the strip painter reaches NEITHER. */
+void sis_bank_write_at(int32_t n)
 {
-    (void)sel;
+    (void)n;
     assert(0 && "the strip painter does not switch a bank");
 }
 

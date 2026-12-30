@@ -37,11 +37,17 @@ static uint8_t fold(uint8_t prev, uint8_t state, uint8_t in)
     return (uint8_t)((state | (prev & in)) & (prev | in));
 }
 
-/* THE TWO ROM CALLS THIS TEST HAS TO STAND IN FOR. $28D02 is a
- * witness and not a bare stub: sis_service_poll calls it with 1
- * before the freeze and 0 after, and that pair is a property worth
- * asserting rather than discarding. sis_rom_2ff40 arrives with
- * src/sysctl.c and nothing here reaches it. */
+/* THE ONE ROM CALL THIS TEST HAS TO STAND IN FOR. $28D02 is a witness
+ * and not a bare stub: sis_service_poll calls it with 1 before the
+ * freeze and 0 after, and that pair is a property worth asserting
+ * rather than discarding.
+ *
+ * sis_rom_2ff40 STOOD HERE TOO, as a no-op, and is gone: $2FF40 is a
+ * port now and src/slapstic.c comes with src/sysctl.c, so the real
+ * sis_bank_write_at links instead of a stub that could have let a
+ * caller change unnoticed. On the host it is only the arithmetic
+ * fallback - the proven fragments are behind __m68k__ - and nothing
+ * here reaches it either way. */
 static unsigned n_28d02;
 static int32_t arg_28d02[4];
 
@@ -51,11 +57,6 @@ void sis_seam_stash(int32_t n)
         arg_28d02[n_28d02] = n;
     }
     ++n_28d02;
-}
-
-void sis_rom_2ff40(int16_t sel)
-{
-    (void)sel;
 }
 
 /* $28972's FREEZE PATH, driven from the host because the board

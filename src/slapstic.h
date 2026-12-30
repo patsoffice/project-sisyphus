@@ -32,4 +32,13 @@ void sis_bank_read(int32_t n);
  * with the index left out. Neither value is read by anything. */
 void sis_bank_write(int32_t n);
 
+/* $2FF40: the same copy with the index. On the board the four
+ * reachable selectors go through src/slapswitch.S, whose prefetches
+ * are proven off the slapstic's matchers. It is a FRAGMENT: it needs
+ * the chip already armed and leaves its bank pending, so a caller must
+ * own the arm and the commit around it, as $2BC5C does. From an
+ * unarmed chip it does nothing, which is what Atari's copy does there
+ * too - sis_paint_rows reaches it once a round with the chip idle. */
+void sis_bank_write_at(int32_t n);
+
 #endif /* SIS_SLAPSTIC_H */

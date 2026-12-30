@@ -86,3 +86,56 @@ void sis_bank_write(int32_t n)
     (void)n;
     bank_copy(0u);
 }
+
+#ifdef __m68k__
+/* src/slapswitch.S, placed by rom3.ld at the org they were proven at.
+ * Each needs an ARMED chip and leaves its bank PENDING: the caller's
+ * own next window access commits it. */
+void sis_slap_sel0(void);
+void sis_slap_sel1(void);
+void sis_slap_sel2(void);
+void sis_slap_sel3(void);
+#endif
+
+/* $2FF40 (FUN_0002ff40): the copy WITH the index, one step inside its
+ * caller's transaction rather than a transaction of its own. $2FF52
+ * doubles the argument's low word with `add.w` and $2FF54's `lea
+ * (0,A2,D0.W)` sign-extends it.
+ *
+ * ON THE BOARD THIS IS PROVEN ASSEMBLY, NOT THIS C. The chip decodes
+ * instruction fetches, and Atari relies on it: slapstic-trace shows
+ * 2FF54@2FF5A active -> alt-valid, the prefetch of $2FF5A arming the
+ * chip from inside this very routine. Relocating the code as C loses
+ * that arm and adds a prefetch of its own somewhere the matchers can
+ * see, which on 2026-12-29 reproduced project-sisyphus-z83d's address
+ * error at $818B9 exactly. src/slapswitch.S carries the four
+ * selectors with their prefetches proven clear.
+ *
+ * FOUR COVER IT because the index is two bits: $2BC5C passes
+ * `(flags & $0C) >> 2` and sis_paint_rows passes sis_access_idx_arg,
+ * whose six per-level words at $239A0 read 0, 1, 1, 1, 1, 1 and whose
+ * sibling at $239AC reads 1, 2, 2, 3, 3, 0. The arithmetic path below
+ * keeps the ROM's semantics total for anything else rather than
+ * masking it away, and nothing reaches it. */
+void sis_bank_write_at(int32_t n)
+{
+#ifdef __m68k__
+    switch ((uint32_t)n & 0xFFFFu) {
+    case 0u:
+        sis_slap_sel0();
+        return;
+    case 1u:
+        sis_slap_sel1();
+        return;
+    case 2u:
+        sis_slap_sel2();
+        return;
+    case 3u:
+        sis_slap_sel3();
+        return;
+    default:
+        break;
+    }
+#endif
+    bank_copy((uint32_t)(int32_t)(int16_t)((uint16_t)n * 2u));
+}
