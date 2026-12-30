@@ -32,14 +32,21 @@ fn call_12f44(m, rec, sub, ptr) {
 // true from here on.
 let m = open_lenient("marblemadness", "build/romset-mod");
 
+// $1D854 IS ATARI'S COPY of the script sis_script_plant points into:
+// tools/scriptgen.py decodes the stream into sis_scripts and the port
+// plants a pointer there. Staged as the literal, these cases would
+// hand the routine an address the program itself never uses.
+m.load_elf("build/rom3.elf");
+let plant = h::rd32(m, m.address(0, "sis_script_plant"));
+
 h::arm_trap(m);
 
 // R0: sub 0 plants the pointer and wakes the record.
 h::poke32(m, 0x400800 + 0x3A, 0);
 h::poke8(m, 0x400800 + 0x1A, 0);
 h::poke8(m, 0x400800 + 0x18, 0);
-call_12f44(m, 0x400800, 0, 0x1D854);
-if h::rd32(m, 0x400800 + 0x3A) != 0x1D854 {
+call_12f44(m, 0x400800, 0, plant);
+if h::rd32(m, 0x400800 + 0x3A) != plant {
     throw "r0: want pointer planted";
 }
 if m.read(0, 0x400800 + 0x1A) != 3 {

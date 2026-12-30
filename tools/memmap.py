@@ -552,9 +552,13 @@ CELLS = [
         "$12E0E as `movea.l #$1DEC0,A0` then `movea.l (0,A0,D0w*1),A2` "
         "with the level word scaled by 4. The six targets are $1DF26, "
         "$1DF7A, $1DFB6, $1DFD4, $1E022 and $1E046, each a run of "
-        "six-byte struct sis_spawn_rec ended by a $FF in its first "
+        "six-byte struct sis_script_entry ended by a $FF in its first "
         "byte. SIX AND NOT MORE, because $1DED8 below starts 24 bytes "
-        "in and the level word never exceeds 5.",
+        "in and the level word never exceeds 5. INDEXED AND NOT "
+        "OFFSET: the multiply is what a compiler emits for "
+        "sis_script_levels[level], which is the array "
+        "tools/scriptgen.py generates from these bytes and the port "
+        "reads instead of them.",
     ),
     (
         "sis_spawnroll",
@@ -569,7 +573,9 @@ CELLS = [
         "THE 64 IS MEASURED, not a reach. The 16 longs run $1D40C to "
         "$1D70E on a $32 stride and the table ends exactly where "
         "sis_awardmap begins at $1DF18, with sis_spawndir immediately "
-        "below it, so both ends are pinned by a neighbor.",
+        "below it, so both ends are pinned by a neighbor. "
+        "tools/scriptgen.py generates these as sis_script_subtabs, "
+        "pointing into the decoded stream, and the port indexes that.",
     ),
     (
         "sis_awardmap",
@@ -3980,6 +3986,12 @@ CELLS = [
     # bytes into the first of them; the overlap check could not see it,
     # having only the NEXT CELL to compare against and $1EB3A being the
     # next. Declaring these is what made it fail.
+    #
+    # CARRIED BY tools/scriptgen.py AND NOT BY romdata.py, as
+    # sis_script_level1 through sis_script_level6, whose entries point
+    # into the decoded stream rather than at $1D40C. These cells are
+    # the bytes that generator reads; there is no PORTED_ROMDATA row
+    # because that table pairs a cell with an array romdata.py emits.
     (
         "sis_spawn1",
         0x1DF26,
@@ -3990,8 +4002,8 @@ CELLS = [
         "the scrolling height field: $12DFA is handed the scroll "
         "position before and after a move and plants the record whose "
         "row the course has just come into, retiring it at the other. "
-        "sis_spawndir[0] names the list; a record whose script is "
-        "null rolls one out of sis_spawnroll instead.",
+        "sis_script_levels[0] names the list; a record whose script "
+        "is null rolls one out of sis_script_subtabs instead.",
     ),
     (
         "sis_spawn2",
@@ -4003,8 +4015,8 @@ CELLS = [
         "the scrolling height field: $12DFA is handed the scroll "
         "position before and after a move and plants the record whose "
         "row the course has just come into, retiring it at the other. "
-        "sis_spawndir[1] names the list; a record whose script is "
-        "null rolls one out of sis_spawnroll instead.",
+        "sis_script_levels[1] names the list; a record whose script "
+        "is null rolls one out of sis_script_subtabs instead.",
     ),
     (
         "sis_spawn3",
@@ -4016,8 +4028,8 @@ CELLS = [
         "the scrolling height field: $12DFA is handed the scroll "
         "position before and after a move and plants the record whose "
         "row the course has just come into, retiring it at the other. "
-        "sis_spawndir[2] names the list; a record whose script is "
-        "null rolls one out of sis_spawnroll instead.",
+        "sis_script_levels[2] names the list; a record whose script "
+        "is null rolls one out of sis_script_subtabs instead.",
     ),
     (
         "sis_spawn4",
@@ -4029,8 +4041,8 @@ CELLS = [
         "the scrolling height field: $12DFA is handed the scroll "
         "position before and after a move and plants the record whose "
         "row the course has just come into, retiring it at the other. "
-        "sis_spawndir[3] names the list; a record whose script is "
-        "null rolls one out of sis_spawnroll instead.",
+        "sis_script_levels[3] names the list; a record whose script "
+        "is null rolls one out of sis_script_subtabs instead.",
     ),
     (
         "sis_spawn5",
@@ -4042,8 +4054,8 @@ CELLS = [
         "the scrolling height field: $12DFA is handed the scroll "
         "position before and after a move and plants the record whose "
         "row the course has just come into, retiring it at the other. "
-        "sis_spawndir[4] names the list; a record whose script is "
-        "null rolls one out of sis_spawnroll instead.",
+        "sis_script_levels[4] names the list; a record whose script "
+        "is null rolls one out of sis_script_subtabs instead.",
     ),
     (
         "sis_spawn6",
@@ -4055,8 +4067,8 @@ CELLS = [
         "the scrolling height field: $12DFA is handed the scroll "
         "position before and after a move and plants the record whose "
         "row the course has just come into, retiring it at the other. "
-        "sis_spawndir[5] names the list; a record whose script is "
-        "null rolls one out of sis_spawnroll instead.",
+        "sis_script_levels[5] names the list; a record whose script "
+        "is null rolls one out of sis_script_subtabs instead.",
     ),
     # THE FOURTEEN ANIMATION SEQUENCES at $20C14-$20EA3, thirteen of
     # them here and sis_animempty above the fifth. A sequence is a run
@@ -7227,58 +7239,6 @@ LEGACY_COUNTS = {}
 # (cell, element C type, count, note)
 ROMDATA = [
     (
-        "sis_spawnroll",
-        "sis_ptr[4]",
-        4,
-        "Four groups of four scripts, as the shaped array it is rather "
-        "than a base $12E5E scales by 16. An element is a GROUP: $13A98 "
-        "answers in [0,4) and the four records take four consecutive "
-        "scripts out of the one it picked.",
-    ),
-    (
-        "sis_spawndir",
-        "const struct sis_spawn_rec *",
-        6,
-        "One spawn list per level, as the pointers they are rather than "
-        "six big-endian longs the port decodes.",
-    ),
-    (
-        "sis_spawn1",
-        "struct sis_spawn_rec",
-        14,
-        "Level 1's drive spawn list, ended by a record whose band_lo is -1.",
-    ),
-    (
-        "sis_spawn2",
-        "struct sis_spawn_rec",
-        10,
-        "Level 2's drive spawn list, ended by a record whose band_lo is -1.",
-    ),
-    (
-        "sis_spawn3",
-        "struct sis_spawn_rec",
-        5,
-        "Level 3's drive spawn list, ended by a record whose band_lo is -1.",
-    ),
-    (
-        "sis_spawn4",
-        "struct sis_spawn_rec",
-        13,
-        "Level 4's drive spawn list, ended by a record whose band_lo is -1.",
-    ),
-    (
-        "sis_spawn5",
-        "struct sis_spawn_rec",
-        6,
-        "Level 5's drive spawn list, ended by a record whose band_lo is -1.",
-    ),
-    (
-        "sis_spawn6",
-        "struct sis_spawn_rec",
-        24,
-        "Level 6's drive spawn list, ended by a record whose band_lo is -1.",
-    ),
-    (
         "sis_anim_rest",
         "uint32_t",
         12,
@@ -7544,23 +7504,6 @@ ROMDATA = [
 # The widths a ROMDATA row may claim. Spelled out rather than taken from
 # a struct module format, so the table cannot quietly accept a type
 # whose width this script is guessing at.
-# WHERE AN ARRAY memmap.h CANNOT SPELL IS DECLARED INSTEAD. A record
-# type lives in its own header, and C has no way to declare an array of
-# an incomplete element type, so the extern below cannot be emitted
-# here. The bound is still this map's SIS_<CELL>_COUNT, which is what
-# keeps the two numbers one fact; the value names the header that has
-# to carry the declaration, and the audit checks it is there.
-ROMDATA_DECLARED_IN = {
-    "sis_spawnroll": "src/drive.h",
-    "sis_spawndir": "src/drive.h",
-    "sis_spawn1": "src/drive.h",
-    "sis_spawn2": "src/drive.h",
-    "sis_spawn3": "src/drive.h",
-    "sis_spawn4": "src/drive.h",
-    "sis_spawn5": "src/drive.h",
-    "sis_spawn6": "src/drive.h",
-}
-
 ROMDATA_WIDTH = {
     "int8_t": 1,
     "uint8_t": 1,
@@ -7568,17 +7511,6 @@ ROMDATA_WIDTH = {
     "uint16_t": 2,
     "int32_t": 4,
     "uint32_t": 4,
-    # A RECORD AND NOT A SCALAR, which the width is what lets this map
-    # check: six bytes is the struct's own SIS_CT_ASSERT in src/drive.h,
-    # so a field added there without the cells growing fails here.
-    "struct sis_spawn_rec": 6,
-    # The directory is six pointers to those records, four bytes each
-    # on this target as in Atari's image.
-    "const struct sis_spawn_rec *": 4,
-    # Four groups of four script pointers, shaped [4][4]: the width is
-    # the GROUP, because the map counts elements and an element here is
-    # the thing $12E5E picks between.
-    "sis_ptr[4]": 16,
 }
 
 # THE ROMDATA CELLS WE NO LONGER READ IN PLACE. The key is the cell, so
@@ -7606,14 +7538,6 @@ ROMDATA_WIDTH = {
 # below, or in the DERIVED row in tools/romdata.py, and the build stops
 # at the conflicting declaration.
 PORTED_ROMDATA = {
-    "sis_spawnroll": ("sis_spawnroll", "transcribed"),
-    "sis_spawndir": ("sis_spawndir", "transcribed"),
-    "sis_spawn1": ("sis_spawn1", "transcribed"),
-    "sis_spawn2": ("sis_spawn2", "transcribed"),
-    "sis_spawn3": ("sis_spawn3", "transcribed"),
-    "sis_spawn4": ("sis_spawn4", "transcribed"),
-    "sis_spawn5": ("sis_spawn5", "transcribed"),
-    "sis_spawn6": ("sis_spawn6", "transcribed"),
     "sis_anim_rest": ("sis_anim_rest", "transcribed"),
     "sis_anim_x_pos": ("sis_anim_x_pos", "transcribed"),
     "sis_anim_y_pos": ("sis_anim_y_pos", "transcribed"),
@@ -7744,18 +7668,10 @@ NO_ROW = {
         "sis_chasecur's CELL_VARS entry carries the type, which is what "
         "binds the layout to something this map does name."
     ),
-    "sis_spawn_rec": (
-        "NO SINGLE CELL HOLDS THESE. The records sit in cartridge ROM at "
-        "addresses the six-long directory at $1DEC0 supplies, one list "
-        "per level, so the array's base is a level-indexed read and not "
-        "a fixed address. A RECORDS row would have to name one of the "
-        "six lists and would then be wrong about the other five. "
-        "$12DFA walks whichever the level word selects, ending on the "
-        "$FF its first byte carries."
-    ),
     "sis_strip_rec": (
-        "NO SINGLE CELL HOLDS THESE EITHER, and for the same reason as "
-        "sis_spawn_rec above: the records sit in the level blob at the "
+        "NO SINGLE CELL HOLDS THESE, for the reason struct "
+        "sis_script_entry has none either: the records sit in the level "
+        "blob at the "
         "address that level's header carries at +$1C, which is $02BFD2 "
         "for level 1 and $02DF1A for level 5. A RECORDS row would have to "
         "name one level's table and would then be wrong about the other "
@@ -8177,27 +8093,6 @@ def wrap(note, prefix):
     return out
 
 
-def romdata_decl(cell, ours, ctype):
-    """The extern for one ported table, or a note saying where it is.
-
-    A RECORD TYPE LIVES IN ITS OWN HEADER and C cannot declare an array
-    of an incomplete element type, so those cannot be emitted here. The
-    bound is this map's count either way, which is the point.
-    """
-    if cell not in ROMDATA_DECLARED_IN:
-        return [f"extern const {ctype} {ours}[{cell.upper()}_COUNT];"]
-    out = [f"/* AND DECLARED IN {ROMDATA_DECLARED_IN[cell]}, which is where"]
-    out.extend(
-        wrap(
-            f"{ctype} is: C cannot declare an array of an incomplete element"
-            f" type at all, so the extern lives there with the same"
-            f" {cell.upper()}_COUNT bound. */",
-            " * ",
-        )
-    )
-    return out
-
-
 def emit_header(path):
     lines = [
         "/* GENERATED by tools/memmap.py. Do not edit.",
@@ -8320,7 +8215,7 @@ def emit_header(path):
             " * cell's element count are one fact; the generator's own count goes"
         )
         lines.append(" * into the definition, and the compiler compares the two. */")
-        lines.extend(romdata_decl(cell, ours, romtype[cell]))
+        lines.append(f"extern const {romtype[cell]} {ours}[{cell.upper()}_COUNT];")
         lines.append("")
 
     lines.append("#endif /* !__ASSEMBLER__ */")

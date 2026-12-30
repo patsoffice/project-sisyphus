@@ -2457,8 +2457,13 @@ let rows = [
          * costs nothing and nothing more than that.
          *
          * MEASURED BECAUSE THE RULE SAYS TO, and recorded with this
-         * caveat so the figure is not read as covering the chain. The
-         * argument is the script pointer diff_12d46.rhai uses. */
+         * caveat so the figure is not read as covering the chain.
+         *
+         * A LITERAL AND NOT sis_script_plant, because this table is
+         * built before the ELF is loaded below and the routine only
+         * stores what it is handed: any stable pointer-shaped value
+         * measures the same work. diff_12d46.rhai stages our stream's
+         * pointer, which is what asserts the storing. */
         "name": "12D46", "at": 0x12D46, "shim": "rom3_12d46",
         "from": 600, "args": [0x1D854],
     },

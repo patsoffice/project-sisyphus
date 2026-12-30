@@ -1921,10 +1921,10 @@ __attribute__((section(".rom3_shim"))) void rom3_12dfa(int32_t from,
 /* $12DAE: one long argument, the spawn record. Its one call site is
  * $12E22 inside $12DFA, which is still Atari's, so this entry is
  * live. */
-int32_t rom3_12dae(const struct sis_spawn_rec *spawn);
+int32_t rom3_12dae(const struct sis_script_entry *spawn);
 
 __attribute__((section(".rom3_shim"))) int32_t
-rom3_12dae(const struct sis_spawn_rec *spawn)
+rom3_12dae(const struct sis_script_entry *spawn)
 {
     return sis_drive_holds(spawn);
 }

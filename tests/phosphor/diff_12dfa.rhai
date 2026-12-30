@@ -17,7 +17,14 @@
 // R3 use non-straddling classes that plant nothing. No
 // level 0-1 entry carries a null pointer, so the rand
 // sub-table path stays out; the model and host tests pin
-// it. $12DFA TAKES TWO LONG ARGUMENTS, the scroll position before the
+// it.
+//
+// THE ANSWER KEY IS OUR TABLE, NOT ATARI'S. Both exist: $1DEC0 and
+// $1DED8 still hold Atari's copies, and tools/scriptgen.py generates
+// sis_script_levels and sis_script_subtabs from them, whose entries
+// point into our decoded stream rather than $1D40C. The port indexes
+// the arrays, so it plants OUR pointer, and reading Atari's long as
+// the expected value compares two addresses for the same script. $12DFA TAKES TWO LONG ARGUMENTS, the scroll position before the
 // move and after it, and reads only the low BYTE of each: the header
 // here used to say it took none, which was wrong about the file's own
 // call_12dfa below.
@@ -46,6 +53,10 @@ fn call_12dfa(m, c1, c2) {
     h::plant(m, 0x401280, 0x12DFA, "12dfa", 300, [c1, c2]);
 }
 
+m.load_elf("build/rom3.elf");
+let lvltab = m.address(0, "sis_script_levels");
+let subtab = m.address(0, "sis_script_subtabs");
+
 h::arm_trap(m);
 
 // R0: level 0 plants the nine straddling entries.
@@ -56,7 +67,7 @@ m.write_bytes(0, 0x4003BC, [0xFF]);
 h::poke32(m, 0x400974, 0x999);
 h::poke8(m, 0x40075C, 5);
 call_12dfa(m, 0x16, 0x0D);
-let tab0 = h::rd32(m, 0x1DEC0);
+let tab0 = h::rd32(m, lvltab);
 for k in 0..9 {
     let r = h::rd32(m, 0x1F016 + k * 4);
     if h::rd32(m, r + 0x3A) != h::rd32(m, tab0 + k * 6 + 2) {
@@ -84,7 +95,7 @@ m.write_bytes(0, 0x4003BC, [0xFF]);
 h::poke32(m, 0x400974, 0x999);
 h::poke8(m, 0x40075C, 5);
 call_12dfa(m, 0x29, 0x0D);
-let tab1 = h::rd32(m, 0x1DEC0 + 4);
+let tab1 = h::rd32(m, lvltab + 4);
 let r1 = h::rd32(m, 0x1F016);
 if h::rd32(m, r1 + 0x3A) != h::rd32(m, tab1 + 2) {
     throw "r1: want entry pointer planted";
@@ -172,7 +183,7 @@ call_12dfa(m, 0x50, 0x40);
 let first = h::rd32(m, h::rd32(m, 0x1F016) + 0x3A);
 let group = -1;
 for i in 0..4 {
-    if first == h::rd32(m, 0x1DED8 + i * 16) {
+    if first == h::rd32(m, subtab + i * 16) {
         group = i;
     }
 }
@@ -183,7 +194,7 @@ if group < 0 {
 }
 for j in 0..4 {
     let rec = h::rd32(m, 0x1F016 + j * 4);
-    let want = h::rd32(m, 0x1DED8 + group * 16 + j * 4);
+    let want = h::rd32(m, subtab + group * 16 + j * 4);
     if h::rd32(m, rec + 0x3A) != want {
         throw "r4: rolled record " + j + " holds " +
             h::rd32(m, rec + 0x3A) + " want " + want +
@@ -207,7 +218,12 @@ for j in 0..4 {
 }
 
 // Then the two ordinary entries, in list order, after all four rolls.
-let after = [0x1D932, 0x1D94A];
+// Entries 10 and 11 of level 3's list, read from our table for the
+// reason given at the top: the port plants the pointer the array
+// carries, which is into our stream and not $1D932.
+let tab3 = h::rd32(m, lvltab + 3 * 4);
+let after = [h::rd32(m, tab3 + 10 * 6 + 2),
+             h::rd32(m, tab3 + 11 * 6 + 2)];
 for j in 0..2 {
     let rec = h::rd32(m, 0x1F016 + (4 + j) * 4);
     if h::rd32(m, rec + 0x3A) != after[j] {
@@ -250,7 +266,7 @@ clear_tables(m);
 h::poke16(m, 0x400394, 3);
 m.write_bytes(0, 0x4003BC, [0xFF]);
 call_12dfa(m, 0x28, 0x40);
-let want6 = [0x1D932, 0x1D94A];
+let want6 = after;
 for j in 0..2 {
     let rec = h::rd32(m, 0x1F016 + j * 4);
     if h::rd32(m, rec + 0x3A) != want6[j] {
@@ -271,18 +287,25 @@ print("r6 ok");
 // planting, so an entry whose script some live record already holds is
 // skipped. The last record is armed with $1D932 to leave the first
 // twenty-four free, so the roll still takes 0 through 3 and the
-// question is only what lands on record 4: $1D94A when the check is
-// honored, $1D932 when it is not.
+// question is only what lands on record 4: entry 11's script when the
+// check is honored, entry 10's when it is not.
+//
+// ARMED WITH OURS AND NOT $1D932. The check compares the entry's
+// script against what a live record parked, and the port reads the
+// entry from our table: armed with Atari's address the two can never
+// be equal, nothing is skipped, and this case stops asking its
+// question while still passing.
 clear_tables(m);
 h::poke16(m, 0x400394, 3);
 m.write_bytes(0, 0x4003BC, [0xFF]);
 let held = h::rd32(m, 0x1F016 + 24 * 4);
 h::poke8(m, held + 0x18, 1);
-h::poke32(m, held + 0x3A, 0x1D932);
+h::poke32(m, held + 0x3A, after[0]);
 call_12dfa(m, 0x50, 0x40);
 let fifth = h::rd32(m, h::rd32(m, 0x1F016 + 4 * 4) + 0x3A);
-if fifth != 0x1D94A {
-    throw "r7: record 4 holds " + fifth + " want $1D94A: $1D932 is " +
+if fifth != after[1] {
+    throw "r7: record 4 holds " + fifth + " want " + after[1] + ": " +
+        "entry 10's script is " +
         "already live on record 24, so its entry must be skipped";
 }
 print("r7 ok");

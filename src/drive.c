@@ -233,9 +233,9 @@ void sis_drive_plant(int32_t script)
  * zero: a record asking to roll for its script collides with any live
  * flavor $0C rather than with a pointer. The port reads the field once,
  * because nothing between the two reads writes it. */
-int32_t sis_drive_holds(const struct sis_spawn_rec *spawn)
+int32_t sis_drive_holds(const struct sis_script_entry *spawn)
 {
-    const sis_ptr script = spawn->script;
+    const sis_ptr script = SIS_OFF(spawn->script);
     int k;
 
     for (k = 0; k != SIS_DRIVEREC_COUNT; k++) {
@@ -283,11 +283,11 @@ int32_t sis_drive_holds(const struct sis_spawn_rec *spawn)
  * scan answers with: an address or -1 in the same register. The
  * caller has already ruled out the -1. */
 static void scroll_plant_one(struct sis_drive_rec *r,
-                             const struct sis_spawn_rec *spawn,
+                             const struct sis_script_entry *spawn,
                              sis_ptr script)
 {
-    r->unk_52 = (int16_t)spawn->band_lo;
-    r->unk_54 = (int16_t)spawn->band_hi;
+    r->unk_52 = (int16_t)(int8_t)spawn->lo;
+    r->unk_54 = (int16_t)(int8_t)spawn->hi;
     sis_drive_op(r, 0, (int32_t)script);
 }
 
@@ -309,9 +309,9 @@ static void scroll_plant_one(struct sis_drive_rec *r,
  * it is the ROM's and costs nothing. */
 static void scroll_plant(int8_t was, int8_t now)
 {
-    const struct sis_spawn_rec *spawn = sis_spawndir[sis_level];
+    const struct sis_script_entry *spawn = sis_script_levels[sis_level];
 
-    for (; spawn->band_lo != -1; spawn++) {
+    for (; spawn->lo != SIS_SCRIPT_END; spawn++) {
         if (sis_drive_holds(spawn) != 0) {
             continue;
         }
@@ -320,24 +320,24 @@ static void scroll_plant(int8_t was, int8_t now)
          * $12E30 and $12E34 compare it against each end and nothing
          * between, so a band entered by a jump of more than one lands
          * on neither and plants nothing. */
-        if (now != spawn->band_lo && now != spawn->band_hi) {
+        if (now != (int8_t)spawn->lo && now != (int8_t)spawn->hi) {
             continue;
         }
 
         /* AND THE OLD POSITION MUST BE OUTSIDE IT. $12E3E is a `blt` on
          * the low end and $12E46 a `ble` on the high one, so the band is
          * closed: a record already in range is left alone. */
-        if (was >= spawn->band_lo && was <= spawn->band_hi) {
+        if (was >= (int8_t)spawn->lo && was <= (int8_t)spawn->hi) {
             continue;
         }
 
-        if (spawn->script != 0) {
+        if (spawn->script != NULL) {
             struct sis_drive_rec *const rec = sis_freescan();
 
             if (rec == NULL) {
                 return;
             }
-            scroll_plant_one(rec, spawn, spawn->script);
+            scroll_plant_one(rec, spawn, SIS_OFF(spawn->script));
             continue;
         }
 
@@ -348,7 +348,7 @@ static void scroll_plant(int8_t was, int8_t now)
         {
             const uint32_t group =
                 (uint32_t)(uint16_t)sis_rand(SIS_SPAWNROLL_GROUP);
-            const sis_ptr *const base = sis_spawnroll[group];
+            const uint16_t *const *const base = sis_script_subtabs[group];
             int k;
 
             for (k = 0; k != 4; k++) {
@@ -357,7 +357,7 @@ static void scroll_plant(int8_t was, int8_t now)
                 if (rec == NULL) {
                     return;
                 }
-                scroll_plant_one(rec, spawn, base[k]);
+                scroll_plant_one(rec, spawn, SIS_OFF(base[k]));
             }
         }
     }
@@ -660,15 +660,15 @@ void sis_drive_tick(void)
         for (i = 0; (int16_t)i != (int16_t)sis_nslots; i++, rec++) {
             if (rec->status == 1u && sis_ram_75e[0] != 0u
                 && (rec->region == 10u || rec->region == 9u)) {
-                /* ATARI'S ADDRESS AND NOT OUR COPY'S. sis_script_plant
-                 * from scriptdata.h is a pointer into the ROM3
-                 * transcription, which is what to read the opcodes
-                 * through and not what to store: planting it put
-                 * $3AA40 in the record where the ROM puts $1D854, and
-                 * diff_12fd0.rhai caught it. Same bytes either way, so
-                 * nothing would have shown until a pointer comparison.
-                 */
-                sis_drive_plant((int32_t)SIS_SCRIPT_PLANT_AT_ADDR);
+                /* OUR STREAM'S POINTER, like every other planter.
+                 * This stored SIS_SCRIPT_PLANT_AT_ADDR for a while
+                 * because diff_12fd0.rhai asserted Atari's $1D854,
+                 * which had the test deciding the port: the record
+                 * holds a pointer the interpreter reads opcodes
+                 * through, and ours is the stream this program
+                 * carries. Same bytes either way, so nothing shows
+                 * but a pointer comparison. */
+                sis_drive_plant((int32_t)SIS_OFF(sis_script_plant));
                 break;
             }
         }

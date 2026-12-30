@@ -53,6 +53,47 @@ if ONLY != "" { print("ab_sub: ONLY " + ONLY); }
 
 const ROM3_ELF = "build/rom3.elf";
 
+// ---- the script stream's two addresses ------------------------
+//
+// A PLANTED SCRIPT POINTER CANNOT COMPARE EQUAL. Atari's stream sits
+// at $1D40C and tools/scriptgen.py decodes it into sis_scripts, so the
+// control leg writes $1DE9E where ours writes the same script's
+// address inside our object. Both runs then read the same opcodes
+// through them, which is the whole point, but the longs differ.
+//
+// A row asking for "scriptptr" has every value inside our stream
+// mapped back to the address Atari's copy would carry, offset and all,
+// so the rest of the written region is still compared byte for byte. A
+// value outside it is left alone and still has to match.
+//
+// NAME THE EDIT THAT MAKES IT FAIL: plant a script one entry along,
+// or at the stream's base rather than the entry's, and the mapped
+// address stops matching the control's.
+const SCRIPT_ROM_LO = 0x1D40C;
+const SCRIPT_BYTES = 2740;
+
+fn script_base(m) {
+    let a = m.address(0, "sis_scripts");
+
+    if a == () {
+        throw "ab_sub: build/rom3.elf has no sis_scripts, so a " +
+              "scriptptr row cannot map our pointers onto Atari's";
+    }
+    a
+}
+
+fn script_xlate(vals, base) {
+    let out = [];
+    for v in vals {
+        if v >= base && v < base + global::SCRIPT_BYTES {
+            out.push(global::SCRIPT_ROM_LO + (v - base));
+        } else {
+            out.push(v);
+        }
+    }
+    out
+}
+
 fn rd(m, at, width) {
     let v = 0;
     let i = 0;
@@ -367,6 +408,7 @@ for r in ROUTINES {
     // "agreed" must not read the same. The Makefile's summary fails on
     // any named routine that reported nothing, so a row that stops being
     // substituted without coming out of the table is still caught.
+    let strbase = ();
     {
         let probe = open_lenient("marblemadness", SUB_SET);
         probe.load_elf(ROM3_ELF);
@@ -377,6 +419,7 @@ for r in ROUTINES {
                   " in the image, so this routine is not substituted");
             continue;
         }
+        if r.scriptptr != () { strbase = script_base(probe); }
     }
     let a = record(CONTROL_SET, r, (), ROM3_ELF, CALLS, warm,
                    "  $" + r.name + " control    ");
@@ -411,6 +454,18 @@ for r in ROUTINES {
     // purpose - it cannot see a reordering - and it still catches a
     // wrong answer, because a matched pair had identical input by
     // construction. A routine only gets it by asking.
+    // Our stream's pointers, mapped onto Atari's before the compare.
+    // INDEXED AND NOT `for y in b`, which hands out a COPY of each
+    // element: assigning through it leaves the list untouched and the
+    // comparison below still sees our addresses.
+    if strbase != () {
+        let i = 0;
+        while i < b.len() {
+            b[i].wrote = script_xlate(b[i].wrote, strbase);
+            b[i].reads = script_xlate(b[i].reads, strbase);
+            i += 1;
+        }
+    }
     let pairs = [];
     let unmatched = 0;
     if r.pairing == "state" {

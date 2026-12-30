@@ -21,6 +21,7 @@ Needs atari-assets/marble_program.bin, which tools/roms.py writes.
 
 import argparse
 import os
+import re
 import sys
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -365,6 +366,22 @@ class Layout:
         )
         return ""
 
+    def expr_addr(self, expr):
+        """The ROM address an emitted &sis_scripts.sN[k] stands for.
+
+        The inverse of entry_expr, so verify_tables can compare what was
+        written with the image rather than with the decode it came from.
+        """
+        if expr == "NULL":
+            return 0
+        m = re.fullmatch(r"&sis_scripts\.s(\d+)\[(\d+)\]", expr)
+        if not m:
+            fail(f"table entry {expr!r} is not a stream reference")
+        k, word = int(m.group(1)), int(m.group(2))
+        if k >= len(self.runs):
+            fail(f"table entry {expr!r} names run s{k}, which does not exist")
+        return LO + self.runs[k][0] + word * 2
+
     def shape_at(self, p, run_end):
         """The shape macro for the script starting at p, or None.
 
@@ -572,6 +589,85 @@ def verify_binary(img, path):
     )
 
 
+def addr_s(a):
+    """A script target for a message: $1D932, or NULL for a rolled one."""
+    return "NULL" if not a else f"${a:05X}"
+
+
+def tables_wanted(img):
+    """Atari's entries: the six lists then the four sub-tables."""
+    want = []
+    for lvl in range(LEVELS):
+        e = img.u32(TRANS_LVLTAB + lvl * 4)
+        while img.u8(e) != TERMINATOR:
+            want.append((f"level {lvl + 1}", img.u8(e), img.u8(e + 1), img.u32(e + 2)))
+            e += 6
+    for t in range(SUBTABS):
+        for j in range(SUBTAB_LEN):
+            want.append(
+                (
+                    f"sub-table {t}[{j}]",
+                    None,
+                    None,
+                    img.u32(TRANS_SUBTAB + t * 16 + j * 4),
+                )
+            )
+
+    return want
+
+
+def tables_emitted(text, lay):
+    """The same, read back out of the generated C."""
+    got = []
+    for m in re.finditer(r"sis_script_level\d\[\] = \{(.*?)\n\};", text, re.S):
+        for lo, hi, tgt in re.findall(r"\{ (\d+), (\d+), ([^}]+) \}", m.group(1)):
+            if int(lo) == TERMINATOR:
+                continue
+            got.append((int(lo), int(hi), lay.expr_addr(tgt.strip())))
+    m = re.search(r"sis_script_subtabs\[.*?\] = \{(.*?)\n\};", text, re.S)
+    for row in m.group(1).strip().split("\n"):
+        for tgt in row.strip().strip("{},").split(", "):
+            got.append((None, None, lay.expr_addr(tgt.strip())))
+
+    return got
+
+
+def verify_tables(img, text, lay):
+    """Compare the EMITTED tables against Atari's, entry by entry.
+
+    The stream is checked byte for byte by verify_emission and again by
+    `make check-scriptdata`. The tables are not: they hold pointers, so
+    ours and the ROM's differ by construction and no byte compare can
+    run. What CAN be compared is where each pointer lands, and that is
+    what this does - the emitted C is read back and every target mapped
+    to the address it stands for.
+
+    WHY IT MATTERS THAT THIS IS SEPARATE. read_tables derives the
+    entries from the image in the same pass that emits them, so a bug
+    there produces a table and an expectation that agree. The
+    differentials cannot catch it either: diff_12dfa.rhai reads its
+    answer key from our own array, for the good reason that the port
+    plants our pointer and not $1D932. Nothing else compares these 82
+    entries with Atari's bytes.
+
+    NAME THE EDIT THAT MAKES IT FAIL: swap two entries in a level's
+    list, change a band byte, or point an entry one script along.
+    """
+    want = tables_wanted(img)
+    got = tables_emitted(text, lay)
+    if len(got) != len(want):
+        fail(f"emitted {len(got)} table entries, the image has {len(want)}")
+    for (where, lo, hi, ptr), (glo, ghi, gptr) in zip(want, got):
+        if (lo, hi) != (glo, ghi):
+            fail(f"{where} band is ({glo}, {ghi}), the image has ({lo}, {hi})")
+        if ptr != gptr:
+            fail(f"{where} points at {addr_s(gptr)}, the image has {addr_s(ptr)}")
+    print(
+        f"scriptgen.py: {len(want)} table entries match the image",
+        file=sys.stderr,
+    )
+
+
 def check_spawn_high_bytes(insns):
     """Opcode 0's flag and flavor are emitted as low bytes.
 
@@ -709,6 +805,7 @@ def main():
     lay = Layout(byaddr, roots, relocs)
     text, emitted = emit(img, levels, subs, lay)
     verify_emission(img, byaddr, text, emitted, relocs)
+    verify_tables(img, text, lay)
 
     if args.check:
         return 0

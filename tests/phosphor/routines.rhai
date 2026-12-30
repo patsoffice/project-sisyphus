@@ -4925,6 +4925,7 @@ fn routines(AT, LEN) {
         "warmup": 370,
     },
     #{
+        "scriptptr": true,
         "name": "144E4",
         "control": 0x144E4,
         // AND NOW IT HAS LOST ITS OWN SHIM THE SAME WAY, one level
@@ -5058,6 +5059,7 @@ fn routines(AT, LEN) {
     }
 ,
         #{
+        "scriptptr": true,
         "name": "12DFA",
         "control": 0x12DFA,
         "watch": "sis_drive_scroll",

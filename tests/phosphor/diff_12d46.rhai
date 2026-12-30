@@ -44,13 +44,20 @@ fn call_12d46(m, ptr) {
     h::plant(m, 0x401280, 0x12D46, "12d46", 60, [ptr]);
 }
 
+// $1D854 IS ATARI'S COPY of the script sis_script_plant points into:
+// tools/scriptgen.py decodes the stream into sis_scripts and the port
+// plants a pointer there. Staged as the literal, these cases would
+// hand the routine an address the program itself never uses.
+m.load_elf("build/rom3.elf");
+let plant = h::rd32(m, m.address(0, "sis_script_plant"));
+
 h::arm_trap(m);
 
 // G0: a clear record plants through sub 0.
 stage(m, 2);
-call_12d46(m, 0x1D854);
+call_12d46(m, plant);
 let g0 = h::rd32(m, 0x1F016 + 2 * 4);
-if h::rd32(m, g0 + 0x3A) != 0x1D854 {
+if h::rd32(m, g0 + 0x3A) != plant {
     throw "g0: want ptr 1D854";
 }
 if m.read(0, g0 + 0x1A) != 3 {
@@ -67,7 +74,7 @@ for k in 0..25 {
     h::poke8(m, rec + 0x18, 2);
 }
 h::poke32(m, h::rd32(m, 0x1F016) + 0x3A, 0x12345678);
-call_12d46(m, 0x1D854);
+call_12d46(m, plant);
 if h::rd32(m, h::rd32(m, 0x1F016) + 0x3A) != 0x12345678 {
     throw "g1: want ptr kept";
 }

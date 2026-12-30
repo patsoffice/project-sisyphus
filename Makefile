@@ -300,7 +300,6 @@ ROMDATA_SRC = $(ATARI_ASSETS)/romdata_respawn.h \
              $(ATARI_ASSETS)/romdata_textstr.h \
              $(ATARI_ASSETS)/romdata_textstr_decl.h \
              $(ATARI_ASSETS)/romdata_anim.h \
-             $(ATARI_ASSETS)/romdata_spawn.h \
               $(BUILD)/romdata_sine.h \
               $(BUILD)/romdata_sqrttab.h \
               $(BUILD)/romdata_oritab.h \
@@ -596,8 +595,11 @@ $(BUILD)/test_mini: tests/test_mini.c src/mini.c src/score.c \
 # group asserting against the stub rather than against the list.
 # src/romdata.c comes with it for sis_projcue, which $13334's flavor 3
 # arm indexes.
+# src/scriptdata.c for sis_script_levels and sis_script_subtabs: the
+# level spawn lists and the four sub-tables the roll draws from, which
+# drive.c indexes as the arrays tools/scriptgen.py generates.
 $(BUILD)/test_drive: tests/test_drive.c src/drive.c src/display_mob.c \
-	src/romdata.c | $(BUILD) $(ROMDATA_SRC)
+	src/romdata.c src/scriptdata.c | $(BUILD) $(ROMDATA_SRC)
 	$(call hostlink)
 
 # THE LIST RESET LINKS $1B12A WITH IT, because the box is the witness

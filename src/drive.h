@@ -12,54 +12,16 @@
 /* For the SIS_SPAWN*_COUNT bounds below. */
 #include "memmap.h"
 #include "mobrec.h"
+/* struct sis_script_entry and sis_script_levels: the spawn list. */
+#include "scriptdata.h"
 #include "romabi.h"
 
-/* THE PER-LEVEL SPAWN LIST'S RECORD, six bytes of cartridge ROM. The
- * list for a level is reached through the six-long directory at
- * $1DEC0, walked with `addq.l #6,A2` at $12EE0 and ended by a $FF in
- * its first byte, which $12E18 tests before anything else.
- *
- * THE FIRST TWO BYTES ARE A BAND, compared against the scroll's old and
- * new position with `cmp.b` and copied into the drive record's +$52 and
- * +$54 when the spawn happens, which is where the retire sweep reads
- * them back. SIGNED, because $12E3E is a `blt` and $12E46 a `ble`.
- *
- * THE LONG AT +$2 IS A SCRIPT, AND A NULL MEANS SOMETHING. $12E4E tests
- * it and a zero takes the arm that picks four scripts out of the table
- * at $1DED8 instead of planting this one, so the field is not a
- * pointer-or-nothing but a pointer-or-"roll for it". */
-struct sis_spawn_rec {
-    int8_t band_lo;        /* +$0 */
-    int8_t band_hi;        /* +$1 */
-    sis_ptr script SIS_BE; /* +$2 */
-} SIS_BE_STRUCT;
-
-SIS_CT_ASSERT(sizeof(struct sis_spawn_rec) == 6);
-SIS_CT_ASSERT(offsetof(struct sis_spawn_rec, script) == 2);
-
-/* THE SIX LISTS AND THE DIRECTORY THAT NAMES THEM, declared here rather
- * than in memmap.h: C cannot declare an array of an incomplete element
- * type, so the map emits a note pointing at this header instead. The
- * bounds are still the map's own counts.
- *
- * A BAND IS A POSITION ALONG THE COURSE, a row of the scrolling height
- * field: $12DFA is handed the scroll position before and after a move,
- * plants the record whose row the course has just come into, and
- * retires it at the other end. So these are the levels' spawn points,
- * and sis_respawntab's lists are the respawn ones. */
-extern const struct sis_spawn_rec sis_spawn1[SIS_SPAWN1_COUNT];
-extern const struct sis_spawn_rec sis_spawn2[SIS_SPAWN2_COUNT];
-extern const struct sis_spawn_rec sis_spawn3[SIS_SPAWN3_COUNT];
-extern const struct sis_spawn_rec sis_spawn4[SIS_SPAWN4_COUNT];
-extern const struct sis_spawn_rec sis_spawn5[SIS_SPAWN5_COUNT];
-extern const struct sis_spawn_rec sis_spawn6[SIS_SPAWN6_COUNT];
-extern const struct sis_spawn_rec *const sis_spawndir[SIS_SPAWNDIR_COUNT];
-
-/* THE FOUR GROUPS OF FOUR SCRIPTS a null script rolls for, shaped by
- * the group because that is what $12E5E picks between: it computes A3
- * once and $12E90 reads through it with a post-increment, so the four
- * records take four CONSECUTIVE scripts out of one group. */
-extern const sis_ptr sis_spawnroll[SIS_SPAWNROLL_COUNT][4];
+/* THE SPAWN LIST'S ENTRY IS struct sis_script_entry, in scriptdata.h,
+ * and the six lists are sis_script_levels: tools/scriptgen.py has
+ * generated both from $1DEC0 and $1DF26 all along. A second six-byte
+ * record and a second set of six arrays lived here for one commit,
+ * byte-identical to those and carrying raw script addresses where
+ * scriptgen carries pointers into the decoded stream. */
 
 /* $12F44. THREE ARGUMENTS and two sub-ops.
  *
@@ -82,7 +44,7 @@ void sis_drive_op(struct sis_drive_rec *rec, int32_t op, int32_t arg);
 /* $12DAE. IS THIS SPAWN RECORD ALREADY LIVE? One long argument, the
  * record, and the answer is 1 or 0 in D0. Its one call site is $12E22
  * inside $12DFA, which skips a record this says yes to. */
-int32_t sis_drive_holds(const struct sis_spawn_rec *spawn);
+int32_t sis_drive_holds(const struct sis_script_entry *spawn);
 
 /* $12DFA. THE SCROLL CROSSED A BAND: plant what has come into range and
  * retire what has gone out of it. Two longs read as their low BYTES,

@@ -40,6 +40,14 @@ let m = open_lenient("marblemadness", "build/romset-mod");
 
 // Stage the 25 drive slots: all dead except the keep-th,
 // which takes the mode-0 countdown shape.
+// $1D854 IS ATARI'S COPY. tools/scriptgen.py decodes the stream into
+// sis_scripts, and sis_script_plant points 22 bytes into the script at
+// $1D83E inside it, so the port plants that and not the literal. Both
+// hold the same bytes, which is why only a pointer comparison such as
+// the ones below can tell them apart.
+m.load_elf("build/rom3.elf");
+const PLANT = h::rd32(m, m.address(0, "sis_script_plant"));
+
 fn stage_drives(m, keep) {
     for k in 0..25 {
         let s = 0x400A9C + k * 0x56;
@@ -102,8 +110,8 @@ h::poke8(m, 0x400A9C + 2 * 0x56 + 0x18, 0);
 h::poke16(m, 0x400A9C + 24 * 0x56 + 0x1C, 5);
 call_12fd0(m);
 let h1rec = h::rd32(m, 0x1F016 + 2 * 4);
-if h::rd32(m, h1rec + 0x3A) != 0x1D854 {
-    throw "h1: want plant 1D854";
+if h::rd32(m, h1rec + 0x3A) != global::PLANT {
+    throw "h1: want sis_script_plant, got " + h::rd32(m, h1rec + 0x3A);
 }
 // No +0x1A assert: the drive walk below re-dispatches the
 // planted record through mode 3, which owns +0x1A from
@@ -189,7 +197,7 @@ fn stage_scan(m, level, regions, flag) {
 
 fn planted(m, which) {
     let rec = h::rd32(m, 0x1F016 + which * 4);
-    return h::rd32(m, rec + 0x3A) == 0x1D854;
+    return h::rd32(m, rec + 0x3A) == global::PLANT;
 }
 
 // H3: THE LEVEL GATE HOLDS. Everything a match needs, on

@@ -67,9 +67,6 @@
  * sentinel, which $149A8 walks. */
 #include "../atari-assets/romdata_anim.h"
 
-/* The six levels' spawn points and the directory that names them. */
-#include "../atari-assets/romdata_spawn.h"
-
 /* $285B0's seventeen awards: what each pays and what it draws. */
 #include "../atari-assets/romdata_award.h"
 
