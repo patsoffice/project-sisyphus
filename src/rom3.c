@@ -831,6 +831,14 @@ __attribute__((section(".rom3_shim"))) void rom3_28fde(int32_t col,
     sis_blit_at(col, row);
 }
 
+/* $19FF4: no arguments and no answer, reached through slot $10036. */
+void rom3_19ff4(void);
+
+__attribute__((section(".rom3_shim"))) void rom3_19ff4(void)
+{
+    sis_obscure_screen();
+}
+
 /* $1A286: no arguments and no answer. Atari reaches it through
  * cartridge slot $1003C; substitute.py rewrites that operand along
  * with the entry, so the BIOS lands here. */

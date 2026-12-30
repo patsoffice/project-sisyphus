@@ -11,10 +11,13 @@
 #include "membus.h"
 #include "memmap.h"
 #include "palette.h"
+#include "setup.h"
 
 #ifndef __m68k__ /* host witnesses only: see bios.h */
 static struct bios_blit paltest_title;
 static struct bios_blit paltest_prompt;
+static struct bios_blit obscure_title;
+static struct bios_blit obscure_prompt;
 #endif
 
 /* $1A286, tagged for tools/audit.py (FUN_0001a286).
@@ -97,6 +100,141 @@ void sis_paltest_screen(void)
     while ((at_b_live(SIS_INPORT_ADDR) & 1u) != 0u) {
         tick = at_u32_live(SIS_BIOS_TICKS_ADDR);
         while (at_u32_live(SIS_BIOS_TICKS_ADDR) == tick) {
+        }
+    }
+}
+
+/* $19FF4, tagged for tools/audit.py (FUN_00019ff4).
+ *
+ * THE MOTION OBJECT OBSCURING TEST, the operator screen next door to
+ * the palette test above. Its title is one blit and two lines: $22A3E
+ * holds 'MOTION  OBJECT' and CHAINS to $22A4A, 'OBSCURING TEST',
+ * through the link byte at +6 and the pointer at +8, so the blitter
+ * draws both from a single descriptor. Both sit inside sis_creditdesc,
+ * which is a ten-descriptor block and not one record.
+ *
+ * SEVEN OBJECTS, TWO OF THEM STEERABLE. Entries 0 and 1 take their
+ * position from x and y below; entries 2 to 6 are fixed bars at
+ * attribute $04E0. Moving the pair over the bars is the whole test,
+ * which is what makes this an OBSCURING test rather than a palette
+ * one. Entry 6's sequence word points at itself and ends the list, the
+ * same terminator sis_paltest_screen writes above.
+ *
+ * THE STEERING WORD IS sis_yscroll, WHICH IS NOT A SCROLL HERE. $1A166
+ * reads it through BIOS pointer $1E0, and the BIOS fills it from the
+ * cartridge's own panel routine: $BC2 calls slot $10042, then $BC8
+ * does `not.w D0` and `andi.w #$F002,D0` and stores that. Those are
+ * bits 15, 14, 13 and 12 - exactly the four tested here - so the cell
+ * carries SWITCH STATE for as long as the operator menu is up. Its own
+ * note describes only the game's use of it.
+ *
+ * ONE CLAMP A FRAME, which is the ROM's shape and not a simplification
+ * to tidy away: each bound that fires restarts the loop rather than
+ * falling through to the next test, so a frame that clamps x never
+ * checks y. Nothing can be out of range by more than one step, so the
+ * next frame catches it.
+ *
+ * ATARI REACHES THIS THROUGH SLOT $10036, guarded by the same
+ * `cmpi.w #$4EF9` as the other two hooks. */
+void sis_obscure_screen(void)
+{
+    struct sis_mobbank *const banks =
+        SIS_AS(struct sis_mobbank, SIS_MOBRAM_ADDR);
+    struct sis_mobbank *const bank = &banks[0];
+    int16_t x = 0x80;
+    int16_t y = 0x80;
+
+    /* $19FF8: hold while the button is still down. */
+    while ((at_b_live(SIS_INPORT_ADDR) & 1u) == 0u) {
+    }
+
+    sis_alpha_clear(0);
+    sis_round_reset();
+
+    bios_stage_blit(&obscure_title, BIOS_BLIT_WORDS,
+                    SIS_CREDITDESC_ADDR + 0x18u, 0x2000u);
+    bios_stage_blit(&obscure_prompt, BIOS_BLIT_WORDS,
+                    SIS_PRESSSTART_DESC_ADDR, 0x2000u);
+
+    at_put16(SIS_RAM_006_ADDR + 4u, 0u);
+    at_put16(SIS_RAM_006_ADDR + 2u, 0u);
+
+    for (;;) {
+        uint32_t tick;
+        uint16_t sw;
+
+        /* $1A04C: the button ends the test. */
+        if ((at_b_live(SIS_INPORT_ADDR) & 1u) == 0u) {
+            return;
+        }
+
+        tick = at_u32_live(SIS_BIOS_TICKS_ADDR);
+        while (at_u32_live(SIS_BIOS_TICKS_ADDR) == tick) {
+        }
+
+        at_put16(SIS_VREG_BANK_ADDR, 0u);
+
+        /* $1A06C: the steerable pair, eight apart. */
+        bank->x[0] = (uint16_t)((int32_t)(x - 8) << 5);
+        bank->y[0] = (uint16_t)(((uint16_t)(y << 5)) | 1u);
+        bank->attr[0] = 1u;
+        bank->seq[0] = 1u;
+
+        bank->x[1] = (uint16_t)(x << 5);
+        bank->y[1] = (uint16_t)(((uint16_t)(y << 5)) | 1u);
+        bank->attr[1] = 3u;
+        bank->seq[1] = 2u;
+
+        /* $1A0C0: the five fixed bars they pass over. */
+        bank->x[2] = 0x1000u;
+        bank->y[2] = 0xFF05u;
+        bank->attr[2] = 0x04E0u;
+        bank->seq[2] = 3u;
+
+        bank->x[3] = 0x1000u;
+        bank->y[3] = 0x0505u;
+        bank->attr[3] = 0x04E0u;
+        bank->seq[3] = 4u;
+
+        bank->x[4] = 0x9000u;
+        bank->y[4] = 0x0B05u;
+        bank->attr[4] = 0x04E0u;
+        bank->seq[4] = 5u;
+
+        bank->x[5] = 0x1000u;
+        bank->y[5] = 0x1105u;
+        bank->attr[5] = 0x04E0u;
+        bank->seq[5] = 6u;
+
+        bank->x[6] = 0x1000u;
+        bank->y[6] = 0x1705u;
+        bank->attr[6] = 0x04E0u;
+        bank->seq[6] = 6u;
+
+        /* $1A166: the switch word, through BIOS pointer $1E0. */
+        sw = at_u16(SIS_YSCROLL_ADDR);
+
+        if ((sw & 0x8000u) != 0u) {
+            y++;
+        } else if ((sw & 0x4000u) != 0u) {
+            y--;
+        }
+
+        if ((sw & 0x2000u) != 0u) {
+            x--;
+        } else if ((sw & 0x1000u) != 0u) {
+            x++;
+        }
+
+        /* $1A1A4: one bound a frame, each restarting the loop. */
+        if (x < 8) {
+            x = 8;
+        } else if (x > 320) {
+            x = 320;
+        } else if (y < 16) {
+            y = 16;
+        } else if (y > 240) {
+            y = 240;
         }
     }
 }

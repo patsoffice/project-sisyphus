@@ -10,4 +10,9 @@
  * which the BIOS calls only after checking a JMP opcode is there. */
 void sis_paltest_screen(void);
 
+/* $19FF4: paint the motion object obscuring test and steer two
+ * sprites over five fixed bars until PLAYER 1 START. Reached from the
+ * BIOS through cartridge jump-table slot $10036. */
+void sis_obscure_screen(void);
+
 #endif /* SIS_DIAG_H */

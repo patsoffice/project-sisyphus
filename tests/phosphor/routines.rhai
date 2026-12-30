@@ -290,6 +290,34 @@ fn routines(AT, LEN) {
         "after": []
     },
     #{
+        "name": "19FF4",
+        "control": 0x19FF4,
+        // THE BIOS IS THE ONLY CALLER, through slot $10036 and behind
+        // the same `cmpi.w #$4EF9` guard as the two hooks below and
+        // above. Nothing in the cartridge calls it.
+        //
+        // AND IT NEVER RETURNS inside any window this gate can open:
+        // the loop leaves only when bit 0 of sis_inport goes clear,
+        // and on a board nobody is pressing, that bit is set. So
+        // `unreachable` here is two reasons at once, the operator
+        // menu and the spin, either of which would be enough.
+        //
+        // THE SCREEN IS THE MOTION OBJECT OBSCURING TEST: $22A3E
+        // reads 'MOTION  OBJECT' and chains to $22A4A, 'OBSCURING
+        // TEST'. Two steerable sprites pass over five fixed bars.
+        //
+        // diff_19ff4 IS THE COVERAGE. It plants the entry on both
+        // images and compares all 28 motion-object words, the two
+        // cells behind the BIOS pointer table, and the sequence
+        // stream's self-reference terminator.
+        "port": "sis_obscure_screen",
+        "unreachable": true,
+        "nargs": 0,
+        "inputs": [],
+        "outputs": [],
+        "after": []
+    },
+    #{
         "name": "1A286",
         "control": 0x1A286,
         // THE BIOS IS THE ONLY CALLER and it arrives through slot
