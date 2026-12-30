@@ -6487,14 +6487,6 @@ NO_ROW = {
     "arrays in atari-assets/romdata_respawn.h and respawn.c reads "
     "sis_respawntab[level]. A C array needs no address, so no cell "
     "survives the migration by design - that is the point of doing it",
-    "sis_textdesc_rec": "MIGRATED: tools/romdata.py emits the 133 descriptors, "
-    "the fourteen string pointers after them and all 150 strings as C in "
-    "atari-assets/romdata_textdesc.h, and the readers reach them through "
-    "sis_textdesc_tab and the four pointer arrays. THE SIZE ASSERTION STAYS "
-    "AND IS NOT A CELL: a descriptor is handed to BIOS $142 by its address, "
-    "so the twelve-byte board layout is a contract with the BIOS rather than "
-    "a claim about where the table lives. Same reason as sis_respawn_pt "
-    "below, with that one difference",
     "sis_script_entry": "MIGRATED: tools/scriptgen.py emits the six per-level "
     "spawn lists as C arrays in atari-assets/romdata_script.h and the port "
     "reaches them through sis_script_levels[level], so the $1DEC0 directory "

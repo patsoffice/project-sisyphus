@@ -58,12 +58,6 @@
 #include "../atari-assets/romdata_crossing.h"
 #include "../atari-assets/romdata_bump.h"
 
-/* $22852's 133 text descriptors, the fourteen string pointers after
- * them, and all 150 strings. The four pointer tables elsewhere in the
- * ROM that index the descriptors come with it, because leaving one
- * behind would leave it pointing into Atari's copy. */
-#include "../atari-assets/romdata_textdesc.h"
-
 /* $285B0's seventeen awards: what each pays and what it draws. */
 #include "../atari-assets/romdata_award.h"
 

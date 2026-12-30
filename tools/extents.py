@@ -35,6 +35,45 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # it carries $26B2A's table of $C3 destination pointers at $20534,
 # its level slice at $1FC10 and the fixed tail at $1FBD0, plus the
 # $22A1A and $228E2 descriptors bios_dereg dereferences.
+#
+# AND ALL OF THE TEXT, which is worth spelling out because it is the
+# largest single thing in here and it has been mistaken for a gap:
+# $22852-$2398B is 133 twelve-byte descriptors, then fourteen longs at
+# $22E8E that name a STRING rather than a descriptor, then 150
+# NUL-terminated strings. Every byte of it is inside this run, so the
+# whole-program image already carries it at Atari's own addresses and
+# nothing about it is still read out of Atari's chips once sys1.ld
+# links. romset-mod is the exception and not a gap: there ROM3 is a
+# third bank and ROM1/ROM2 are genuine, by construction.
+#
+# A C ARRAY IS THE WRONG SHAPE FOR THIS ONE, PERMANENTLY, and the
+# reason is the BIOS and not the transcription. A descriptor is handed
+# to BIOS $142 by its ADDRESS; $2A3C stores that address into a
+# registration table in work RAM and $2ABC reads it back and follows
+# both the +$2 string pointer and the +$8 link. The BIOS is
+# motherboard ROM this port does not replace, so the descriptors have
+# to live at an address a 32-bit cell can hold and a host model can
+# dereference. tools/romdata.py emitted them as typed C with real
+# pointers once; it verified clean and was reverted, because on the
+# host a pointer is eight bytes and the registration cell is four.
+#
+# THREE THINGS THE REGION'S SHAPE HIDES, each of which cost a wrong
+# reading first:
+#   - the fourteen longs sit immediately after the last descriptor and
+#     look exactly like a descriptor's text field, so a twelve-byte
+#     walk sized from the region alone runs straight through them
+#   - five pointer tables OUTSIDE the region hold descriptor
+#     addresses: sis_coinrule $23C04, sis_roundhud $1F15E,
+#     sis_roundbonus $1F176, the chase text $242AA and sis_sidelabel
+#     $1EEF0. THE FIRST TWO ABUT AND ARE EASY TO READ AS ONE: both are
+#     six longs for the same six levels, sis_roundhud's the
+#     "PRACTICE RACE:" lines and sis_roundbonus's the bare "PRACTICE"
+#     names, so taking the pair for one twelve-long table indexes a
+#     different string than it meant to. $10504 reads both, four
+#     instructions apart at $10958 and $1096E
+#   - sis_sidelabel is TWO LEVELS DEEP: its longs are the addresses of
+#     two of $22E8E's longs, because $286B0 takes a table and
+#     dereferences twice
 RUNS = [
     (0x1D35F, 0x251DD),
 ]
