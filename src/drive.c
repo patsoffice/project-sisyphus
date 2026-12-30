@@ -661,13 +661,12 @@ void sis_drive_tick(void)
             if (rec->status == 1u && sis_ram_75e[0] != 0u
                 && (rec->region == 10u || rec->region == 9u)) {
                 /* OUR STREAM'S POINTER, like every other planter.
-                 * This stored SIS_SCRIPT_PLANT_AT_ADDR for a while
-                 * because diff_12fd0.rhai asserted Atari's $1D854,
-                 * which had the test deciding the port: the record
-                 * holds a pointer the interpreter reads opcodes
-                 * through, and ours is the stream this program
-                 * carries. Same bytes either way, so nothing shows
-                 * but a pointer comparison. */
+                 * This stored Atari's $1D854 for a while because
+                 * diff_12fd0.rhai asserted it, which had the test
+                 * deciding the port: the record holds a pointer the
+                 * interpreter reads opcodes through, and ours is the
+                 * stream this program carries. Same bytes either way,
+                 * so nothing shows but a pointer comparison. */
                 sis_drive_plant((int32_t)SIS_OFF(sis_script_plant));
                 break;
             }

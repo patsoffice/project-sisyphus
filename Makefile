@@ -537,7 +537,11 @@ $(BUILD)/test_birds: tests/test_birds.c src/birds.c src/romdata.c \
 $(BUILD)/test_hud: tests/test_hud.c src/hud.c | $(BUILD)
 	$(call hostlink)
 
-$(BUILD)/test_proxwalk: tests/test_proxwalk.c src/proxwalk.c | $(BUILD)
+# src/scriptdata.c SUPPLIES sis_script_goal, the entry proxwalk.c
+# plants at the goal. It is generated data, not a dependency of the
+# routine's logic.
+$(BUILD)/test_proxwalk: tests/test_proxwalk.c src/proxwalk.c src/scriptdata.c \
+                        | $(BUILD)
 	$(call hostlink)
 
 $(BUILD)/test_acid: tests/test_acid.c src/acid.c | $(BUILD)

@@ -4781,41 +4781,6 @@ CELLS = [
         "four entries; the two abut and are not one table.",
     ),
     (
-        "sis_script_plant_at",
-        0x1D854,
-        2,
-        ROM,
-        "THE ADDRESS AND NOT THE SCRIPT: the entry $12FD0 plants, 22 "
-        "bytes inside the script at $1D83E, on a SPAWN opcode. $1300C "
-        "pushes this address and $12D46 stores it in the record's +$3A, "
-        "where the animation walker picks it up.\n"
-        "WHY A CELL WHEN scriptdata.h ALREADY HAS IT. sis_script_plant "
-        "is a pointer to OUR TRANSCRIPTION of the script in ROM3, which "
-        "is the right object for reading the opcodes and the wrong one "
-        "for storing in a record: $12FD0's port passed it and planted "
-        "$3AA40, our copy's address, where the ROM plants $1D854. Both "
-        "walk the same bytes, so the game would not have noticed until "
-        "something compared the pointer. The length is two bytes "
-        "because it is a POSITION in a longer script and nothing here "
-        "bounds it; the same shape as the sis_anim_* cells $14E92 "
-        "stores.",
-    ),
-    (
-        "sis_script_1db80",
-        0x1DB80,
-        2,
-        ROM,
-        "THE SCRIPT THE GOAL RUNS, planted the same way and for the same "
-        "reason as sis_script_plant_at above: $29F14 stores this address "
-        "in a drive record's +$36 and calls $12896 on the spot, so what "
-        "walks it next is the animation walker and what it must hold is "
-        "ATARI'S address, not ours. Two bytes because it is a position "
-        "in a longer script and nothing here bounds it.\n"
-        "ONE WRITER AND NO READER, which is the shape every planted "
-        "entry point has: a displacement scan finds the single $0001DB80 "
-        "operand at $29F14 and nothing compares the value back.",
-    ),
-    (
         "sis_troublemakers",
         0x228FA,
         7,

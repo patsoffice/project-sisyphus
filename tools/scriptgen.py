@@ -84,13 +84,25 @@ LEVELS = 6
 SUBTABS = 4
 SUBTAB_LEN = 4
 
-# Entry points the PORT names, which following the stream cannot find.
-# boardrespawn.c reaches two of them by flavor and board.c the third
-# through sis_plantrec.
+# Entry points the PORT names, which following the stream cannot find:
+# no table entry reaches them, so the decode has no way to know they
+# are entries at all. Each was a bare cartridge address in src/ until
+# the stream became an object, and a record's script_pc is a pointer
+# the interpreter reads opcodes through, so what belongs in it is a
+# pointer into the stream this program carries.
+#
+# TWO PAIRS FOR THE SAME TWO FLAVORS, and they are not the same two
+# scripts. All four sit in the script rooted at $1D70E: $1D752 and
+# $1D798 run two frame lists and reach opcode $F, the die arm, while
+# $1D766 and $1D7AC loop on IF_ALONE instead. Code that assumes one
+# entry per flavor takes the wrong arm.
 PORT_ENTRIES = {
-    0x1D766: ("scr0b", "boardrespawn.c, flavor $0B"),
-    0x1D7AC: ("scr0d", "boardrespawn.c, flavor $0D"),
-    0x1D854: ("plant", "board.c, sis_plantrec ptr_addr"),
+    0x1D752: ("kill0b", "region.c and playerstate.c, flavor $0B"),
+    0x1D766: ("scr0b", "region.c, flavor $0B"),
+    0x1D798: ("kill0d", "region.c and playerstate.c, flavor $0D"),
+    0x1D7AC: ("scr0d", "region.c, flavor $0D"),
+    0x1D854: ("plant", "drive.c, the $12FD0 planter"),
+    0x1DB80: ("goal", "proxwalk.c, the goal's launch"),
 }
 
 # Shapes, keyed by opcode sequence, named in src/scriptdata.h. Only
@@ -632,6 +644,40 @@ def tables_emitted(text, lay):
     return got
 
 
+def verify_port_entries(text, lay):
+    """Every port entry's emitted pointer lands where it says it does.
+
+    The six entries in PORT_ENTRIES are the only pointers here that no
+    table reaches, so verify_tables never sees them and the differentials
+    only pin the ones a case happens to stage. emit_entries already
+    refuses an address that is not an instruction boundary; what is
+    unchecked is the EXPRESSION it writes, because entry_expr has to
+    pick the run an offset falls in and the runs are cut at the three
+    relocating longs rather than anywhere obvious.
+
+    NAME THE EDIT THAT MAKES IT FAIL: have entry_expr pick the next run
+    along, or the previous one, for any entry past the first long. Hand
+    arithmetic gets this wrong easily - $1D798 sits 14 words into s1 and
+    s1 starts at $1D77C, not at the first long's $1D74A.
+    """
+    for addr, (name, _why) in sorted(PORT_ENTRIES.items()):
+        m = re.search(
+            r"const uint16_t \*const sis_script_" + name + r" = ([^;]+);", text
+        )
+        if not m:
+            fail(f"port entry {name} was not emitted")
+        got = lay.expr_addr(m.group(1))
+        if got != addr:
+            fail(
+                f"port entry {name} was emitted as {m.group(1)}, which is "
+                f"{addr_s(got)}, but it names {addr_s(addr)}"
+            )
+    print(
+        f"scriptgen.py: {len(PORT_ENTRIES)} port entries land on their addresses",
+        file=sys.stderr,
+    )
+
+
 def verify_tables(img, text, lay):
     """Compare the EMITTED tables against Atari's, entry by entry.
 
@@ -806,6 +852,7 @@ def main():
     text, emitted = emit(img, levels, subs, lay)
     verify_emission(img, byaddr, text, emitted, relocs)
     verify_tables(img, text, lay)
+    verify_port_entries(text, lay)
 
     if args.check:
         return 0

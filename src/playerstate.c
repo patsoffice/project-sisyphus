@@ -29,6 +29,7 @@
 #include "score.h"
 #include "screenpos.h"
 #include "script.h"
+#include "scriptdata.h"
 #include "setup.h"
 #include "sight.h"
 #include "sndcue.h"
@@ -41,11 +42,10 @@
 #include "recmap.h"
 
 /* THE TWO SCRIPTS CASE $A PICKS BETWEEN, which src/region.c also
- * writes from $138D4 and $138E6 for the same two flavors. The values
- * are repeated rather than shared because region.c's copies are
- * file-local there and this is the second reader, not a caller. */
-#define PS_SCRIPT_B 0x1D752u
-#define PS_SCRIPT_D 0x1D798u
+ * writes from $138D4 and $138E6 for the same two flavors. Both files
+ * name the same two entry points out of scriptdata.h; each used to
+ * spell the pair as cartridge addresses, which was one fact written
+ * down twice and the reason given for not sharing it. */
 #define PS_FLAVOR_B 0x0Bu
 #define PS_FLAVOR_D 0x0Du
 
@@ -624,8 +624,9 @@ void sis_player_step(struct sis_player_rec *rec)
                 at_u32(SIS_DRIVETAB_ADDR + (uint32_t)(
                            (int32_t)(int8_t)rec->cls * 4)));
 
-            d->script_pc = d->flavor == PS_FLAVOR_B ? PS_SCRIPT_B
-                                                    : PS_SCRIPT_D;
+            d->script_pc = d->flavor == PS_FLAVOR_B
+                               ? SIS_OFF(sis_script_kill0b)
+                               : SIS_OFF(sis_script_kill0d);
             /* $25686 through $25692 compute $1EF5A + (region - $1E) * 4,
              * which is what SIS_SNDCUE_BIAS2 encodes; src/region.c
              * reaches the same six-entries-along base the same way. */

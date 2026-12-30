@@ -39,6 +39,7 @@
 #include "score.h"
 #include "screenpos.h"
 #include "script.h"
+#include "scriptdata.h"
 #include "setup.h"
 #include "sight.h"
 #include "sndcue.h"
@@ -291,16 +292,17 @@ int main(void)
     drive()->flavor = 0x0B;
     drive()->region = 0x1E;
     sis_player_step(slot());
-    assert(drive()->script_pc == 0x1D752u);
+    assert(drive()->script_pc == SIS_OFF(sis_script_kill0b));
     assert(called("script"));
     assert(slot()->mode == 4);
     assert(slot()->losses == 3);
     assert(slot()->countdown == 0x65);
     assert(slot()->script_5A == 0);
 
-    /* H: and the other flavor takes the other script. The pair is the
-     * only thing separating this arm from region.c's copy of the same
-     * two addresses. */
+    /* H: and the other flavor takes the other script. src/region.c
+     * plants the same two entries, and both files used to spell them
+     * as cartridge addresses; what pins them against Atari's image now
+     * is scriptgen's verify_port_entries, not a literal here. */
     at_put32(SIS_DRIVETAB_ADDR + 3u * 4u, DRIVE_ADDR);
     reset(0x0A);
     slot()->cls = 3;
@@ -308,7 +310,7 @@ int main(void)
     drive()->flavor = 0x0C;
     drive()->region = 0x1E;
     sis_player_step(slot());
-    assert(drive()->script_pc == 0x1D798u);
+    assert(drive()->script_pc == SIS_OFF(sis_script_kill0d));
 
     /* I: THE CLASS IS SIGNED where it indexes the table. $25658 is
      * `move.b` then `ext.w` and `ext.l`, so a class of $FF reads the
@@ -320,7 +322,7 @@ int main(void)
     drive()->flavor = 0x0B;
     drive()->region = 0x1E;
     sis_player_step(slot());
-    assert(drive()->script_pc == 0x1D752u);
+    assert(drive()->script_pc == SIS_OFF(sis_script_kill0b));
 
     /* J: THE CUE COMES FROM THE DRIVE RECORD'S REGION, not the slot's,
      * and the bias is what encodes the ROM's `(region - $1E) * 4`. */

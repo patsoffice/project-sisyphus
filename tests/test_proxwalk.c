@@ -36,6 +36,7 @@
 #include "rng.h"
 #include "romcall.h"
 #include "script.h"
+#include "scriptdata.h"
 #include "setup.h"
 #include "sndcue.h"
 
@@ -302,7 +303,7 @@ int main(void)
         assert(sis_slots[0].mode == 3u);
         assert(sis_slots[0].cls == 0x0Au);
         assert(sis_slots[0].unk_59 == 0x0Fu);
-        assert(sis_driverec[0].script_pc == SIS_SCRIPT_1DB80_ADDR);
+        assert(sis_driverec[0].script_pc == SIS_OFF(sis_script_goal));
         assert(last_script == &sis_driverec[0]);
     }
 

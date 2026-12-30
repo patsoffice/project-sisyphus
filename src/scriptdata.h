@@ -293,14 +293,23 @@ extern const struct sis_script_entry *const
 extern const uint16_t *const
     sis_script_subtabs[SIS_SCRIPT_SUBTABS][SIS_SCRIPT_SUBTAB_LEN];
 
-/* THE THREE ENTRY POINTS ONLY THE PORT NAMES. Following the tables
- * cannot reach these: boardrespawn.c plants two of them by flavor and
- * board.c the third through sis_plantrec, and all three were bare ROM
- * addresses before the stream became an object. $1D854 is 22 bytes
- * inside the script at $1D83E, on a SPAWN. */
-extern const uint16_t *const sis_script_scr0b; /* $1D766, flavor $0B */
-extern const uint16_t *const sis_script_scr0d; /* $1D7AC, flavor $0D */
-extern const uint16_t *const sis_script_plant; /* $1D854, sis_plantrec */
+/* THE SIX ENTRY POINTS ONLY THE PORT NAMES. No table entry reaches
+ * any of them, so following the tables cannot find them: region.c
+ * plants four by flavor, proxwalk.c one at the goal and drive.c the
+ * last through sis_plantrec. Every one was a bare cartridge address
+ * in src/ until the stream became an object. $1D854 is 22 bytes
+ * inside the script at $1D83E, on a SPAWN.
+ *
+ * TWO PAIRS FOR THE SAME TWO FLAVORS, both arms of the one script
+ * rooted at $1D70E: the kill pair runs two frame lists and reaches
+ * SCR_KILL, the other pair loops on IF_ALONE. A reader that assumes
+ * one entry per flavor takes the wrong arm. */
+extern const uint16_t *const sis_script_kill0b; /* $1D752, flavor $0B */
+extern const uint16_t *const sis_script_scr0b;  /* $1D766, flavor $0B */
+extern const uint16_t *const sis_script_kill0d; /* $1D798, flavor $0D */
+extern const uint16_t *const sis_script_scr0d;  /* $1D7AC, flavor $0D */
+extern const uint16_t *const sis_script_plant;  /* $1D854, sis_plantrec */
+extern const uint16_t *const sis_script_goal;   /* $1DB80, the goal */
 
 /* FROM src/records.h, which went to old-ports/. These two are ROM
  * data this file's readers walk, so they belong beside them rather

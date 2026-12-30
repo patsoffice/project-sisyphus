@@ -132,14 +132,18 @@ void sis_region_entered(const struct sis_player_rec *rec)
 #define SIS_REGION_L0_HOME_B 4
 
 /* THE TWO ARMS LEVEL 3'S REGION 4 REACHES, and the flavors that pick
- * them. $138CC and $138DE compare a drive record's flavor against these
- * and plant a script address; the addresses are cartridge addresses,
- * which is the one literal src/ carries, the same way
- * sis_anim_rest does. */
+ * them. $138CC and $138DE compare a drive record's flavor against
+ * these and plant a script entry.
+ *
+ * NOT THE SAME TWO SCRIPTS THIS FILE PLANTS ABOVE. The pair here is
+ * sis_script_kill0b and sis_script_kill0d, the arm that dies; $13A46
+ * plants sis_script_scr0b and sis_script_scr0d for the same two
+ * flavors, and all four live in the one script rooted at $1D70E. Both
+ * pairs were spelled as cartridge addresses until the stream became
+ * an object, this one twice over: src/playerstate.c carried its own
+ * copy of the same two numbers. */
 #define SIS_REGION_FLAVOR_B 0x0Bu
 #define SIS_REGION_FLAVOR_D 0x0Du
-#define SIS_REGION_SCRIPT_B 0x1D752u
-#define SIS_REGION_SCRIPT_D 0x1D798u
 #define SIS_REGION_LEVEL3_MARK 4u
 
 /* THE PALETTE SET $26B66 IS ASKED FOR, as $137C8 builds it: the player
@@ -232,9 +236,9 @@ static void region_level3_mark(void)
             sis_drive_op(d, 1, 0);
         } else if (d->mode == 2u) {
             if (d->flavor == SIS_REGION_FLAVOR_B) {
-                d->script_pc = SIS_REGION_SCRIPT_B;
+                d->script_pc = SIS_OFF(sis_script_kill0b);
             } else if (d->flavor == SIS_REGION_FLAVOR_D) {
-                d->script_pc = SIS_REGION_SCRIPT_D;
+                d->script_pc = SIS_OFF(sis_script_kill0d);
             }
             /* THE SECOND TEST IS NOT AN `else` ON THE FIRST. $138EE asks
              * the flavor again, so a record whose flavor is neither

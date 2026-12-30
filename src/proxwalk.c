@@ -63,6 +63,7 @@
 #include "rng.h"          /* sis_rand, which case $0A and case $22 consult */
 #include "heightfield.h"  /* sis_restore_point, $2648C */
 #include "script.h"       /* sis_script_run */
+#include "scriptdata.h"   /* sis_script_goal, the launch entry */
 #include "setup.h"        /* sis_impact and sis_rspawn */
 #include "sndcue.h"       /* sis_15884 and sis_sound_request */
 
@@ -278,7 +279,7 @@ void sis_proxwalk(struct sis_player_rec *rec)
                         rec->mode = 3u;
                         rec->cls = d->flavor;
                         rec->unk_59 = 0x0Fu;
-                        d->script_pc = SIS_SCRIPT_1DB80_ADDR;
+                        d->script_pc = SIS_OFF(sis_script_goal);
                         sis_script_run(d);
                     }
                 } else {
