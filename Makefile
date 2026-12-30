@@ -296,6 +296,7 @@ ROMDATA_SRC = $(ATARI_ASSETS)/romdata_respawn.h \
               $(ATARI_ASSETS)/romdata_enemy.h \
               $(ATARI_ASSETS)/romdata_crossing.h \
               $(ATARI_ASSETS)/romdata_bump.h \
+              $(ATARI_ASSETS)/romdata_titletiles.h \
               $(BUILD)/romdata_sine.h \
               $(BUILD)/romdata_sqrttab.h \
               $(BUILD)/romdata_oritab.h \

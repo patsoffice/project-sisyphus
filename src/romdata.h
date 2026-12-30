@@ -261,6 +261,20 @@ SIS_CT_ASSERT(sizeof(sis_birdsound) == SIS_BIRDSPAWN_COUNT * 4);
 
 extern const uint16_t sis_maze[SIS_MAZE_ROWS];
 
+/* THE TITLE LOGO, six rows of twenty tile codes, which $17044 stamps
+ * into the playfield at $A00116 - row 2 cell 11, so exactly centered.
+ *
+ * A C ARRAY AND NOT AN EXTENT, unlike every other ROM cell src/ reads.
+ * $19F04 sits inside $18000-$1D35B, which sys1.ld fills with our own
+ * code, so tools/extents.py cannot reach it without punching a fifth
+ * hole in the code region. Nothing but our own sis_title_stamp reads
+ * it and no BIOS takes its address, so the array is free to be an
+ * array. */
+#define SIS_TITLETILES_ROWS 6
+#define SIS_TITLETILES_COLS 20
+extern const uint16_t sis_titletiles[SIS_TITLETILES_ROWS]
+                                    [SIS_TITLETILES_COLS];
+
 /* NAME THE EDIT THAT MAKES IT FAIL: hold the rows as byte pairs, which
  * the hex dump invites. That halves the sizeof. */
 SIS_CT_ASSERT(sizeof(sis_maze) == SIS_MAZE_ROWS * 2);

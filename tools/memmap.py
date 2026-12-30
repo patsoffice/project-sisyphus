@@ -523,26 +523,26 @@ CELLS = [
         "can still pin is that every row decoded the same garbage, "
         "which is the row set, the count and the start.",
     ),
-    (
-        "sis_titletiles",
-        0x19F04,
-        240,
-        ROM,
-        "THE MARBLE MADNESS TITLE LOGO as tile codes: six rows of twenty "
-        "words that $17044 stamps into the playfield at $A00116, which is "
-        "row 2 cell 11 and so exactly centered, (336 - 160) / 2 being 88. "
-        "Confirmed on screen at frame 216 of the all-levels movie, the "
-        "HIGH ROLLERS screen that sis_attract_step builds in state 2.\n"
-        "A FRAME AND ITS LETTERING, not a run: row 0 is $0F84 then "
-        "eighteen $0F85 then $0F86, rows 1 to 4 open with the left edge "
-        "$0F87 and close with the right edge $0F9A, and row 5 is $0FCE, "
-        "eighteen $0FCF and $0FD0. The interior codes are each distinct "
-        "and two $0000 blanks sit inside rows 3 and 4.\n"
-        "docs/decomp-inventory.md calls this 'ascending halfwords "
-        "($0F84, $0F85, and onward)', which is true of the first two "
-        "words and of nothing after them. A port that GENERATED the run "
-        "rather than copying the table would be wrong from word three.",
-    ),
+    # sis_titletiles WAS HERE, $19F04 for 240 bytes: the MARBLE MADNESS
+    # logo as six rows of twenty tile codes, stamped into the playfield at
+    # $A00116 - row 2 cell 11, exactly centered, (336 - 160) / 2 being 88.
+    # Confirmed on screen at frame 216 of the all-levels movie.
+    #
+    # MIGRATED, and it is the only cell that HAD to be: $19F04 sits inside
+    # $18000-$1D35B, which sys1.ld fills with our own code, so it was the
+    # one ROM address src/ reached that tools/extents.py's runs did not
+    # carry. tools/romdata.py emits it as sis_titletiles[6][20] and
+    # sis_title_stamp walks the array, so no address survives. 125 of the
+    # 126 ROM cells src/ reads were already inside an extent; this was the
+    # one that was not.
+    #
+    # THE FRAME IS WHAT THE EMITTER CHECKS, and it is checked because
+    # docs/decomp-inventory.md calls the run 'ascending halfwords ($0F84,
+    # $0F85, and onward)', which is true of the first two words and of
+    # nothing after them: row 0 is $0F84, eighteen $0F85 and $0F86, rows 1
+    # to 4 are edged by $0F87 and $0F9A, row 5 is $0FCE, eighteen $0FCF and
+    # $0FD0, and two $0000 blanks sit inside rows 3 and 4. A port that
+    # GENERATED the run would be wrong from word three.
     (
         "sis_spawndir",
         0x1DEC0,

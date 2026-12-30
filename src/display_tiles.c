@@ -127,9 +127,13 @@ void sis_tiles_clear_cols(void)
  * table before stamping this.
  *
  * THE TABLE IS COPIED AND NOT COMPUTED. The first two words ascend
- * and then stop: see sis_titletiles in tools/memmap.py for the
- * frame-and-lettering layout, and for the doc line that reads as
- * though the whole run ascends.
+ * and then stop; tools/romdata.py checks the frame-and-lettering
+ * layout on every build, which is what a doc line reading as though
+ * the whole run ascends cost us before.
+ *
+ * AND IT IS A C ARRAY NOW, not a read out of $19F04. That cell was the
+ * one ROM address src/ reached that our own image never carried: it
+ * sits inside $18000-$1D35B, where sys1.ld puts our code.
  *
  * BOTH SIDES WALK AS CURSORS, which is what membus.h asks for and
  * what the ROM does: `move.w (A1)+,(A0)+`. Spelling the destination
@@ -150,7 +154,7 @@ void sis_tiles_clear_cols(void)
  * loop runs 20 times and the outer 6. */
 void sis_title_stamp(void)
 {
-    const uint8_t *src = SIS_AT(SIS_TITLETILES_ADDR);
+    const uint16_t *src = &sis_titletiles[0][0];
     uint8_t *dst = SIS_AT(SIS_PLAYFIELD_ADDR + 0x116u);
     uint8_t rows = 0u;
 
@@ -158,8 +162,8 @@ void sis_title_stamp(void)
         uint8_t cols = 0u;
 
         do {
-            wr_be16(dst, rd_be16(src));
-            src += 2;
+            wr_be16(dst, *src);
+            src++;
             dst += 2;
             cols++;
         } while (cols != 0x14u);
