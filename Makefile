@@ -1017,6 +1017,78 @@ $(ROMSET_MOD): $(CART_MOD) $(ROM3_BIN) tools/cartrom.py tools/roms.py \
 	python3 tools/cartrom.py --mame-roms $(MAME_ROMS) --out $@ \
 		--program $(CART_MOD) --rom3 $(ROM3_BIN)
 
+# ---- the whole-program cartridge ----
+#
+# OUR OWN 128KB IMAGE, with no Atari code in it: all 222 cartridge
+# routines as C, both data runs, and the title logo. It is the thing
+# this project is for, and it was absent from the Makefile entirely
+# for long enough that sys1.ld, src/cartdata.S and tools/extents.py
+# had no rule referencing them at all.
+#
+# WHY IT CAME BACK: the note above `world` says the link went because
+# "an unrelated routine growing" broke it, and that is a fair account
+# of a build with no room. There is room now - the holes were simply
+# never balanced. B2's catch-all held 58196 bytes against its 32766
+# while A1, A2 and B1 sat with 28302 free between them; dealing the
+# five biggest objects into the other three holes fits the image with
+# about 1950 bytes spare, spread so no hole carries less than 430.
+#
+# THAT MARGIN IS THE THING TO WATCH. A routine growing past its hole
+# now fails with "will not fit in region", and the fix is to move an
+# object between the groups in sys1.ld, not to cut the data.
+# The extents the cartridge data sections are cut from. Gitignored,
+# so a fresh clone regenerates them from the staged image.
+EXTENT_SRC = $(ATARI_ASSETS)/extent_1d35f.bin \
+             $(ATARI_ASSETS)/level_2be00.S
+
+$(EXTENT_SRC): tools/extents.py $(ATARI_ASSETS)/marble_program.bin \
+		$(MAKEDEPS)
+	python3 tools/extents.py
+
+GAME_ELF = $(BUILD)/game.elf
+GAME_BIN = $(BUILD)/game.bin
+
+# rom3.c is the ROM3 harness entry and has no place in our own
+# cartridge; everything else in src/ belongs in it.
+CART_SRCS = $(filter-out src/rom3.c,$(wildcard src/*.c))
+CART_OBJS = $(patsubst src/%.c,$(BUILD)/cart/%.o,$(CART_SRCS)) \
+            $(BUILD)/cart/crt0.o \
+            $(BUILD)/cart/cartdata.o \
+            $(BUILD)/cart/biosabi.o \
+            $(BUILD)/cart/slapswitch.o
+
+$(BUILD)/cart:
+	mkdir -p $@
+
+# No -DSIS_ROM3 and no -ffunction-sections, which is the difference
+# from the ROM3 objects beside these. SIS_PLACE's groups have to
+# SURVIVE here - they are what sys1.ld places by name - and
+# --gc-sections measured 866 bytes WORSE than not sectioning at all,
+# because nothing in a whole-program image is unreachable and
+# per-function alignment is pure cost.
+$(BUILD)/cart/%.o: src/%.c $(MEMMAP_H) $(MEMMAP_RECMAP_H) $(ROMDATA_SRC) \
+		$(MAKEDEPS) | $(BUILD)/cart
+	$(CC) $(CFLAGS) -DSIS_CART $(DEPFLAGS) -c $< -o $@
+
+# cartdata.S .incbin's and .includes the extent files, so it depends
+# on the extractor having run.
+$(BUILD)/cart/%.o: src/%.S $(MEMMAP_H) $(MEMMAP_CARTDIR) $(EXTENT_SRC) \
+		$(MAKEDEPS) | $(BUILD)/cart
+	$(CC) $(CFLAGS) -DSIS_CART $(DEPFLAGS) -c $< -o $@
+
+$(GAME_ELF): $(CART_OBJS) sys1.ld $(MEMMAP_LD) $(MEMMAP_ASSERT_LD) \
+		$(MAKEDEPS)
+	$(CC) $(CFLAGS) -T sys1.ld -nostdlib -nostartfiles \
+		-o $@ $(CART_OBJS) -lgcc -Wl,-Map,$(BUILD)/game.map
+
+$(GAME_BIN): $(GAME_ELF)
+	$(OBJCOPY) -O binary $< $@
+
+.PHONY: game
+game: $(GAME_BIN)
+	@m68k-none-elf-size $(GAME_ELF)
+	@python3 tools/holes.py $(BUILD)/game.map
+
 # THE PLAYABLE IMAGE IS PART OF A BUILD, not a gate input picked up on
 # the way to a check. `all` stopped at the ROM3 window, so an edit
 # rebuilt rom3.bin and left build/romset-mod/marble.zip alone, and the

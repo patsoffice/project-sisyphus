@@ -120,6 +120,12 @@ SECTIONS
     *t6g.o(.text .text.*)
     /* `.text` alone: dchain.o's setup leaves are claimed by B1. */
     *dchain.o(.text)
+    /* Dealt a hole rather than left to B2's catch-all. A1 had 11786
+       bytes spare and B2 was 26354 over; nothing about these three
+       wants to be here, they are simply the biggest. */
+    *heightfield.o(.text .text.*)
+    *proxwalk.o(.text .text.*)
+    *speed.o(.text .text.*)
   } > CART
 
   /* The level data, relocated against _level_data by
@@ -157,6 +163,9 @@ SECTIONS
     *respawn.o(.text.atl)
     *rand.o(.text .text.*)
     *delay.o(.text .text.*)
+    /* A2's share of what B2 could not hold. */
+    *display_list.o(.text .text.*)
+    *mini.o(.text .text.*)
   } > CART
 
   .rodata :
@@ -197,6 +206,15 @@ SECTIONS
     *dchain.o(.text.setup)
     *bios.o(.text.setup)
     *board.o(.text .text.*)
+    /* B1's share. It was the emptiest hole in the image: 1054 bytes
+       used of 11808, because the wiring it was reserved for never
+       grew into it. */
+    *actor.o(.text .text.*)
+    *display_mob.o(.text .text.*)
+    *playerstate.o(.text .text.*)
+    *score.o(.text .text.*)
+    *attractseq.o(.text .text.*)
+    *countdown.o(.text .text.*)
   } > CART
 
   .fixup2 sis_fixup2 :
@@ -213,6 +231,15 @@ SECTIONS
   {
     *(.text)
     *(.text.*)
+  } > CART
+
+  /* The slapstic select fragments. GENERATED at an org by
+     `disasm slapstic-encode`, so this placement and
+     sis_slapswitch_org have to agree; the ASSERT below is what says
+     so out loud rather than letting a stale org run. */
+  .slapswitch :
+  {
+    KEEP(*slapswitch.o(.slapswitch))
   } > CART
 
   .fixup3 sis_fixup3 :
