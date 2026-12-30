@@ -191,7 +191,7 @@ fn same(got, exp, what) {
     }
 }
 
-fn run(m, k) {
+fn run(m, k, d) {
     let vectors = 0;
 
     // ---------------- J0: a score that does not place ----------------
@@ -228,8 +228,8 @@ fn run(m, k) {
         // " #1 ABC": the leading space is what rank 9 drops.
         "glyph c6 r6 m1000 '32'",
         "num 1234 f0 c19 r6 w7",
-        "reg 22b76 1400",
-        "reg 228ee 1400",
+        "reg " + d.a.to_hex() + " 1400",
+        "reg " + d.b.to_hex() + " 1400",
         "glyph c13 r6 m1400 '65'",
         "wait",
         "effort",
@@ -243,8 +243,8 @@ fn run(m, k) {
         "effort",
         "glyph c17 r6 m1000 '67'",
         "insert r0 '65'",
-        "retire 22b76",
-        "retire 228ee",
+        "retire " + d.a.to_hex(),
+        "retire " + d.b.to_hex(),
         "scores ffffffff",
     ], "j1 rank 0 one player");
     want(m.regs(0)["D0"], 1, "j1 answers 1");
@@ -275,8 +275,8 @@ fn run(m, k) {
         "str 22e9e c12 r4 m2400",
         "glyph c6 r6 m1000 '35'",
         "num 1234 f0 c19 r6 w7",
-        "reg 22b76 1400",
-        "reg 228ee 1400",
+        "reg " + d.a.to_hex() + " 1400",
+        "reg " + d.b.to_hex() + " 1400",
         "glyph c13 r6 m1400 '65'",
         "wait",
         "glyph c13 r6 m1000 '65'",
@@ -287,8 +287,8 @@ fn run(m, k) {
         "wait",
         "glyph c17 r6 m1000 '67'",
         "insert r9 '65'",
-        "retire 22b76",
-        "retire 228ee",
+        "retire " + d.a.to_hex(),
+        "retire " + d.b.to_hex(),
         "scores ffffffff",
     ], "j2 rank 9 two players");
     vectors += 1;
@@ -311,10 +311,24 @@ fn run(m, k) {
     vectors
 }
 
+// THE TWO LEGS REGISTER DIFFERENT ADDRESSES, and that is the point
+// rather than a problem: Atari's code hands the blitter Atari's
+// descriptors, ours hands it ours. What this differential pins is the
+// SEQUENCE, so the expected log names whichever pair the leg under test
+// should be using. Spelling Atari's two here for the stock leg is the
+// reason diff_11b18 appears in memmap.py's RHAI_CONVERTED_OK.
 for ported in [false, true] {
     let m = leg(ported);
     if ported { m.load_elf("build/rom3.elf"); }
-    vectors += run(m, stops_of(m, ported));
+    let d = if ported {
+        #{
+            a: m.address(0, "sis_advancedesc"),
+            b: m.address(0, "sis_ranksdesc"),
+        }
+    } else {
+        #{ a: 0x22B76, b: 0x228EE }
+    };
+    vectors += run(m, stops_of(m, ported), d);
 }
 
 print("diff_11b18: " + vectors + " vectors ok");

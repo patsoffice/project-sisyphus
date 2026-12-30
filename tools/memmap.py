@@ -1092,9 +1092,11 @@ CELLS = [
     (
         "sis_pressstart_desc",
         0x22906,
-        12,
+        24,
         "ROM",
-        "THE 'Press PLAYER 1 START' BLIT DESCRIPTOR, text at $23904. "
+        "THE 'Press PLAYER 1 START' PAIR, text at $23904 and a second "
+        'record at $22912 for "for Next Test" that the link at +$8 '
+        "reaches; mapped as one record until the chain was walked. "
         "SHARED BY THE TWO OPERATOR SCREENS and so not named for "
         "either: $1A026 inside $19FF4 pushes it and so does $1A2BC "
         "inside $1A286. Both screens paint it and then spin on bit 0 "
@@ -1162,6 +1164,16 @@ CELLS = [
         "BOTH ENDS ARE MEASURED AND NOT COUNTED: sis_bonuspanel runs to "
         "$22BB1 and sis_creditsdesc_a begins at $22D26, so the run is "
         "exactly what fits between two cells this map already had.",
+    ),
+    (
+        "sis_advancedesc",
+        0x22B76,
+        12,
+        ROM,
+        '"PRESS START 1 OR START 2 TO ADVANCE" at $23128, which $11B18 '
+        "puts under the high score table while it waits. The only "
+        "descriptor between sis_contbonus, which ends at $22B75, and "
+        "sis_bonuspanel at $22B82; src/initials.c called it DESC_A.",
     ),
     (
         "sis_bonuspanel",
@@ -3698,6 +3710,18 @@ CELLS = [
         "write for the host.",
     ),
     (
+        "sis_ranksdesc",
+        0x228EE,
+        12,
+        ROM,
+        '"ENTER THE RANKS OF THE" at $23164, the upper half of the high '
+        "score entry banner; sis_troublemakers below carries the lower. "
+        "$11B18 registers both and retires both, which is the only thing "
+        "pairing them: the link at +$8 is zero. Declared in C as "
+        "sis_ranksdesc, and src/initials.c spelled this address as a "
+        "bare DESC_B until it was.",
+    ),
+    (
         "sis_roundbanner",
         0x2291E,
         72,
@@ -4825,16 +4849,34 @@ CELLS = [
     (
         "sis_troublemakers",
         0x228FA,
-        7,
+        12,
         ROM,
-        "A WHOLE BLIT DESCRIPTOR IN ROM, on the same seven-byte shape as "
-        "sis_printdesc: a column of $F at +$0, a row of 9 at +$1, a "
+        "A WHOLE BLIT DESCRIPTOR IN ROM, TWELVE BYTES AND NOT SEVEN: "
+        "this was mapped on sis_printdesc's seven-byte shape, which "
+        "stops at the link and leaves the trailing pad unmapped. A "
+        "column of $F at +$0, a row of 9 at +$1, a "
         'pointer at +$2 to "TROUBLEMAKERS" at $235A8, and a zero link '
         "at +$6. $12074 hands it straight to the word blitter rather "
         "than staging anything, which is what makes it a descriptor and "
         "not a string: it is the heading $11FF8 shows while the high "
         "score table still holds Atari's own defaults, whose initials "
         "are the development team's.",
+    ),
+    (
+        "sis_creditdesc",
+        0x22D26,
+        204,
+        ROM,
+        "THE STAFF CREDITS, seventeen records carrying TWO INTERLEAVED "
+        "CHAINS: eight roles from $22D26 and nine names from $22D32, "
+        "each record linking to the one two along. $18F5C registers the "
+        "role chain at bank $3000 and the name chain at $3400.\n"
+        "A CELL OVER EITHER CHAIN ALONE WOULD BE WRONG, because the "
+        "other chain's records sit between its own; this replaced "
+        "sis_creditsdesc_a and sis_creditsdesc_b, which named the two "
+        "heads as twelve bytes each and left the other 180 unmapped.\n"
+        "NINE NAMES TO EIGHT ROLES: HARDWARE SUPPORT lists four people "
+        "over $22DDA and $22DE6, so the chains are not equal length.",
     ),
     (
         "sis_contframe",
@@ -5116,19 +5158,6 @@ CELLS = [
         "a word that $1151C has just reduced to 0 or 1, and the eight "
         "bytes that follow the pair are not addresses.",
     ),
-    (
-        "sis_creditsdesc_a",
-        0x22D26,
-        12,
-        ROM,
-        "The head of one of the two descriptor chains $11452 blits for "
-        "the credits page, passed to the BIOS word blitter at $11616 "
-        "with a mode of $3000. The chain is linked rather than packed: "
-        "the record is a column, a row, a string pointer and an "
-        "attribute, and the long at +8 names the next record. ONLY THE "
-        "HEAD IS NAMED HERE, because only the head's address is ever "
-        "passed; the BIOS walks the rest.",
-    ),
     # THE 150 STRINGS, $22EC6-$2398B, one cell each. A string is the unit
     # of data here: every one is a separate object a text descriptor's
     # +$2 field points at by ADDRESS, so every one needs a name, a
@@ -5144,16 +5173,6 @@ CELLS = [
     # name from the content, which is the only thing about a string
     # this project can know. romdata.py reads these cells back and
     # transcribes each one, so the map is what says where a string is.
-    (
-        "sis_creditsdesc_b",
-        0x22D32,
-        12,
-        ROM,
-        "The head of the other credits chain, blitted at $11626 with a "
-        "mode of $3400. See sis_creditsdesc_a: the two interleave, "
-        "$22D26 linking to $22D3E and $22D32 to $22D4A, so neither "
-        "chain's records are contiguous with its own head.",
-    ),
 ]
 
 # THE RECORD TABLE: what binds a type tag to its array, its struct, its
@@ -5697,13 +5716,18 @@ PASS_FLAGS = 1
 # it. The rhai and linker faces keep theirs too, because a differential
 # legitimately reads Atari's bytes to derive what to expect.
 CONVERTED = {
+    "sis_advancedesc",
     "sis_chasetextdir",
     "sis_coinline",
     "sis_coinrule",
     "sis_cointext",
+    "sis_creditdesc",
+    "sis_pressstart_desc",
+    "sis_ranksdesc",
     "sis_roundbonus",
     "sis_rounddesc",
     "sis_roundhud",
+    "sis_troublemakers",
 }
 
 
@@ -7257,7 +7281,14 @@ def check_ported_romdata():
 # The shape that will need one: a row whose table is built before the
 # ELF is loaded, where the routine only stores what it is handed and a
 # literal measures the same work.
-RHAI_CONVERTED_OK: dict[tuple[str, str], str] = {}
+RHAI_CONVERTED_OK: dict[tuple[str, str], str] = {
+    ("diff_11b18.rhai", "sis_advancedesc"): (
+        "the stock leg runs Atari's $11B18, which registers "
+        "Atari's descriptor; the ported leg resolves ours from "
+        "the ELF beside it"
+    ),
+    ("diff_11b18.rhai", "sis_ranksdesc"): "the other half of that pair",
+}
 
 
 def check_converted():

@@ -104,6 +104,32 @@ const struct sis_text_desc sis_sndfaildesc[1] = {
     { 10, 12, "6502 NOT RESPONDING!", 0, 0, 0 },
 };
 
+/* $228EE. THREE SINGLE DESCRIPTORS THAT ONLY SHARE AN ADDRESS, laid out
+ * back to back because that is the order they were declared in, not
+ * because anything reads them together: the high score banner's two
+ * halves and the self-test's prompt go to three different callers.
+ *
+ * OUR COPIES DO NOT NEED TO ABUT. The cells record where Atari put
+ * them so romcells.py --desc can compare the bytes; where the linker
+ * lands ours is its own business, which is why these are three objects
+ * and not one array cut into three. */
+const struct sis_text_desc sis_ranksdesc[1] = {
+    /* $228EE */
+    { 10, 2, "ENTER THE RANKS OF THE", 0, 0, 0 },
+};
+
+const struct sis_text_desc sis_troublemakers[1] = {
+    /* $228FA */
+    { 15, 9, "TROUBLEMAKERS", 0, 0, 0 },
+};
+
+const struct sis_text_desc sis_pressstart_desc[2] = {
+    /* $22906 */
+    { 3, 28, "Press PLAYER 1 START", 2, 0, &sis_pressstart_desc[1] },
+    /* $22912 */
+    { 2, 29, "for Next Test", 0, 0, 0 },
+};
+
 /* $2291E */
 const struct sis_text_desc sis_roundbanner[6] = {
     /* $2291E  '                          ' */
@@ -278,6 +304,13 @@ const struct sis_text_desc sis_contbonus[4] = {
     { 23, 4, "   RACE: +   sec", 0, 0, 0 },
 };
 
+/* $22B76. The prompt $11B18 puts up under the high score table, and
+ * the only descriptor between sis_contbonus and sis_bonuspanel. */
+const struct sis_text_desc sis_advancedesc[1] = {
+    /* $22B76 */
+    { 4, 10, "PRESS START 1 OR START 2 TO ADVANCE", 0, 0, 0 },
+};
+
 /* $22B82 */
 const struct sis_text_desc sis_bonuspanel[4] = {
     /* $22B82  'BONUS FOR        ' */
@@ -381,6 +414,56 @@ const struct sis_text_desc *const sis_chasetextdir[7] = {
     &sis_chasetext[18],
     &sis_chasetext[22],
     &sis_chasetext[26],
+};
+
+/* $22D26. THE STAFF CREDITS, seventeen records holding TWO chains that
+ * run through one another: eight roles starting at [0] and nine names
+ * starting at [1], each record linking to the one TWO along.
+ *
+ * THAT IS WHY THIS IS ONE ARRAY AND NOT TWO. Atari declared them in
+ * pairs, so the roles sit at even positions and the names at odd, and a
+ * cell over either chain alone would cover the other's records too and
+ * compare our role against Atari's name. The interleaving is the thing
+ * being reproduced.
+ *
+ * NINE NAMES AND EIGHT ROLES, because the last role lists four people
+ * across two records: $22DDA and $22DE6 both hang off HARDWARE
+ * SUPPORT. Counting the chains as equal loses one. */
+const struct sis_text_desc sis_creditdesc[17] = {
+    /* $22D26 */
+    { 0, 1, "DESIGNER/GRAPHICS PROGRAMMER:", 2, 0, &sis_creditdesc[2] },
+    /* $22D32 */
+    { 2, 2, "MARK CERNY", 2, 0, &sis_creditdesc[3] },
+    /* $22D3E */
+    { 0, 5, "GAME PROGRAMMER:", 2, 0, &sis_creditdesc[4] },
+    /* $22D4A */
+    { 2, 6, "BOB FLANAGAN", 2, 0, &sis_creditdesc[5] },
+    /* $22D56 */
+    { 2, 9, "ANIMATOR:", 2, 0, &sis_creditdesc[6] },
+    /* $22D62 */
+    { 4, 10, "SAM COMSTOCK", 2, 0, &sis_creditdesc[7] },
+    /* $22D6E */
+    { 2, 12, "SOUND DESIGN:", 2, 0, &sis_creditdesc[8] },
+    /* $22D7A */
+    { 4, 13, "HAL CANON, BRAD FULLER", 2, 0, &sis_creditdesc[9] },
+    /* $22D86 */
+    { 2, 15, "HARDWARE DESIGN:", 2, 0, &sis_creditdesc[10] },
+    /* $22D92 */
+    { 4, 16, "S LY, J MARGOLIN, D PAAUW, D SNYDER", 2, 0, &sis_creditdesc[11] },
+    /* $22D9E */
+    { 2, 18, "SYSTEM SUPPORT:", 2, 0, &sis_creditdesc[12] },
+    /* $22DAA */
+    { 4, 19, "C DOWNEND, M HOFF, J RITTER", 2, 0, &sis_creditdesc[13] },
+    /* $22DB6 */
+    { 2, 21, "SOFTWARE SUPPORT:", 2, 0, &sis_creditdesc[14] },
+    /* $22DC2 */
+    { 4, 22, "M ALBAUGH, M MAHAR, R MOORE", 2, 0, &sis_creditdesc[15] },
+    /* $22DCE */
+    { 2, 24, "HARDWARE SUPPORT:", 0, 0, 0 },
+    /* $22DDA */
+    { 4, 25, "J CASTILLO, E DURFEY", 2, 0, &sis_creditdesc[16] },
+    /* $22DE6 */
+    { 16, 26, "P McCARTHY, N MINH", 0, 0, 0 },
 };
 
 /* $22DF2 */

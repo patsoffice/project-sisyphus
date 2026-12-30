@@ -44,6 +44,11 @@ SIS_CT_ASSERT(offsetof(struct sis_text_desc, depth) == 6);
 SIS_CT_ASSERT(offsetof(struct sis_text_desc, link) == 8);
 #endif
 
+extern const struct sis_text_desc sis_ranksdesc[1];
+extern const struct sis_text_desc sis_troublemakers[1];
+extern const struct sis_text_desc sis_pressstart_desc[2];
+extern const struct sis_text_desc sis_advancedesc[1];
+extern const struct sis_text_desc sis_creditdesc[17];
 extern const struct sis_text_desc sis_coinline[10];
 extern const struct sis_text_desc *const sis_coinrule[5];
 extern const struct sis_text_desc *const sis_cointext[5];

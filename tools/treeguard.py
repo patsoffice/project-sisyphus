@@ -62,8 +62,26 @@ def git(*args):
 
 
 def tracked():
-    _, out = git("ls-files", "-z")
-    return [p for p in out.split("\0") if p]
+    """Every file HEAD carries, plus whatever the index adds.
+
+    NOT `git ls-files` ALONE, AND THAT IS NOT A DETAIL. ls-files reads
+    the INDEX, which is the very thing the sync corrupts: on 2026-12-30
+    a stale index arrived mid-run, tools/treeguard.py vanished from the
+    listing, and the snapshot taken four seconds later simply did not
+    contain it. The verify at the end of that gate then reported the
+    file as "new" and failed a run whose suites had all passed.
+
+    Reading HEAD's tree cannot be fooled that way, because a commit is
+    immutable; the union with ls-files keeps files staged but not yet
+    committed. A corrupt index can then only ADD to the set, never take
+    something out of it, which is the direction that cannot produce a
+    false alarm.
+    """
+    _, committed = git("ls-tree", "-r", "-z", "--name-only", "HEAD")
+    _, staged = git("ls-files", "-z")
+    seen = {p for p in committed.split("\0") if p}
+    seen |= {p for p in staged.split("\0") if p}
+    return sorted(seen)
 
 
 def modified():

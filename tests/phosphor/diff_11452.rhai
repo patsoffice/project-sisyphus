@@ -87,6 +87,14 @@ import "mach" as h;
 let m = open_lenient("marblemadness", "build/romset-mod");
 m.load_elf("build/rom3.elf");
 
+// THE CREDITS ARE OURS NOW. $18F5C hands the blitter &sis_creditdesc[0]
+// for the roles and &sis_creditdesc[1] for the names, so keying these
+// on Atari's $22D26 and $22D32 would compare our pointer with Atari's
+// and could never match. The two sit twelve bytes apart because the
+// chains interleave; see src/textdesc.c.
+let credit_role = m.address(0, "sis_creditdesc");
+let credit_name = credit_role + 12;
+
 let SYM_SOUND = m.address(0, "sis_sound_request");
 let SYM_BLANK = m.address(0, "sis_screen_blank");
 let SYM_PALQ = m.address(0, "sis_palette_push");
@@ -348,8 +356,8 @@ vectors += 21;
 enter(m, 3, 0, 0, 1, 0);
 prologue(m, "11452 state3");
 through1(m, SYM_LVLPAL, 0, "11452 state3 level table");
-through2(m, 0x2572, 0x00022D26, 0x3000, "11452 state3 first copy");
-through2(m, 0x2572, 0x00022D32, 0x3400, "11452 state3 second copy");
+through2(m, 0x2572, credit_role, 0x3000, "11452 state3 first copy");
+through2(m, 0x2572, credit_name, 0x3400, "11452 state3 second copy");
 tail(m, "11452 state3");
 want(h::rd16(m, TIMER), 200, "11452 state 3 arms the timer at 200");
 want(m.read(0, JINGLE), 0,
@@ -360,8 +368,8 @@ vectors += 16;
 enter(m, 3, 0, 0, 1, 0x4000);
 prologue(m, "11452 state3 opt");
 through1(m, SYM_LVLPAL, 0, "11452 state3 opt level table");
-through2(m, 0x2572, 0x00022D26, 0x3000, "11452 state3 opt first copy");
-through2(m, 0x2572, 0x00022D32, 0x3400, "11452 state3 opt second copy");
+through2(m, 0x2572, credit_role, 0x3000, "11452 state3 opt first copy");
+through2(m, 0x2572, credit_name, 0x3400, "11452 state3 opt second copy");
 tail(m, "11452 state3 opt");
 want(m.read(0, JINGLE), 1, "11452 bit 14 of 4003DC raises the flag");
 want(h::rd16(m, TIMER), 200, "11452 state 3 still arms 200");
@@ -371,8 +379,8 @@ vectors += 16;
 enter(m, 3, 0, 0, 1, 0xBFFF);
 prologue(m, "11452 state3 mask");
 through1(m, SYM_LVLPAL, 0, "11452 state3 mask level table");
-through2(m, 0x2572, 0x00022D26, 0x3000, "11452 mask first copy");
-through2(m, 0x2572, 0x00022D32, 0x3400, "11452 mask second copy");
+through2(m, 0x2572, credit_role, 0x3000, "11452 mask first copy");
+through2(m, 0x2572, credit_name, 0x3400, "11452 mask second copy");
 tail(m, "11452 state3 mask");
 want(m.read(0, JINGLE), 0, "11452 only bit 14 of 4003DC counts");
 vectors += 15;
@@ -456,8 +464,8 @@ through(m, SYM_BLANK, "11452 over clear-down");
 // No slot reset and no level setup on this path - straight into
 // state 3's arm by way of the re-dispatch.
 through1(m, SYM_LVLPAL, 0, "11452 over level table");
-through2(m, 0x2572, 0x00022D26, 0x3000, "11452 over first copy");
-through2(m, 0x2572, 0x00022D32, 0x3400, "11452 over second copy");
+through2(m, 0x2572, credit_role, 0x3000, "11452 over first copy");
+through2(m, 0x2572, credit_name, 0x3400, "11452 over second copy");
 tail(m, "11452 over");
 want(h::rd16(m, STATE), 3, "11452 the over path forces state 3");
 want(m.read(0, COUNT), 0, "11452 the over path clears the pass count");

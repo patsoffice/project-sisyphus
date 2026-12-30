@@ -11,6 +11,7 @@
 #include "mathops.h"       /* sis_labs, $1216A */
 #include "input.h"         /* struct sis_dbnc, for the edge latch */
 #include "membus.h"
+#include "textdesc.h"
 #include "memmap.h"
 #include "pace.h"          /* sis_frame_wait, $28DEA */
 #include "speed.h"         /* sis_effort_pick, $180BE */
@@ -34,8 +35,6 @@
 
 /* The two descriptors the screen registers on the way in and retires on
  * the way out. */
-#define DESC_A 0x22B76u
-#define DESC_B 0x228EEu
 
 /* RANK TEN MEANS NO PLACE, and it is not the -1 the insert answers for
  * the same condition. */
@@ -205,8 +204,8 @@ int32_t sis_initials_enter(struct sis_player_rec *rec)
 
     sis_glyph_place(6, NAME_ROW, ATTR_OFF);
     sis_num_print((int32_t)entry.score, 0, 0x13, NAME_ROW, 7, ATTR_OFF);
-    sis_rom_142(DESC_A, ATTR_ON);
-    sis_rom_142(DESC_B, ATTR_ON);
+    sis_rom_142(SIS_OFF(sis_advancedesc), ATTR_ON);
+    sis_rom_142(SIS_OFF(sis_ranksdesc), ATTR_ON);
 
     /* 45 seconds, nine tenths and five sixths: a fresh clock. */
     sis_countdown.secs = 0x2D;
@@ -314,8 +313,8 @@ int32_t sis_initials_enter(struct sis_player_rec *rec)
     for (k = 0u; k != 0x2Au; ++k) {
         at_put16(at + k * 2u, 0u);
     }
-    sis_rom_118(DESC_A);
-    sis_rom_118(DESC_B);
+    sis_rom_118(SIS_OFF(sis_advancedesc));
+    sis_rom_118(SIS_OFF(sis_ranksdesc));
     at = bios_vaddr(0x13, 0);
     for (k = 0u; k != 4u; ++k) {
         at_put16(at + k * 2u, 0u);

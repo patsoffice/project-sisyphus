@@ -16,6 +16,7 @@
 #include "romcall.h" /* for sis_rom_1b4's */
 #include "romdata.h"
 #include "score.h"
+#include "textdesc.h"
 #include "text.h"  /* sis_print_string, stubbed below */
 
 #include "pace.h"   /* sis_frame_hold, stubbed below */
@@ -890,7 +891,7 @@ int main(void)
         assert(n_blit == 21);
         assert(n_desc == 20);
         assert(n_print == 10);
-        assert(blit_desc[0] == SIS_TROUBLEMAKERS_ADDR);
+        assert(blit_desc[0] == SIS_OFF(sis_troublemakers));
         assert(e3c_mode[0] == 0x1400);
 
         /* O2: AND A DIFFERENCE PAST ENTRY 0 IS NEVER SEEN. Somebody's
@@ -901,7 +902,7 @@ int main(void)
         sis_scores_show(-1);
         assert(n_hi == 11);
         assert(n_286 == 0);
-        assert(blit_desc[0] == SIS_TROUBLEMAKERS_ADDR);
+        assert(blit_desc[0] == SIS_OFF(sis_troublemakers));
 
         /* O3: ENTRY 0'S SCORE BY ONE IS A DIFFERENCE, and then all ten
          * entries are compared before the answer is settled. */

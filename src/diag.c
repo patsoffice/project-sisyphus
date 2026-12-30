@@ -74,7 +74,7 @@ void sis_paltest_screen(void)
     bios_stage_blit(&paltest_title, BIOS_BLIT_WORDS,
                     SIS_OFF(&sis_paltest_desc[0]), 0x2000u);
     bios_stage_blit(&paltest_prompt, BIOS_BLIT_WORDS,
-                    SIS_PRESSSTART_DESC_ADDR, 0x2000u);
+                    SIS_OFF(sis_pressstart_desc), 0x2000u);
 
     /* $1A2C6: both cells arrive through BIOS pointers at $1D8 and
      * $1DC, which hold these two addresses rather than code. */
@@ -159,7 +159,7 @@ void sis_obscure_screen(void)
     bios_stage_blit(&obscure_title, BIOS_BLIT_WORDS,
                     SIS_OFF(&sis_mobtest[0]), 0x2000u);
     bios_stage_blit(&obscure_prompt, BIOS_BLIT_WORDS,
-                    SIS_PRESSSTART_DESC_ADDR, 0x2000u);
+                    SIS_OFF(sis_pressstart_desc), 0x2000u);
 
     at_put16(SIS_SCROLL_STEP_ADDR, 0u);
     at_put16(SIS_SCROLL_ARMED_ADDR, 0u);

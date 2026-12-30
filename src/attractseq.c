@@ -28,6 +28,7 @@
 #include "romcall.h"
 #include "round.h"   /* sis_round_start, the $10504 driver */
 #include "score.h"
+#include "textdesc.h"
 #include "setup.h"
 #include "sndcue.h"
 #include "pace.h"
@@ -148,9 +149,9 @@ void sis_attract_step(void)
         if (state == 3) {
             sis_lvlpal_load(0);
             bios_stage_blit(&credits_a, BIOS_BLIT_WORDS,
-                            SIS_CREDITSDESC_A_ADDR, 0x3000u);
+                            SIS_OFF(&sis_creditdesc[0]), 0x3000u);
             bios_stage_blit(&credits_b, BIOS_BLIT_WORDS,
-                            SIS_CREDITSDESC_B_ADDR, 0x3400u);
+                            SIS_OFF(&sis_creditdesc[1]), 0x3400u);
             at_put16(SIS_CHASETIMER_ADDR, 200u);
 
             if ((at_s16(SIS_RAM_3DC_ADDR) & 0x4000) != 0) {

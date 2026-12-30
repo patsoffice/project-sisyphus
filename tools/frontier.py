@@ -324,22 +324,43 @@ def rank_callers(inventory, owned, callees, callers, limit):
     reach = set()
     for a in owned:
         reach |= callers.get(a, set())
+    unowned = reach - owned
+    # THE MOTHERBOARD IS NOT A CANDIDATE, the same correction
+    # report_frontier above already carries. Ghidra's call graph shows
+    # BIOS routines calling into the owned set, and re-porting one is
+    # not work this project does, so ranking it by boundaries closed
+    # invites porting something that was never ours: $05E00 was offered
+    # as the single best candidate, closing 7, while the real count of
+    # cartridge callers was zero. Listed below rather than dropped, so
+    # a BIOS caller appearing is still visible.
+    bios = sorted(a for a in unowned if a < CARTRIDGE_BASE)
     rows = []
-    for a in sorted(reach - owned):
+    for a in sorted(a for a in unowned if a >= CARTRIDGE_BASE):
         out = callees.get(a, set())
         closes = len(out & owned)
         adds = len(out - owned)
         rows.append((closes - adds, closes, adds, a))
     rows.sort(key=lambda r: (-r[0], -r[1], r[3]))
 
-    print(f"\nCALLERS OF THE OWNED SET, {len(rows)} of them, by boundary reduction:")
+    print(
+        f"\nCALLERS OF THE OWNED SET, {len(rows)} cartridge routine(s), "
+        f"by boundary reduction:"
+    )
     print("  net = boundaries closed less new sis_rom_* entries created\n")
     for net, closes, adds, a in rows[:limit]:
         print(
             f"  ${a:05X} {inventory[a]:<22} closes {closes}  adds {adds}  net {net:+d}"
         )
+    if not rows:
+        print("  (none: every cartridge caller of the owned set is ours)")
     if len(rows) > limit:
         print(f"  ... {len(rows) - limit} more")
+    if bios:
+        shown = ", ".join(f"${a:05X}" for a in bios)
+        print(
+            f"\n  {len(bios)} motherboard caller(s) are NOT work and are "
+            f"not ranked: {shown}"
+        )
     print("\n  Patchability and reachability are NOT checked here: run")
     print("  `python3 tools/callsites.py <addr>` and `make candidates`.")
 
