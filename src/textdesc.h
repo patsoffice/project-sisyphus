@@ -58,6 +58,8 @@ extern const struct sis_text_desc sis_gameover_desc[9];
 extern const struct sis_text_desc sis_scorelabel[4];
 extern const struct sis_text_desc sis_contbonus[4];
 extern const struct sis_text_desc sis_bonuspanel[4];
+extern const struct sis_text_desc sis_chasetext[31];
+extern const struct sis_text_desc *const sis_chasetextdir[7];
 extern const struct sis_text_desc sis_contframe[3];
 extern const struct sis_text_desc sis_contmsg[10];
 

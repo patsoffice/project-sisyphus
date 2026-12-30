@@ -42,7 +42,6 @@ Needs atari-assets/marble_program.bin, which tools/roms.py writes.
 import argparse
 import math
 import os
-import re
 import struct
 import textwrap
 import sys
@@ -3256,23 +3255,6 @@ ANIM_HI = 0x20EA3
 ANIM_COUNT = 13
 ANIM_FRAMES = 150
 
-TEXTSTR_LO = 0x22EC6
-TEXTSTR_HI = 0x2398B
-# The distinct strings, and how many times they appear. Atari repeats
-# 41, which is what the gap between these two is.
-TEXTSTR_COUNT = 109
-TEXTSTR_OCCURRENCES = 150
-
-# A name comes from the CONTENT, which is the only thing about a string
-# this script can know. A run of one glyph is a rule and gets its
-# length, since "____" and "______" are different objects doing the
-# same job; an empty string is blank; `@` is the copyright glyph in
-# Atari's font. Identical texts at different addresses are different
-# objects - the ROM repeats "PUSH 1 PLAYER START" three times, because
-# a 1984 compiler pooled no literals - so a repeated slug takes a
-# numeric suffix in address order.
-TEXTSTR_PREFIX = "sis_str_"
-
 TITLETILES_EDGE_L = 0x0F87
 TITLETILES_EDGE_R = 0x0F9A
 TITLETILES_BASE = 0x19F04
@@ -3346,211 +3328,6 @@ def emit_titletiles(img, out, check):
     with open(name, "w", encoding="utf-8") as fh:
         fh.write("\n".join(lines))
     print(f"romdata: wrote {name}, {said}, re-encode clean")
-    return total
-
-
-def textstr_walk(img):
-    """Every string in the block, as (addr, text, trailing NUL count)."""
-    out = []
-    at = TEXTSTR_LO
-    while at <= TEXTSTR_HI:
-        end = img.find(b"\x00", at)
-        if end < 0 or end > TEXTSTR_HI:
-            break
-        text = img[at:end].decode("ascii")
-        nuls = end
-        while nuls <= TEXTSTR_HI and img[nuls] == 0:
-            nuls += 1
-        out.append((at, text, nuls - end))
-        at = nuls
-    return out
-
-
-def textstr_slug(text):
-    """A C name from a string's content. See TEXTSTR_PREFIX."""
-    t = text.strip()
-    if not t:
-        # ALL SPACES, AND THE WIDTH IS THE CONTENT. These clear a run of
-        # the screen, so a 26-space one and an 18-space one are
-        # different objects doing different jobs and cannot share a
-        # name. The empty string is the only one with nothing to say.
-        return f"blank{len(text)}" if text else "blank"
-    if len(set(t)) == 1:
-        return f"rule{len(t)}"
-    t = t.replace("@", "copyright ")
-    t = re.sub(r"[^A-Za-z0-9]+", "_", t).strip("_").lower()
-    return re.sub(r"_+", "_", t) or "blank"
-
-
-def textstr_unique(rows):
-    """The distinct strings, each at the first address it appears.
-
-    ATARI REPEATS 41 OF THE 150. A 1984 compiler pooled no literals, so
-    "PUSH 1 PLAYER START" is three separate objects in the ROM and a
-    thirteen-space pad is fourteen. One object each is what we declare:
-    the repeats are an artefact of how the ROM was built, not something
-    the source said twice, and every descriptor that pointed at the
-    second copy reads the same text from the first.
-    """
-    first = {}
-    for at, text, _ in rows:
-        if text not in first:
-            first[text] = at
-    return first
-
-
-def textstr_names(rows):
-    """A name per distinct string: text -> name.
-
-    A SLUG THAT COLLIDES IS BROKEN BY LENGTH, not by an ordinal. The
-    four that collide are the same words at different field widths, so
-    the width is what tells them apart and sis_str_score_6 is
-    'SCORE:' against sis_str_score_5's 'SCORE'. An ordinal would have
-    named them in address order and said nothing.
-    """
-    first = textstr_unique(rows)
-    groups = {}
-    for text in first:
-        groups.setdefault(textstr_slug(text), []).append(text)
-    names = {}
-    for slug, texts in groups.items():
-        for text in texts:
-            tail = "" if len(texts) == 1 else f"_{len(text)}"
-            names[text] = TEXTSTR_PREFIX + slug + tail
-    if len(set(names.values())) != len(names):
-        fail("textstr: two distinct strings got the same name")
-    return names
-
-
-def textstr_rows(img):
-    """Every string the map names, as (addr, text, cell name).
-
-    THE MAP SAYS WHERE EACH STRING IS. textstr_walk found the
-    boundaries once and the cells were generated from it; from here on
-    memmap is the authority, so a cell edited by hand moves what gets
-    transcribed instead of being quietly contradicted.
-    """
-    cells = [c for c in memmap.CELLS if c[0].startswith(TEXTSTR_PREFIX)]
-    if len(cells) != TEXTSTR_COUNT:
-        fail(f"textstr: the map has {len(cells)} strings, expected {TEXTSTR_COUNT}")
-    rows = []
-    for name, at, length, _kind, *_ in cells:
-        end = img.find(b"\x00", at)
-        if end < 0 or end - at != length - 1:
-            fail(
-                f"textstr: {name} at ${at:05X} is {length} bytes in the map "
-                f"but its terminator is at ${end:05X}"
-            )
-        rows.append((at, img[at:end].decode("ascii"), name))
-    if len({r[2] for r in rows}) != len(rows):
-        fail("textstr: two cells share a name")
-
-    # WHAT THE WALK IS STILL FOR: it derives a name from content, and a
-    # cell whose name does not match what the content gives is a cell
-    # someone renamed away from its string.
-    walked = textstr_walk(img)
-    derived = textstr_names(walked)
-    for at, text, name in rows:
-        if text not in derived:
-            fail(f"textstr: {name} at ${at:05X} is not a string in the block")
-        if derived[text] != name:
-            fail(
-                f"textstr: the map calls this {name}, its content gives {derived[text]}"
-            )
-
-    # NOTHING IN THE BLOCK IS LEFT UNDECLARED. The cells cover the
-    # distinct strings; the descriptors point at all 150 occurrences, so
-    # every one of them has to resolve to one of these. A dropped cell
-    # would otherwise take its repeats with it in silence.
-    have = {r[1] for r in rows}
-    if len(walked) != TEXTSTR_OCCURRENCES:
-        fail(
-            f"textstr: the block holds {len(walked)} strings, "
-            f"expected {TEXTSTR_OCCURRENCES}"
-        )
-    for at, text, _ in walked:
-        if text not in have:
-            fail(f"textstr: nothing declares the string at ${at:05X}, {text!r}")
-    return rows
-
-
-def emit_textstr(img, out, check):
-    """The strings the descriptors point at, one object per distinct text.
-
-    Each is checked where the map puts it, and every occurrence in the
-    block has to resolve to one of them.
-    """
-    rows = textstr_rows(img)
-
-    for at, text, name in rows:
-        if any(not ASCII_LO <= ord(c) < ASCII_HI for c in text):
-            fail(f"textstr: {name} at ${at:05X} is not all printable")
-    if rows[0][0] != TEXTSTR_LO:
-        fail(f"textstr: the first string is at ${rows[0][0]:05X}")
-
-    # WHERE EACH ONE IS REPEATED, so the comment above an object can say
-    # so and the saving is on the record.
-    repeats = {}
-    for at, text, _ in textstr_walk(img):
-        repeats.setdefault(text, []).append(at)
-    total = sum(len(t) + 1 for _, t, _ in rows)
-    spared = sum((len(v) - 1) * (len(t) + 1) for t, v in repeats.items() if len(v) > 1)
-    said = (
-        f"{len(rows)} strings, {total} bytes, "
-        f"{TEXTSTR_OCCURRENCES - len(rows)} repeats dropped saving {spared}"
-    )
-    if check:
-        print(f"romdata: textstr ok, {said}")
-        return total
-
-    lines = [
-        "/* Generated by tools/romdata.py. Do not edit.",
-        " *",
-        f" * THE {TEXTSTR_COUNT} STRINGS a text descriptor's +$2 field points at,",
-        f" * from the {TEXTSTR_OCCURRENCES} the block at $22EC6-$2398B holds."
-        " Atari repeats",
-        " * 41 of them because a 1984 compiler pooled no literals; one object",
-        " * each is what the source said. Names come from the content, and",
-        " * tools/romdata.py has the rule.",
-        " */",
-        '#include "../src/romdata.h"',
-        "",
-    ]
-    for at, text, name in rows:
-        also = [a for a in repeats[text] if a != at]
-        where = f"${at:05X}"
-        if also:
-            where += ", also " + " ".join(f"${a:05X}" for a in also)
-        lines.append(f"/* {where} */")
-        lines.append(f'const char {name}[] = "{text}";')
-        lines.append("")
-
-    name = os.path.join(out, "romdata_textstr.h")
-    with open(name, "w", encoding="utf-8") as fh:
-        fh.write("\n".join(lines))
-
-    # THE DECLARATIONS COME FROM THE SAME WALK, because the names do.
-    # memmap.py emits a romdata array's extern through PORTED_ROMDATA,
-    # which pairs one cell with one array; sis_textstr is one cell and
-    # 150 arrays, so that table cannot say it and the alternative was
-    # spelling the slug rule out a second time there.
-    decls = [
-        "/* Generated by tools/romdata.py. Do not edit.",
-        " *",
-        " * Declarations for the 150 strings. src/romdata.h includes this;",
-        " * the definitions are in romdata_textstr.h, which only",
-        " * src/romdata.c includes.",
-        " */",
-        "",
-    ]
-    for _at, _text, nm in rows:
-        decls.append(f"extern const char {nm}[];")
-    decls.append("")
-    dname = os.path.join(out, "romdata_textstr_decl.h")
-    with open(dname, "w", encoding="utf-8") as fh:
-        fh.write("\n".join(decls))
-
-    print(f"romdata: wrote {name} and its declarations, {said}")
     return total
 
 
@@ -3714,7 +3491,6 @@ def main():
     emit_crossing_lists(img, args.out, args.check)
     emit_bump_table(img, args.out, args.check)
     emit_titletiles(img, args.out, args.check)
-    emit_textstr(img, args.out, args.check)
     emit_animseq(img, args.out, args.check)
 
 

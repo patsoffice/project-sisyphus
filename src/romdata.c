@@ -61,7 +61,6 @@
 /* $19F04's title logo, the one ROM cell our own image never carried:
  * it sits where sys1.ld puts our code. */
 #include "../atari-assets/romdata_titletiles.h"
-#include "../atari-assets/romdata_textstr.h"
 
 /* The actor's animation sequences: frame pointers ended by a
  * sentinel, which $149A8 walks. */

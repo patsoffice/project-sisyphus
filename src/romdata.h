@@ -280,7 +280,6 @@ extern const uint16_t sis_titletiles[SIS_TITLETILES_ROWS]
  * definitions rather than written here: tools/romdata.py walks the
  * block at $22EC6-$2398B and has the rule. 109 objects for the 150 the
  * block holds, because Atari repeats 41 of them. */
-#include "../atari-assets/romdata_textstr_decl.h"
 
 /* NAME THE EDIT THAT MAKES IT FAIL: hold the rows as byte pairs, which
  * the hex dump invites. That halves the sizeof. */

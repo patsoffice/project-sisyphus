@@ -42,6 +42,18 @@ import "mach" as h;
 // patch has to be in the image under test.
 let m = open_lenient("marblemadness", "build/romset-mod");
 
+// THE ANSWER KEY IS OUR TABLE, NOT ATARI'S. The seven chains the
+// waypoint's sound byte picks are sis_chasetext now, declared C with
+// the text written out as literals, so the port hands the BIOS a
+// pointer into our own .rodata where it used to hand one read out of
+// $242AA. Keyed on Atari's address this case can never match, and
+// keying it on ours is not a weaker test: tools/romcells.py --desc
+// compares all 86 descriptors against Atari's bytes field by field
+// and follows both text pointers to the strings, which is a stronger
+// compare than the one literal this line used to make.
+m.load_elf("build/rom3.elf");
+let chasedir = m.address(0, "sis_chasetextdir");
+
 const SLOT = 0x401E00;
 const SCRIPT = 0x401F00;
 const PTR = 0x400446;
@@ -133,13 +145,14 @@ vectors += 1;
 print("j0 ok");
 
 // J1: the slot sits on entry 0's tile, so it ARRIVES: the sound
-// index 3 is looked up in $242AA and handed to $012A, and the
-// pointer advances to entry 1, which then chases.
+// index 3 is looked up in sis_chasetextdir and handed to $012A, and
+// the pointer advances to entry 1, which then chases.
 stage(m, SLOT, SCRIPT, PTR, 0xC0000, 0xC0000);
 put_script(m, SCRIPT, [[1, 1, 8, 3], [9, 9, 8, 0xFF]]);
 start(m, SLOT);
 let s = step_over(m, 0x12A);
-want(s[0], h::rd32(m, 0x242AA + 3 * 4), "j1 the sound comes from $242AA");
+want(s[0], h::rd32(m, chasedir + 3 * 4),
+     "j1 the sound comes from sis_chasetextdir");
 want(s[1], 0x3400, "j1 and the fixed second argument");
 want(s[2], 0x5A, "j1 and the fixed third");
 finish(m, "j1");

@@ -22,6 +22,7 @@
 #include "romdata.h" /* sis_drag, the curve $25E7C reads too */
 #include "actor.h"   /* sis_player_ahead, $15E24's tie-break */
 #include "score.h"
+#include "textdesc.h"
 
 /* THE TWO CAPS, which are all the choosing $26196 does: $261A0 and
  * $261A8 are two literal longs and nothing reads a table. Mode 0 is the
@@ -312,9 +313,7 @@ void sis_roll_chase(struct sis_player_rec *rec)
          * the byte is negative, and only then does the cursor move. */
         if (step->sound >= 0) {
             bios_stage_sound(&sis_chase_sound,
-                             at_u32(SIS_CHASESOUND_ADDR
-                                    + (uint32_t)((uint16_t)
-                                        (int16_t)((int16_t)step->sound << 2))),
+                             SIS_OFF(sis_chasetextdir[step->sound]),
                              0x3400u, 0x5Au);
         }
 
