@@ -37,4 +37,11 @@ struct sis_pen_run {
  * atari-assets/romdata_tilepens.h and the ROM3 link breaks. */
 extern const struct sis_pen_run sis_tile_pens[101];
 
+/* $2499A and $249DA, the leas at $1A678 and $1A67E. Bytes because the
+ * decoder walks them as byte pointers in a0 and a5. Every word of
+ * sis_tileword is reached; of sis_tilerun only words 1 to 4 are, and
+ * word 0 carries Atari's $ABCD fill, which is the data saying so. */
+extern const uint8_t sis_tileword[64];
+extern const uint8_t sis_tilerun[10];
+
 #endif /* SISYPHUS_TILE_H */

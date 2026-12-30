@@ -95,10 +95,8 @@ void sis_decode_tile(uint32_t dest, uint32_t bits, uint32_t pen)
     SIS_REG(const uint8_t *, pp, "a1") = SIS_AS_CONST(uint8_t, pen);
     SIS_REG(const uint16_t *const, end, "a4") =
         SIS_AS_CONST(uint16_t, dest) + TILE_WORDS;
-    SIS_REG(const uint8_t *const, ta, "a0") =
-        SIS_AS_CONST(uint8_t, SIS_TILEWORD_ADDR);
-    SIS_REG(const uint8_t *const, tb, "a5") =
-        SIS_AS_CONST(uint8_t, SIS_TILERUN_ADDR);
+    SIS_REG(const uint8_t *const, ta, "a0") = sis_tileword;
+    SIS_REG(const uint8_t *const, tb, "a5") = sis_tilerun;
     SIS_REG(uint16_t, acc, "d6") = 0u;
     SIS_REG(uint16_t, b, "d4") = 0u;
     SIS_REG(uint16_t, hi, "d3") = 0u;
