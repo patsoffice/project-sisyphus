@@ -144,17 +144,22 @@ _cart_cfg:                  | $1006C
 
     | $10074: three pointers to the labels the BIOS prints in its
     | input self test, which the real cartridge declares here and
-    | we were leaving as linker zero fill. They point at "PLAYER 1
-    | START", "PLAYER 2 START" and "TRAKBALL", sixteen bytes apart
-    | inside the $1D35F data run, so the strings are already in our
-    | image and only the declaration was missing.
+    | we were leaving as linker zero fill.
     |
     | Found by diffing this whole region against the real cartridge
     | rather than by reading code: the comment above used to claim
     | the values match, and for $10074 onwards they did not.
-    .long 0x00022EC6
-    .long 0x00022ED6
-    .long 0x00022EE6
+    |
+    | THE SYMBOLS AND NOT ATARI'S ADDRESSES. These were three bare
+    | longs pointing into the $1D35F data run, which is the shape
+    | src/ is barred from using and which assembly let through: a
+    | literal with no symbol is invisible to every check the project
+    | has, so tools/romcells.py reported the strings as referenced
+    | by nothing. Now the linker fills them in from the objects
+    | tools/romdata.py declares.
+    .long sis_str_player_1_start
+    .long sis_str_player_2_start
+    .long sis_str_trakball
 
     .text
     .align 2
