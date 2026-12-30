@@ -15,4 +15,10 @@ void sis_paltest_screen(void);
  * BIOS through cartridge jump-table slot $10036. */
 void sis_obscure_screen(void);
 
+/* $28468: fold the controls into the two borrowed accumulators and
+ * answer a flag word with a bit cleared per thing that happened. The
+ * BIOS inverts and masks that answer into sis_yscroll, where
+ * sis_obscure_screen reads it as four direction bits. */
+int32_t sis_diag_input(void);
+
 #endif /* SIS_DIAG_H */

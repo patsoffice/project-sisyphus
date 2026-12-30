@@ -831,6 +831,15 @@ __attribute__((section(".rom3_shim"))) void rom3_28fde(int32_t col,
     sis_blit_at(col, row);
 }
 
+/* $28468: no arguments; the answer is a flag word the BIOS inverts.
+ * Reached through slot $10042, which the BIOS calls unguarded. */
+int32_t rom3_28468(void);
+
+__attribute__((section(".rom3_shim"))) int32_t rom3_28468(void)
+{
+    return sis_diag_input();
+}
+
 /* $19FF4: no arguments and no answer, reached through slot $10036. */
 void rom3_19ff4(void);
 

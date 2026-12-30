@@ -11,7 +11,10 @@
 #include "membus.h"
 #include "memmap.h"
 #include "palette.h"
+#include "input.h"
 #include "setup.h"
+#include "speed.h"
+#include "trackball.h"
 
 #ifndef __m68k__ /* host witnesses only: see bios.h */
 static struct bios_blit paltest_title;
@@ -237,4 +240,127 @@ void sis_obscure_screen(void)
             y = 240;
         }
     }
+}
+
+/* The $40 clamp both accumulators take, twice each: the ROM does both
+ * upper bounds and then both lower bounds rather than one word at a
+ * time, which comes to the same thing because each bound is
+ * independent and idempotent. */
+static void diag_clamp(uint32_t cell)
+{
+    const int16_t v = (int16_t)at_u16(cell);
+
+    if (v > 0x40) {
+        at_put16(cell, 0x40u);
+    } else if (v < -0x40) {
+        at_put16(cell, (uint16_t)-0x40);
+    }
+}
+
+/* And the $18 wrap, which CLEARS a flag bit when it fires. Bit `up`
+ * answers a word over +$18 and `down` one under -$18.
+ *
+ * THE TWO WORDS DO NOT USE THE SAME BIT ORDER, which is the ROM's and
+ * not a slip to tidy: $28548 and $28556 give the second word 15 for up
+ * and 14 for down, while $28564 and $28572 give the first word 12 for
+ * up and 13 for down. Up is the HIGHER bit of the pair for one and the
+ * LOWER for the other. */
+static uint16_t diag_wrap(uint32_t cell, uint16_t flags, uint16_t up,
+                          uint16_t down)
+{
+    const int16_t v = (int16_t)at_u16(cell);
+
+    if (v > 0x18) {
+        at_put16(cell, (uint16_t)(v - 0x18));
+        flags = (uint16_t)(flags & (uint16_t)~up);
+    } else if (v < -0x18) {
+        at_put16(cell, (uint16_t)(v + 0x18));
+        flags = (uint16_t)(flags & (uint16_t)~down);
+    }
+    return flags;
+}
+
+/* $28468, tagged for tools/audit.py (FUN_00028468).
+ *
+ * THE OPERATOR MENU'S INPUT HANDLER, and the thing that steers the
+ * screen above. The BIOS calls it at $BC2 through slot $10042, then
+ * $BC8 does `not.w D0` and `andi.w #$F002,D0` and leaves the result in
+ * sis_yscroll - so the four wrap bits this clears come back as the
+ * four direction bits sis_obscure_screen tests. That is the whole
+ * chain: trackball, to a diagonal, to a wrap, to a cursor step.
+ *
+ * ITS ACCUMULATORS ARE NOT ITS OWN. The two words are sis_gdelta_0 and
+ * sis_gdelta_1, which $1CC62 writes as ground gradients during a
+ * round, so the menu borrows the pair exactly as the BIOS borrows
+ * sis_yscroll for the answer. Nothing here is a second use of a name;
+ * they are second uses of the CELLS.
+ *
+ * THE DELTAS ARE ROTATED, NOT COPIED. With sis_effortpair +2 as a and
+ * +0 as b, the first word moves by -(a+b) and the second by (a-b). The
+ * negation at $284D2 sign-extends a to a long, negates the long and
+ * then truncates, so the subtraction that follows is byte arithmetic
+ * and wraps mod 256.
+ *
+ * THE SNAP IS A DOUBLING TEST ON BYTES. When one magnitude exceeds
+ * twice the other the smaller side is zeroed, and $28518's `lsl.b #1`
+ * means a magnitude past $80 doubles into a small number and the test
+ * reads the other way round. That is the ROM's behavior, not a
+ * rounding of it, and the compares at $2851A are unsigned.
+ *
+ * THE FLAG WORD IS CLEARED, NEVER SET. It starts $F003 and each thing
+ * that happens clears a bit; a port that ORed them in would answer
+ * $F003 for ever. BIT 15 IS SET IN THE SEED, so the word is NEGATIVE
+ * as an int16 and $28576's `ext.l` carries that into the answer as
+ * $FFFFF003. Both the old port's note and this routine's oracle row
+ * claimed it "never goes negative", and objdump prints the seed as
+ * -4093. */
+int32_t sis_diag_input(void)
+{
+    uint16_t flags = 0xF003u;
+    int8_t d1;
+    int8_t d2;
+    uint8_t m1;
+    uint8_t m2;
+
+    diag_clamp(SIS_GDELTA_0_ADDR);
+    diag_clamp(SIS_GDELTA_1_ADDR);
+
+    sis_switch_sample();
+
+    /* $284AA: a bit CLEAR in the debounced state clears a flag bit. */
+    if ((at_b(SIS_INPUTDBNC_ADDR + 2u) & 1u) == 0u) {
+        flags = (uint16_t)(flags & 0xFFFEu);
+    }
+    if ((at_b(SIS_INPUTDBNC_ADDR + 2u) & 2u) == 0u) {
+        flags = (uint16_t)(flags & 0xFFFDu);
+    }
+
+    sis_trackball_sample();
+    sis_effort_pick();
+
+    d1 = (int8_t)((uint8_t)(0u - at_b(SIS_EFFORTPAIR_ADDR + 2u))
+                  - at_b(SIS_EFFORTPAIR_ADDR));
+    d2 = (int8_t)(at_b(SIS_EFFORTPAIR_ADDR + 2u)
+                  - at_b(SIS_EFFORTPAIR_ADDR));
+
+    m1 = d1 < 0 ? (uint8_t)(0u - (uint8_t)d1) : (uint8_t)d1;
+    m2 = d2 < 0 ? (uint8_t)(0u - (uint8_t)d2) : (uint8_t)d2;
+
+    if (m1 > (uint8_t)(m2 * 2u) || m2 > (uint8_t)(m1 * 2u)) {
+        if (m1 >= m2) {
+            d2 = 0;
+        } else {
+            d1 = 0;
+        }
+    }
+
+    at_put16(SIS_GDELTA_0_ADDR,
+             (uint16_t)((int16_t)at_u16(SIS_GDELTA_0_ADDR) + d1));
+    at_put16(SIS_GDELTA_1_ADDR,
+             (uint16_t)((int16_t)at_u16(SIS_GDELTA_1_ADDR) + d2));
+
+    flags = diag_wrap(SIS_GDELTA_1_ADDR, flags, 0x8000u, 0x4000u);
+    flags = diag_wrap(SIS_GDELTA_0_ADDR, flags, 0x1000u, 0x2000u);
+
+    return (int32_t)(int16_t)flags;
 }

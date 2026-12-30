@@ -3032,8 +3032,15 @@ fn routines(AT, LEN) {
         // amplifies the drift. All 60 calls agree.
         //
         // THE ANSWER CARRIES MOST OF THE WITNESS. The flag word is
-        // built by CLEARING bits of $F003, so it never goes negative
-        // and the long the harness compares needs no sign extension.
+        // built by CLEARING bits of $F003.
+        //
+        // IT DOES GO NEGATIVE AND THIS ROW SAID IT DOES NOT. Bit 15 is
+        // SET in the seed, so $F003 is -4093 as an int16 - objdump
+        // prints $284A0 as `movew #-4093,%d5` - and $28576's `ext.l`
+        // carries that into the answer as $FFFFF003. Only a call that
+        // clears bit 15, which is the second accumulator wrapping UP,
+        // comes back positive. The old port's note carried the same
+        // claim and its code sign-extended anyway.
         // The two accumulators it moves are NOT its own - they are
         // sis_gdelta_0 and sis_gdelta_1, which $1CC62 is handed as g6a4
         // and g6a6 - so they are witnessed knowing that another
@@ -3064,7 +3071,7 @@ fn routines(AT, LEN) {
         // on diff_28468 and the host tests.
         "name": "28468",
         "control": 0x28468,
-        "port": "sis_28468",
+        "port": "sis_diag_input",
         "nargs": 0,
         "inputs": [[AT.sis_effortpair, 4],
                    [AT.sis_inputdbnc + 2, 2]],
