@@ -21,6 +21,14 @@
 // T2 IS NEW AND IS THE BOUND. T0 and T1 check that 32 words arrive
 // and say nothing about the 33rd, so a loop running to 33 or to 64
 // passed both. The sentinel below is what fails then.
+//
+// THE SOURCE IS NO LONGER THE SAME ADDRESS ON BOTH LEGS. $26B10 reads
+// the carried sis_paltab now, so a poke into $1FBD0 is invisible to
+// the ported leg and T1 failed outright. Each leg resolves the table
+// its own loop reads, and T0's expectation moved to a key taken from
+// the stock image, which is what makes T0 check the TRANSCRIPTION:
+// comparing the copy against the source the same leg read would hold
+// however wrong the carried words were.
 
 import "mach" as h;
 
@@ -45,16 +53,43 @@ fn leg(ported) {
     m
 }
 
+// Atari's own 32 words, read off the stock set.
+let key = [];
+{
+    let s = open_lenient("marblemadness", "build/romset-stock");
+    for k in 0..32 {
+        key.push(h::rd16(s, 0x1FBD0 + k * 2));
+    }
+}
+
 let names = ["rom", "ours"];
 for i in 0..2 {
     let m = leg(i == 1);
     let who = names[i];
 
-    // T0: the live ROM table copies through untouched.
+    // The table this leg's loop reads: Atari's, or our carried one.
+    // T1 pokes it, so a wrong address here would patch bytes nothing
+    // reads and the pattern would never arrive.
+    let srcaddr = 0x1FBD0;
+    if i == 1 {
+        let a = ();
+        try { a = m.address(0, "sis_paltab"); } catch { a = (); }
+        if a == () {
+            throw "no symbol sis_paltab in build/rom3.elf: $26B10 "
+                + "reads the carried table, and without its address "
+                + "T1 would poke Atari's and pass blind";
+        }
+        srcaddr = a;
+    }
+
+    // T0: the 32 words that arrive are Atari's, which on the ported
+    // leg is the carried array's transcription as well.
     call_26b10(m);
     for k in 0..32 {
-        if h::rd16(m, 0xB00000 + k * 2) != h::rd16(m, 0x1FBD0 + k * 2) {
-            throw who + " t0: want live word through at " + k;
+        let got = h::rd16(m, 0xB00000 + k * 2);
+        if got != key[k] {
+            throw who + " t0: want $" + key[k].to_hex() + " at word "
+                  + k + ", got $" + got.to_hex();
         }
     }
 
@@ -66,9 +101,11 @@ for i in 0..2 {
     }
     ppoke16(m, 0xB0007E, 0x5A5A);
 
-    // T1: a poked source pattern copies through.
+    // T1: a poked source pattern copies through, which is what
+    // separates a loop that reads its table from one that emits the
+    // words as constants - and the carried array IS 32 constants.
     for k in 0..32 {
-        ppoke16(m, 0x1FBD0 + k * 2, 0x4000 + k);
+        ppoke16(m, srcaddr + k * 2, 0x4000 + k);
     }
     call_26b10(m);
     for k in 0..32 {

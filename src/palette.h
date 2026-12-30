@@ -73,6 +73,11 @@ extern const uint32_t sis_lvltab[195];
 extern const uint16_t sis_palscatter_src[192];
 extern const uint32_t sis_palscatter_dst[192];
 
+/* $1FBD0, the 32 words $26B10 copies into the base of sis_palette.
+ * Nothing about them is checked by the generator and emit_paltab()
+ * says why; diff_26b10 is what gates them. */
+extern const uint16_t sis_paltab[32];
+
 /* $26B2A. One argument, the level, read as a word. Copies that level's
  * $C3 color words through sis_lvltab's scatter table and then calls
  * sis_paltab_load for the base block. */
