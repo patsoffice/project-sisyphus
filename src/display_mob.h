@@ -162,8 +162,8 @@ struct sis_mobbank {
  * breaks one without breaking this. */
 SIS_CT_ASSERT(8 * sizeof(struct sis_mobbank) == SIS_MOBRAM_LEN);
 
-/* $26D8A. Advances sis_yscroll_live by the half-step sis_ram_006
- * names, publishes it to the scroll register, and shifts the live
+/* $26D8A. Advances sis_yscroll_live by half of sis_scroll_step,
+ * publishes it to the scroll register, and shifts the live
  * bank's sprite y fields by the same amount. */
 void sis_yscroll_pub(void);
 

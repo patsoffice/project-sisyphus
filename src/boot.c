@@ -200,9 +200,9 @@ void sis_boot_init(void)
     sis_watchdog_pet();
 
     sis_countdown.sixths = -1;
-    sis_ram_006[2] = 0;
-    sis_ram_006[0] = 0;
-    sis_ram_006[4] = 0;
+    sis_scroll_armed[0] = 0;
+    sis_row_request[0] = 0;
+    sis_scroll_step[0] = 0;
     sis_nslots = 1u;
     sis_score_request[0] = 0;
     sis_inputdbnc.prev = 0xFFu;

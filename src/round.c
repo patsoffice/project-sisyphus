@@ -127,9 +127,9 @@ void sis_round_start(void)
     sis_score_request[0] = 0;
     sis_yscroll = 0;
     sis_yscroll_live = 0;
-    sis_ram_006[2] = 0;
-    sis_ram_006[0] = 0;
-    sis_ram_006[4] = 0;
+    sis_scroll_armed[0] = 0;
+    sis_row_request[0] = 0;
+    sis_scroll_step[0] = 0;
     /* The three draw cells by NAME and not through SIS_AT, because
      * src/drive.c reaches them that way: on a host build the image and
      * the named cell are different storage, and the two files have to

@@ -2178,30 +2178,84 @@ CELLS = [
         "the same base. Board-fixed; nothing can move it.",
     ),
     (
-        "sis_ram_004",
+        "sis_scroll_dir",
         0x400004,
         1,
         RAM,
-        "A FLAG $26D8A READS AS THE SCROLL'S DIRECTION: $FF there and the "
-        "step taken from sis_ram_006's +$4 is negated before it is added "
-        "into sis_yscroll_live, so the screen and every sprite move the "
-        "other way.\n"
-        "NAMED FOR ITS SHAPE AND NOT ITS MEANING, because twelve of its "
-        "thirteen references are inside $13EE6, which is not ported: that "
-        "routine pins it in A3 beside $40000A in A2 and $40000C in A4, "
-        "writes it once at $14498 and reads it eleven times. What it "
-        "means to $13EE6 is not settled here, and a name claiming more "
-        "would be a guess. $400005 is left unclaimed for the same reason: "
-        "nothing read so far says it belongs with this byte.",
+        "THE SCROLL'S DIRECTION: $26D8A reads it, and $FF there negates "
+        "sis_scroll_step before it is added into sis_yscroll_live, so the "
+        "screen and every sprite move the other way. 1 is up and $FF is "
+        "down; sis_frame_scroll writes one or the other at $14498 and "
+        "leaves it alone on a frame that does not move.\n"
+        "THE NAME WAS A SHAPE UNTIL $13EE6 WAS PORTED, because twelve of "
+        "its thirteen references are inside that routine, which pins it "
+        "in A3 beside sis_scroll_step in A2 and sis_scroll_pending in A4 "
+        "and reads it eleven times. The port is what settled it: every "
+        "read is a test for 1 or for $FF deciding which way a step is "
+        "applied. $400005 stays unclaimed; nothing reads it.",
     ),
     (
-        "sis_ram_006",
+        "sis_row_request",
         0x400006,
-        6,
+        1,
         RAM,
-        "$400006, $400008 - the byte $1101E's state 4 saves - and "
-        "$40000A, at 0, 2 and 4. Migrated across both owners, "
-        "sis_1101e and sis_1464a.",
+        "THE PAINT HALF'S REQUEST BYTE: sis_frame_scroll runs its tile "
+        "decode only when this is non-zero, and clears it on the way "
+        "out. The scroll half sets it when a step carries the camera "
+        "across an eight-pixel boundary, which is what ties the two "
+        "halves together - the move decides, the paint follows a frame "
+        "behind.\n"
+        "WAS THE FRONT OF sis_ram_006, a six-byte blob over $400006, "
+        "$400008 and $40000A. Porting $13EE6 is what split it: the "
+        "routine pins all three in address registers and the three mean "
+        "different things. $400007 stays unclaimed; nothing reads it.",
+    ),
+    (
+        "sis_scroll_armed",
+        0x400008,
+        1,
+        RAM,
+        "SET WHILE THE CAMERA IS MOVING, and the reason the scroll's two "
+        "early returns are not one test: a gated frame returns at once "
+        "only when this is CLEAR, and an accumulator that did not move "
+        "returns only when this is clear. With it set the routine runs "
+        "either way, which is how a move already under way carries on "
+        "after the thing that started it has stopped asking.\n"
+        "sis_frame_scroll sets it when a step is taken, and clears it "
+        "when the step would carry the camera outside the level's bounds "
+        "or when the remaining distance is inside a sixteen-unit margin. "
+        "$1101E's state 4 saves the byte, which is all the old "
+        "sis_ram_006 note claimed for it.",
+    ),
+    (
+        "sis_scroll_step",
+        0x40000A,
+        1,
+        RAM,
+        "THE PIXELS THE CAMERA MOVES THIS FRAME, one of the three values "
+        "in sis_scroll_ramp: 1, 2 or 4. sis_frame_scroll picks it from "
+        "how far the camera still has to travel and then adds it to "
+        "sis_yscroll and sis_camrow, negated when sis_scroll_dir is $FF. "
+        "Pinned in A2 across $13EE6.\n"
+        "A BYTE READ AND A WORD CLEARED. The routine compares it as a "
+        "byte against the ramp's three step bytes; attractseq.c and "
+        "diag.c clear it as a word, which also clears the unclaimed "
+        "$40000B.",
+    ),
+    (
+        "sis_scroll_pending",
+        0x40000C,
+        2,
+        RAM,
+        "THE DISTANCE STILL OWED, latched when the accumulator stops "
+        "asking for a move and paid down a step at a time. Pinned in A4 "
+        "across $13EE6, which is its only reader and writer: zero means "
+        "nothing is owed, and on the frame the scan first comes up empty "
+        "the routine seeds it from sis_scroll_ramp's thresholds, picking "
+        "the base for the current direction and widening it by one of "
+        "the two margins when the last step was 4 or 2.\n"
+        "IT IS WHAT MAKES A SCROLL COAST. Without it the camera would "
+        "stop the instant the players stopped pulling it.",
     ),
     (
         "sis_faultcode",
@@ -2352,6 +2406,18 @@ CELLS = [
         "$1365C draws by overwriting +$1B on every crossing while "
         "nothing writes here again. old-ports/records.h calls the field "
         "spawn_attr, as this note did. `.g472` in the wiring.",
+    ),
+    (
+        "sis_scroll_margin",
+        0x1F1D4,
+        4,
+        ROM,
+        "THE TWO WIDENINGS THE SCROLL'S RAMP USES, 16 and 48, read only "
+        "by sis_frame_scroll and read as WORDS. Going up it subtracts "
+        "them from sis_rowbound's 72 to get the step-4 and step-2 "
+        "thresholds; going down it adds them to the 168. sis_rowbound's "
+        "note already called these a different pair from its own, and "
+        "the port is what gave them a reader.",
     ),
     (
         "sis_rowbound",
@@ -2616,8 +2682,8 @@ CELLS = [
         "comes from. Read seventeen times, almost all of them from the "
         "BIOS-region routine at $FA0, and once by $13EE6 at $1411C "
         "where it is masked with 7 - so the low three bits are a flag "
-        "set the BIOS and the cartridge share. sis_ram_006's six end "
-        "at $40000B.",
+        "set the BIOS and the cartridge share. The scroll bytes below "
+        "it end at $40000B.",
     ),
     (
         "sis_lvlrec",
@@ -3313,8 +3379,29 @@ CELLS = [
         "front of a word table, and this address has exactly ONE xref in "
         "the cartridge: $110C4's move.b. Naming eight words would be a "
         "guess at a table nothing is known to index; naming the byte the "
-        "ROM reads is what is known. If a second reader turns up at "
-        "$1F1CA or beyond, widen it then and say who reads it.",
+        "ROM reads is what is known. THE SECOND READER TURNED UP: it is "
+        "$13EE6, and what it reads is sis_scroll_ramp below rather than "
+        "more of this table, so this entry stays one byte.",
+    ),
+    (
+        "sis_scroll_ramp",
+        0x1F1CA,
+        6,
+        ROM,
+        "THE SCROLL'S THREE STEP SIZES, read only by sis_frame_scroll: "
+        "1, 2 and 4 at $1F1CA, $1F1CC and $1F1CE, each the HIGH BYTE of "
+        "a word. The routine compares sis_scroll_step against them as "
+        "bytes and stores one of them back, so the camera moves one, two "
+        "or four units in a frame.\n"
+        "THE RAMP IS THIS TABLE PLUS TWO OTHERS. Which step is chosen "
+        "comes from how far the camera still has to go, measured against "
+        "sis_rowbound's 72 and 168 widened by sis_scroll_margin's 16 and "
+        "48: furthest takes 4, nearest takes 1. The three cells are "
+        "separate because their readers are - $17992 and $17934 reach "
+        "sis_rowbound and nothing else here.\n"
+        "SIX BYTES IS THE READ. The three reads are byte reads at even "
+        "addresses, so the odd bytes are never read and the low halves "
+        "of the step words are assumed rather than known.",
     ),
     (
         "sis_steps",
@@ -6722,7 +6809,7 @@ def emit_header(path):
         " * _ADDR macro is an address, which is what the board contexts hold",
         " * - as uint32_t, so the tables carrying them can be const in ROM,",
         " * which a cast from a symbol could not be. The symbol is storage,",
-        " * for code that touches the cell: `sis_ram_006[2] = 0` compiles to",
+        " * for code that touches the cell: `sis_scroll_armed[0] = 0` compiles to",
         " * the absolute addressing the ROM itself uses.",
         " *",
         " * ONLY RAM CELLS GET A SYMBOL. A HARD cell is a place on the board",

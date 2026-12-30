@@ -196,8 +196,9 @@ void sis_frame_drive(void)
  * sideways, and the register is held at zero to say so.
  *
  * THE SCROLL ARM WANTS THREE THINGS AT ONCE, and two of them are
- * inside sis_ram_006: $287D8 needs +$2 nonzero, $287E0 needs +$4 at 2
- * or more as a SIGNED byte, and $287EA needs sis_slip at exactly 1.
+ * the scroll pair: $287D8 needs sis_scroll_armed nonzero, $287E0 needs
+ * sis_scroll_step at 2 or more as a SIGNED byte, and $287EA needs
+ * sis_slip at exactly 1.
  *
  * THE DEADMAN IS NOT A CRASH. $28836 compares sis_heartbeat[2] against
  * sis_heartbeat[0]. When they differ it copies one to the other and
@@ -251,7 +252,7 @@ void sis_frame_service(void)
     at_put16(SIS_VREG_XSCROLL_ADDR, 0);
     at_put16(SIS_VREG_BANK_ADDR, sis_pageword_live);
 
-    if (sis_ram_006[2] != 0u && (int8_t)sis_ram_006[4] >= 2
+    if (sis_scroll_armed[0] != 0u && (int8_t)sis_scroll_step[0] >= 2
         && sis_slip == 1u) {
         sis_yscroll_pub();
     }

@@ -169,9 +169,9 @@ static void reset(int16_t state)
     sis_attract_count[0] = 0x5Au;
     sis_inputdbnc.edges = 0x5Au;
     sis_heartbeat[0] = 0x10u;
-    sis_ram_006[0] = 0x5Au;
-    sis_ram_006[2] = 0x5Au;
-    sis_ram_006[4] = 0x5Au;
+    sis_row_request[0] = 0x5Au;
+    sis_scroll_armed[0] = 0x5Au;
+    sis_scroll_step[0] = 0x5Au;
     memset(sis_slots, 0, sizeof(struct sis_player_rec) * SIS_SLOTS_COUNT);
     sis_slots[0].timer.sixths = 0x5A;
 }
@@ -434,10 +434,10 @@ int main(void)
     {
         reset(4);
         sis_master = 4;
-        sis_ram_006[2] = 0x3Cu;
+        sis_scroll_armed[0] = 0x3Cu;
         sis_game_step();
         assert(sis_master == 2);
-        assert(sis_ram_006[2] == 0u);
+        assert(sis_scroll_armed[0] == 0u);
         assert(sis_palcyc_pre == (int8_t)0xFF);
         assert(called("r16a20"));
     }
@@ -474,9 +474,9 @@ int main(void)
     {
         reset(6);
         sis_game_step();
-        assert(sis_ram_006[0] == 0u);
-        assert(sis_ram_006[2] == 0u);
-        assert(sis_ram_006[4] == 0u);
+        assert(sis_row_request[0] == 0u);
+        assert(sis_scroll_armed[0] == 0u);
+        assert(sis_scroll_step[0] == 0u);
         assert(called("tiles"));
         assert(arg_of("lvlpal", 0) == 0);
         assert(arg_of("cue", 0) == 0x1B);

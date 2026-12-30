@@ -225,7 +225,7 @@ static void reset(int8_t fault, uint16_t snd)
      * reason this block exists beside the memset above. build/memmap.c
      * gives every RAM cell real storage of its own, so SIS_AT and the
      * name reach DIFFERENT bytes here where on the board they are the
-     * same: sentinelling the image alone left sis_ram_006 at a BSS zero
+     * same: sentinelling the image alone left the scroll bytes at a BSS zero
      * and an assertion against $5A failing for the right reason.
      *
      * The two spellings in the port follow its neighbors rather than
@@ -236,7 +236,9 @@ static void reset(int8_t fault, uint16_t snd)
     memset(&sis_marbrec[0], 0x5A, sizeof sis_marbrec);
     memset(&sis_countdown, 0x5A, sizeof sis_countdown);
     memset(&sis_inputdbnc, 0x5A, sizeof sis_inputdbnc);
-    memset(sis_ram_006, 0x5A, sizeof sis_ram_006);
+    memset(sis_row_request, 0x5A, sizeof sis_row_request);
+    memset(sis_scroll_armed, 0x5A, sizeof sis_scroll_armed);
+    memset(sis_scroll_step, 0x5A, sizeof sis_scroll_step);
     memset(sis_heartbeat, 0x5A, sizeof sis_heartbeat);
     sis_yscroll = 0x5A5Au;
     sis_yscroll_live = 0x5A5Au;
@@ -318,14 +320,17 @@ int main(void)
         assert(sis_ram_3b2[0] == 0u);
         assert(sis_ram_3b4[0] == 0u);
         assert(sis_attract_jingle[0] == 0u);
-        assert(sis_ram_006[0] == 0u);
-        assert(sis_ram_006[2] == 0u);
-        assert(sis_ram_006[4] == 0u);
-        /* +$1, +$3 and +$5 are NOT written: the ROM stores three bytes
-         * at 0, 2 and 4, which is what the cell's own note says. */
-        assert(sis_ram_006[1] == 0x5Au);
-        assert(sis_ram_006[3] == 0x5Au);
-        assert(sis_ram_006[5] == 0x5Au);
+        assert(sis_row_request[0] == 0u);
+        assert(sis_scroll_armed[0] == 0u);
+        assert(sis_scroll_step[0] == 0u);
+        /* $400007, $400009 AND $40000B ARE STILL NOT WRITTEN, and that
+         * is still worth checking: the ROM stores three BYTES here, not
+         * words. It cannot be checked HERE any more. While these three
+         * were one six-byte cell the odd bytes had host storage and
+         * three asserts covered them; split, they belong to no object a
+         * host test can name. routines.rhai's sis_boot_init row carries
+         * it instead, comparing six bytes from sis_row_request on the
+         * board, where the three are contiguous. */
 
         /* A2: the three stop bytes, and sis_countdown keeps the $FF
          * because $147C2's clear is inside the fault block. */

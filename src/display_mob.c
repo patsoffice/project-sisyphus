@@ -34,10 +34,10 @@
  * adds the same step to the y field of every sprite in the live bank
  * so the two move together.
  *
- * THE STEP IS HALVED AND MAY BE NEGATED. $26D8E reads sis_ram_006's
- * +$4 as a SIGNED byte and $26D96 halves it with `asr.w`, so an odd
+ * THE STEP IS HALVED AND MAY BE NEGATED. $26D8E reads sis_scroll_step
+ * as a SIGNED byte and $26D96 halves it with `asr.w`, so an odd
  * speed rounds toward minus infinity rather than toward zero.
- * sis_ram_004 of $FF then flips the sign.
+ * sis_scroll_dir of $FF then flips the sign.
  *
  * ITS CALLER'S ARM ALREADY REQUIRES THAT BYTE TO BE 2 OR MORE, so a
  * step of zero does not arise on the live path. The halving and the
@@ -63,11 +63,11 @@ void sis_yscroll_pub(void)
     struct sis_mobbank *const banks =
         SIS_AS(struct sis_mobbank, SIS_MOBRAM_ADDR);
     struct sis_mobbank *page;
-    int16_t step = (int16_t)((int8_t)sis_ram_006[4] >> 1);
+    int16_t step = (int16_t)((int8_t)sis_scroll_step[0] >> 1);
     uint16_t shifted;
     uint16_t i;
 
-    if (sis_ram_004[0] == 0xFFu) {
+    if (sis_scroll_dir[0] == 0xFFu) {
         step = (int16_t)-step;
     }
 

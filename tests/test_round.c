@@ -406,7 +406,9 @@ static void reset(void)
     memset(sis_slots, 0, sizeof sis_slots);
     memset(&sis_countdown, 0, sizeof sis_countdown);
     memset(&sis_inputdbnc, 0, sizeof sis_inputdbnc);
-    memset(sis_ram_006, 0, sizeof sis_ram_006);
+    sis_row_request[0] = 0;
+    sis_scroll_armed[0] = 0;
+    sis_scroll_step[0] = 0;
     memset(sis_heartbeat, 0, sizeof sis_heartbeat);
     memset(sis_draw_frame, 0, sizeof sis_draw_frame);
     memset(sis_draw_rec, 0, sizeof sis_draw_rec);

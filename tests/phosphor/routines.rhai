@@ -4917,7 +4917,10 @@ fn routines(AT, LEN) {
         /* The prologue's own cells, both slots and both marble records,
          * and the two counter answers at the end. */
         "after": [[AT.sis_yscroll, 2], [AT.sis_yscroll_live, 2],
-                  [AT.sis_ram_006, 6],
+                  /* $400006 through $40000B: the request byte, the arm
+                   * byte and the step byte, with the three unclaimed
+                   * bytes between them that the word writers clear. */
+                  [AT.sis_row_request, 6],
                   [AT.sis_nslots, 2], [AT.sis_score_request, 1],
                   [AT.sis_ram_45c, 2], [AT.sis_attract_count, 1],
                   [AT.sis_ram_3b2, 1], [AT.sis_ram_3b4, 1],

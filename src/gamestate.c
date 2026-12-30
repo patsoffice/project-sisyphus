@@ -37,7 +37,7 @@
 static struct bios_audit audit_witness;
 
 /* THE FOUR CELLS THIS ROUTINE WRITES THAT ONLY IT NAMES: the three
- * bytes at sis_ram_006 that every clear-down arm zeroes, and the timer
+ * scroll bytes that every clear-down arm zeroes, and the timer
  * sixths at +$6E that two arms set to $FF. The comment on that offset in
  * players.h counts three writers storing $FF and this is two of them. */
 
@@ -60,7 +60,7 @@ static struct bios_audit audit_witness;
  * true)`, which reads like a live test and is not one.
  *
  * STATE 4 SAVES A BYTE THE OTHER ARMS DO NOT. $111C2 reads
- * sis_ram_006[2], clears it, and restores that saved byte only on the
+ * sis_scroll_armed, clears it, and restores that saved byte only on the
  * path where the master word came back zero. The decompiler hoists the
  * read into the prologue, which makes it look like something every arm
  * does. */
@@ -264,9 +264,9 @@ void sis_game_step(void)
             sis_sound_request(0x11);
         }
 
-        sis_ram_006[0] = 0u;
-        sis_ram_006[2] = 0u;
-        sis_ram_006[4] = 0u;
+        sis_row_request[0] = 0u;
+        sis_scroll_armed[0] = 0u;
+        sis_scroll_step[0] = 0u;
         sis_frame_latch = 1u;
         sis_heartbeat[0]++;
         sis_level = (uint16_t)(sis_level + 1u);
@@ -289,9 +289,9 @@ void sis_game_step(void)
 
     case 4: {
         /* $111C2: the saved byte is this arm's alone. */
-        const int8_t held = (int8_t)sis_ram_006[2];
+        const int8_t held = (int8_t)sis_scroll_armed[0];
 
-        sis_ram_006[2] = 0u;
+        sis_scroll_armed[0] = 0u;
         sis_frame_latch = 1u;
         sis_frame_wait();
         sis_rom_16a20();
@@ -300,7 +300,7 @@ void sis_game_step(void)
             sis_master = 2;
             sis_palcyc_pre = (int8_t)0xFF;
         } else {
-            sis_ram_006[2] = (uint8_t)held;
+            sis_scroll_armed[0] = (uint8_t)held;
         }
         break;
     }
@@ -329,9 +329,9 @@ void sis_game_step(void)
 
     case 6:
         /* $113D0: the game is over. */
-        sis_ram_006[0] = 0u;
-        sis_ram_006[2] = 0u;
-        sis_ram_006[4] = 0u;
+        sis_row_request[0] = 0u;
+        sis_scroll_armed[0] = 0u;
+        sis_scroll_step[0] = 0u;
         sis_tiles_clear();
         sis_lvlpal_load(0);
         sis_sound_request(0x1B);

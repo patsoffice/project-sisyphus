@@ -125,9 +125,9 @@ void sis_attract_step(void)
 
             at_put16(SIS_YSCROLL_ADDR, 0u);
             at_put16(SIS_YSCROLL_LIVE_ADDR, 0u);
-            *SIS_AT(SIS_RAM_006_ADDR + 2u) = 0u;
-            *SIS_AT(SIS_RAM_006_ADDR) = 0u;
-            *SIS_AT(SIS_RAM_006_ADDR + 4u) = 0u;
+            *SIS_AT(SIS_SCROLL_ARMED_ADDR) = 0u;
+            *SIS_AT(SIS_ROW_REQUEST_ADDR) = 0u;
+            *SIS_AT(SIS_SCROLL_STEP_ADDR) = 0u;
 
             sis_frame_wait();
             sis_attract_spawn(3, -2);

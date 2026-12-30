@@ -31,8 +31,8 @@ import "mach" as h;
 
 let m = open_lenient("marblemadness", "build/romset-mod");
 
-const STEP = 0x40000A;       // sis_ram_006 + 4
-const FLAG = 0x400004;       // sis_ram_004
+const STEP = 0x40000A;       // sis_scroll_step
+const FLAG = 0x400004;       // sis_scroll_dir
 const LIVE = 0x400002;       // sis_yscroll_live
 const PAGE = 0x4003AE;       // sis_pageword_live
 const VREG = 0x820000;       // sis_vreg_yscroll
