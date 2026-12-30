@@ -299,6 +299,7 @@ ROMDATA_SRC = $(ATARI_ASSETS)/romdata_respawn.h \
               $(ATARI_ASSETS)/romdata_partoffs.h \
               $(ATARI_ASSETS)/romdata_tilepens.h \
 	$(ATARI_ASSETS)/romdata_levels.h \
+               $(ATARI_ASSETS)/romdata_lvlpal.h \
               $(ATARI_ASSETS)/romdata_sightcol.h \
               $(ATARI_ASSETS)/romdata_sighttabs.h \
               $(ATARI_ASSETS)/romdata_sndcue.h \
@@ -578,7 +579,10 @@ $(BUILD)/test_enemy: tests/test_enemy.c src/enemy.c src/romdata.c \
 $(BUILD)/test_sndcue: tests/test_sndcue.c src/sndcue.c | $(BUILD)
 	$(call hostlink)
 
-$(BUILD)/test_palette: tests/test_palette.c src/palette.c | $(BUILD)
+# romdata.c is linked for sis_lvlslice and sis_lvltab: $26B2A reads
+# the real tables now, so the test exercises the real scatter.
+$(BUILD)/test_palette: tests/test_palette.c src/palette.c src/romdata.c \
+		| $(BUILD)
 	$(call hostlink)
 
 # THE TABLES ARE THE REAL ONES, which is the whole reason this group

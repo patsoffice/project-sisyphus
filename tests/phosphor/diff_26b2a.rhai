@@ -45,7 +45,7 @@ fn leg(ported) {
 // One level, checked end to end: every destination in the
 // table holds that level's word, and the base block behind
 // it holds sis_paltab's.
-fn level(m, lv, tag) {
+fn level(m, lv, tag, key) {
     // POISON FIRST, or a destination that was already right
     // from an earlier call says nothing. The table's own
     // longs are read before the call, so a port that wrote
@@ -62,7 +62,7 @@ fn level(m, lv, tag) {
     for k in 0..195 {
         let d = h::rd32(m, 0x20534 + k * 4);
         let got = h::rd16(m, d);
-        let exp = h::rd16(m, 0x1FC10 + lv * 0x186 + k * 2);
+        let exp = key[lv * 195 + k];
         if got != exp {
             throw tag + ": word " + k + " at $" + d.to_hex() +
                 " got $" + got.to_hex() + " want $" + exp.to_hex();
@@ -74,6 +74,25 @@ fn level(m, lv, tag) {
         }
     }
     print(tag + " ok");
+}
+
+// THE ANSWER KEY IS ATARI'S DATA AND NOT THE LEG'S OWN BYTES.
+// tools/substitute.py puts pass $018000's checksum fixup in
+// $01FFCC-$01FFFF and pass $020000's in $020160-$02019F, and BOTH of
+// those are inside sis_lvlslice, which runs $1FC10-$20533: $01FFFE is
+// level 3's word 113. So on romset-mod those words hold a fixup where
+// Atari has its $ABCD fill, and reading the expectation out of the leg
+// under test would compare our carried table against a patched word
+// and call the port wrong. The slices come from the stock set once.
+//
+// The $26B10 tail still reads from the leg: sis_paltab is $1FBD0, below
+// the slices, and no spare region touches it.
+let key = [];
+{
+    let s = open_lenient("marblemadness", "build/romset-stock");
+    for i in 0..(6 * 195) {
+        key.push(h::rd16(s, 0x1FC10 + i * 2));
+    }
 }
 
 let vectors = 0;
@@ -89,7 +108,7 @@ for pass in 0..2 {
     // stride wrong by anything at all lands outside the cell
     // on one of levels 2 through 5 even when it agrees at 0.
     for lv in 0..6 {
-        level(m, lv, tag + " l" + lv);
+        level(m, lv, tag + " l" + lv, key);
         vectors += 1;
     }
 }

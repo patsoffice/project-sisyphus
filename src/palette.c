@@ -503,23 +503,27 @@ void sis_palette_scatter(void)
  * with no argument and nothing after it but the register restore, so
  * the base block always follows the level's own slice.
  *
- * 0.90x, 11433 cycles against 12611 over the $C3 words and the tail.
- * The ROM reloads its table cursor into A1 and the destination into A0
- * every iteration where GCC keeps the cursor in a register across the
- * loop; the postincrement source is the same either way. */
+ * 0.79x, 9905 cycles against 12611 over the $C3 words and the tail,
+ * measured on all six levels and identical on each. It was 11433 while
+ * the two tables were still read through the bus; carrying them took
+ * the destination read from a long through SIS_AT to an indexed load,
+ * and the slice word from at_u16 to a subscript. The ROM reloads its
+ * table cursor into A1 and the destination into A0 every iteration
+ * where GCC keeps the cursor in a register across the loop. */
 void sis_lvlpal_load(int16_t level)
 {
-    uint32_t src = SIS_LVLSLICE_ADDR
-                   + (uint32_t)(uint16_t)level * 0xC3u * 2u;
-    uint32_t tab = SIS_LVLTAB_ADDR;
+    /* THE SLICE INDEX IS STILL THE UNSIGNED WORD $26B32 COMPUTES, now
+     * as a subscript rather than an address: six slices indexed by the
+     * level is what the multiply means. Nothing reaches a negative
+     * level, as the note above says, so the two spellings cannot be
+     * told apart by any vector. */
+    const uint16_t *const src = sis_lvlslice[(uint16_t)level];
     int16_t n = 0;
 
     /* $26B4C-$26B5A. A do-while, because $26B5A's `blt` tests after the
      * body: the first word is copied before the counter is compared. */
     do {
-        at_put16(rd_be32(SIS_AT(tab)), at_u16(src));
-        src += 2u;
-        tab += 4u;
+        at_put16(sis_lvltab[n], src[n]);
         n = (int16_t)(n + 1);
     } while (n < 0xC3);
 

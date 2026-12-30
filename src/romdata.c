@@ -40,6 +40,7 @@
  * Board only, and the file says why: every pointer in it is a
  * link-time address. */
 #include "../atari-assets/romdata_levels.h"
+#include "../atari-assets/romdata_lvlpal.h"
 #include "../atari-assets/romdata_sightcol.h"
 #include "../atari-assets/romdata_sighttabs.h"
 #include "../atari-assets/romdata_sndcue.h"

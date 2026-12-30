@@ -55,6 +55,17 @@ void sis_paltab_load(void);
  * of sis_round_open's setup sequence. */
 void sis_palette_scatter(void);
 
+/* $1FC10 and $20534, carried by tools/romdata.py. Six slices of $C3
+ * color words, one per level, and the $C3 color RAM addresses they go
+ * to - shared by all six levels. The destinations are a scatter and not
+ * a range, which is why they are a table: emit_lvlpal() has the shape.
+ *
+ * A PLAIN uint32_t AND NOT membus.h's sis_ptr, for the reason
+ * romdata.h gives about sis_actor_spawn's path: a generated array needs
+ * no bus type, and the value goes straight to at_put16. */
+extern const uint16_t sis_lvlslice[6][195];
+extern const uint32_t sis_lvltab[195];
+
 /* $26B2A. One argument, the level, read as a word. Copies that level's
  * $C3 color words through sis_lvltab's scatter table and then calls
  * sis_paltab_load for the base block. */
