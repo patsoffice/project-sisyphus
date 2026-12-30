@@ -9,19 +9,23 @@
 use std::path::PathBuf;
 
 use level_editor_core::decal::Art;
+use level_editor_core::enemy::Kind;
 use level_editor_core::format;
 use level_editor_core::lattice::{Cell, WORD_EAST, WORD_NORTH, WORD_SOUTH, WORD_WEST};
 use level_editor_core::level::{CellKind, Level, VOID};
 
 fn practice() -> Level {
-    let path: PathBuf = [
-        env!("CARGO_MANIFEST_DIR"),
-        "..",
-        "levels",
-        "practice-race.level",
-    ]
-    .iter()
-    .collect();
+    committed("practice-race.level")
+}
+
+fn beginner() -> Level {
+    committed("beginner-race.level")
+}
+
+fn committed(name: &str) -> Level {
+    let path: PathBuf = [env!("CARGO_MANIFEST_DIR"), "..", "levels", name]
+        .iter()
+        .collect();
     let text = std::fs::read_to_string(&path)
         .unwrap_or_else(|e| panic!("reading {}: {e}", path.display()));
     // A STUB LOADER, because this crate holds no decoder and these
@@ -45,6 +49,86 @@ fn the_practice_race_loads_with_the_counts_the_rom_painted() {
     assert_eq!(counts.edge, 494);
     assert_eq!(counts.void, 1431);
     assert_eq!(level.occupied_cells(), 2009, "what the painter touched");
+}
+
+#[test]
+fn the_beginner_race_loads_with_the_counts_the_rom_painted() {
+    let level = beginner();
+    assert_eq!(level.lattice().rows, 216, "nine bands of 24");
+    assert_eq!(level.lattice().columns, 22);
+
+    let counts = level.counts();
+    assert_eq!(counts.solid, 2082);
+    assert_eq!(counts.edge, 676);
+    assert_eq!(level.occupied_cells(), 2758, "what the painter touched");
+    assert_eq!(level.respawns().len(), 79, "the cartridge's list at $1F2C8");
+}
+
+#[test]
+fn the_beginner_races_creatures_are_the_cartridges() {
+    let level = beginner();
+    let kinds: Vec<_> = level.enemies().iter().map(|e| e.kind).collect();
+    assert_eq!(
+        kinds,
+        vec![
+            Kind::Steelie,
+            Kind::Steelie,
+            Kind::Muncher,
+            Kind::Muncher,
+            Kind::Muncher
+        ],
+        "two steel marbles and three Munchers"
+    );
+    let spawns: Vec<_> = level
+        .enemies()
+        .iter()
+        .map(|e| (e.cell.row, e.cell.col))
+        .collect();
+    assert_eq!(
+        spawns,
+        vec![(54, 8), (105, 16), (75, 7), (75, 13), (91, 5)],
+        "the spawn tiles of $2276E, $227C2, $2260A, $22642, $2267A"
+    );
+    let sizes: Vec<_> = level.enemies().iter().map(|e| e.nodes.len()).collect();
+    assert_eq!(sizes, vec![13, 11, 13, 13, 6]);
+}
+
+#[test]
+fn every_roam_node_lands_on_painted_ground() {
+    // THE CHECK THAT CONDEMNS A WRONG NODE STRIDE, and the reason the
+    // Muncher lists are read at four bytes rather than the six
+    // `docs/record-format.md` claims. Read at six they give coordinates
+    // off the course entirely; this is what noticed. It can fail: 42%
+    // of this lattice is void, so a mis-strided list scatters into it.
+    let level = beginner();
+    let mut nodes = 0;
+    for enemy in level.enemies() {
+        for node in &enemy.nodes {
+            let kind = level.cell_kind(node.cell).unwrap_or_else(|e| {
+                panic!("node (row {}, col {}): {e}", node.cell.row, node.cell.col)
+            });
+            assert_ne!(
+                kind,
+                CellKind::Void,
+                "a creature's node at (row {}, col {}) is over nothing",
+                node.cell.row,
+                node.cell.col
+            );
+            nodes += 1;
+        }
+    }
+    assert_eq!(nodes, 56, "every node of all five networks");
+}
+
+#[test]
+fn the_beginner_race_survives_the_round_trip() {
+    let level = beginner();
+    let text = format::write(&level);
+    let back = format::parse_with_art(&text, |_| Art::new(1, 1, vec![0, 0, 0, 0]))
+        .expect("what we wrote parses");
+    assert_eq!(back.enemies(), level.enemies());
+    assert_eq!(back.respawns(), level.respawns());
+    assert_eq!(format::write(&back), text);
 }
 
 #[test]

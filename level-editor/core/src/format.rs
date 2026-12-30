@@ -57,6 +57,7 @@ use std::collections::HashMap;
 use std::fmt;
 
 use crate::decal::{Art, Decal};
+use crate::enemy::{Enemy, Kind, Node};
 use crate::lattice::{Cell, Lattice};
 use crate::level::{Level, Notes, Respawn, VOID};
 use crate::pipe::{Anchor, Pipe};
@@ -69,8 +70,10 @@ use crate::pipe::{Anchor, Pipe};
 /// anchor, which now rides the terrain under it. 7 added the foot
 /// anchor a post stands on. 8 moved an anchor from a cell to the facet
 /// it is in the middle of, so the pair names a corner and the same
-/// numbers mean a different place.
-pub const FORMAT_VERSION: u32 = 8;
+/// numbers mean a different place. 9 added the enemy and roam
+/// sections: the creatures a race spawns and the node networks they
+/// walk, which the cartridge keeps outside the level blob entirely.
+pub const FORMAT_VERSION: u32 = 9;
 
 const MAGIC: &str = "sisyphus-level";
 const VOID_TOKEN: &str = ".";
@@ -78,6 +81,8 @@ const CELLS: &str = "cells";
 const RESPAWN: &str = "respawn";
 const DECAL: &str = "decal";
 const PIPE: &str = "pipe";
+const ENEMY: &str = "enemy";
+const ROAM: &str = "roam";
 /// Marks an anchor that sits on the ground rather than over it.
 const FOOT: &str = "f";
 const LIT: &str = "lit";
@@ -97,6 +102,8 @@ enum Section {
     Respawn,
     Decal,
     Pipe,
+    Enemy,
+    Roam,
 }
 
 impl Section {
@@ -107,6 +114,8 @@ impl Section {
             RESPAWN => Some((Section::Respawn, RESPAWN)),
             DECAL => Some((Section::Decal, DECAL)),
             PIPE => Some((Section::Pipe, PIPE)),
+            ENEMY => Some((Section::Enemy, ENEMY)),
+            ROAM => Some((Section::Roam, ROAM)),
             _ => None,
         }
     }
@@ -191,6 +200,55 @@ pub fn write(level: &Level) -> String {
                 "{} {} {}\n",
                 point.cell.row, point.cell.col, point.group
             ));
+        }
+    }
+
+    // TWO SECTIONS FOR ONE THING, because a roam network is a graph
+    // and the grammar gives a record one line. Putting thirteen nodes
+    // on an enemy's line would make the file unreadable at exactly the
+    // place a human wants to read it; keying the nodes by enemy index
+    // keeps both shapes one-record-per-line and lets the node count on
+    // the enemy line check the pairing.
+    if !level.enemies().is_empty() {
+        heading(
+            &mut out,
+            level,
+            ENEMY,
+            "# enemy: <type> <row> <col> <span lo> <span hi> <nodes>.\n\
+             # type is the cartridge's: 2 a steel marble, 4 a Muncher.\n\
+             # The span is when the creature is triggered, not where.\n",
+        );
+        out.push_str(&format!("{ENEMY}\n"));
+        for enemy in level.enemies() {
+            out.push_str(&format!(
+                "{} {} {} {} {} {}\n",
+                enemy.kind.number(),
+                enemy.cell.row,
+                enemy.cell.col,
+                enemy.span_lo,
+                enemy.span_hi,
+                enemy.nodes.len(),
+            ));
+        }
+
+        heading(
+            &mut out,
+            level,
+            ROAM,
+            "# roam: <enemy> <node> <row> <col> <exit>...\n\
+             # Node 0 is where the creature appears. The exits index\n\
+             # this enemy's own nodes: four for a steel marble, which\n\
+             # chooses, one for a Muncher, which patrols a fixed walk.\n",
+        );
+        out.push_str(&format!("{ROAM}\n"));
+        for (e, enemy) in level.enemies().iter().enumerate() {
+            for (n, node) in enemy.nodes.iter().enumerate() {
+                out.push_str(&format!("{e} {n} {} {}", node.cell.row, node.cell.col));
+                for exit in &node.exits {
+                    out.push_str(&format!(" {exit}"));
+                }
+                out.push('\n');
+            }
         }
     }
 
@@ -308,6 +366,11 @@ pub fn parse_with_art(
     let mut pending = String::new();
     let mut values: HashMap<Cell, [i16; 4]> = HashMap::new();
     let mut respawns: Vec<Respawn> = Vec::new();
+    // GATHERED SEPARATELY AND JOINED AT THE END, because the sections
+    // may be given in any order: a roam line can name an enemy whose
+    // own line has not been read yet.
+    let mut enemy_rows: Vec<EnemyRow> = Vec::new();
+    let mut roam_rows: Vec<RoamRow> = Vec::new();
 
     for (i, raw) in text.lines().enumerate() {
         let line = i + 1;
@@ -383,6 +446,14 @@ pub fn parse_with_art(
                 pipes.push(read_pipe_line(body, line)?);
                 continue;
             }
+            Section::Enemy => {
+                enemy_rows.push(read_enemy_line(body, line)?);
+                continue;
+            }
+            Section::Roam => {
+                roam_rows.push(read_roam_line(body, line)?);
+                continue;
+            }
             Section::None => {}
         }
 
@@ -408,7 +479,8 @@ pub fn parse_with_art(
                     line,
                     format!(
                         "unknown key `{other}`; this format carries rows, columns, \
-                         and the {RESPAWN}, {DECAL}, {PIPE} and {CELLS} sections"
+                         and the {RESPAWN}, {DECAL}, {PIPE}, {ENEMY}, {ROAM} and \
+                         {CELLS} sections"
                     ),
                 ));
             }
@@ -434,7 +506,26 @@ pub fn parse_with_art(
         ));
     }
 
-    build(rows, columns, values, respawns, decals, pipes, notes)
+    let sections = Sections {
+        respawns,
+        decals,
+        pipes,
+        enemies: join_enemies(enemy_rows, roam_rows)?,
+    };
+    build(rows, columns, values, sections, notes)
+}
+
+/// Everything the reader gathers that is not a cell.
+///
+/// ONE PARAMETER RATHER THAN FOUR, and the grouping is the honest one:
+/// these are exactly the lists the reader accumulates as it walks the
+/// sections, and `build` adds every one of them to the level after the
+/// cells are in. Passing them separately said they were unrelated.
+struct Sections {
+    respawns: Vec<Respawn>,
+    decals: Vec<Decal>,
+    pipes: Vec<Pipe>,
+    enemies: Vec<Enemy>,
 }
 
 /// Turn the parsed cells into a level, checking them against the
@@ -448,11 +539,15 @@ fn build(
     rows: i32,
     columns: i32,
     values: HashMap<Cell, [i16; 4]>,
-    respawns: Vec<Respawn>,
-    decals: Vec<Decal>,
-    pipes: Vec<Pipe>,
+    sections: Sections,
     notes: Notes,
 ) -> Result<Level, ParseError> {
+    let Sections {
+        respawns,
+        decals,
+        pipes,
+        enemies,
+    } = sections;
     let lattice = Lattice { rows, columns };
 
     if let Some(extra) = values.keys().find(|c| lattice.cell_index(**c).is_none()) {
@@ -515,6 +610,20 @@ fn build(
     // from at all.
     for pipe in pipes {
         level.add_pipe(pipe).map_err(|e| err(0, e))?;
+    }
+    // AFTER THE CELLS FOR THE SAME REASON a respawn point is: every
+    // node has to name a cell the lattice has. Unlike a rail it takes
+    // no height from the terrain, since a creature's node is a tile
+    // and the creature rides whatever is under it.
+    for enemy in enemies {
+        let (row, col) = (enemy.cell.row, enemy.cell.col);
+        let number = enemy.kind.number();
+        level.add_enemy(enemy).map_err(|e| {
+            err(
+                0,
+                format!("type {number} enemy at (row {row}, col {col}): {e}"),
+            )
+        })?;
     }
     level.set_notes(notes);
     Ok(level)
@@ -626,6 +735,181 @@ fn read_decal_line(
         .map_err(|e| err(line, e))?
         .turned(turns as u8);
     Ok(if lit { decal } else { decal.unlit() })
+}
+
+/// One `enemy` line, before it is paired with its nodes.
+struct EnemyRow {
+    line: usize,
+    kind: Kind,
+    cell: Cell,
+    span_lo: u8,
+    span_hi: u8,
+    nodes: usize,
+}
+
+/// One `roam` line, before it is filed under its enemy.
+struct RoamRow {
+    line: usize,
+    enemy: usize,
+    node: usize,
+    cell: Cell,
+    exits: Vec<u8>,
+}
+
+/// `<type> <row> <col> <span lo> <span hi> <nodes>`, one creature.
+fn read_enemy_line(body: &str, line: usize) -> Result<EnemyRow, ParseError> {
+    let mut words = body.split_whitespace();
+    let number = parse_u32(words.next(), line, "an enemy type")?;
+    let number = u8::try_from(number).ok().unwrap_or(0);
+    // THE TYPE IS THE CARTRIDGE'S and only two of them spawn a creature
+    // that roams. A file naming another number is describing a table
+    // row this format has not read, which is refused rather than
+    // carried as an opaque byte: carrying it would mean writing back a
+    // network whose stride nothing here knows.
+    let kind = Kind::from_number(number).ok_or_else(|| {
+        err(
+            line,
+            format!("enemy type {number} is not one this carries; 2 and 4 are"),
+        )
+    })?;
+    let row = parse_i32(words.next(), line, "an enemy row")?;
+    let col = parse_i32(words.next(), line, "an enemy column")?;
+    let span_lo = parse_byte(words.next(), line, "a trigger span start")?;
+    let span_hi = parse_byte(words.next(), line, "a trigger span end")?;
+    let nodes = parse_u32(words.next(), line, "a node count")? as usize;
+    if let Some(extra) = words.next() {
+        return Err(err(
+            line,
+            format!(
+                "`{extra}` is extra; an {ENEMY} line is \
+                 `<type> <row> <col> <span lo> <span hi> <nodes>`"
+            ),
+        ));
+    }
+    Ok(EnemyRow {
+        line,
+        kind,
+        cell: Cell { row, col },
+        span_lo,
+        span_hi,
+        nodes,
+    })
+}
+
+/// `<enemy> <node> <row> <col> <exit>...`, one roam node.
+fn read_roam_line(body: &str, line: usize) -> Result<RoamRow, ParseError> {
+    let mut words = body.split_whitespace();
+    let enemy = parse_u32(words.next(), line, "an enemy index")? as usize;
+    let node = parse_u32(words.next(), line, "a node index")? as usize;
+    let row = parse_i32(words.next(), line, "a node row")?;
+    let col = parse_i32(words.next(), line, "a node column")?;
+    // THE EXIT COUNT IS NOT CHECKED HERE because it depends on the
+    // enemy's type, which is on a line this one has not seen. The join
+    // below is where a Muncher carrying four exits is caught.
+    let mut exits = Vec::new();
+    for word in words {
+        exits.push(
+            word.parse::<u8>()
+                .map_err(|_| err(line, format!("`{word}` is not an exit index")))?,
+        );
+    }
+    if exits.is_empty() {
+        return Err(err(
+            line,
+            format!("a {ROAM} line needs at least one exit index"),
+        ));
+    }
+    Ok(RoamRow {
+        line,
+        enemy,
+        node,
+        cell: Cell { row, col },
+        exits,
+    })
+}
+
+/// A byte-valued field, refused rather than truncated when it is too
+/// big: see `read_respawn_line` for why.
+fn parse_byte(word: Option<&str>, line: usize, what: &str) -> Result<u8, ParseError> {
+    let value = parse_u32(word, line, what)?;
+    u8::try_from(value).map_err(|_| err(line, format!("{what} of {value} does not fit in a byte")))
+}
+
+/// Pair each `enemy` line with the `roam` lines that name it.
+///
+/// EVERY REFUSAL HERE CAN FIRE, and each one names a real way to get
+/// this wrong by hand: a roam line naming an enemy that is not there,
+/// two lines claiming one node, a node index past the count its enemy
+/// declared, a count that does not match the nodes supplied, and a
+/// Muncher given a steel marble's four exits.
+fn join_enemies(enemies: Vec<EnemyRow>, nodes: Vec<RoamRow>) -> Result<Vec<Enemy>, ParseError> {
+    let mut slots: Vec<Vec<Option<RoamRow>>> = enemies
+        .iter()
+        .map(|e| (0..e.nodes).map(|_| None).collect())
+        .collect();
+
+    for row in nodes {
+        let Some(slot) = slots.get_mut(row.enemy) else {
+            return Err(err(
+                row.line,
+                format!(
+                    "{ROAM} names enemy {} but the file has {}",
+                    row.enemy,
+                    enemies.len()
+                ),
+            ));
+        };
+        let count = slot.len();
+        let Some(cell) = slot.get_mut(row.node) else {
+            return Err(err(
+                row.line,
+                format!(
+                    "node {} is past enemy {}'s {count} node(s)",
+                    row.node, row.enemy
+                ),
+            ));
+        };
+        if let Some(first) = cell {
+            return Err(err(
+                row.line,
+                format!(
+                    "enemy {} node {} is already given on line {}",
+                    row.enemy, row.node, first.line
+                ),
+            ));
+        }
+        *cell = Some(row);
+    }
+
+    let mut out = Vec::new();
+    for (e, row) in enemies.into_iter().enumerate() {
+        let mut got = Vec::new();
+        for (n, slot) in std::mem::take(&mut slots[e]).into_iter().enumerate() {
+            let Some(node) = slot else {
+                return Err(err(
+                    row.line,
+                    format!(
+                        "enemy {e} declares {} node(s) but node {n} is missing",
+                        row.nodes
+                    ),
+                ));
+            };
+            got.push(Node {
+                cell: node.cell,
+                exits: node.exits,
+            });
+        }
+        let enemy = Enemy {
+            kind: row.kind,
+            cell: row.cell,
+            span_lo: row.span_lo,
+            span_hi: row.span_hi,
+            nodes: got,
+        };
+        enemy.check().map_err(|e2| err(row.line, e2.to_string()))?;
+        out.push(enemy);
+    }
+    Ok(out)
 }
 
 /// `<row> <col> <group>`, one respawn point.

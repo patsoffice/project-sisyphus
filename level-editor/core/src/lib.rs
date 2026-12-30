@@ -18,6 +18,8 @@ pub mod decal;
 
 pub mod pipe;
 
+pub mod enemy;
+
 pub mod render;
 
 pub mod format;

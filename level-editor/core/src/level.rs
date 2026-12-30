@@ -45,6 +45,7 @@
 use std::collections::BTreeMap;
 
 use crate::decal::Decal;
+use crate::enemy::{Enemy, EnemyError};
 use crate::lattice::{self, Cell, Corner, Lattice};
 use crate::pipe::{self, Anchor, Pipe};
 
@@ -89,6 +90,8 @@ pub enum LevelError {
     NoSuchCorner(Corner),
     /// Outside the lattice's rows, or past the row's narrowed width.
     NoSuchCell(Cell),
+    /// The creature's roam network is not one the cartridge could hold.
+    BadEnemy(EnemyError),
 }
 
 impl std::fmt::Display for LevelError {
@@ -100,6 +103,7 @@ impl std::fmt::Display for LevelError {
             Self::NoSuchCell(c) => {
                 write!(f, "no cell at (row {}, col {})", c.row, c.col)
             }
+            Self::BadEnemy(e) => write!(f, "{e}"),
         }
     }
 }
@@ -129,6 +133,14 @@ pub struct Level {
     /// placed independently of the height field: a rail runs over cell
     /// centers at heights of its own.
     pipes: Vec<Pipe>,
+    /// The creatures the race spawns, in the order the cartridge's own
+    /// per-level table holds them.
+    ///
+    /// NOT DERIVED FROM THE TERRAIN AND NOT STORED WITH IT in the
+    /// cartridge either: the spawn tables sit below every level blob
+    /// and are reached by a hardcoded immediate, so this list is
+    /// carried beside the height field rather than read out of it.
+    enemies: Vec<Enemy>,
     /// What the file said about itself, kept so writing it back does
     /// not throw it away.
     notes: Notes,
@@ -209,6 +221,7 @@ impl Level {
             respawns: Vec::new(),
             decals: Vec::new(),
             pipes: Vec::new(),
+            enemies: Vec::new(),
             notes: Notes::default(),
         }
     }
@@ -514,6 +527,45 @@ impl Level {
     /// Drop every respawn point.
     pub fn clear_respawns(&mut self) {
         self.respawns.clear();
+    }
+
+    /// The creatures this race spawns, in the cartridge's order.
+    pub fn enemies(&self) -> &[Enemy] {
+        &self.enemies
+    }
+
+    /// Append a creature, refusing one whose network the cartridge
+    /// could not hold or whose cells the lattice has not got.
+    ///
+    /// THE NETWORK IS CHECKED HERE AND THE TERRAIN IS NOT, for the
+    /// reason `add_respawn` gives: a level under edit spends time with
+    /// its creatures ahead of its ground, and whether race 2's nodes
+    /// land on painted cells is a question about race 2. The network's
+    /// own consistency is different; an exit past the end of the list
+    /// is wrong in every level and at every moment.
+    pub fn add_enemy(&mut self, enemy: Enemy) -> Result<(), LevelError> {
+        enemy.check().map_err(LevelError::BadEnemy)?;
+        if !self.has_cell(enemy.cell) {
+            return Err(LevelError::NoSuchCell(enemy.cell));
+        }
+        if let Some(node) = self.enemies_off_lattice(&enemy) {
+            return Err(LevelError::NoSuchCell(node));
+        }
+        self.enemies.push(enemy);
+        Ok(())
+    }
+
+    fn enemies_off_lattice(&self, enemy: &Enemy) -> Option<Cell> {
+        enemy
+            .nodes
+            .iter()
+            .map(|n| n.cell)
+            .find(|c| !self.has_cell(*c))
+    }
+
+    /// Drop every creature.
+    pub fn clear_enemies(&mut self) {
+        self.enemies.clear();
     }
 
     /// Cells with at least one corner that is not void.
