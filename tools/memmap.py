@@ -2054,32 +2054,37 @@ CELLS = [
         "which is why 28 is a measurement rather than a guess.",
     ),
     (
-        "sis_lvl3_word2",
+        "sis_enemy_delay",
         0x242C6,
-        0x30,
+        0x60,
         ROM,
-        "$186AC fills the 36 records at $401650 from six tables, and this "
-        "is one of them. THE WHOLE BODY IS GATED ON LEVEL 3: $186BC "
+        "THE TYPE $29 RECORDS' DETACH DELAYS, TWO TABLES OF 24 WORDS. "
+        "[0] at $242C6 is what a record's countdown STARTS at when the "
+        "set is armed and [1] at $242F6 is what it RELOADS to after a "
+        "detach finishes. THE WHOLE BODY IS GATED ON LEVEL 3: $186BC "
         "loads 3 and $186BE compares it against sis_level, branching "
         "past everything when it differs. "
-        "$18748 names it and $1874E writes `(0x0,A0,D0w)` to the "
+        "$18748 names the first and $1874E writes `(0x0,A0,D0w)` to the "
         "record's +$2 as a WORD, with D0 the slot index doubled.\n"
         "THE WORD IS THE DETACH DELAY. +$2 counts down, $18498 taking one "
         "off every second frame, and at zero the enemy peels off the "
         "playfield: $184A4 sets +$8, $184AC writes $FFFF over the timer, "
-        "and $1853C reloads it with 100 when the attack ends. The table "
-        "is multiples of $28 - 0, $28, $50, $78, $A0, $C8 for the first "
-        "patch of twelve and the same offset by $14 for the second - so "
-        "the two patches interleave rather than launching together. Read "
-        "off the board at frame 7254 of all_levels the live words are "
-        "those values less twelve decrements, which is what ties the "
-        "table to the behavior.\n"
-        "TWENTY-FOUR ENTRIES, NOT THIRTY-SIX, and the ROM says so twice: "
-        "$1873C compares the index against $18 and branches past this "
-        "read when it is not below, so only 0 through $17 reach the "
-        "table; and $242C6 + $18 words is $242F6, where board_13ee6's "
-        "idtab begins. The slots at or above $18 take a different path "
-        "that reads through sis_ram_764 instead.",
+        "and $1853C reloads it with 100 when the attack ends. The start "
+        "table is multiples of $28 - 0, $28, $50, $78, $A0, $C8 for the "
+        "first patch of twelve and the same offset by $14 for the "
+        "second - so the two patches interleave rather than launching "
+        "together. Read off the board at frame 7254 of all_levels the "
+        "live words are those values less twelve decrements, which is "
+        "what ties the table to the behavior. THE RELOAD TABLE IS "
+        "TWENTY-FOUR HUNDREDS, which is the same 100 $1853C is "
+        "documented above as writing, from the other side.\n"
+        "TWENTY-FOUR ENTRIES EACH, NOT THIRTY-SIX, and the ROM says so: "
+        "$1873C compares the index against $18 and branches past the "
+        "read when it is not below, so only 0 through $17 reach either "
+        "table. The records at or above $18 take a different path that "
+        "reads through sis_ram_764 instead, into the four pairs of "
+        "twelve at $24326 that sis_lvl3_sel0 and sis_lvl3_sel1 pick "
+        "between.",
     ),
     (
         "sis_lvl3_sel0",
@@ -6628,6 +6633,18 @@ ROMDATA = [
         "declared in src/romdata.h for the reason sis_gridstep is.",
     ),
     (
+        "sis_enemy_delay",
+        "uint16_t",
+        48,
+        "Both detach-delay tables, start then reload. THE COUNT IS THE "
+        "BYTE EXTENT IN WORDS and so covers the pair; the SHAPE is "
+        "src/romdata.h's [2][24], asserted back against this cell's "
+        "length the way sis_oritab's is. Transcribing the start half "
+        "under a second name is what this row prevents: it was carried "
+        "twice, once here and once as a sis_lvl3_word2 nothing checked "
+        "against this one.",
+    ),
+    (
         "sis_sinetab",
         "int16_t",
         102,
@@ -6739,12 +6756,6 @@ ROMDATA = [
         "int16_t",
         5,
         "Five words descending, the slope magnitudes $1706C adds.",
-    ),
-    (
-        "sis_lvl3_word2",
-        "uint16_t",
-        24,
-        "One of the six tables $186AC fills the 36 enemy records from.",
     ),
     ("sis_lvl3_sel1", "uint32_t", 4, "Four longs, a selector arm of the same fill."),
     ("sis_solidmap", "uint16_t", 16, "The 16 words $19460 tests a map point against."),
@@ -6871,6 +6882,13 @@ PORTED_ROMDATA = {
     # second name would imply a transformation that is not happening.
     "sis_windrose_x": ("sis_windrose_x", "transcribed"),
     "sis_windrose_y": ("sis_windrose_y", "transcribed"),
+    # sis_enemy_delay IS ABSENT FOR sis_oritab'S REASON. Its [2][24] is
+    # new information rather than a count this map holds, so the
+    # declaration stays in src/romdata.h and asserts back against the
+    # cell's LEN. The ROMDATA row is still what makes the pair one cell,
+    # which is what stops the start half being transcribed again under a
+    # name nothing compares against this one.
+    #
     # COMPUTED, AND FLAT, WHICH IS WHY IT IS HERE AND sis_oritab IS NOT.
     # min(i - 6, 0) is arithmetic and the cartridge checks it, so this
     # reads like sis_sine rather than like the transcribed rows. Its

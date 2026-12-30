@@ -87,7 +87,7 @@ void sis_enemy_arm(void)
 
             e->index = (uint8_t)i;
             if (i < 0x18) {
-                e->delay = sis_lvl3_word2[i];
+                e->delay = (int16_t)sis_enemy_delay[0][i];
             } else {
                 e->delay = (int16_t)rd_be16(
                     SIS_AT(sis_ram_764

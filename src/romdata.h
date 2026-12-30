@@ -427,19 +427,20 @@ SIS_CT_ASSERT(offsetof(struct sis_crossing, below) == 3);
  * record of each of three groups and asks $13A98 for one bit to choose
  * within the group; the first table is used when the record's projected
  * row is on screen and the second when it is not. */
-#define SIS_ENEMY_DELAY_COUNT 24
+#define SIS_ENEMY_DELAY_PHASES 2
 #define SIS_ENEMY_DELAY_IDS 0x18
 #define SIS_ENEMY_SND_GROUPS 3
 #define SIS_ENEMY_SND_FLIP 2
 
-extern const uint16_t sis_enemy_delay[2][SIS_ENEMY_DELAY_COUNT];
+extern const uint16_t sis_enemy_delay[SIS_ENEMY_DELAY_PHASES]
+                                     [SIS_ENEMY_DELAY_IDS];
 extern const uint32_t sis_enemy_snd[2][SIS_ENEMY_SND_GROUPS]
                                    [SIS_ENEMY_SND_FLIP];
 
 /* NAME THE EDIT: read either pair as one table of twice the length.
  * tools/romdata.py checks the same shapes against the cartridge from the
  * other side, by the stagger's step and by the sounds being disjoint. */
-SIS_CT_ASSERT(sizeof(sis_enemy_delay) == 2 * SIS_ENEMY_DELAY_COUNT * 2);
+SIS_CT_ASSERT(sizeof(sis_enemy_delay) == SIS_ENEMY_DELAY_LEN);
 SIS_CT_ASSERT(sizeof(sis_enemy_snd)
               == 2 * SIS_ENEMY_SND_GROUPS * SIS_ENEMY_SND_FLIP * 4);
 

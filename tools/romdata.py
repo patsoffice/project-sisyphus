@@ -2256,16 +2256,17 @@ def emit_tiletabs(img, out, check):
 
 # $186AC'S LEVEL 3 TABLES. The 36 records are twelve positions of a
 # sprite THREE TILES WIDE, which is what shapes every one of them: the
-# column runs in threes, the row holds for three, and the delays step
-# in LVL3_DELAY_STEP.
-LVL3_WORD2_ADDR = 0x242C6
+# column runs in threes and the row holds for three.
+#
+# THE DELAYS ARE NOT HERE. $242C6 is sis_enemy_delay[0], carried by
+# emit_enemy_tables since before these tables were, and $186AC reads
+# that for the first 24 records. Transcribing it again under a second
+# name put the same 48 bytes in the image twice.
 LVL3_BYTE4_ADDR = 0x24406
 LVL3_BYTE5_ADDR = 0x2442A
 LVL3_WORD6_ADDR = 0x2444E
 LVL3_RECORDS = 36
-LVL3_DELAYED = 24
 LVL3_WIDE = 3
-LVL3_DELAY_STEP = 20
 LVL3_HIGH_RUN = 12
 LVL3_HEIGHTS = 2
 LVL3_PER_ROW = 12
@@ -2288,10 +2289,6 @@ def _check_lvl3(img):
                     f"sis_lvl3_byte5[{k + j}] is {b5[k + j]}, not {b5[k]}: "
                     f"a row holds for all {LVL3_WIDE} tiles of one sprite"
                 )
-    for i in range(LVL3_DELAYED):
-        d = be16s(img, LVL3_WORD2_ADDR + 2 * i)
-        if d % LVL3_DELAY_STEP:
-            fail(f"sis_lvl3_word2[{i}] is {d}, not a multiple of {LVL3_DELAY_STEP}")
     w6 = [be16s(img, LVL3_WORD6_ADDR + 2 * i) for i in range(LVL3_RECORDS)]
     if len(set(w6)) != LVL3_HEIGHTS:
         fail(
@@ -2316,15 +2313,13 @@ def emit_lvl3(img, out, check):
         f" {LVL3_RECORDS // LVL3_WIDE} positions of a",
         f" * sprite {LVL3_WIDE} tiles wide: the column runs in"
         f" {LVL3_WIDE}s and the row holds for",
-        f" * {LVL3_WIDE}. Only the first {LVL3_DELAYED} delays are here,"
-        " the rest coming from the",
-        " * table sis_lvl3_sel0 picks. See emit_lvl3().",
+        f" * {LVL3_WIDE}. THE DELAYS ARE NOT HERE: $242C6 is sis_enemy_delay[0], which",
+        " * emit_enemy_tables carries. See emit_lvl3().",
         " */",
         '#include "../src/romdata.h"',
         "",
     ]
     for name, at, n, wide, signed in (
-        ("sis_lvl3_word2", LVL3_WORD2_ADDR, LVL3_DELAYED, True, True),
         ("sis_lvl3_byte4", LVL3_BYTE4_ADDR, LVL3_RECORDS, False, True),
         ("sis_lvl3_byte5", LVL3_BYTE5_ADDR, LVL3_RECORDS, False, True),
         ("sis_lvl3_word6", LVL3_WORD6_ADDR, LVL3_RECORDS, True, True),
@@ -2342,10 +2337,9 @@ def emit_lvl3(img, out, check):
     if check:
         print(
             f"romdata: sis_lvl3_* {LVL3_RECORDS} records, "
-            f"{LVL3_RECORDS // LVL3_WIDE} sprites {LVL3_WIDE} tiles wide, "
-            f"delays stepping {LVL3_DELAY_STEP}"
+            f"{LVL3_RECORDS // LVL3_WIDE} sprites {LVL3_WIDE} tiles wide"
         )
-    return LVL3_DELAYED * 2 + LVL3_RECORDS * 2 + LVL3_RECORDS * 2
+    return LVL3_RECORDS * 4
 
 
 # $14A60'S HOP ARC for the marble munchers. The LENGTH comes from the

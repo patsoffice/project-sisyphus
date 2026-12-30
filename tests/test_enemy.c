@@ -14,6 +14,7 @@
 #include "mobrec.h"
 #include "players.h"
 #include "recmap.h"
+#include "romdata.h"
 #include "display_mob.h"
 #include "rng.h"
 #include "romcall.h"
@@ -262,11 +263,12 @@ int main(void)
          *
          * THE FIRST 24 ARE COMPARED AGAINST THE TABLE and not against
          * staged values, because $186AC reads the carried array now and
-         * a poke at SIS_LVL3_WORD2_ADDR reaches nothing. What the array
-         * HOLDS is checked by emit_lvl3, which knows the shape, and on
-         * the board by diff_186ac. */
+         * a poke at $242C6 reaches nothing. What the array HOLDS is
+         * checked by check_enemy_delays, which knows the stagger, and
+         * on the board by diff_186ac. */
         for (i = 0; i < 0x18; i++)
-            assert(sis_enemyrec[i].delay == sis_lvl3_word2[i]);
+            assert(sis_enemyrec[i].delay
+                   == (int16_t)sis_enemy_delay[0][i]);
         for (i = 0x18; i < 0x24; i++)
             assert(sis_enemyrec[i].delay
                    == (int16_t)(0x7000 + 2 * 12 + (i - 0x18)));
