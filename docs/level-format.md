@@ -968,8 +968,9 @@ column's offset `$24` less 2.
 The classifier's band codes carry corner flags at `$1000` through
 `$8000`, well above ten bits, and that is no contradiction once the
 search sits in between: the wide code is the search KEY and the narrow
-index is the stored value. What a band code means is still open, and so
-is whether distinct codes can search to the same index. Anyone sizing a
+index is the stored value. What a band code means is worked out under
+"What a class word is worth" below; whether distinct codes can search
+to the same index is still open. Anyone sizing a
 tile budget needs the `+$26` table read first, but the budget's ceiling
 is now a measurement: 1024 codes.
 
@@ -993,7 +994,7 @@ The entries fall into four groups, and the groups say what a code is:
 |---|---|---|
 | `$0000` | 1 | the all-void cell, whose code is corner 0 |
 | `$0004`-`$0048`, stride 4 | 18 | `tclass_general`'s byte offsets |
-| `$0800`-`$0810`, stride 2 | 9 | literal tile codes, taken at `$1AA80` |
+| `$0800`-`$0810`, stride 2 | 9 | `sis_rlinks` indices, taken at `$1AA80` |
 | `$1xxx`-`$Fxxx` | 132 | band codes, grouped by corner flag |
 
 The 19 flagless entries are not a coincidence of stride. The level's
@@ -1370,9 +1371,209 @@ pairs ended by a count of zero; the height streams the `+$20` table
 names are a flat run of `int8_t` ended by `$80`, which RESTARTS rather
 than terminates. Neither has a header or a length.
 
+## Terrain that moves
+
+Twelve of race 1's cells and twenty of race 2's are not painted ground.
+The strip painter writes them like any other cell, and then a patch
+list overwrites each one's word 0 with a small number that is an index
+rather than a height. Those cells take their geometry from an array the
+game rewrites while the level runs. That is how the practice race's
+start ramp rises under a marble that has not moved, and how the
+beginner race's bridge raises.
+
+### The patch list, and where it comes from
+
+`$1A550` runs once a band's strips are painted. It reads word pairs
+from the same cursor that walked the strip bits, so the list is static
+level-blob data and not anything computed:
+
+- the first word is the cell's position within the band
+- the second is the value to store
+- `$FFFE` ends one band's list, `$FFFF` ends the band loop
+
+The store lands on the cell's **word 0**, the `(colN, rowN)` corner.
+The value is well under `$1000`, which is what takes the cell out of
+classification: `sis_tclassify` reads "corner 0 non-zero and below
+`$1000`" to mean the code IS corner 0, and stops there.
+
+Two rewrites run after the painter and are not part of it: `$1ABC4`
+and `$1A658`. A capture that credits their stores to the painter reads
+patched cells back as ordinary terrain.
+
+### The value is a link index
+
+This is what the `$0800`-`$0810` group of the `+$26` search table is.
+A patch value of `$0800 + 2k` names `sis_rlinks[k]`. `sis_height`
+chases it: a class word with none of the top four bits set and bit
+`$800` set is an index into that array, and the word found there is
+read in its place. Race 1's nine entries are nine links, which is why
+that group has exactly the stride and count it does.
+
+`sis_rlinks` is at `$40076E`, 514 bytes. Race 1 uses links 0 through 8;
+race 2 uses 0 through 11. Several cells share a link, which is what
+makes a span move as one piece:
+
+| link | race 2 cells (row, col) |
+|---|---|
+| 0 | 96,8 |
+| 1 | 97,7 / 98,7 / 99,6 |
+| 2 | 97,8 |
+| 3 | 98,8 / 99,7 / 100,7 |
+| 4 | 98,9 |
+| 5 | 99,8 / 100,8 / 101,7 |
+| 6 | 99,9 |
+| 7 | 100,6 |
+| 8 | 100,9 / 101,8 / 102,8 |
+| 9 | 101,6 |
+| 10 | 102,7 |
+| 11 | 103,7 |
+
+### The animator is `$1344C`
+
+`$1344C` stores the words at `$13636`. It walks playfield rows in `$80`
+steps and calls `$1A668`, so one routine moves the height field and
+rewrites the tiles that draw it. **Both races use it**, with their own
+words and their own cadence.
+
+`sis_rlink_fill` at `$1D06A` also writes this array, from a flavor 6
+drive record, and is NOT what drives race 2's bridge. Its seed table
+`sis_rlinkseed` at `$1D370` and the four tables in `romdata_rlink.h`
+belong to that other path. Simulating that fill produces a plausible
+traveling wave which the hardware does not agree with, so READ THE
+ARRAY rather than modeling the routine that might have filled it.
+
+### The state table, measured
+
+From `marblemadness-all-levels-highscore.phmi`, frames 2072 to 2096,
+with a changed-write watch on `$40076E` for 24 bytes. Each state holds
+four frames: the raise takes 24, the span stays up about 38, and the
+fall replays these words backwards, for a cycle near 146 frames.
+
+| state | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| rest | F040 | F040 | F040 | F040 | F040 | F040 | F040 | F040 | F040 | 0000 | 0000 | 0000 |
+| 0 | EFC8 | F048 | 6FC8 | F048 | 6FC8 | F048 | 6FC8 | 9A48 | F048 | 9A48 | 9A48 | 9A48 |
+| 1 | 0070 | 314B | 6FCA | F04A | 6FC9 | F049 | 6FC9 | 0074 | F049 | 0034 | 0038 | 0038 |
+| 2 | 002C | 324D | 6FCC | F04C | 6FCA | F04A | 6FC9 | 0030 | F049 | 9ACC | 0034 | 0038 |
+| 3 | 0078 | 33D0 | 6FCE | F04E | 6FCC | F04C | 6FCA | 007C | F04A | 0080 | 9ACC | 0034 |
+| 4 | 003C | 3452 | 6FD0 | F050 | 6FCD | F04D | 6FCB | 0040 | F04B | 9B50 | 0044 | 0048 |
+| 5 | 0084 | 0088 | 6FD2 | F052 | 6FCF | F04F | 6FCC | 008C | F04C | 0090 | 0094 | 9ACC |
+| 6 | 004C | 35D8 | 6FD4 | F054 | 6FD0 | F050 | 6FCC | 0050 | F04C | 9BD4 | 9B50 | 9ACC |
+
+A state writes only the words that changed, so the hardware log has
+gaps where a value carries forward. The table above is already filled
+in; do not read a gap as a zero.
+
+At rest every live link is `$F040`, which is flat at the row reference
+exactly. That is an independent check on `sis_refs`: the painter's
+pre-patch heights for these cells are `$3F88`, so the reference for
+rows 96 through 103 is 16264, and the two agree without either being
+derived from the other.
+
+The motion is a lift and then a pivot. Every cell rises `+8` together,
+then the far end climbs to `+20` while the near end stops at `+12`.
+
+### Race 1's start ramp
+
+Measured from a movie that idles in the practice race, which is the
+only way to see it: the ramp fires on a player who is not rolling, so
+attract never shows it and a coined game that idles dies first.
+
+Race 1 uses nine links and no key-table codes at all, so every word
+below decodes by the top-nibble arm alone:
+
+| link | race 1 cells (row, col) |
+|---|---|
+| 0 | 11,10 |
+| 1 | 12,10 |
+| 2 | 13,9 |
+| 3 | 12,11 / 13,11 |
+| 4 | 13,10 / 14,11 |
+| 5 | 14,10 / 15,10 |
+| 6 | 14,12 |
+| 7 | 15,11 |
+| 8 | 16,11 |
+
+| state | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
+|---|---|---|---|---|---|---|---|---|---|
+| rest | F040 | F040 | F040 | F040 | F040 | F040 | F040 | F040 | F040 |
+| 1 | 20C2 | F040 | F040 | 60C2 | F040 | F040 | 40C2 | F040 | F040 |
+| 2 | 2245 | F040 | F040 | 6245 | F040 | F040 | 4245 | F040 | F040 |
+| 3 | 244A | F040 | F040 | 644A | F040 | F040 | 444A | F040 | F040 |
+| 4 | 254E | 31C4 | F040 | 654E | F044 | F040 | 454E | C1C4 | F040 |
+| 5 | 25D0 | 32C6 | 30C2 | 65D0 | F046 | F042 | 45D0 | C2C6 | C0C2 |
+
+**The two directions run at different speeds.** The rise steps every
+four frames, the peak is held about 129, and the retract steps every
+twenty, back to flat. Race 2's bridge is symmetric where this is not,
+so a renderer cannot assume one rate per object.
+
+Each step's writes also straddle two consecutive frames here, where
+race 2's land in one. Reading a state off a single frame catches half
+of it.
+
+The peak reaches `+16` above the row reference on links 0, 3 and 6, and
+the three that lag give the ramp its slope.
+
+### What a class word is worth
+
+This is what a band code means, which the search table section leaves
+open. `sis_height` turns one into four corner heights three ways, and
+`src/heightfield.c` lines 520 to 568 is the whole of it:
+
+- **`code >= $1000`**: the top nibble says, one bit per corner, which
+  of two heights that corner takes. The high one is
+  `(code & $7F) - $40 + ref`; bits 7 through 11 index `sis_cornerbias`
+  at `$1ED62`, and the low one is `high - bias`, or **0** where that
+  index is 31, the entry meaning take none.
+- **`0 < code < $1000`**: four bytes of profile out of the level's own
+  `+$00` key table at `keytab[code + k]`, each worth `b + (ref - $80)`.
+  A zero byte stays **0** rather than picking up the base.
+- **`code == 0`**: four zeros.
+
+The corner bits run in the order the search table section already
+gives: `$1000` is word `+$2`, `$2000` is `+$4`, `$4000` is `+$6` and
+`$8000` is `+$0`. The walker's `out[0..3]` follow the same rotation, so
+`out[0]` is the cell's SECOND word. Rendering race 2's span four ways
+and keeping the one without spikes picks that same rotation, which is
+two roads to it: flat tiles agree whichever you choose, so nothing
+reports the error until a span raises.
+
+### `+$00` reads back
+
+The key table is the same one at both ends. `tclass_general` scans it
+for a tile's packed corners and answers the matching entry's byte
+displacement; that displacement IS the code, and the walker indexes
+the four bytes straight back out. So entries are four bytes wide and
+the table is the classification in both directions.
+
+For the beginner race it lives at `$08102A`, inside the slapstic
+window, where the debugger reads unmapped. Take it from **bank 1** of
+`atari-assets/slapstic.bin` at offset `$102A`, where it runs to an
+`FF FF FF FF` terminator. Level 1's is at `$0819B4`, nineteen longs,
+as the search table section works out from the other direction.
+
+### A returned 0 is no ground, and the editor picks its own depth
+
+**0 is a physics answer, not a height.** Render it literally and the
+cell drops to the level's floor and reads as a bottomless hole, which
+is not what the arcade draws: the recess a span sits in is shallow.
+
+The height field does not carry that depth and probably never did, so
+it is the editor's to choose rather than the ROM's to recover. **12
+units below the row reference** is the value picked here, by eye,
+against the beginner race's bridge. It is one constant and nothing
+depends on it being right.
+
 ## What is not here yet
 
-- the header past `+$24`, and `+$00`, `+$04`, `+$10`, `+$14`
+- the header past `+$24`, and `+$04`, `+$10`, `+$14`. `+$00` is out
+  of this list: the animated terrain section reads it from both ends
+- what sets the animator's state index, and which direction it counts.
+  The states are measured, the thing that selects one is not
+- what `sis_rlink_fill` (`$1D06A`), its seed `sis_rlinkseed` and the
+  four `romdata_rlink.h` tables are for. They write `sis_rlinks` from a
+  flavor 6 drive record, which is a second path into the same array
 - `$2BE18`-`$2BEE1`, between the directory and the first header
 - the height stream format at `+$20` - the strip painter reads it, so
   that routine and `diff_1ad54`'s 21 vectors are where to start

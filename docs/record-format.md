@@ -879,6 +879,14 @@ indices 0..6. Four exits per node is a pursuit network, and the
 stride of 6 is the same 6 the record's five `+$38` slots are cleared
 at: `records.h` spells that tie as `SIS_NODE_STRIDE`.
 
+**That node is type 2's. TYPE 4 WALKS A FOUR-BYTE NODE**, `{x, y,
+next, pad}`, with a single exit rather than four, terminated the same
+way by a node whose `x` is `$FF`. Reading race 2's five creatures with
+the six-byte stride runs the two Munchers off the end of their lists
+and into the next table. The editor's `level-editor/core/src/enemy.rs`
+holds the arity per kind and its tests refuse a Muncher carrying a
+steel marble's four exits.
+
 ### The records the spawners build
 
 | type | struct | stride | the spawner's own fields |
@@ -890,7 +898,8 @@ at: `records.h` spells that tie as `SIS_NODE_STRIDE`.
 The acid record differs in two ways that matter. It has no trail
 array, and its def points at a FOUR-byte `struct sis_acid_node` (x,
 y, an index scaled by 4, and padding) rather than the six-byte
-`sis_spawn_node` types 2 and 4 walk. And `$17346` writes the position
+`sis_spawn_node` type 2 walks. Type 4's node is four bytes too, so the
+six-byte stride is type 2's alone. And `$17346` writes the position
 as `<< 19` with NO `+ $40000`, so an acid pool sits on its cell's
 corner where a marble or a Muncher is centered.
 
