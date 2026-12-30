@@ -606,6 +606,69 @@ SIS_CT_ASSERT(sizeof(sis_oritab) == SIS_ORITAB_LEN);
  * sis_spawn_point, calling this byte `cls` for $2637A's same-class
  * test. It had no users, so it went, but it was right about the byte
  * and this comment did not have that part. */
+/* ONE TEXT DESCRIPTOR, twelve bytes in the cartridge and twelve on the
+ * board here too: m68k aligns a pointer to two, so col, row, a long, two
+ * bytes and a long land on Atari's offsets exactly. THE LAYOUT IS NOT
+ * NEGOTIABLE, because a descriptor is handed to BIOS $142 by its
+ * ADDRESS and the BIOS reads the raw bytes at +$2 and +$8.
+ *
+ * THE HOST'S LAYOUT IS DIFFERENT AND THAT IS FINE. A host pointer is
+ * eight bytes and the struct grows, which is why the size assertion
+ * below is board-only: nothing on the host hands one of these to a
+ * BIOS, and every reader goes through the fields.
+ *
+ * `link` CHAINS WITHIN THIS TABLE. $2ABC follows it while the signed
+ * byte at +$6 plus a caller's limit exceeds 1, so a chain draws several
+ * rows from one registration. Atari's links are a raw address a slot or
+ * two on; here they are &sis_textdesc_tab[n] and the compiler emits the
+ * address for whichever target. */
+struct sis_textdesc_rec {
+    uint8_t col;                          /* +$0 */
+    uint8_t row;                          /* +$1 */
+    const char *text;                     /* +$2 */
+    int8_t depth;                         /* +$6  0 or 2 in every entry */
+    uint8_t res_7;                        /* +$7  zero in every entry */
+    const struct sis_textdesc_rec *link;  /* +$8 */
+};
+
+/* THE POINTER WIDTH AND NOT THE TARGET MACRO. lint-tidy analyzes
+ * src/rom3.c with -D__m68k__ on a NATIVE target, deliberately - see the
+ * Makefile's note - so the board branch is selected while a pointer is
+ * still eight bytes, and a guard on __m68k__ alone fails the gate on a
+ * layout that is correct for the board it describes. */
+#if defined(__m68k__) && __SIZEOF_POINTER__ == 4
+SIS_CT_ASSERT(sizeof(struct sis_textdesc_rec) == 12);
+SIS_CT_ASSERT(offsetof(struct sis_textdesc_rec, text) == 2);
+SIS_CT_ASSERT(offsetof(struct sis_textdesc_rec, depth) == 6);
+SIS_CT_ASSERT(offsetof(struct sis_textdesc_rec, link) == 8);
+#endif
+
+#define SIS_TEXTDESC_COUNT 133
+
+/* The 133 descriptors at $22852, in the cartridge's own order, so an
+ * index here is the index the ROM's pointer tables use. */
+extern const struct sis_textdesc_rec sis_textdesc_tab[SIS_TEXTDESC_COUNT];
+
+/* THE FOUR POINTER TABLES THAT INDEX IT, each elsewhere in the ROM and
+ * each already named in the map. Pointers and not descriptors: the
+ * table IS the interface, as sis_roundhud's note puts it. */
+extern const struct sis_textdesc_rec *const sis_coinrule[10];
+extern const struct sis_textdesc_rec *const sis_roundhud[12];
+extern const struct sis_textdesc_rec *const sis_chasetext[7];
+
+/* THE STRING POINTER TABLES inside the region, which name a string
+ * rather than a descriptor. */
+extern const char *const sis_overstr[5];
+extern const char *const sis_hiroller[1];
+extern const char *const sis_readystr[3];
+extern const char *const sis_contstr[5];
+
+/* TWO LEVELS DEEP, AND THAT IS ATARI'S SHAPE, not an accident of the
+ * transcription: $1EEF0 holds the ADDRESSES OF TWO OF sis_overstr'S
+ * LONGS, and $286B0 dereferences twice because its argument is a table
+ * and not a string. */
+extern const char *const *const sis_sidelabel[2];
+
 struct sis_respawn_pt {
     uint8_t tile_x;         /* +$0  $FF terminates the array */
     uint8_t tile_y;         /* +$1 */

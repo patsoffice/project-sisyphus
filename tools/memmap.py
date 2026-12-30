@@ -1975,9 +1975,18 @@ CELLS = [
         0x242AA,
         28,
         ROM,
-        "The seven sound scripts $1815A asks for when the chase reaches "
+        "The seven TEXT DESCRIPTORS $1815A asks for when the chase reaches "
         "a waypoint: $022BB2, $022BEE, $022C1E, $022C4E, $022C8A, "
-        "$022CBA and $022CEA. Named by $181F0's `movea.l #0x242aa,A0` "
+        "$022CBA and $022CEA. NOT SOUND SCRIPTS, which is what the note "
+        "here said: each is a twelve-byte entry of the table at $22852 "
+        "with a column, a row and a string, and the seven chains they "
+        "head are the chase's warnings - 'FINISH RACE IN THIS TIME', "
+        "'WARNING: CLIFFS!', 'AVOID DELAYS', 'BONUS FOR REMAINING TIME' "
+        "and 'DANGER: MARBLE MUNCHER'. The name came from the call that "
+        "stages them, bios_stage_sound, which boot.c uses the same way "
+        "for the fault descriptor; romdata.py emits the table as "
+        "sis_chasetext for that reason. "
+        "Named by $181F0's `movea.l #0x242aa,A0` "
         "and indexed by the waypoint's fourth byte, shifted left two at "
         "$181EE, so the entries are LONGS.\n"
         "BOTH ENDS ARE PINNED BY A NEIGHBOR AND NOT BY A COUNT. "
@@ -6478,6 +6487,14 @@ NO_ROW = {
     "arrays in atari-assets/romdata_respawn.h and respawn.c reads "
     "sis_respawntab[level]. A C array needs no address, so no cell "
     "survives the migration by design - that is the point of doing it",
+    "sis_textdesc_rec": "MIGRATED: tools/romdata.py emits the 133 descriptors, "
+    "the fourteen string pointers after them and all 150 strings as C in "
+    "atari-assets/romdata_textdesc.h, and the readers reach them through "
+    "sis_textdesc_tab and the four pointer arrays. THE SIZE ASSERTION STAYS "
+    "AND IS NOT A CELL: a descriptor is handed to BIOS $142 by its address, "
+    "so the twelve-byte board layout is a contract with the BIOS rather than "
+    "a claim about where the table lives. Same reason as sis_respawn_pt "
+    "below, with that one difference",
     "sis_script_entry": "MIGRATED: tools/scriptgen.py emits the six per-level "
     "spawn lists as C arrays in atari-assets/romdata_script.h and the port "
     "reaches them through sis_script_levels[level], so the $1DEC0 directory "
