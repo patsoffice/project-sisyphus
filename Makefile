@@ -1089,6 +1089,16 @@ game: $(GAME_BIN)
 	@m68k-none-elf-size $(GAME_ELF)
 	@python3 tools/holes.py $(BUILD)/game.map
 
+# WHICH ROM CELLS ARE STILL AN ADDRESS and not a C declaration, with
+# every site that reads each one. The worklist for recovering the
+# declarations Atari wrote. Depends on game.elf because the byte check
+# compares against our own .rodata: without it a table converted under
+# another name reads as unconverted, and the tool says so rather than
+# quietly reporting the wrong total.
+.PHONY: romcells
+romcells: $(GAME_ELF)
+	@python3 tools/romcells.py
+
 # THE PLAYABLE IMAGE IS PART OF A BUILD, not a gate input picked up on
 # the way to a check. `all` stopped at the ROM3 window, so an edit
 # rebuilt rom3.bin and left build/romset-mod/marble.zip alone, and the
