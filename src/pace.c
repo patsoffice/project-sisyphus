@@ -355,8 +355,17 @@ void sis_frame_service(void)
  * GCC OWNS THE PROLOGUE. `interrupt_handler` emits the `rte` and saves
  * whatever the body clobbers, which is why Atari's explicit
  * `movem.l {A1 A0 D1 D0}` has no counterpart below: writing one would
- * save those registers twice. */
-__attribute__((interrupt_handler)) void sis_vblank_isr(void)
+ * save those registers twice.
+ *
+ * SPLIT IN TWO, AND THE SPLIT IS NOT COSMETIC. The whole-program
+ * cartridge reaches this through crt0.S's own vector, which saves the
+ * registers and pets the watchdog before calling the body; calling the
+ * HANDLER from there put an `rte` on top of a `jsr` return address,
+ * and the rte read its PC two bytes out - from $00010154 it took
+ * $01540000 and faulted on a line-F forever until the dog fired. The
+ * ROM3 build substitutes $10116 and so still needs a real handler, so
+ * both exist: the attribute stays on the wrapper. */
+void sis_vblank_body(void)
 {
     uint32_t sp;
 
@@ -371,4 +380,9 @@ __attribute__((interrupt_handler)) void sis_vblank_isr(void)
     if (sp < sis_stackfloor) {
         sis_stackfloor = sp;
     }
+}
+
+__attribute__((interrupt_handler)) void sis_vblank_isr(void)
+{
+    sis_vblank_body();
 }

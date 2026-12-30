@@ -234,17 +234,19 @@ _vblank:
     moveml %d0-%d1/%a0-%a1,%sp@-
     addq.w #1,vblank_count
     move.b #1,tick_flag
-    | $400016 is the tick $28DEA spins on, bumped here because
-    | $10116 bumps it every VBLANK on the real board. Without it
-    | every frame wait in the port that uses the BOARD's pacer
-    | cells - which the cold boot now does - would never complete.
-    addq.b #1,0x400016
+    | $400016, the tick $28DEA spins on, is NOT bumped here. It used
+    | to be, on the grounds that $10116 bumps it every VBLANK on the
+    | real board - true, and that is exactly why: the body below is
+    | the port of $10116 and bumps sis_tick itself. Doing both
+    | advanced the tick TWICE a frame and every pacer wait in the
+    | port completed in half its frames. The bug could only ever
+    | appear here, because this file is in no other link.
     move.b #0,0x880001         | pet the watchdog: any write clears it
     clr.w 0x8A0000             | ack VBLANK: any access clears the latch
     | The VBLANK body, such as we have of it. This is what clears
     | the $4003B8 the cold boot's drain gate reads, and it has to
     | happen here rather than in main's loop: main is parked inside
-    | the cold boot's 60-frame wait while it matters. See board.c.
+    | the cold boot's 60-frame wait while it matters. See cart.c.
     jsr sis_board_vblank
     moveml %sp@+,%d0-%d1/%a0-%a1
     rte

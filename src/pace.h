@@ -59,6 +59,11 @@ void sis_frame_service(void);
 /* $10116. The VBLANK handler that calls the service above. Declared so
  * rom3.c can name it; nothing in the port calls it, the board's own
  * vector pointer at $10006 being its only entry. */
+/* The handler, for ROM3's substitution of $10116, and its body, for
+ * the whole-program cartridge, which arrives through crt0.S's vector
+ * with the registers already saved. Calling the handler from C puts an
+ * `rte` on a `jsr` frame. */
+void sis_vblank_body(void);
 void sis_vblank_isr(void);
 
 #endif /* SISYPHUS_PACE_H */

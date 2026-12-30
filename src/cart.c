@@ -43,8 +43,13 @@ void sis_board_vblank(void)
      *
      * IT HAS TO RUN HERE AND NOT IN main's LOOP: this is what clears
      * the $4003B8 the cold boot's drain gate reads, and main is parked
-     * inside that boot's sixty-frame wait while it matters. */
-    sis_vblank_isr();
+     * inside that boot's sixty-frame wait while it matters.
+     *
+     * THE BODY AND NOT THE HANDLER. sis_vblank_isr carries
+     * `interrupt_handler`, so it ends in `rte`; calling it from here
+     * is a `jmp` to an `rte` with crt0.S's `jsr` return address on the
+     * stack, which sent the PC to $01540000. See src/pace.c. */
+    sis_vblank_body();
 }
 
 int main(void)
