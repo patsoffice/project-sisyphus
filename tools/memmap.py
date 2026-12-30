@@ -574,7 +574,7 @@ CELLS = [
     (
         "sis_awardmap",
         0x1DF18,
-        0x20,
+        14,
         ROM,
         "The award bytes $1342E indexes when a slot's +$1F is 3, by the "
         "scaled gap between its +$3E and +$46 pointers. The length is "
@@ -3896,6 +3896,168 @@ CELLS = [
         "same chain $1B12A's tables sit in. Loaded as a long immediate "
         "at $1A7C0 and read by the sort's compare.",
     ),
+    # THE SIX RESPAWN POINT LISTS at $1F1D8-$1FBCF, named by
+    # sis_respawntab's six longs at $1EF1A and abutting with no gap.
+    #
+    # MAPPED 2026-12-30, AND THEY WERE ALREADY C. romdata.py has carried
+    # all 632 points since before this map had a cell for any of them,
+    # which is why 2552 bytes of recovered source read as a hole: being
+    # transcribed and being DECLARED are different facts, and only the
+    # second one arms the overlap check.
+    (
+        "sis_respawnpts1",
+        0x1F1D8,
+        240,
+        ROM,
+        "LEVEL 1'S 59 RESPAWN POINTS and the $FF that ends them, four "
+        "bytes each as struct sis_respawn_pt. sis_respawntab[0] names "
+        "the list. ALREADY RECOVERED: tools/romdata.py transcribes all "
+        "six into respawn_lvl1 and re-encodes them against these bytes, "
+        "and the cell is what finally pins the extent.",
+    ),
+    (
+        "sis_respawnpts2",
+        0x1F2C8,
+        320,
+        ROM,
+        "LEVEL 2'S 79 RESPAWN POINTS and the $FF that ends them, four "
+        "bytes each as struct sis_respawn_pt. sis_respawntab[1] names "
+        "the list. ALREADY RECOVERED: tools/romdata.py transcribes all "
+        "six into respawn_lvl2 and re-encodes them against these bytes, "
+        "and the cell is what finally pins the extent.",
+    ),
+    (
+        "sis_respawnpts3",
+        0x1F408,
+        352,
+        ROM,
+        "LEVEL 3'S 87 RESPAWN POINTS and the $FF that ends them, four "
+        "bytes each as struct sis_respawn_pt. sis_respawntab[2] names "
+        "the list. ALREADY RECOVERED: tools/romdata.py transcribes all "
+        "six into respawn_lvl3 and re-encodes them against these bytes, "
+        "and the cell is what finally pins the extent.",
+    ),
+    (
+        "sis_respawnpts4",
+        0x1F568,
+        640,
+        ROM,
+        "LEVEL 4'S 159 RESPAWN POINTS and the $FF that ends them, four "
+        "bytes each as struct sis_respawn_pt. sis_respawntab[3] names "
+        "the list. ALREADY RECOVERED: tools/romdata.py transcribes all "
+        "six into respawn_lvl4 and re-encodes them against these bytes, "
+        "and the cell is what finally pins the extent.",
+    ),
+    (
+        "sis_respawnpts5",
+        0x1F7E8,
+        420,
+        ROM,
+        "LEVEL 5'S 104 RESPAWN POINTS and the $FF that ends them, four "
+        "bytes each as struct sis_respawn_pt. sis_respawntab[4] names "
+        "the list. ALREADY RECOVERED: tools/romdata.py transcribes all "
+        "six into respawn_lvl5 and re-encodes them against these bytes, "
+        "and the cell is what finally pins the extent.",
+    ),
+    (
+        "sis_respawnpts6",
+        0x1F98C,
+        580,
+        ROM,
+        "LEVEL 6'S 144 RESPAWN POINTS and the $FF that ends them, four "
+        "bytes each as struct sis_respawn_pt. sis_respawntab[5] names "
+        "the list. ALREADY RECOVERED: tools/romdata.py transcribes all "
+        "six into respawn_lvl6 and re-encodes them against these bytes, "
+        "and the cell is what finally pins the extent.",
+    ),
+    # THE SIX DRIVE SPAWN LISTS at $1DF26-$1E0D5, one per level, each a
+    # run of struct sis_spawn_rec ended by a record whose band_lo is
+    # $FF. They abut with no gap and the sixth ends the run: the record
+    # model breaks on the very next long, $1E0D6 holding 6 where a band
+    # pair would be.
+    #
+    # MAPPED 2026-12-30. sis_awardmap above was 32 bytes and reached 18
+    # bytes into the first of them; the overlap check could not see it,
+    # having only the NEXT CELL to compare against and $1EB3A being the
+    # next. Declaring these is what made it fail.
+    (
+        "sis_spawn1",
+        0x1DF26,
+        84,
+        ROM,
+        "LEVEL 1'S SPAWN POINTS, 13 of them and the $FF that ends them. "
+        "A record's two bytes are POSITIONS ALONG THE COURSE, rows of "
+        "the scrolling height field: $12DFA is handed the scroll "
+        "position before and after a move and plants the record whose "
+        "row the course has just come into, retiring it at the other. "
+        "sis_spawndir[0] names the list; a record whose script is "
+        "null rolls one out of sis_spawnroll instead.",
+    ),
+    (
+        "sis_spawn2",
+        0x1DF7A,
+        60,
+        ROM,
+        "LEVEL 2'S SPAWN POINTS, 9 of them and the $FF that ends them. "
+        "A record's two bytes are POSITIONS ALONG THE COURSE, rows of "
+        "the scrolling height field: $12DFA is handed the scroll "
+        "position before and after a move and plants the record whose "
+        "row the course has just come into, retiring it at the other. "
+        "sis_spawndir[1] names the list; a record whose script is "
+        "null rolls one out of sis_spawnroll instead.",
+    ),
+    (
+        "sis_spawn3",
+        0x1DFB6,
+        30,
+        ROM,
+        "LEVEL 3'S SPAWN POINTS, 4 of them and the $FF that ends them. "
+        "A record's two bytes are POSITIONS ALONG THE COURSE, rows of "
+        "the scrolling height field: $12DFA is handed the scroll "
+        "position before and after a move and plants the record whose "
+        "row the course has just come into, retiring it at the other. "
+        "sis_spawndir[2] names the list; a record whose script is "
+        "null rolls one out of sis_spawnroll instead.",
+    ),
+    (
+        "sis_spawn4",
+        0x1DFD4,
+        78,
+        ROM,
+        "LEVEL 4'S SPAWN POINTS, 12 of them and the $FF that ends them. "
+        "A record's two bytes are POSITIONS ALONG THE COURSE, rows of "
+        "the scrolling height field: $12DFA is handed the scroll "
+        "position before and after a move and plants the record whose "
+        "row the course has just come into, retiring it at the other. "
+        "sis_spawndir[3] names the list; a record whose script is "
+        "null rolls one out of sis_spawnroll instead.",
+    ),
+    (
+        "sis_spawn5",
+        0x1E022,
+        36,
+        ROM,
+        "LEVEL 5'S SPAWN POINTS, 5 of them and the $FF that ends them. "
+        "A record's two bytes are POSITIONS ALONG THE COURSE, rows of "
+        "the scrolling height field: $12DFA is handed the scroll "
+        "position before and after a move and plants the record whose "
+        "row the course has just come into, retiring it at the other. "
+        "sis_spawndir[4] names the list; a record whose script is "
+        "null rolls one out of sis_spawnroll instead.",
+    ),
+    (
+        "sis_spawn6",
+        0x1E046,
+        144,
+        ROM,
+        "LEVEL 6'S SPAWN POINTS, 23 of them and the $FF that ends them. "
+        "A record's two bytes are POSITIONS ALONG THE COURSE, rows of "
+        "the scrolling height field: $12DFA is handed the scroll "
+        "position before and after a move and plants the record whose "
+        "row the course has just come into, retiring it at the other. "
+        "sis_spawndir[5] names the list; a record whose script is "
+        "null rolls one out of sis_spawnroll instead.",
+    ),
     # THE FOURTEEN ANIMATION SEQUENCES at $20C14-$20EA3, thirteen of
     # them here and sis_animempty above the fifth. A sequence is a run
     # of longs naming one frame each and ended by $FFFFFFFF; $149A8 is
@@ -7065,6 +7227,58 @@ LEGACY_COUNTS = {}
 # (cell, element C type, count, note)
 ROMDATA = [
     (
+        "sis_spawnroll",
+        "sis_ptr[4]",
+        4,
+        "Four groups of four scripts, as the shaped array it is rather "
+        "than a base $12E5E scales by 16. An element is a GROUP: $13A98 "
+        "answers in [0,4) and the four records take four consecutive "
+        "scripts out of the one it picked.",
+    ),
+    (
+        "sis_spawndir",
+        "const struct sis_spawn_rec *",
+        6,
+        "One spawn list per level, as the pointers they are rather than "
+        "six big-endian longs the port decodes.",
+    ),
+    (
+        "sis_spawn1",
+        "struct sis_spawn_rec",
+        14,
+        "Level 1's drive spawn list, ended by a record whose band_lo is -1.",
+    ),
+    (
+        "sis_spawn2",
+        "struct sis_spawn_rec",
+        10,
+        "Level 2's drive spawn list, ended by a record whose band_lo is -1.",
+    ),
+    (
+        "sis_spawn3",
+        "struct sis_spawn_rec",
+        5,
+        "Level 3's drive spawn list, ended by a record whose band_lo is -1.",
+    ),
+    (
+        "sis_spawn4",
+        "struct sis_spawn_rec",
+        13,
+        "Level 4's drive spawn list, ended by a record whose band_lo is -1.",
+    ),
+    (
+        "sis_spawn5",
+        "struct sis_spawn_rec",
+        6,
+        "Level 5's drive spawn list, ended by a record whose band_lo is -1.",
+    ),
+    (
+        "sis_spawn6",
+        "struct sis_spawn_rec",
+        24,
+        "Level 6's drive spawn list, ended by a record whose band_lo is -1.",
+    ),
+    (
         "sis_anim_rest",
         "uint32_t",
         12,
@@ -7330,6 +7544,23 @@ ROMDATA = [
 # The widths a ROMDATA row may claim. Spelled out rather than taken from
 # a struct module format, so the table cannot quietly accept a type
 # whose width this script is guessing at.
+# WHERE AN ARRAY memmap.h CANNOT SPELL IS DECLARED INSTEAD. A record
+# type lives in its own header, and C has no way to declare an array of
+# an incomplete element type, so the extern below cannot be emitted
+# here. The bound is still this map's SIS_<CELL>_COUNT, which is what
+# keeps the two numbers one fact; the value names the header that has
+# to carry the declaration, and the audit checks it is there.
+ROMDATA_DECLARED_IN = {
+    "sis_spawnroll": "src/drive.h",
+    "sis_spawndir": "src/drive.h",
+    "sis_spawn1": "src/drive.h",
+    "sis_spawn2": "src/drive.h",
+    "sis_spawn3": "src/drive.h",
+    "sis_spawn4": "src/drive.h",
+    "sis_spawn5": "src/drive.h",
+    "sis_spawn6": "src/drive.h",
+}
+
 ROMDATA_WIDTH = {
     "int8_t": 1,
     "uint8_t": 1,
@@ -7337,6 +7568,17 @@ ROMDATA_WIDTH = {
     "uint16_t": 2,
     "int32_t": 4,
     "uint32_t": 4,
+    # A RECORD AND NOT A SCALAR, which the width is what lets this map
+    # check: six bytes is the struct's own SIS_CT_ASSERT in src/drive.h,
+    # so a field added there without the cells growing fails here.
+    "struct sis_spawn_rec": 6,
+    # The directory is six pointers to those records, four bytes each
+    # on this target as in Atari's image.
+    "const struct sis_spawn_rec *": 4,
+    # Four groups of four script pointers, shaped [4][4]: the width is
+    # the GROUP, because the map counts elements and an element here is
+    # the thing $12E5E picks between.
+    "sis_ptr[4]": 16,
 }
 
 # THE ROMDATA CELLS WE NO LONGER READ IN PLACE. The key is the cell, so
@@ -7364,6 +7606,14 @@ ROMDATA_WIDTH = {
 # below, or in the DERIVED row in tools/romdata.py, and the build stops
 # at the conflicting declaration.
 PORTED_ROMDATA = {
+    "sis_spawnroll": ("sis_spawnroll", "transcribed"),
+    "sis_spawndir": ("sis_spawndir", "transcribed"),
+    "sis_spawn1": ("sis_spawn1", "transcribed"),
+    "sis_spawn2": ("sis_spawn2", "transcribed"),
+    "sis_spawn3": ("sis_spawn3", "transcribed"),
+    "sis_spawn4": ("sis_spawn4", "transcribed"),
+    "sis_spawn5": ("sis_spawn5", "transcribed"),
+    "sis_spawn6": ("sis_spawn6", "transcribed"),
     "sis_anim_rest": ("sis_anim_rest", "transcribed"),
     "sis_anim_x_pos": ("sis_anim_x_pos", "transcribed"),
     "sis_anim_y_pos": ("sis_anim_y_pos", "transcribed"),
@@ -7927,6 +8177,27 @@ def wrap(note, prefix):
     return out
 
 
+def romdata_decl(cell, ours, ctype):
+    """The extern for one ported table, or a note saying where it is.
+
+    A RECORD TYPE LIVES IN ITS OWN HEADER and C cannot declare an array
+    of an incomplete element type, so those cannot be emitted here. The
+    bound is this map's count either way, which is the point.
+    """
+    if cell not in ROMDATA_DECLARED_IN:
+        return [f"extern const {ctype} {ours}[{cell.upper()}_COUNT];"]
+    out = [f"/* AND DECLARED IN {ROMDATA_DECLARED_IN[cell]}, which is where"]
+    out.extend(
+        wrap(
+            f"{ctype} is: C cannot declare an array of an incomplete element"
+            f" type at all, so the extern lives there with the same"
+            f" {cell.upper()}_COUNT bound. */",
+            " * ",
+        )
+    )
+    return out
+
+
 def emit_header(path):
     lines = [
         "/* GENERATED by tools/memmap.py. Do not edit.",
@@ -8049,7 +8320,7 @@ def emit_header(path):
             " * cell's element count are one fact; the generator's own count goes"
         )
         lines.append(" * into the definition, and the compiler compares the two. */")
-        lines.append(f"extern const {romtype[cell]} {ours}[{cell.upper()}_COUNT];")
+        lines.extend(romdata_decl(cell, ours, romtype[cell]))
         lines.append("")
 
     lines.append("#endif /* !__ASSEMBLER__ */")

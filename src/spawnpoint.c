@@ -15,6 +15,9 @@
 #include "playerstate.h"
 #include "proximity.h"
 #include "recmap.h"
+/* For struct sis_respawn_pt and sis_respawntab, the candidate lists
+ * this walks. */
+#include "romdata.h"
 #include "screenpos.h"
 #include "region.h"
 #include "sysctl.h"   /* sis_deadman, the hang a stalled clock takes */
@@ -39,13 +42,13 @@
  * is `add.l` and $17B0A `asr.l #1`, but $17B0C is `sub.w`. For a tile
  * pair the long cannot overflow a word, so the width shows only in the
  * shape. */
-static int16_t sis_spawn_row(const uint8_t *entry)
+static int16_t sis_spawn_row(const struct sis_respawn_pt *pt)
 {
     int16_t row;
     int32_t half;
 
-    sis_pub_x = (int16_t)((entry[0] * 8) + 4);
-    sis_pub_y = (int16_t)((entry[1] * 8) + 4);
+    sis_pub_x = (int16_t)((pt->tile_x * 8) + 4);
+    sis_pub_y = (int16_t)((pt->tile_y * 8) + 4);
     sis_quantize();
     row = (int16_t)((int16_t)sis_camtotal + (int16_t)(uint16_t)(sis_ground(1) >> 16)
                     + 0x54);
@@ -148,7 +151,11 @@ void sis_respawn_pick(const struct sis_player_rec *rec)
 {
     const struct sis_player_rec *mate;
     const uint8_t *list;
-    const uint8_t *entry;
+    /* THE ARRAY AND NOT ATARI'S SIX LONGS. sis_respawntab has been a C
+     * array of pointers since romdata.py began carrying the lists; this
+     * walked $1EF1A by hand all the same, which is the one spelling a
+     * test could stage by writing the image and change nothing. */
+    const struct sis_respawn_pt *entry;
     int16_t hi;
     int16_t lo;
     int matched;
@@ -194,13 +201,11 @@ void sis_respawn_pick(const struct sis_player_rec *rec)
     sis_respawn_attr = 0xFFu;
 
     if (matched) {
-        for (entry = SIS_AT(rd_be32(SIS_AT(
-                 SIS_RESPAWNTAB_ADDR
-                 + (uint32_t)((int32_t)(int16_t)sis_level * 4))));
-             *entry != 0xFFu; entry += 4) {
+        for (entry = sis_respawntab[(int16_t)sis_level];
+             entry->tile_x != 0xFFu; entry++) {
             int16_t row;
 
-            if (mate->region != entry[2]) {
+            if (mate->region != entry->attr) {
                 continue;
             }
 
@@ -217,7 +222,7 @@ void sis_respawn_pick(const struct sis_player_rec *rec)
             hi = row;
             sis_respawn_x = (uint32_t)(int32_t)sis_pub_x;
             sis_respawn_y = (uint32_t)(int32_t)sis_pub_y;
-            sis_respawn_attr = entry[2];
+            sis_respawn_attr = entry->attr;
         }
     }
 
@@ -232,17 +237,15 @@ void sis_respawn_pick(const struct sis_player_rec *rec)
          * address until the capture overwrites it. */
         uint8_t fb_attr = (uint8_t)SIS_OFF(mate);
 
-        for (entry = SIS_AT(rd_be32(SIS_AT(
-                 SIS_RESPAWNTAB_ADDR
-                 + (uint32_t)((int32_t)(int16_t)sis_level * 4))));
-             *entry != 0xFFu; entry += 4) {
-            int listed = sis_spawn_listed(list, entry[2]);
+        for (entry = sis_respawntab[(int16_t)sis_level];
+             entry->tile_x != 0xFFu; entry++) {
+            int listed = sis_spawn_listed(list, entry->attr);
             int16_t row = sis_spawn_row(entry);
 
             if (fb_x == 0 && row < 0xE8 && row > 8) {
                 fb_x = sis_pub_x;
                 fb_y = sis_pub_y;
-                fb_attr = entry[2];
+                fb_attr = entry->attr;
             }
 
             if (sis_prox(rec, (int32_t)sis_pub_x, (int32_t)sis_pub_y, 0x180)
@@ -256,7 +259,7 @@ void sis_respawn_pick(const struct sis_player_rec *rec)
             hi = row;
             sis_respawn_x = (uint32_t)(int32_t)sis_pub_x;
             sis_respawn_y = (uint32_t)(int32_t)sis_pub_y;
-            sis_respawn_attr = entry[2];
+            sis_respawn_attr = entry->attr;
         }
 
         /* THE TEST IS ON THE POINT AND NOT THE ATTR. A candidate whose

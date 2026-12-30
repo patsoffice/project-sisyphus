@@ -9,6 +9,8 @@
 
 #include <stdint.h>
 
+/* For the SIS_SPAWN*_COUNT bounds below. */
+#include "memmap.h"
 #include "mobrec.h"
 #include "romabi.h"
 
@@ -34,6 +36,30 @@ struct sis_spawn_rec {
 
 SIS_CT_ASSERT(sizeof(struct sis_spawn_rec) == 6);
 SIS_CT_ASSERT(offsetof(struct sis_spawn_rec, script) == 2);
+
+/* THE SIX LISTS AND THE DIRECTORY THAT NAMES THEM, declared here rather
+ * than in memmap.h: C cannot declare an array of an incomplete element
+ * type, so the map emits a note pointing at this header instead. The
+ * bounds are still the map's own counts.
+ *
+ * A BAND IS A POSITION ALONG THE COURSE, a row of the scrolling height
+ * field: $12DFA is handed the scroll position before and after a move,
+ * plants the record whose row the course has just come into, and
+ * retires it at the other end. So these are the levels' spawn points,
+ * and sis_respawntab's lists are the respawn ones. */
+extern const struct sis_spawn_rec sis_spawn1[SIS_SPAWN1_COUNT];
+extern const struct sis_spawn_rec sis_spawn2[SIS_SPAWN2_COUNT];
+extern const struct sis_spawn_rec sis_spawn3[SIS_SPAWN3_COUNT];
+extern const struct sis_spawn_rec sis_spawn4[SIS_SPAWN4_COUNT];
+extern const struct sis_spawn_rec sis_spawn5[SIS_SPAWN5_COUNT];
+extern const struct sis_spawn_rec sis_spawn6[SIS_SPAWN6_COUNT];
+extern const struct sis_spawn_rec *const sis_spawndir[SIS_SPAWNDIR_COUNT];
+
+/* THE FOUR GROUPS OF FOUR SCRIPTS a null script rolls for, shaped by
+ * the group because that is what $12E5E picks between: it computes A3
+ * once and $12E90 reads through it with a post-increment, so the four
+ * records take four CONSECUTIVE scripts out of one group. */
+extern const sis_ptr sis_spawnroll[SIS_SPAWNROLL_COUNT][4];
 
 /* $12F44. THREE ARGUMENTS and two sub-ops.
  *

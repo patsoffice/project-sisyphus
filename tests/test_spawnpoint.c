@@ -14,6 +14,9 @@
 #include "players.h"
 #include "playerstate.h"
 #include "proximity.h"
+/* For struct sis_respawn_pt and the sis_respawntab declaration this
+ * file defines below. */
+#include "romdata.h"
 #include "recmap.h"
 #include "romcall.h"   /* the three entries $251DE still reaches */
 #include "score.h"     /* sis_award, stubbed below */
@@ -34,7 +37,6 @@
 #define IMAGE_LEN 0x28000
 #define LIST0_AT 0x25000  /* the attr list for slot 0 */
 #define LIST1_AT 0x25100  /* the attr list for slot 1 */
-#define POINTS_AT 0x26000 /* the level's candidate table */
 #define MATE_AT 0x27000   /* the other slot */
 static uint8_t image[IMAGE_LEN];
 extern uint8_t *sis_host_image;
@@ -144,14 +146,43 @@ static struct sis_player_rec *rec_at(uint32_t at)
     return (struct sis_player_rec *)(void *)&image[at];
 }
 
-/* A candidate: tile pair, attr, pad. */
+/* THE CANDIDATE TABLE, OWNED HERE AND TYPED. src/spawnpoint.c reads
+ * sis_respawntab, which romdata.py defines for the board from Atari's
+ * six lists; this test supplies the same declaration so a case can
+ * choose its candidates, the way a differential chooses its vectors.
+ *
+ * ONE LIST PER LEVEL, which is what retires the old spelling. The test
+ * used to write six longs over SIS_RESPAWNTAB_ADDR and point them at
+ * one fabricated list, then repoint level 3 to prove the level chooses
+ * the table at all. Six real arrays prove that by existing: a case
+ * stages a level and fills that level's list, and a port reading the
+ * wrong one finds nothing.
+ *
+ * AND NOT image[] ANY MORE. The port walks a C array now, so bytes
+ * written into the host image would be read by nothing and every group
+ * below would pass on an empty list. */
+#define POINTS_MAX 24
+static struct sis_respawn_pt points[SIS_RESPAWN_LEVELS][POINTS_MAX];
+
+const struct sis_respawn_pt *const sis_respawntab[SIS_RESPAWN_LEVELS] = {
+    points[0], points[1], points[2], points[3], points[4], points[5],
+};
+
+/* WHICH LEVEL THE CASE STAGED, so point() and at_row() reach the list
+ * the port will. stage() sets it. */
+static unsigned cur_level;
+
+/* A candidate in the staged level's list: tile pair, attr, pad. */
 static void point(unsigned k, uint8_t tx, uint8_t ty, uint8_t attr)
 {
-    image[POINTS_AT + k * 4] = tx;
-    image[POINTS_AT + k * 4 + 1] = ty;
-    image[POINTS_AT + k * 4 + 2] = attr;
-    image[POINTS_AT + k * 4 + 3] = 0;
-    image[POINTS_AT + (k + 1) * 4] = 0xFF;
+    struct sis_respawn_pt *p = points[cur_level];
+
+    assert(k + 1 < POINTS_MAX);
+    p[k].tile_x = tx;
+    p[k].tile_y = ty;
+    p[k].attr = attr;
+    p[k].pad = 0;
+    p[k + 1].tile_x = 0xFFu;
 }
 
 /* Put candidate k's screen row at `row`, by staging the ground answer
@@ -164,8 +195,8 @@ static void point(unsigned k, uint8_t tx, uint8_t ty, uint8_t attr)
  * break. What the formula ITSELF is doing is pinned by group N. */
 static void at_row(unsigned k, int32_t row)
 {
-    int32_t px = (int32_t)image[POINTS_AT + k * 4] * 8 + 4;
-    int32_t py = (int32_t)image[POINTS_AT + k * 4 + 1] * 8 + 4;
+    int32_t px = (int32_t)points[cur_level][k].tile_x * 8 + 4;
+    int32_t py = (int32_t)points[cur_level][k].tile_y * 8 + 4;
 
     ground_for[(uint8_t)(px >> 3)] =
         (uint32_t)(row - 0x54 + ((py + px) >> 1)) << 16;
@@ -206,12 +237,13 @@ static void stage(uint16_t level, uint8_t index, uint8_t mate_region,
         for (k = 0; k < 6; k++) {
             wr32(SIS_SPAWNATTR0_ADDR + k * 4, LIST0_AT);
             wr32(SIS_SPAWNATTR1_ADDR + k * 4, LIST1_AT);
-            wr32(SIS_RESPAWNTAB_ADDR + k * 4, POINTS_AT);
+            /* Every level starts with an empty candidate list. */
+            points[k][0].tile_x = 0xFFu;
         }
     }
     image[LIST0_AT] = 0xFF;
     image[LIST1_AT] = 0xFF;
-    image[POINTS_AT] = 0xFF;
+    cur_level = level;
 
     slot()->index = index;
     mate()->index = (uint8_t)(1 - index);
@@ -711,31 +743,27 @@ int main(void)
         sis_respawn_pick(slot());
         assert(sis_respawn_attr == 0x30);
 
-        /* K4: THE LEVEL CHOOSES THE CANDIDATE TABLE TOO. Point level 3's
-         * entry somewhere else and leave level 0's empty: only level 3
-         * finds anything. */
+        /* K4: THE LEVEL CHOOSES THE CANDIDATE TABLE TOO. Fill level 3's
+         * own list and leave every other level's empty, which stage()
+         * has already done: only level 3 finds anything. */
         stage(3, 0, 0x30, 0x200);
-        wr32(SIS_RESPAWNTAB_ADDR + 3 * 4, POINTS_AT + 0x40);
-        image[POINTS_AT] = 0xFF;
-        image[POINTS_AT + 0x40] = 0x10;
-        image[POINTS_AT + 0x41] = 0;
-        image[POINTS_AT + 0x42] = 0x30;
-        image[POINTS_AT + 0x43] = 0;
-        image[POINTS_AT + 0x44] = 0xFF;
+        point(0, 0x10, 0, 0x30);
         list0("\x30", 1);
         ground_for[0x10] = (uint32_t)(0x1F0 - 0x54 + 0x44) << 16;
         sis_respawn_pick(slot());
         assert(sis_respawn_attr == 0x30);
         assert(sis_respawn_x == 0x10 * 8 + 4);
 
-        /* And level 0 with the same staging finds nothing, so K4's pass
-         * is the level and not the table. */
+        /* And level 0 with the candidate in LEVEL 3's list finds
+         * nothing, so K4's pass is the level and not the table. The
+         * staged level is 0, so point() would fill the wrong one: this
+         * writes level 3's directly. */
         stage(0, 0, 0x30, 0x200);
-        wr32(SIS_RESPAWNTAB_ADDR + 3 * 4, POINTS_AT + 0x40);
-        image[POINTS_AT] = 0xFF;
-        image[POINTS_AT + 0x40] = 0x10;
-        image[POINTS_AT + 0x42] = 0x30;
-        image[POINTS_AT + 0x44] = 0xFF;
+        points[3][0].tile_x = 0x10;
+        points[3][0].tile_y = 0;
+        points[3][0].attr = 0x30;
+        points[3][0].pad = 0;
+        points[3][1].tile_x = 0xFFu;
         list0("\x30", 1);
         ground_for[0x10] = (uint32_t)(0x1F0 - 0x54 + 0x44) << 16;
         sis_respawn_pick(slot());
@@ -752,17 +780,8 @@ int main(void)
          * found an empty table would fall through and answer the other
          * one. */
         stage(3, 0, 0x30, 0x200);
-        wr32(SIS_RESPAWNTAB_ADDR + 3 * 4, POINTS_AT + 0x40);
-        image[POINTS_AT] = 0xFF;
-        image[POINTS_AT + 0x40] = 0x20; /* attr $21, nearer the top */
-        image[POINTS_AT + 0x41] = 0;
-        image[POINTS_AT + 0x42] = 0x21;
-        image[POINTS_AT + 0x43] = 0;
-        image[POINTS_AT + 0x44] = 0x10; /* attr $30, the mate's region */
-        image[POINTS_AT + 0x45] = 0;
-        image[POINTS_AT + 0x46] = 0x30;
-        image[POINTS_AT + 0x47] = 0;
-        image[POINTS_AT + 0x48] = 0xFF;
+        point(0, 0x20, 0, 0x21); /* nearer the top */
+        point(1, 0x10, 0, 0x30); /* the mate's region */
         list0("\x30\x21", 2);
         ground_for[0x20] = (uint32_t)(0x1F0 - 0x54 + 0x84) << 16;
         ground_for[0x10] = (uint32_t)(0x1FA - 0x54 + 0x44) << 16;

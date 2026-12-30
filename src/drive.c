@@ -309,9 +309,7 @@ static void scroll_plant_one(struct sis_drive_rec *r,
  * it is the ROM's and costs nothing. */
 static void scroll_plant(int8_t was, int8_t now)
 {
-    const struct sis_spawn_rec *spawn = SIS_AS_CONST(
-        struct sis_spawn_rec,
-        at_u32(SIS_SPAWNDIR_ADDR + (uint32_t)sis_level * 4u));
+    const struct sis_spawn_rec *spawn = sis_spawndir[sis_level];
 
     for (; spawn->band_lo != -1; spawn++) {
         if (sis_drive_holds(spawn) != 0) {
@@ -350,7 +348,7 @@ static void scroll_plant(int8_t was, int8_t now)
         {
             const uint32_t group =
                 (uint32_t)(uint16_t)sis_rand(SIS_SPAWNROLL_GROUP);
-            const uint32_t base = SIS_SPAWNROLL_ADDR + group * 16u;
+            const sis_ptr *const base = sis_spawnroll[group];
             int k;
 
             for (k = 0; k != 4; k++) {
@@ -359,8 +357,7 @@ static void scroll_plant(int8_t was, int8_t now)
                 if (rec == NULL) {
                     return;
                 }
-                scroll_plant_one(rec, spawn,
-                                 at_u32(base + (uint32_t)k * 4u));
+                scroll_plant_one(rec, spawn, base[k]);
             }
         }
     }
