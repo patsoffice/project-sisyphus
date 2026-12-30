@@ -44,9 +44,11 @@ fn the_practice_race_loads_with_the_counts_the_rom_painted() {
     assert_eq!(lattice.columns, 22);
     assert_eq!(level.cell_count(), 3440, "160 rows alternating 22 and 21");
 
+    // The twelve patch cells carry the resting height the painter wrote
+    // before the patch list overwrote word 0, so they count as solid.
     let counts = level.counts();
-    assert_eq!(counts.solid, 1515);
-    assert_eq!(counts.edge, 494);
+    assert_eq!(counts.solid, 1527);
+    assert_eq!(counts.edge, 482);
     assert_eq!(counts.void, 1431);
     assert_eq!(level.occupied_cells(), 2009, "what the painter touched");
 }
@@ -57,11 +59,79 @@ fn the_beginner_race_loads_with_the_counts_the_rom_painted() {
     assert_eq!(level.lattice().rows, 216, "nine bands of 24");
     assert_eq!(level.lattice().columns, 22);
 
+    // Sixteen of the twenty patch cells move back to solid once word 0
+    // holds the resting height again; the other four have other voids.
     let counts = level.counts();
-    assert_eq!(counts.solid, 2082);
-    assert_eq!(counts.edge, 676);
+    assert_eq!(counts.solid, 2098);
+    assert_eq!(counts.edge, 660);
     assert_eq!(level.occupied_cells(), 2758, "what the painter touched");
     assert_eq!(level.respawns().len(), 79, "the cartridge's list at $1F2C8");
+}
+
+/// The cells the patch list overwrites hold a link index at runtime, not
+/// a height. At rest every live link is `$F040`, flat at the row
+/// reference, so the resting geometry is that reference on all four
+/// corners. Leaving word 0 void instead clips the facets around it and
+/// hangs a wall under the cut, which is the sliver these restore.
+#[test]
+fn the_patch_cells_rest_at_their_rows_reference() {
+    fn resting(level: &Level, reference: i16, cells: &[(i32, i32)]) {
+        for &(row, col) in cells {
+            let cell = Cell { row, col };
+            let h = level
+                .cell_heights(cell)
+                .expect("a patch cell is on the lattice");
+            assert_eq!(
+                h[WORD_NORTH], reference,
+                "{cell:?} word 0 is the row reference, not a link index"
+            );
+        }
+    }
+
+    resting(
+        &practice(),
+        16384,
+        &[
+            (11, 10),
+            (12, 10),
+            (12, 11),
+            (13, 9),
+            (13, 10),
+            (13, 11),
+            (14, 10),
+            (14, 11),
+            (14, 12),
+            (15, 10),
+            (15, 11),
+            (16, 11),
+        ],
+    );
+    resting(
+        &beginner(),
+        16264,
+        &[
+            (96, 8),
+            (97, 7),
+            (97, 8),
+            (98, 7),
+            (98, 8),
+            (98, 9),
+            (99, 6),
+            (99, 7),
+            (99, 8),
+            (99, 9),
+            (100, 6),
+            (100, 7),
+            (100, 8),
+            (100, 9),
+            (101, 6),
+            (101, 7),
+            (101, 8),
+            (102, 7),
+            (102, 8),
+            (103, 7),
+        ],
+    );
 }
 
 #[test]
@@ -215,7 +285,7 @@ fn every_rim_cell_of_the_practice_race_has_two_adjacent_corners() {
             );
         }
     }
-    assert_eq!(rim, 494, "and every one of them was looked at");
+    assert_eq!(rim, 482, "and every one of them was looked at");
 }
 
 #[test]
