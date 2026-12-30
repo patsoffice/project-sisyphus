@@ -72,6 +72,11 @@ BYTE_FLOOR = 4
 # split into more. Three is what we split into, not what we accept.
 GREP_FIELDS = 3
 
+# A line matching this reaches a cell's address to CHECK it, not to
+# read through it. A comment naming a macro is the same: prose, not a
+# reference.
+ASSERT_RE = re.compile(r"SIS_CT_ASSERT|^\s*\*|^\s*/\*|^\s*//")
+
 # A reference site is one of these in src/, optionally plus an offset.
 REF_RE = re.compile(r"(SIS_[A-Z0-9_]+_ADDR)(?:\s*\+\s*0x([0-9A-Fa-f]+)u?)?")
 
@@ -91,8 +96,8 @@ def scan_refs():
     out = subprocess.run(
         [
             "grep",
-            "-rnoE",
-            r"SIS_[A-Z0-9_]+_ADDR(\s*\+\s*0x[0-9A-Fa-f]+u?)?",
+            "-rnE",
+            r"SIS_[A-Z0-9_]+_ADDR",
             os.path.join(REPO, "src"),
         ],
         capture_output=True,
@@ -104,13 +109,20 @@ def scan_refs():
         if len(parts) != GREP_FIELDS:
             continue
         path, lineno, txt = parts
-        m = REF_RE.match(txt.strip())
-        if not m:
+        # A LINKAGE ASSERTION IS NOT A READ, and counting one as a read
+        # is worse than noise: it says a converted table is still being
+        # reached raw, and the obvious cleanup is to delete the check
+        # that holds the transcription to its address.
+        # SIS_CT_ASSERT(SIS_ORITAB_ADDR == 0x24ADEu) is the mechanism
+        # working, not a cell left behind. Three of the four cells this
+        # tool first called "carried and still read raw" were these.
+        if ASSERT_RE.search(txt):
             continue
-        off = int(m.group(2), 16) if m.group(2) else None
-        refs.setdefault(m.group(1), []).append(
-            (os.path.relpath(path, REPO), int(lineno), off)
-        )
+        for m in REF_RE.finditer(txt):
+            off = int(m.group(2), 16) if m.group(2) else None
+            refs.setdefault(m.group(1), []).append(
+                (os.path.relpath(path, REPO), int(lineno), off)
+            )
     return refs
 
 

@@ -212,7 +212,7 @@ int32_t sis_ring_step(struct sis_player_rec *rec)
     int16_t ticks = (int16_t)(int8_t)rec->countdown;
     const int16_t cx = rec->trail[0].w.col;
     const int16_t cy = rec->trail[0].w.row;
-    const int8_t *const offs = SIS_AS_CONST(int8_t, SIS_RINGOFFS_ADDR);
+    const int8_t *const offs = sis_partoffs;
     int16_t spread;
     int16_t radius;
     int16_t angle;
@@ -346,7 +346,7 @@ int32_t sis_trail_step(struct sis_player_rec *rec)
         struct sis_drive_rec,
         at_u32(SIS_DRIVETAB_ADDR
                + (uint32_t)((int32_t)(int8_t)rec->cls * 4)));
-    const int8_t *const offs = SIS_AS_CONST(int8_t, SIS_RINGOFFS_ADDR);
+    const int8_t *const offs = sis_partoffs;
     const int16_t sx = rec->trail[0].w.col;
     const int16_t sy = rec->trail[0].w.row;
     int16_t ax = d->screen.w.col;
