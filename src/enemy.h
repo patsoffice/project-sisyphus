@@ -38,4 +38,14 @@ void sis_enemy_tick(void);
  * the marble untouched. */
 int32_t sis_enemy_land(struct sis_player_rec *rec);
 
+/* $242C6, $24406, $2442A and $2444E, carried by tools/romdata.py.
+ * $186AC fills 36 records from these, and the 36 are twelve positions
+ * of a sprite three tiles wide: the column runs in threes and the row
+ * holds for three. Only the first 24 delays are here, the rest coming
+ * from the table sis_lvl3_sel0 picks. */
+extern const int16_t sis_lvl3_word2[24];
+extern const int8_t sis_lvl3_byte4[36];
+extern const int8_t sis_lvl3_byte5[36];
+extern const int16_t sis_lvl3_word6[36];
+
 #endif /* SISYPHUS_ENEMY_H */

@@ -124,18 +124,18 @@ static void wr32(uint32_t at, uint32_t v)
 }
 
 /* Each table filled so that no two entries, and no two TABLES, can be
- * confused: every value says where it came from. */
+ * confused: every value says where it came from.
+ *
+ * FOUR OF THE SIX TABLES ARE NOT STAGED ANY MORE. word2, byte4, byte5
+ * and word6 are carried as C arrays, so a write at their old addresses
+ * reaches nothing and staging them would only tell the next reader
+ * that those values matter. Groups A and B compare the records against
+ * the arrays instead. The two SELECTORS and the tables they point at
+ * are still Atari's and still staged here. */
 static void stage_tables(void)
 {
     int i;
 
-    for (i = 0; i < 0x18; i++)
-        wr16(SIS_LVL3_WORD2_ADDR + (uint32_t)i * 2u, (uint16_t)(0x1000 + i));
-    for (i = 0; i < 0x24; i++) {
-        image[SIS_LVL3_BYTE4_ADDR + (uint32_t)i] = (uint8_t)(0x20 + i);
-        image[SIS_LVL3_BYTE5_ADDR + (uint32_t)i] = (uint8_t)(0x50 + i);
-        wr16(SIS_LVL3_WORD6_ADDR + (uint32_t)i * 2u, (uint16_t)(0x6000 + i));
-    }
     /* Four arms each, and the two selectors point at DIFFERENT places
      * so a port that confused them is visible. */
     for (i = 0; i < 4; i++) {
@@ -256,20 +256,27 @@ int main(void)
 
         /* A3: THE FIRST 24 CODES COME FROM sis_lvl3_word2 and the rest
          * through the pointer into ARM 2, which the random chose. The
-         * two tables hold different value spaces, so a port that read
-         * past the split, or used the wrong arm, lands in the wrong
-         * thousands. */
+         * SPLIT is what this still tests: the carried table holds
+         * delays under 256 and the staged arm holds $7000 and up, so a
+         * port reading past the split lands in the wrong thousands.
+         *
+         * THE FIRST 24 ARE COMPARED AGAINST THE TABLE and not against
+         * staged values, because $186AC reads the carried array now and
+         * a poke at SIS_LVL3_WORD2_ADDR reaches nothing. What the array
+         * HOLDS is checked by emit_lvl3, which knows the shape, and on
+         * the board by diff_186ac. */
         for (i = 0; i < 0x18; i++)
-            assert(sis_enemyrec[i].delay == (int16_t)(0x1000 + i));
+            assert(sis_enemyrec[i].delay == sis_lvl3_word2[i]);
         for (i = 0x18; i < 0x24; i++)
             assert(sis_enemyrec[i].delay
                    == (int16_t)(0x7000 + 2 * 12 + (i - 0x18)));
 
-        /* A4: the two bytes and the height. */
+        /* A4: the two bytes and the height, all three carried now and
+         * so compared against their tables for the reason A3 gives. */
         for (i = 0; i < 0x24; i++) {
-            assert(sis_enemyrec[i].tile_x == (int8_t)(0x20 + i));
-            assert(sis_enemyrec[i].tile_y == (int8_t)(0x50 + i));
-            assert(sis_enemyrec[i].height == (int16_t)(0x6000 + i));
+            assert(sis_enemyrec[i].tile_x == sis_lvl3_byte4[i]);
+            assert(sis_enemyrec[i].tile_y == sis_lvl3_byte5[i]);
+            assert(sis_enemyrec[i].height == sis_lvl3_word6[i]);
         }
 
         /* A5: THE POINTER IS LEFT HOLDING ARM 1'S TABLE, not arm 0's,
@@ -290,11 +297,12 @@ int main(void)
         marble(1, 5);
         sis_enemy_arm();
 
-        /* B1: once per record, in order, with that record's pair. */
+        /* B1: once per record, in order, with that record's pair,
+         * which comes from the carried tables as A4 says. */
         assert(n_publish == 0x24);
         for (i = 0; i < 0x24; i++) {
-            assert(saw_x[i] == (int8_t)(0x20 + i));
-            assert(saw_y[i] == (int8_t)(0x50 + i));
+            assert(saw_x[i] == sis_lvl3_byte4[i]);
+            assert(saw_y[i] == sis_lvl3_byte5[i]);
         }
 
         /* B2: AND THE HEIGHT WAS STILL ZERO WHEN IT RAN, because

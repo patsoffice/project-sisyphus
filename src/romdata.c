@@ -49,6 +49,7 @@
 #include "../atari-assets/romdata_rlinkseed.h"
 #include "../atari-assets/romdata_border.h"
 #include "../atari-assets/romdata_tiletabs.h"
+#include "../atari-assets/romdata_lvl3.h"
 #include "../atari-assets/romdata_sightcol.h"
 #include "../atari-assets/romdata_sighttabs.h"
 #include "../atari-assets/romdata_sndcue.h"

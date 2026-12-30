@@ -87,21 +87,16 @@ void sis_enemy_arm(void)
 
             e->index = (uint8_t)i;
             if (i < 0x18) {
-                e->delay = (int16_t)rd_be16(
-                    SIS_AT(SIS_LVL3_WORD2_ADDR
-                           + (uint32_t)((int16_t)i * 2)));
+                e->delay = sis_lvl3_word2[i];
             } else {
                 e->delay = (int16_t)rd_be16(
                     SIS_AT(sis_ram_764
                            + (uint32_t)(((int32_t)i - 0x18) * 2)));
             }
-            e->tile_x = (int8_t)*SIS_AT(SIS_LVL3_BYTE4_ADDR
-                                        + (uint32_t)(int16_t)i);
-            e->tile_y = (int8_t)*SIS_AT(SIS_LVL3_BYTE5_ADDR
-                                        + (uint32_t)(int16_t)i);
+            e->tile_x = sis_lvl3_byte4[i];
+            e->tile_y = sis_lvl3_byte5[i];
             sis_publish_enemy(e);
-            e->height = (int16_t)rd_be16(SIS_AT(SIS_LVL3_WORD6_ADDR
-                                                + (uint32_t)((int16_t)i * 2)));
+            e->height = sis_lvl3_word6[i];
         }
 
         sis_ram_764 = rd_be32(SIS_AT(SIS_LVL3_SEL1_ADDR + sel));
