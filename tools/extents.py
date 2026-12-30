@@ -97,37 +97,36 @@ RUNS = [
 # would need its high word to read $0002, and a scan landing two bytes
 # into a real pointer reads the PREVIOUS pointer's low word up there
 # instead, so the shifted reads do not qualify.
-# LEVEL 6 IS LEFT OUT, which is what makes this fit at all. The six
-# descriptors sit at $2BEE2, $2C54C, $2CD9E, $2D648, $2DE1E and
-# $2E790, and the data does NOT interleave: of the 206 in-blob
-# pointers below $2E790, exactly one points at or above it - $2BE14,
-# which is the table's own sixth entry. So the run can be cut there
-# and nothing the first five levels reach is lost.
+# ALL SIX LEVELS, which this did not always carry. The six descriptors
+# sit at $2BEE2, $2C54C, $2CD9E, $2D648, $2DE1E and $2E790, and the run
+# was cut at $2DE1E for a long time: levels 5 and 6 were dropped and the
+# table's fifth and sixth slots patched to the level-1 record, so that a
+# level word selecting either landed on a playable level instead of
+# dereferencing null.
 #
-# That one slot still has to say something. It is patched to the
-# level-1 record rather than zeroed, so a level word that ever
-# selects six lands on a playable level instead of dereferencing
-# null.
+# THE REASON WAS SPACE AND THE SPACE IS NO LONGER SHORT. The note here
+# said "the image has no room to spare", from when sixty bytes of board
+# wiring was enough to push this blob into the $17FFE fixup. That is
+# settled, so the cut and both patches are gone and the run reaches
+# $2FF27, where the data actually ends.
 #
-# LEVELS 5 AND 6 ARE LEFT OUT. Attract mode only ever shows 1 and 2,
-# so the records above level 4 buy nothing until a round chain can
-# reach them, and the image has no room to spare: sixty bytes of
-# board wiring was enough to push this blob into the $17FFE fixup,
-# because A1 is the only region with a hole big enough to hold it.
-# Cutting at $2DE1E returns 2418 bytes.
+# WHAT THE CUT COST IS MEASURABLE, AND IT IS WHY THE PATCHES EXISTED:
+# scanning every 2-aligned position for a long that lands back inside
+# the run finds 164 in-blob and 128 bank-window pointers when the run
+# stops at $2DE1D, and TWO DANGLING - $2BE10 and $2BE14, the two slots.
+# At $2FF27 it finds 354 in-blob, 216 bank-window and none dangling, so
+# the patches are not merely unnecessary now, there is nothing left for
+# them to point around.
 #
-# Both abandoned table slots are patched to the level-1 record rather
-# than zeroed, so a level word that ever selects five or six lands on
-# a playable level instead of dereferencing null.
-#
-# verify_no_dangling is what makes cutting lower safe rather than
-# hopeful: a kept pointer aimed into the dropped bytes would be
-# emitted verbatim, as an absolute address into data the image no
-# longer carries.
+# verify_no_dangling stays and is what made cutting safe rather than
+# hopeful: a kept pointer aimed into the dropped bytes would be emitted
+# verbatim, as an absolute address into data the image no longer
+# carried. With nothing dropped it has nothing to find, which is the
+# answer it should give.
 #
 # (lo, hi, symbol, [(offset, target_offset), ...])
 RELOC_RUNS = [
-    (0x2BE00, 0x2DE1D, "sis_level_data", [(0x10, 0xE2), (0x14, 0xE2)]),
+    (0x2BE00, 0x2FF27, "sis_level_data", []),
 ]
 
 # Where the level data actually ends in the ROM, so the cut above can
