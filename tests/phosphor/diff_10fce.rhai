@@ -31,10 +31,11 @@
 // pacer $28DEA bumps the same cell once per wait, which is where
 // the rest of the cadence comes from.
 //
-// SEVEN OF THE ELEVEN ARE OURS and four are Atari's: $13EE6, $189E2,
-// $158CC and $17230 go through reverse entries, the rest are called
-// by name. Both kinds break the same way, which is the point of
-// breaking at the ENTRY rather than at the call.
+// ALL ELEVEN ARE OURS NOW. $13EE6 was the last one Atari still owned
+// and it is sis_frame_scroll as of this change, so every row names a
+// symbol and none is reached through a reverse entry. Breaking at the
+// ENTRY rather than at the call is still the point: both kinds break
+// the same way, which is what let the rows migrate one at a time.
 //
 // WHAT CHANGED WHEN THE PORT LANDED. These vectors used to assert the
 // return address each jsr pushed, which named the call site exactly
@@ -88,7 +89,8 @@ fn step_over(m) {
 // $12FD0 and $28624, so the byte reads $10 for the first five, $11
 // for the next five and $12 at the last.
 let SEQ = [
-    #{ "sym": "", "at": 0x13EE6, "tag": "13EE6", "beat": 0x10 },
+    #{ "sym": "sis_frame_scroll", "at": 0, "tag": "13EE6",
+       "beat": 0x10 },
     #{ "sym": "sis_players_watch", "at": 0, "tag": "251DE", "beat": 0x10 },
     #{ "sym": "sis_hud_project_all", "at": 0, "tag": "189E2",
        "beat": 0x10 },
@@ -103,8 +105,8 @@ let SEQ = [
     #{ "sym": "sis_score_upload", "at": 0, "tag": "28624", "beat": 0x12 },
 ];
 
-// Resolve the nine ports to their ROM3 addresses. $189E2 and $17230
-// joined them: once a callee is ours, sis_frame_drive calls the C
+// Resolve all eleven to their ROM3 addresses. $13EE6 joined them
+// last: once a callee is ours, sis_frame_drive calls the C
 // directly and the ROM entry is never reached from here, so the row
 // has to name the symbol or the order becomes unprovable. A symbol that does
 // not resolve would make its row unreachable and the whole order

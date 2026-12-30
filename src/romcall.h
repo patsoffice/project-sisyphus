@@ -284,11 +284,6 @@ static inline int32_t sis_rom_11b18(struct sis_player_rec *rec)
 
 /* $13EE6, one of $10FCE's eleven calls that is Atari's still. It
  * takes no argument. */
-static inline void sis_rom_13ee6(void)
-{
-    SIS_ROM_FN(0x13EE6u, void (*)(void))();
-}
-
 /* $1D1EC AND $1778E, THE TWO CALLEES sis_acid_step STILL REACHES. The
  * first runs only when a pool's animation wraps onto its terminator and
  * the position has just been folded; the second runs for every live
@@ -437,7 +432,6 @@ void sis_rom_21e(int32_t index, int32_t value);
 void sis_rom_1b4(int32_t rank, uint32_t rec);
 int32_t sis_rom_1a8(int32_t n);
 void sis_rom_1c0(int32_t n, int32_t value);
-void sis_rom_13ee6(void);
 void sis_rom_2ff40(int16_t sel);
 void sis_rom_118(uint32_t desc);
 void sis_rom_16a20(void);

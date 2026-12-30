@@ -46,6 +46,7 @@
 #include "playerstate.h"
 #include "region.h"
 #include "tilt.h"
+#include "framescroll.h"
 #include "roll.h"
 #include "round.h"
 #include "setup.h"
@@ -1267,6 +1268,13 @@ __attribute__((section(".rom3_shim"))) void rom3_2ffb8(int32_t n)
 }
 
 void rom3_2ff28(int32_t n);
+
+void rom3_13ee6(void);
+
+__attribute__((section(".rom3_shim"))) void rom3_13ee6(void)
+{
+    sis_frame_scroll();
+}
 
 __attribute__((section(".rom3_shim"))) void rom3_2ff28(int32_t n)
 {

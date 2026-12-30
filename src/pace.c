@@ -26,6 +26,7 @@
 #include "display_mob.h" /* $26D8A */
 #include "marble.h"     /* $158CC */
 #include "mini.h"       /* $1912C */
+#include "framescroll.h"
 #include "romcall.h"    /* $13EE6 */
 #include "palette.h"    /* $26BEE, $26C78, $26D4E and $26B88 */
 #include "score.h"      /* $28624 */
@@ -156,7 +157,7 @@ void sis_frame_hold(int32_t frames)
  * fail it. */
 void sis_frame_drive(void)
 {
-    sis_rom_13ee6();
+    sis_frame_scroll();
     sis_players_watch();
     sis_hud_project_all();
     sis_marble_walk();

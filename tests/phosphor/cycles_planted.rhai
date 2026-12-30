@@ -230,6 +230,14 @@ let rows = [
         "from": 370, "args": [0x400018, 0x40000000],
     },
     #{
+        // $13EE6, the frame's scroll. Planted rather than measured in
+        // flight because it IS the frame: it calls sis_upload first on
+        // every path and a natural window would cross a frame boundary.
+        // Takes nothing, so the plant needs no arguments.
+        "name": "13EE6", "at": 0x13EE6, "shim": "rom3_13ee6",
+        "from": 370, "args": [],
+    },
+    #{
         // $28D02, the seam stash, costed in its SAVE direction - the
         // branch with the four stamps rather than the four copies, and
         // the one the service switch enters first.

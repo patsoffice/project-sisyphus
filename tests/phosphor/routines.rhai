@@ -4825,15 +4825,41 @@ fn routines(AT, LEN) {
         // way: `nargs` now compares the two bands OUR caller computed
         // against the ones Atari's did, which is the board oracle for
         // $14500's shift and $144FE's origin subtraction.
+        "name": "13EE6",
+        "control": 0x13EE6,
+        // NOTHING ENTERS THE SHIM. $13EE6 has no direct caller in the
+        // cartridge - substitute.py reports it as reached only
+        // indirectly - and our own sis_frame_drive calls the symbol,
+        // so a `port` row would fail on "never reached".
+        "watch": "sis_frame_scroll",
+        "nargs": 0,
+        "inputs": [[AT.sis_level, 2], [AT.sis_nslots, 2],
+                   [AT.sis_lvlrec, 4], [AT.sis_draw_rec, 4],
+                   [AT.sis_drawn_frame, 4]],
+        "outputs": [],
+        // EVERY CELL THE ROUTINE DECIDES, and the row buffer the two
+        // halves share. sis_camtotal and sis_yscroll are the camera,
+        // the four scroll bytes are the decision, and sis_tilerow is
+        // what the paint half built for the next frame to blit.
+        "after": [[AT.sis_yscroll, 2], [AT.sis_camtotal, 4],
+                  [AT.sis_scroll_dir, 1], [AT.sis_row_request, 1],
+                  [AT.sis_scroll_armed, 1], [AT.sis_scroll_step, 1],
+                  [AT.sis_scroll_pending, 2], [AT.sis_tilerow, 72]],
+        // $13EE6 answers nothing: sis_rom_13ee6 was declared void and
+        // sis_frame_drive never read a return.
+        "answer": false,
+        "warmup": 370,
+    },
+    #{
         "name": "144E4",
         "control": 0x144E4,
         // AND NOW IT HAS LOST ITS OWN SHIM THE SAME WAY, one level
         // up: $10504 is a port, and our sis_round_start calls
         // sis_scroll_cross directly at both $105DC and $105F8. The
-        // third caller, $14460 in $13EE6, is still Atari's and does
-        // enter rom3_144e4, so `watch` is not merely a repair: it is
-        // the only key that covers BOTH paths, since the shim jumps
-        // to this same symbol.
+        // third caller was $14460 in $13EE6, which entered rom3_144e4
+        // while that routine was Atari's; sis_frame_scroll is a port
+        // now and calls this symbol directly too, so NOTHING enters
+        // the shim any more and `watch` is the only key that works.
         "watch": "sis_scroll_cross",
         "nargs": 2,
         "inputs": [[AT.sis_level, 2], [AT.sis_lvlrec, 4]],

@@ -1672,6 +1672,22 @@ CELLS = [
         "unrelated data - $12 $12 - rather than a fifth entry.",
     ),
     (
+        "sis_tilerow",
+        0x400706,
+        72,
+        RAM,
+        "THE ROW OF TILES THE SCROLL DECODES BEFORE IT PAINTS, and the "
+        "one buffer between sis_frame_scroll's two halves. The paint "
+        "half decodes a row into it through sis_decode_tile and then "
+        "copies $24 WORDS of it into the playfield, which is where the "
+        "72 comes from - it is the copy's length, not a measured "
+        "extent.\n"
+        "THE SECOND DECODE WRITES INTO THE MIDDLE OF IT, at "
+        "sis_draw_rec's +$26 words in, which is why the buffer is one "
+        "cell and not two: a row and an overlay share it. sis_blitbuf "
+        "ends at $400705, immediately below.",
+    ),
+    (
         "sis_blitbuf",
         0x4006F4,
         18,
