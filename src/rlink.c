@@ -174,11 +174,11 @@ void sis_rlink_fill(int16_t n)
  * never read, and $1CABA's $7FE index mask could reach far past both. */
 void sis_rlink_seed(void)
 {
-    const uint8_t *src = SIS_AT(SIS_RLINKSEED_ADDR);
+    const uint8_t *src = sis_rlinkseed;
     uint8_t *dst = SIS_AT(SIS_RLINKS_ADDR);
 
 #ifdef __m68k__
-    uint16_t n = (uint16_t)(SIS_RLINKSEED_LEN / 2u) - 1u;
+    uint16_t n = (uint16_t)(sizeof sis_rlinkseed / 2u) - 1u;
 
     __asm__ __volatile__ (
         "1:\n\t"
@@ -188,7 +188,7 @@ void sis_rlink_seed(void)
         :
         : "memory", "cc");
 #else
-    uint16_t n = (uint16_t)(SIS_RLINKSEED_LEN / 2u);
+    uint16_t n = (uint16_t)(sizeof sis_rlinkseed / 2u);
 
     do {
         wr_be16(dst, rd_be16(src));

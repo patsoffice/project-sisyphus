@@ -305,6 +305,7 @@ ROMDATA_SRC = $(ATARI_ASSETS)/romdata_respawn.h \
                $(ATARI_ASSETS)/romdata_dsttab.h \
                $(ATARI_ASSETS)/romdata_difftab.h \
                $(ATARI_ASSETS)/romdata_defscores.h \
+               $(ATARI_ASSETS)/romdata_rlinkseed.h \
               $(ATARI_ASSETS)/romdata_sightcol.h \
               $(ATARI_ASSETS)/romdata_sighttabs.h \
               $(ATARI_ASSETS)/romdata_sndcue.h \
@@ -595,7 +596,7 @@ test_palette_SRCS = src/palette.c src/romdata.c
 # THE TABLES ARE THE REAL ONES, which is the whole reason this group
 # exists beside the board row: romdata.c is linked, so the remap, the
 # opcode run and the selector are the cartridge's own.
-test_rlink_SRCS = src/rlink.c src/romdata.c
+test_rlink_SRCS = src/rlink.c src/romdata.c src/romdata.c
 
 # THE RANDOM IS A LEAF and its host group can therefore be exhaustive
 # about the one thing a window cannot show: the sequence. Nothing is

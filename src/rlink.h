@@ -18,4 +18,10 @@ void sis_rlink_fill(int16_t n);
  * that is $202 long. */
 void sis_rlink_seed(void);
 
+/* $1D370, carried by tools/romdata.py: the $84 bytes that seeding
+ * copies, as 22 records of three words. Bytes and not words because
+ * the copy is a word copy over a byte length and the routine's own
+ * asm walks the pointer. */
+extern const uint8_t sis_rlinkseed[132];
+
 #endif /* SISYPHUS_RLINK_H */
