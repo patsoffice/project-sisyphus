@@ -211,6 +211,25 @@ let rows = [
         "from": 370, "args": [0x4009A4, 0],
     },
     #{
+        // $160F6, the support scan and ride. THIS ROW EXISTS TO SETTLE
+        // A RATIO: ab_cycles reports the port at 1.25x, and that gate
+        // cannot be trusted for this routine on its own, because the
+        // two legs enter on DIFFERENT CALLS. The entry fires every
+        // second frame from 378, and the one caller, $12434, is
+        // substituted too, so the stock leg breaks at $160F6 and first
+        // lands on frame 378 while ours breaks at sis_support and
+        // lands on 376. Planting removes the phase: both legs are
+        // called at one point with one pair of arguments.
+        //
+        // THE ARGUMENTS ARE THE REAL ONES, read off the natural call
+        // at frame 378 rather than invented: slot $400018 is player
+        // slot 0 and the ground is $40000000. Its class byte is 0,
+        // which support_marble_class accepts, so the marble path runs
+        // rather than the early out that a poisoned class would take.
+        "name": "160F6", "at": 0x160F6, "shim": "rom3_160f6",
+        "from": 370, "args": [0x400018, 0x40000000],
+    },
+    #{
         // $28D02, the seam stash, costed in its SAVE direction - the
         // branch with the four stamps rather than the four copies, and
         // the one the service switch enters first.

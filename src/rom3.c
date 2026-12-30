@@ -831,6 +831,15 @@ __attribute__((section(".rom3_shim"))) void rom3_28fde(int32_t col,
     sis_blit_at(col, row);
 }
 
+/* $160F6: two longs, the slot and the ground height. */
+void rom3_160f6(int32_t slot, int32_t ground);
+
+__attribute__((section(".rom3_shim"))) void rom3_160f6(int32_t slot,
+                                                       int32_t ground)
+{
+    sis_support(SIS_AS(struct sis_player_rec, slot), ground);
+}
+
 /* $28468: no arguments; the answer is a flag word the BIOS inverts.
  * Reached through slot $10042, which the BIOS calls unguarded. */
 int32_t rom3_28468(void);

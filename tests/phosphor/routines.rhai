@@ -4991,16 +4991,47 @@ fn routines(AT, LEN) {
          * every call differs, with nothing wrong. The cells it writes
          * are that same fall one step along, so +$08 and the +$30
          * anchor differ by exactly one step too. ab_cycles still
-         * measures it; src/slots.h carries the full reasoning. */
+         * measures it.
+         *
+         * RETESTED WHEN THE ROUTINE WAS PORTED, as a stale retirement
+         * should be, and it reports 23 calls agreeing. THAT PASS IS
+         * VACUOUS AND THE ROW STAYS RETIRED BECAUSE OF IT: outputs and
+         * after are both empty and answer is false, so the row watches
+         * one input byte and nothing any computation here could
+         * change. Two breaks were tried against it - the $60000 fall
+         * threshold raised tenfold, and bit 0 of the mask losing its
+         * lower height bound - and it reported 23 calls agreeing
+         * through both. Giving it real `after` cells is what would
+         * make it a check, and that is when the ramp above starts
+         * biting again. diff_160f6 catches both breaks today.
+         *
+         * src/slots.h CARRIED THE FULL REASONING and is gone: the
+         * slots module dissolved and nothing replaced that file. */
         "name": "160F6",
         "control": 0x160F6,
-        "port": "sis_support",
+        /* WATCH AND NOT PORT, because the one caller is substituted
+         * too: $12434 is the only JSR to $160F6 in the ROM, and it
+         * lives in the stretch src/roll.c ports, so our side calls
+         * sis_support by symbol and NEITHER the entry JMP at $160F6
+         * NOR the shim at $301B4 is ever entered. Both were probed
+         * at the warmup below and neither fires; sis_support does,
+         * at frame 376. The row therefore measures the port itself
+         * and pays no wrapper, which is what `watch` is for. */
+        "watch": "sis_support",
         "nargs": 2,
         "inputs": [[AT.sis_supmask, 1]],
         "outputs": [],
         "after": [],
         "abtest": false,
-        "warmup": 555,
+        /* WARMUP 370 AND NOT 555, which reported "not reached" and
+         * failed check-cycles when this routine was substituted.
+         * The calls are dense but they are EARLY: in plain attract
+         * on the stock set the entry is taken at frames 378, 380,
+         * 382 and on every second frame to 408, so a warmup of 555
+         * starts past the run and ab_cycles' eight 60-frame hops
+         * cover 555 to 1035 and find nothing. 370 lands just before
+         * the first of them. Measured, not guessed. */
+        "warmup": 370,
         "answer": false
     },
     #{

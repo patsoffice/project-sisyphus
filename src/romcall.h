@@ -138,12 +138,6 @@ static inline int32_t sis_rom_23c(int32_t sound)
  * the note stood. An unreachable routine is covered by planting it, not
  * left to Atari - see tests/phosphor/routines.rhai's unreachable rows. */
 
-static inline void sis_rom_160f6(int32_t rec, int32_t ground)
-{
-    SIS_ROM_FN(0x160F6u, void (*)(int32_t, int32_t))(rec, ground);
-}
-
-
 /* $1B4, the BIOS high score insert, which $11AD8 calls once per entry.
  * It lands at $428E: for a rank under ten it packs the record's long
  * score into three bytes, folds its three initials into a base-40 word
@@ -448,7 +442,6 @@ void sis_rom_2ff40(int16_t sel);
 void sis_rom_118(uint32_t desc);
 void sis_rom_16a20(void);
 int32_t sis_rom_11b18(struct sis_player_rec *rec);
-void sis_rom_160f6(int32_t rec, int32_t ground);
 struct sis_marble_rec;
 struct sis_actor_rec;
 struct sis_mini_rec;

@@ -99,6 +99,13 @@ int32_t sis_plane_hit(struct sis_player_rec *rec,
 
 void sis_support_scan(void);
 
+/* $160F6. What the marble is resting on: scan the four directions and
+ * four diagonals into an 8-bit support mask, settle the slot on it or
+ * declare a fall, and ride the winning height into the slot's ground.
+ * The diagonals gate on sis_supmask, so a diagonal counts only where
+ * the two sides beside it already did. */
+void sis_support(struct sis_player_rec *slot, int32_t ground);
+
 /* $25DF6. The slope push: the two gradients applied to a record's
  * velocity pair, quadrupling a steep one in place first. $121B8 calls
  * it last, for a player slot and while the master word is not 1. */

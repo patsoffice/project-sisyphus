@@ -1696,3 +1696,223 @@ void sis_refs_expand(void)
         }
     }
 }
+
+/* The classes $160F6 treats as marble-like: everything else skips the
+ * settle entirely and only the fall arm can fire. Spelled as the ROM's
+ * own chain of compares at $16412 rather than as a range, because the
+ * values are not contiguous. */
+static int support_marble_class(int c)
+{
+    return c == 0 || c == 0x12 || c == 0x20 || c == 0x10 || c == 0x17
+           || c == 0x18 || c == 0x3B || c == 0x32 || c == 0x33
+           || c == 0x34 || c == 0x35 || c == 0x36 || c == 0x37
+           || c == 0x2D || c == 0x2E || c == 0x38 || c == 0x39
+           || c == 0x3A || c == 0x2F || c == 0x30 || c == 0x31;
+}
+
+/* $160F6, tagged for tools/audit.py (FUN_000160f6).
+ *
+ * WHAT THE MARBLE IS RESTING ON. The slot comes in at $8(A6) and the
+ * ground height at $C(A6); it scans the display block's four
+ * directions and four diagonals into an 8-BIT SUPPORT MASK, then
+ * either settles the slot on that mask or decides the marble has
+ * fallen.
+ *
+ * THE FOUR DIAGONALS GATE ON THE PREVIOUS MASK, which is what makes
+ * the two halves of the scan different in kind: bits 0 to 3 test a
+ * direction byte for being nonzero and under 3, while bits 4 to 7 test
+ * a BIT OF sis_supmask and require both tile deltas to be exactly plus
+ * or minus one. A diagonal is only support if the two sides beside it
+ * already were.
+ *
+ * ITS ANCHOR IS THE RECORD'S +$2E PAIR, written and read. Settling
+ * stores sis_tile_x and sis_tile_y there; the ride half then measures
+ * back to them and only ranks heights while the marble is within one
+ * tile of where it settled. players.h called that pair the fall tile
+ * and named no reader at all - this is the reader, and the second
+ * writer.
+ *
+ * THE RIDE PICKS THE LOWEST RANK, NOT THE LOWEST HEIGHT. Each set bit
+ * contributes a height and up to two sub-tile positions; the position
+ * is looked up in sis_support_rank and the SMALLEST ranked value wins,
+ * carrying its own height with it. Only then is the difference folded
+ * into the slot's ground, and only when it is positive.
+ *
+ * THE SOUND IS EXEMPT FOR TWO CLASSES. $45 is the fall cue and $16640
+ * skips it for class $12 and class $20, which is why a differential
+ * staging class $12 sees both arms stay shut.
+ *
+ * EACH HEIGHT IS READ INSIDE ITS OWN ARM, because that is where the ROM
+ * reads it: $16170 and $1617A reach sis_height0 only once the direction
+ * byte, the sub-tile position and the tile delta have all passed, and
+ * the ride loop takes one height per set bit. Reading all eight in the
+ * prologue cost 200 cycles a call, 999 against the ROM's 791, since one
+ * or two arms fire and the ride half is gated twice over. */
+void sis_support(struct sis_player_rec *slot, int32_t ground)
+{
+    const int16_t disp_30 = sis_prev_tile_x;
+    const int16_t disp_32 = sis_prev_tile_y;
+    const int16_t tile_x = (int16_t)sis_tile_x;
+    const int16_t tile_y = (int16_t)sis_tile_y;
+    const int16_t sub_x = (int16_t)sis_sub_x;
+    const int16_t sub_y = (int16_t)sis_sub_y;
+    const int support = (int)sis_supmask;
+    const int c = (int)(int8_t)slot->cls;
+    const int16_t s2 = (int16_t)(disp_30 - tile_x);
+    const int16_t s3 = (int16_t)(disp_32 - tile_y);
+    int mask = 0;
+
+    if (sis_dir0 != 0 && sis_dir0 < 3 && sub_x < 4
+        && s2 != 1 && sis_height0 < 4 && -1 < sis_height0) {
+        mask |= 1;
+    }
+    if (sis_dir1 != 0 && sis_dir1 < 3 && 4 < sub_y
+        && s3 != -1 && sis_height1 < 4 && -1 < sis_height1) {
+        mask |= 2;
+    }
+    if (sis_dir2 != 0 && sis_dir2 < 3 && 4 < sub_x
+        && s2 != -1 && sis_height2 < 4 && -1 < sis_height2) {
+        mask |= 4;
+    }
+    if (sis_dir3 != 0 && sis_dir3 < 3 && sub_y < 4
+        && s3 != 1 && sis_height3 < 4 && -1 < sis_height3) {
+        mask |= 8;
+    }
+    if ((support & 1) != 0 && sub_x < 4 && 4 < sub_y && s2 == -1
+        && s3 == 1 && sis_height4 < 4) {
+        mask |= 0x10;
+    }
+    if ((support & 2) != 0 && 4 < sub_x && 4 < sub_y && s2 == 1
+        && s3 == 1 && sis_height5 < 4) {
+        mask |= 0x20;
+    }
+    if ((support & 4) != 0 && 4 < sub_x && sub_y < 4 && s2 == 1
+        && s3 == -1 && sis_height6 < 4) {
+        mask |= 0x40;
+    }
+    if ((support & 8) != 0 && sub_x < 4 && sub_y < 4 && s2 == -1
+        && s3 == -1 && sis_height7 < 4) {
+        mask |= 0x80;
+    }
+
+    if (mask == 0 || !support_marble_class(c)) {
+        if (mask == 0 && (int)(int8_t)slot->support_state != 2) {
+            slot->support_state = 0;
+            slot->unk_08.all = 0;
+            if (0x60000 < (int32_t)slot->ground.all - ground) {
+                slot->support_state = 2;
+                slot->fall_tile_x = tile_x;
+                slot->fall_tile_y = tile_y;
+                slot->unk_08.all = 0xFFFFA000u;
+                if (c != 0x12 && c != 0x20) {
+                    sis_sound_request(0x45);
+                }
+            }
+        }
+    } else {
+        if ((int)(int8_t)slot->support_state == 0) {
+            slot->support_mask = 0;
+        }
+        if ((int)(int8_t)slot->support_mask != mask
+            && (int)(int8_t)slot->support_state != 2) {
+            slot->support_state = 1;
+            slot->fall_tile_x = tile_x;
+            slot->fall_tile_y = tile_y;
+            slot->support_mask = (uint8_t)mask;
+            slot->unk_08.all = 0xFFFFA000u;
+        }
+    }
+
+    if ((int)(int8_t)slot->support_state == 1) {
+        int16_t d2 = (int16_t)(tile_x - slot->fall_tile_x);
+        int16_t d3 = (int16_t)(tile_y - slot->fall_tile_y);
+        int16_t best = -1;
+        int16_t besth = 0;
+
+        if (d2 < 0) {
+            d2 = (int16_t)(-(int32_t)d2);
+        }
+        if (d3 < 0) {
+            d3 = (int16_t)(-(int32_t)d3);
+        }
+        if (d2 < 2 && d3 < 2) {
+            for (int b = 0; b != 8; b++) {
+                const int u = (1 << b) & (int)(int8_t)slot->support_mask;
+                int16_t h = 0;
+                int s4 = 5;
+                int s6 = 5;
+
+                if (u == 1) {
+                    h = sis_height0;
+                    if (d2 == 0) {
+                        s4 = (int)sub_x;
+                    }
+                } else if (u == 2) {
+                    h = sis_height1;
+                    if (d3 == 0) {
+                        s4 = 7 - (int)sub_y;
+                    }
+                } else if (u == 4) {
+                    h = sis_height2;
+                    if (d2 == 0) {
+                        s4 = 7 - (int)sub_x;
+                    }
+                } else if (u == 8) {
+                    h = sis_height3;
+                    if (d3 == 0) {
+                        s4 = (int)sub_y;
+                    }
+                } else if (u == 0x10) {
+                    h = sis_height4;
+                    if (d2 != -1 && d3 != 1) {
+                        s4 = (int)sub_x;
+                        s6 = 7 - (int)sub_y;
+                    }
+                } else if (u == 0x20) {
+                    h = sis_height5;
+                    if (d2 != 1 && d3 != 1) {
+                        s4 = 7 - (int)sub_x;
+                        s6 = 7 - (int)sub_y;
+                    }
+                } else if (u == 0x40) {
+                    h = sis_height6;
+                    if (d2 != 1 && d3 != -1) {
+                        s4 = 7 - (int)sub_x;
+                        s6 = (int)sub_y;
+                    }
+                } else if (u == 0x80) {
+                    h = sis_height7;
+                    if (d2 != -1 && d3 != -1) {
+                        s4 = (int)sub_x;
+                        s6 = (int)sub_y;
+                    }
+                }
+                if (s4 < 5 || s6 < 5) {
+                    int cv;
+
+                    if ((s6 < s4 && s4 < 5) || 4 < s6) {
+                        cv = (int)(int8_t)at_b(SIS_SUPPORT_RANK_ADDR
+                                               + (uint32_t)s4);
+                    } else {
+                        cv = (int)(int8_t)at_b(SIS_SUPPORT_RANK_ADDR
+                                               + (uint32_t)s6);
+                    }
+                    if (best == -1 || cv < best) {
+                        besth = h;
+                        best = (int16_t)cv;
+                    }
+                }
+            }
+        }
+        if (best == -1) {
+            slot->support_state = 2;
+            slot->unk_08.all = 0xFFFFA000u;
+            if (c != 0x12 && c != 0x20) {
+                sis_sound_request(0x45);
+            }
+        } else if (0 < (int)besth - (int)best) {
+            slot->ground.all = (uint32_t)((int32_t)(besth - best) * 0x10000
+                                          + (int32_t)slot->ground.all);
+        }
+    }
+}

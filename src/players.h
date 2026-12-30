@@ -162,10 +162,14 @@ struct sis_player_rec {
      * pair from sis_tile_x and sis_tile_y in the same breath as it
      * sets support_state to 2, which is the one moment a fall begins.
      *
-     * NO READER IS NAMED HERE because this work did not find one; the
-     * offsets are named for what writes them and when, which is more
-     * than res_2A[8] said and less than a purpose they have not been
-     * shown to have. */
+     * AND $160F6 IS THE READER, found when that routine was ported.
+     * It measures `sis_tile_x - +$2E` and `sis_tile_y - +$30`, takes
+     * both absolute, and only ranks the support heights when the pair
+     * is within one tile: the marble has to still be over the tile it
+     * settled on. THE NAME IS NOW TOO NARROW, because $160F6 also
+     * WRITES the pair when support is GAINED, with support_state going
+     * to 1, not only when a fall begins. Anchor tile is what it is;
+     * the name is kept because playerstate.c spells it. */
     int16_t fall_tile_x;     /* +$2E */
     int16_t fall_tile_y;     /* +$30 */
     /* WHERE THE MARBLE LAST WAS, IN TILES, and the origin $2637A
@@ -186,7 +190,15 @@ struct sis_player_rec {
     int16_t last_tile_x;     /* +$32 */
     int16_t last_tile_y;     /* +$34 */
     uint8_t support_state;   /* +$36 */
-    uint8_t res_37;          /* +$37 */
+    /* +$37, THE SUPPORT MASK, and it held res_37 until $160F6 was
+     * ported. That routine scans the four directions and four
+     * diagonals into an 8-bit mask and stores it here whenever it
+     * settles the slot, clearing it first if support_state was zero,
+     * and it reads the byte back to decide whether the mask CHANGED -
+     * which is the one thing that moves support_state to 1. So the
+     * writer and the reader are the same routine, which is why nothing
+     * named it while that routine was Atari's. */
+    uint8_t support_mask;    /* +$37 */
     /* +$38, FIVE TRIPLES, WHICH IS WHERE MODES 0 AND 1 PUT THEM.
      * $264D8 points the cursor here. Thirty bytes reaching +$55,
      * which is the last byte the run this replaced covered. */

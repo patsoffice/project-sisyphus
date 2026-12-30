@@ -213,7 +213,7 @@ void sis_roll_frame(struct sis_player_rec *rec)
     }
 
     ground = (int32_t)sis_ground(0);
-    sis_rom_160f6((int32_t)SIS_OFF(rec), ground);
+    sis_support(rec, ground);
 
     /* A FALL STARTS HERE. Half a unit of height gained or lost in one
      * frame, with no class and no upward velocity, is the record
