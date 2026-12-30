@@ -419,58 +419,53 @@ void sis_paltab_load(void)
  * INDIRECTLY.
  *
  * WHY IT INDIRECTS AT ALL. Every one of the 192 destinations is inside
- * sis_palette, and the first of them step through $B00400 by twos, so
- * the obvious reading is a straight block copy with the table as
- * decoration. It is not: the last eight entries are $B002E0 to $B002EE,
- * more than a kilobyte below where the run began. The table has to be
- * read. The map's note on sis_palscatter_dst carries the two sizes that
- * check each other.
+ * sis_palette, and the first 128 step through $B00400 by twos, so the
+ * obvious reading is a straight block copy with the table as
+ * decoration. It is not: the remaining 64 are eight banks of eight on a
+ * stride of 32 from $B00200, a kilobyte below where the run began, so
+ * the table has to be read. emit_palscatter() checks that shape, and
+ * checks the table's LENGTH against the long past its end rather than
+ * against a constant of its own.
  *
  * THE TABLE CURSOR LIVES IN A DATA REGISTER, which is the one odd thing
  * about Atari's loop: $1A42C copies D1 into A0 to dereference and
  * $1A42E advances D1, rather than keeping the cursor in an address
  * register and walking it with (A0)+.
  *
- * THE THREE SIS_REG ARE WHAT KEEP THE TWO CURSORS APART, and this is
- * where this routine parts company with sis_lvlpal_load below, which
- * does the same scatter in plain C and reads 0.90x. Written that way
- * here, GCC STRENGTH-REDUCES BOTH CURSORS AND THE COUNTER INTO ONE: it
- * walks the source, derives the table address from it as
- * `tab = base + 2 * (src - src0)`, and spends a reloaded constant, an
- * `addal` and a DOUBLE-INDEXED `movea.l (A1,A1.l)` every iteration to
- * do it - four instructions where Atari has two. That reads 1.37x,
- * 16901 cycles against 12321, while being four bytes smaller. Pinned,
- * the body is Atari's instruction for instruction and reads 1.00x,
- * 12335 cycles: the fourteen are the A2 save and restore GCC adds
- * because it dereferences through a third register rather than
- * reusing A0 as $1A42C does.
+ * THE THREE SIS_REG ARE GONE, AND SO IS THE REASON FOR THEM. While both
+ * tables were still Atari's, this walked two BUS ADDRESSES and a
+ * counter, and GCC strength-reduced all three into one: it walked the
+ * source, derived the table address as `tab = base + 2 * (src - src0)`,
+ * and spent a reloaded constant, an `addal` and a double-indexed
+ * `movea.l (A1,A1.l)` every iteration doing it, four instructions where
+ * Atari has two. That read 1.37x, 16901 cycles against 12321. Pinning
+ * a1, d1 and d0 bought Atari's instruction sequence back at 1.00x,
+ * 12335 cycles.
+ *
+ * CARRYING THE TABLES REMOVED THE SECOND CURSOR INSTEAD OF PINNING IT.
+ * sis_palscatter_src and sis_palscatter_dst are indexed by the same n,
+ * so there is one induction variable and nothing for GCC to reduce.
+ * That reads 0.91x, 11191 cycles against the same 12321, which beats
+ * both of the forms above. The 1.37x finding was about the bus-address
+ * spelling and does NOT argue for pinning this loop again.
  *
  * THE COUNT IS A SIGNED WORD COMPARE, $1A436's `cmpi.w #$C0,D0` with
  * `blt`, which at 192 iterations is the same loop a `!=` would give.
  * The signedness is not reachable: nothing passes a count.
  *
- * AND IT PINS REGISTERS WHILE ENDING IN A CALL, which the rule on
- * SIS_REG forbids: a pinned local is not preserved across a call, and
- * pinning one in a routine that calls out is a silent miscompile rather
- * than an error. It is sound here because no pinned local is LIVE
- * across the call. The loop is finished, nothing reads src, tab or n
- * after it, and GCC emits a tail-call `jmp` to sis_paltab_load with the
- * three registers already dead. The test is liveness, not whether a
- * call appears - but it is written down here because the next reader
- * will check this routine against the rule and find it broken. Note
- * also that sis_paltab_load pins A0, A1 and D0 of its own, so a pinned
- * value that DID live across this call could be clobbered by name. */
+ * THE SIS_REG LIVENESS EXEMPTION THIS ROUTINE NEEDED WENT WITH THE
+ * PINS. The reasoning is kept because it still holds wherever a pinned
+ * local meets a call: what the rule tests is LIVENESS and not whether a
+ * call appears, and sis_paltab_load pins a0, a1 and d0 of its own, so a
+ * pinned value that did live across this call could be clobbered by
+ * name. Nothing here is pinned now, so nothing here rests on it. */
 void sis_palette_scatter(void)
 {
-    SIS_REG(uint32_t, src, "a1") = SIS_PALSCATTER_SRC_ADDR;
-    SIS_REG(uint32_t, tab, "d1") = SIS_PALSCATTER_DST_ADDR;
-    SIS_REG(int16_t, n, "d0") = 0;
+    int16_t n = 0;
 
     do {
-        at_put16(at_u32(tab), at_u16(src));
-        src += 2u;
-        tab += 4u;
-        n++;
+        at_put16(sis_palscatter_dst[n], sis_palscatter_src[n]);
+        n = (int16_t)(n + 1);
     } while (n < 0xC0);
 
     sis_paltab_load();

@@ -41,6 +41,7 @@
  * link-time address. */
 #include "../atari-assets/romdata_levels.h"
 #include "../atari-assets/romdata_lvlpal.h"
+#include "../atari-assets/romdata_palscatter.h"
 #include "../atari-assets/romdata_sightcol.h"
 #include "../atari-assets/romdata_sighttabs.h"
 #include "../atari-assets/romdata_sndcue.h"

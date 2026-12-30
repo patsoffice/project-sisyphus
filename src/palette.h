@@ -66,6 +66,13 @@ void sis_palette_scatter(void);
 extern const uint16_t sis_lvlslice[6][195];
 extern const uint32_t sis_lvltab[195];
 
+/* $24514 and $24694, the same pair of shapes for $1A41E: $C0 color
+ * words and the $C0 addresses in sis_palette they scatter to. The two
+ * abut in Atari's image, which is how their lengths check each other,
+ * and emit_palscatter() carries the rest of the evidence. */
+extern const uint16_t sis_palscatter_src[192];
+extern const uint32_t sis_palscatter_dst[192];
+
 /* $26B2A. One argument, the level, read as a word. Copies that level's
  * $C3 color words through sis_lvltab's scatter table and then calls
  * sis_paltab_load for the base block. */
