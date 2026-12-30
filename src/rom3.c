@@ -48,6 +48,7 @@
 #include "tilt.h"
 #include "framescroll.h"
 #include "roll.h"
+#include "roundover.h"
 #include "round.h"
 #include "setup.h"
 #include "sight.h"
@@ -1274,6 +1275,13 @@ void rom3_13ee6(void);
 __attribute__((section(".rom3_shim"))) void rom3_13ee6(void)
 {
     sis_frame_scroll();
+}
+
+void rom3_16a20(void);
+
+__attribute__((section(".rom3_shim"))) void rom3_16a20(void)
+{
+    sis_round_over();
 }
 
 void rom3_2ff40(int32_t n);

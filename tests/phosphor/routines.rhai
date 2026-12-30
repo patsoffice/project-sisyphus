@@ -4161,6 +4161,32 @@ fn routines(AT, LEN) {
         // demonstrates - 25 records of $56 land exactly on it. The
         // other three bases are bare literals in src/ and a row
         // cannot spell them.
+        "name": "16A20",
+        "control": 0x16A20,
+        // NOTHING IN ATTRACT OR IN EITHER RECORDING ENTERS IT, so there
+        // is no window to compare and this row exists to be skipped
+        // rather than to pass quietly: $16A20 runs between two rounds of
+        // a real game, and attract never finishes one.
+        //
+        // WHAT COVERS IT IS diff_16a20.rhai, 54 vectors over both
+        // images, which steps over all eight callees and compares the
+        // sequence of calls and arguments. That is not a weaker claim
+        // than a window would make - the routine's whole body IS its
+        // callees - and it reaches arms no recording could: two players
+        // with one survivor, the continue arm and the drop arm, and the
+        // two levels whose cues are a pair instead of a table lookup.
+        "port": "sis_round_over",
+        // Nothing executes either entry, so ab_cycles skips it as well.
+        // Removing this line is how the claim is tested: ab_sub then
+        // throws "the control never reached $16a20" instead of passing.
+        "unreachable": true,
+        "nargs": 0,
+        "inputs": [],
+        "outputs": [],
+        "after": [],
+        "answer": false
+    },
+    #{
         "name": "16EC6",
         "control": 0x16EC6,
         /* WATCHED, NOT ENTERED. $11452 was substituted and calls this

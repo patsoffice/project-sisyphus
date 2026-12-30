@@ -37,7 +37,13 @@
 struct sis_timer {
     int16_t secs SIS_BE;     /* +$0  counts down once a second */
     int8_t tenths;           /* +$2  reloads 9, so ten of these a second */
-    uint8_t res_3;           /* +$3  the player record's unk_6D */
+    /* +$3. WHERE THE STOP BYTE GOES WHILE A ROUND IS OVER, and
+     * $16A20 is what makes it that rather than spare space: it saves
+     * every slot's sixths here and writes $FF over the original, then
+     * the one survivor's countdown copies it back. A player who does
+     * not reach that countdown keeps a stopped clock, which is the
+     * point. src/region.c's copy at $137F2 is the other writer. */
+    uint8_t res_3;
     int8_t sixths;           /* +$4  reloads 5; $FF stops the clock */
     uint8_t res_5;           /* +$5  never touched */
 } SIS_BE_STRUCT;

@@ -437,12 +437,23 @@ for ported in [false, true] {
 
     // $16A20's effect on the master word decides the tail, so D0 is
     // irrelevant here and the word itself is what matters. Poking it
-    // at the break is how both tails get pinned without $16A20 being
-    // ported.
+    // at the break is how both tails get pinned without running the
+    // interval, which on either side takes 420 frames of holds.
+    //
+    // THE BREAK IS PER LEG NOW THAT $16A20 IS PORTED. Our $1101E calls
+    // sis_round_over by symbol, so the ROM entry is never fetched and
+    // the run would carry straight on through the whole interval
+    // instead of stopping - every vector below would then measure the
+    // routine's real effect rather than the poked one.
+    let over = if ported {
+        m.address(0, "sis_round_over")
+    } else {
+        0x16A20
+    };
     enter(m, ported, 4);
     h::poke8(m, W8, 0x77);
     through(m, ported, 0x28DEA, "1101e state4 frame wait");
-    m.run_until(0, 0x16A20, 8);
+    m.run_until(0, [over], 8);
     want(m.read(0, W8), 0, "1101e state 4 clears 400008 before the call");
     want(m.read(0, F39A), 1, "1101e state 4 raises 40039A");
     h::poke16(m, MASTER, 0);
@@ -456,7 +467,7 @@ for ported in [false, true] {
     enter(m, ported, 4);
     h::poke8(m, W8, 0x77);
     through(m, ported, 0x28DEA, "1101e state4b frame wait");
-    m.run_until(0, 0x16A20, 8);
+    m.run_until(0, [over], 8);
     h::poke16(m, MASTER, 3);
     step_over(m);
     finish(m, "1101e state4b");

@@ -30,6 +30,7 @@
 #include "recmap.h"
 #include "romcall.h"
 #include "round.h"
+#include "roundover.h"
 #include "score.h"
 #include "gameover.h" /* sis_final_tally, stubbed below */
 #include "setup.h"
@@ -87,7 +88,10 @@ void sis_mob_reset(void) { note("mob", 0); }
 void sis_tiles_clear(void) { note("tiles", 0); }
 void sis_frame_hold(int32_t frames) { note("hold", frames); }
 void sis_round_start(void) { note("r10504", 0); }
-void sis_rom_16a20(void) { note("r16a20", 0); }
+/* $16A20 was an inline thunk here too, and is sis_round_over in
+ * src/roundover.c now. The stub stays a witness rather than becoming a
+ * link stub: what state 4 is for is calling it. */
+void sis_round_over(void) { note("roundover", 0); }
 void sis_tiles_clear_cols(void) { note("tileclr", 0); }
 
 /* $11B18's answer is what state 2 branches on, so the stub serves it
@@ -439,7 +443,7 @@ int main(void)
         assert(sis_master == 2);
         assert(sis_scroll_armed[0] == 0u);
         assert(sis_palcyc_pre == (int8_t)0xFF);
-        assert(called("r16a20"));
+        assert(called("roundover"));
     }
 
     /* ---- M: state 5's jingle follows the slot count, and the level

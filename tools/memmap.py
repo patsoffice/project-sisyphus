@@ -392,6 +392,26 @@ CELLS = [
         "index+1 - the length is that indexing, not a measured extent.",
     ),
     (
+        "sis_panelcol",
+        0x2399C,
+        3,
+        ROM,
+        "THE TEXT COLUMN PER SLOT, indexed by `slot + nslots - 1` so that "
+        "the player count picks the layout and the slot picks the side: "
+        "$0D centers a lone player, and $04 and $16 put two of them at "
+        "opposite ends. $16A20 is the reader, in all three of its panels. "
+        "THREE BYTES BECAUSE THAT IS THE INDEXING'S REACH - one player "
+        "takes index 0, two take 1 and 2 - and the fourth byte before "
+        "sis_accesstab_idx is zero padding rather than a fourth column. "
+        "NOT sis_timercol, WHICH IS THE SAME IDEA AND A DIFFERENT TABLE: "
+        "that one is at $23D3C, holds $13, $D, $19 and $13, is indexed "
+        "the same way and is read by $286EE for the timer boxes. The two "
+        "disagree on where a lone player goes ($D against this table's "
+        "$0D is the same column, but $D and $19 against $04 and $16 are "
+        "not), so a port reaching for the wrong one draws text where the "
+        "boxes are.",
+    ),
+    (
         "sis_accesstab_idx",
         0x239A0,
         12,
@@ -4484,7 +4504,27 @@ CELLS = [
         "one unit left, +$30/+$3C the heading, +$48/+$54 the line the "
         "80-frame tick swaps in and +$60/+$6C the line shown when more "
         "than one unit is short. It ends at $22E8E, where a five-long "
-        "pointer table begins that nothing here reads.",
+        "pointer table begins that sis_overstr now names.",
+    ),
+    (
+        "sis_overstr",
+        0x22E8E,
+        20,
+        ROM,
+        "FIVE POINTERS TO THE BETWEEN-ROUNDS LINES, and the table "
+        "sis_contmsg's note called unread until $16A20 was ported. Like "
+        "every other table $286B0 is handed, the ARGUMENT IS THE ADDRESS "
+        "OF THE POINTER and the routine dereferences it, so these cells "
+        "hold pointers and a caller pushes a cell address. The targets "
+        "are 18 bytes apart from $2370A, 16 characters space padded with "
+        'two NULs: "   OUT OF TIME  ", "    GAME OVER   ", sixteen '
+        'spaces, "   LEFT PLAYER  " and "  RIGHT PLAYER  ". '
+        "THE FIRST THREE AND THE LAST TWO HAVE DIFFERENT READERS, which "
+        "is why the run is one cell and not two: $16A20 pushes +$00, "
+        "+$04 and +$08 by address for the game-over panel, while $18A88 "
+        "reaches +$0C and +$10 only through sis_sidelabel, which holds "
+        "pointers to THEM. The blank at +$08 is the spacing line between "
+        "the rows of text and is pushed three times a panel.",
     ),
     (
         "sis_hiroller",
@@ -4495,8 +4535,26 @@ CELLS = [
         "heading of the high score table. $1209A passes THIS ADDRESS to "
         "$286B0, which dereferences it, so the cell holds a pointer and "
         "the argument is a pointer to one. The longs above and below it "
-        "are more of the same table, which nothing substituted reads "
-        "yet; only this entry is mapped.",
+        "are more of the same table: the three ABOVE are sis_readystr, "
+        "which $16A20 reads, and sis_overstr covers the five below. "
+        "THIS CELL IS THE ODD ONE OUT IN MORE THAN MAPPING - its target "
+        "$2379A breaks the run of 18-byte strings the others walk "
+        "through, so the table's order is not its targets' order.",
+    ),
+    (
+        "sis_readystr",
+        0x22EA6,
+        12,
+        ROM,
+        "THREE POINTERS TO THE COUNTDOWN THAT STARTS A ROUND, read by "
+        "$16A20 and by nothing else: it pushes each by address at row "
+        "$1B with 60 frames of hold between them, so the player sees "
+        '"     READY      ", "      SET       " and "      GO!       " '
+        "in turn. The targets at $23764, $23776 and $23788 continue "
+        "sis_overstr's 18-byte run, which sis_hiroller between the two "
+        "cells does not. "
+        "ONLY ON THE ARM WHERE ONE PLAYER SURVIVES, so a two-player game "
+        "that loses both never shows it.",
     ),
     (
         "sis_defscores",

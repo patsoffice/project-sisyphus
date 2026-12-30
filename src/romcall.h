@@ -154,6 +154,28 @@ static inline void sis_rom_1b4(int32_t rank, uint32_t rec)
     SIS_ROM_FN(0x1B4u, void (*)(int32_t, uint32_t))(rank, rec);
 }
 
+/* $1BA, the BIOS playtime accounting, which $16A20 calls once as a
+ * round ends and $10504 calls as the next one starts. It lands at
+ * $43D6, and what it does is bill elapsed time: it takes the delta
+ * between the free-running tick at $401FF8 and its own last reading at
+ * $401F82, adds that delta to the per-player accumulators at $401F86
+ * and $401F8A as the bits of the mask byte at $401F81 allow, adds it
+ * unconditionally to the total at $401F8E, and then stores the
+ * ARGUMENT as the new mask.
+ *
+ * SO THE ARGUMENT APPLIES FROM NOW ON, NOT TO THE INTERVAL JUST
+ * CLOSED, and that is why $16A20 passes it at the top of the routine
+ * rather than the bottom. 1 bills player one, 2 bills player two, 0
+ * bills neither and still advances the total. $16A20 computes
+ * `survivor index + 1`, so a lone survivor in slot 0 passes 1 and the
+ * machine stops charging the player who went out.
+ *
+ * IT ANSWERS THE ACCUMULATOR'S ADDRESS and both callers discard it. */
+static inline void sis_rom_1ba(int32_t mask)
+{
+    SIS_ROM_FN(0x1BAu, void (*)(int32_t))(mask);
+}
+
 /* $1A8, the BIOS operator counter read, and $1C0, the write back. Both
  * belong to $1464A, the one routine in the cartridge that reads the
  * audit block at all: it takes counter $B, the credit setting, and
@@ -249,20 +271,18 @@ static inline void sis_rom_118(uint32_t desc)
     SIS_ROM_FN(0x118u, void (*)(uint32_t))(desc);
 }
 
-/* $16A20 and $11B18: the callees of $1101E that are still Atari's.
+/* $11B18: the callee of $1101E that is still Atari's.
  * $12186 and $18A88 have left the list. $11B18 is the only one with an
  * argument or an answer - it takes a slot and returns a byte state 2
  * branches on.
  *
- * BOTH ARE ROUTINES NOTHING REACHES, on the census's list of eleven
- * that no recording enters, so porting them buys a check no instrument
- * here can run. $18A88 went anyway: a staged host vector can reach a
- * routine a movie cannot, which is what diff_18a88.rhai does. */
-static inline void sis_rom_16a20(void)
-{
-    SIS_ROM_FN(0x16A20u, void (*)(void))();
-}
-
+ * IT IS A ROUTINE NOTHING REACHES, on the census's list of eleven that
+ * no recording enters, so porting it buys a check no instrument here
+ * can run. $18A88 and $16A20 went anyway: a staged host vector can
+ * reach a routine a movie cannot, which is what diff_18a88.rhai and
+ * diff_16a20.rhai do. $16A20's stepped over every one of its eight
+ * callees to get there, since letting them run costs 420 frames a
+ * vector and `run_until` throws past 60. */
 static inline int32_t sis_rom_11b18(struct sis_player_rec *rec)
 {
     return SIS_ROM_FN(0x11B18u, int32_t (*)(struct sis_player_rec *))(rec);
@@ -434,10 +454,10 @@ void sis_rom_10c(int32_t value, int32_t dest, int32_t width);
 void sis_rom_14e(void);
 void sis_rom_21e(int32_t index, int32_t value);
 void sis_rom_1b4(int32_t rank, uint32_t rec);
+void sis_rom_1ba(int32_t mask);
 int32_t sis_rom_1a8(int32_t n);
 void sis_rom_1c0(int32_t n, int32_t value);
 void sis_rom_118(uint32_t desc);
-void sis_rom_16a20(void);
 int32_t sis_rom_11b18(struct sis_player_rec *rec);
 struct sis_marble_rec;
 struct sis_actor_rec;

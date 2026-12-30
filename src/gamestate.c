@@ -20,6 +20,7 @@
 #include "recmap.h"
 #include "romcall.h"
 #include "round.h"   /* sis_round_start, the $10504 driver */
+#include "roundover.h" /* sis_round_over, the $16A20 interval */
 #include "score.h"
 #include "setup.h"
 #include "sndcue.h"
@@ -294,7 +295,7 @@ void sis_game_step(void)
         sis_scroll_armed[0] = 0u;
         sis_frame_latch = 1u;
         sis_frame_wait();
-        sis_rom_16a20();
+        sis_round_over();
 
         if (sis_master != 0) {
             sis_master = 2;

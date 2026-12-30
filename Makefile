@@ -853,7 +853,7 @@ ROM3_SRCS = src/rom3.c src/tile.c src/upload.c src/roll.c src/framescroll.c src/
 	src/tilt.c src/credits.c src/gamestate.c \
 	src/playerstate.c \
 	src/scroll.c src/coinage.c src/display_tiles.c src/display_alpha.c src/text.c \
-	src/blank.c src/boot.c src/sysctl.c src/slapstic.c src/proxwalk.c src/round.c \
+	src/blank.c src/boot.c src/sysctl.c src/slapstic.c src/proxwalk.c src/round.c src/roundover.c \
 	src/diag.c \
 	src/selftest.c \
 	src/gameover.c
