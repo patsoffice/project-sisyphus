@@ -2821,10 +2821,21 @@ fn routines(AT, LEN) {
         // and the patched entry is never executed. A `port` row here
         // would watch rom3_1a668 and report the routine as never
         // reached.
+        // ARGUMENT 2 IS A RELOCATED BASE, NOT A STACK FRAME, and it is
+        // masked for the same reason: the pointer differs by a fixed
+        // amount while every byte behind it agrees. Atari passes
+        // $2BE18, our callers pass sis_tile_pens at $42220 - the same
+        // 202 bytes, transcribed into ROM3 so nothing reads the
+        // cartridge for them. The `before` spec below already reads
+        // eight bytes of that stream, so masking the pointer moves the
+        // comparison onto the DATA rather than dropping it: all 32
+        // calls matched on $24 $00 $24 $10 $24 $20 $24 $30 and on
+        // wrote=88B while only the base differed.
         "name": "1A668",
         "control": 0x1A668,
         "watch": "sis_decode_tile",
         "nargs": 3,
+        "stackargs": [2],
         "inputs": [],
         /* the head of the bitstream and of the pen stream: a phase
            check, not an effect - the routine writes neither */

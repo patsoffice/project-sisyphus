@@ -186,6 +186,45 @@ rule's special case for A/B rows: break the port deliberately
 and watch the row fail. Everything above is the same move
 applied to the other kinds of check.
 
+### Nothing references Atari's ROMs
+
+Every byte ends up either as C code or as an independent binary
+blob we link in. NOTHING ends up referencing Atari's ROMs. The
+goal is to replace those ROMs, so a read that lands in Atari's
+address space is unfinished work, never a design choice, and no
+comment makes it one.
+
+Three spellings of the same debt, all of which link clean:
+
+- `at_u16(SIS_X_ADDR + off)`, which is the obvious one.
+- A bare `extern uint8_t sis_x[N];` that NOTHING DEFINES. The
+  linker resolves it from an assignment and every read goes to
+  the cartridge. `nm` shows class `A` with no size, beside the
+  genuine arrays. **Presence in the ELF proves nothing; size is
+  the question.**
+- A hand-written `sis_x = 0x2BE18;` in `rom3.ld`. Note that
+  `build/memmap.ld` CANNOT do this - its ROM cells are
+  `atari_`-prefixed and will not satisfy a `sis_` extern - so the
+  hand-written script is where to look.
+
+This is not hypothetical. `sis_tile_pens`, 202 bytes, sat in the
+second and third states together: declared in `src/level.h`,
+defined nowhere, assigned Atari's address on the line after
+`sis_level_data`'s with no comment of its own, and read out of
+the cartridge on every frame. The comment beside it conceded a
+host test "would need real storage here first". `romcells.py`
+called it "declared in C" the whole time, because
+`scan_declared()` greps for `extern` and cannot tell a
+declaration from a definition.
+
+`make check-invariants` is what holds this now - it asks the
+linked image for a size and reads `rom3.ld` for assignments below
+`$30000`. Writing the rule down did not hold it; the check does.
+`rom3.ld`'s `sis_level_data = 0x2BE00` is the last such
+assignment and is debt too, waiting on the `$2BEE2-$2FF27` blob.
+Do not cite it as precedent: anything added beside it needs its
+own written reason in `LD_ATARI_OK`.
+
 ### Tests (this repo)
 
 Run every gate and watch it pass before staging or

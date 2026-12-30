@@ -81,6 +81,11 @@ BYTE_FLOOR = 4
 # split into more. Three is what we split into, not what we accept.
 GREP_FIELDS = 3
 
+# `nm --print-size` gives addr, size, class, name. A symbol with no
+# size prints three fields instead, and that missing size is the whole
+# signal elf_objects is after.
+NM_SIZE_FIELDS = 4
+
 # A line matching this reaches a cell's address to CHECK it, not to
 # read through it. A comment naming a macro is the same: prose, not a
 # reference.
@@ -286,6 +291,40 @@ def elf_symbols(path):
     return out
 
 
+def elf_objects(path):
+    """name -> size, for symbols the image DEFINES as real objects.
+
+    A DECLARATION IS NOT A DEFINITION, AND THE LINKER WILL NOT SAY SO.
+    `extern uint8_t sis_tile_pens[202];` in a header compiles, and the
+    linker face in memmap.py resolves the symbol to Atari's address, so
+    the link succeeds and every read goes to the cartridge. nm shows
+    that symbol as class A with no size, next to the genuine arrays in
+    .rodata. scan_declared() greps src/ for `extern` and cannot tell
+    the two apart, so the cell reads as 'declared in C' while our build
+    carries none of its bytes.
+
+    That is not hypothetical: sis_tile_pens sat in exactly this state
+    while a read-watch caught sis_decode_tile pulling all 202 bytes out
+    of $2BE18 in attract. Size, not presence, is the question.
+    """
+    r = subprocess.run(
+        ["m68k-none-elf-nm", "--print-size", "--defined-only", path],
+        capture_output=True,
+        text=True,
+    )
+    if r.returncode != 0:
+        return None
+    out = {}
+    for line in r.stdout.splitlines():
+        parts = line.split()
+        # addr size class name - a symbol with no size drops to three.
+        if len(parts) == NM_SIZE_FIELDS:
+            size = int(parts[1], 16)
+            if size:
+                out[parts[3]] = size
+    return out
+
+
 def rodata_vma(path):
     """Where .rodata starts, so a symbol indexes into its bytes."""
     r = subprocess.run(
@@ -431,6 +470,153 @@ def check_descs(img, elf):
     return bad
 
 
+# Where OUR image lives. rom3.ld's MEMORY gives the four socket pairs
+# $30000-$4FFFF; everything below that is the motherboard BIOS and
+# Atari's own cartridge program, which nothing of ours may be assigned
+# into. See rom3.ld.
+ROM3_BASE = 0x30000
+
+# ASSIGNMENTS IN rom3.ld THAT POINT INTO ATARI'S IMAGE, with the reason
+# each is still there. The project invariant is that every byte ends up
+# in C or in a blob we link, and NOTHING references Atari's ROMs, so an
+# entry here is debt with a date on it rather than a design.
+LD_ATARI_OK = {
+    "sis_level_data": (
+        "the six-long level directory at $2BE00, whose entries are "
+        "POINTERS into the level blob: carrying our own directory means "
+        "carrying $2BEE2-$2FF27 with it, and that work is open"
+    ),
+}
+
+
+def ld_assignments(path):
+    """name -> address, for `sym = 0xNNNN;` lines in a linker script."""
+    pat = re.compile(r"^\s*(\w+)\s*=\s*0x([0-9A-Fa-f]+)\s*;")
+    out = {}
+    with open(path, encoding="utf-8") as fh:
+        for line in fh:
+            m = pat.match(line)
+            if m:
+                out[m.group(1)] = int(m.group(2), 16)
+    return out
+
+
+def check_ld_atari(path):
+    """No linker assignment may hand our name to Atari's address.
+
+    THIS IS THE MECHANISM THAT HID A WHOLE TABLE. rom3.ld carried
+    `sis_tile_pens = 0x2BE18` on the line after the level directory's
+    assignment, with no comment of its own. src/level.h declared
+    `extern uint8_t sis_tile_pens[202];`, nothing defined it, and the
+    assignment resolved it, so the link succeeded and all 202 bytes were
+    read out of the cartridge every frame. Neither the compiler, nor the
+    linker, nor romcells' own table had anything to say about it.
+
+    build/memmap.ld cannot do this - its ROM cells are atari_-prefixed,
+    so they will not satisfy a sis_ extern - which is exactly why the
+    hand-written script is where to look.
+    """
+    bad = 0
+    for name, addr in sorted(ld_assignments(path).items()):
+        if addr >= ROM3_BASE or name in LD_ATARI_OK:
+            continue
+        print(
+            f"romcells: {os.path.basename(path)} assigns {name} = "
+            f"0x{addr:05X}, inside Atari's image. Our code would read "
+            f"Atari's bytes under our own name. Define the data in C, or "
+            f"record the reason in LD_ATARI_OK."
+        )
+        bad += 1
+    stale = sorted(set(LD_ATARI_OK) - set(ld_assignments(path)))
+    for name in stale:
+        print(f"romcells: LD_ATARI_OK excuses {name}, which {path} no longer assigns")
+        bad += 1
+    return bad
+
+
+def check_rom_externs(elf):
+    """Every sis_* extern naming a ROM cell must be a DEFINED object.
+
+    scan_declared() greps for `extern` and cannot tell a declaration from
+    a definition, so a cell with no storage anywhere reads as 'declared
+    in C' forever. elf_objects asks the linked image for a SIZE instead,
+    which is the question the grep cannot put.
+    """
+    objs = elf_objects(elf)
+    if objs is None:
+        print(f"romcells: cannot read {elf}, so the extern check did not run")
+        return 1
+    rom = {n: (a, ln) for n, a, ln, k, *_ in memmap.CELLS if k == memmap.ROM}
+    bad = 0
+    for name in sorted(scan_declared()):
+        if name not in rom or name in objs:
+            continue
+        addr, length = rom[name]
+        carrier = memmap.PORTED_ROMDATA.get(name)
+        if carrier and carrier[0] in objs:
+            continue
+        print(
+            f"romcells: src/ declares {name} and nothing defines it, so "
+            f"the linker resolves it to ${addr:05X} and all {length} "
+            f"bytes are read out of Atari's ROM"
+        )
+        bad += 1
+    return bad
+
+
+def check_recovered_sites(elf):
+    """A cell we carry must not ALSO be reached by its _ADDR macro.
+
+    The third route, and the one the chase text took: the descriptors
+    were declared, nothing read them, and src/speed.c went on pulling a
+    pointer out of $242AA + sound * 4, so editing the string changed
+    nothing on screen. REF_RE already excludes an assert and a comment -
+    a line naming the macro to CHECK the address is not a read through
+    it - so a site reaching one of these is a genuine relapse.
+
+    The default table has counted these as 'carried AND still read raw'
+    for a while. Counting is not failing, which is the whole lesson.
+    """
+    objs = elf_objects(elf)
+    if objs is None:
+        print(f"romcells: cannot read {elf}, so the site check did not run")
+        return 1
+    declared = scan_declared()
+    refs = scan_refs()
+    bad = 0
+    for name, _addr, length, kind, *_ in memmap.CELLS:
+        if kind != memmap.ROM or name.startswith(SKIP_PREFIXES):
+            continue
+        carrier = memmap.PORTED_ROMDATA.get(name)
+        ours = carrier[0] if carrier else name
+        if ours not in objs and name not in declared:
+            continue
+        for path, lineno, off in sorted(refs.get(cell_macro(name), [])):
+            where = f" + 0x{off:X}" if off is not None else ""
+            print(
+                f"romcells: {path}:{lineno} reaches {cell_macro(name)}"
+                f"{where}, but {ours} already carries those {length} "
+                f"bytes. Read the declaration."
+            )
+            bad += 1
+    return bad
+
+
+def check_invariants(elf):
+    """NOTHING references Atari's ROMs: the three routes a name can take."""
+    bad = check_rom_externs(elf)
+    bad += check_recovered_sites(elf)
+    bad += check_ld_atari(os.path.join(REPO, "rom3.ld"))
+    if bad:
+        print(f"romcells: {bad} invariant problem(s)")
+    else:
+        print(
+            "romcells: no sis_ name resolves into Atari's image "
+            f"({len(LD_ATARI_OK)} assignment(s) excused with a reason)"
+        )
+    return bad
+
+
 def main():
     ap = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -456,7 +642,15 @@ def main():
         action="store_true",
         help="check every descriptor we declare against Atari's bytes",
     )
+    ap.add_argument(
+        "--invariants",
+        action="store_true",
+        help="check that no sis_ name resolves into Atari's image",
+    )
     args = ap.parse_args()
+
+    if args.invariants:
+        sys.exit(1 if check_invariants(args.elf) else 0)
 
     img = b""
     try:

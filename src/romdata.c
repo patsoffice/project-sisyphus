@@ -30,6 +30,11 @@
  * whose order no formula produces. Atari's data, so atari-assets/.
  * Signed bytes again, so no byte order arises. */
 #include "../atari-assets/romdata_windrose.h"
+
+/* The tile pen programs, transcribed: 40 variable-length programs of
+ * (words, pen) records, each counting out a tile row's 36 words. Atari's
+ * data, so atari-assets/. Bytes, so no byte order arises. */
+#include "../atari-assets/romdata_tilepens.h"
 #include "../atari-assets/romdata_sightcol.h"
 #include "../atari-assets/romdata_sighttabs.h"
 #include "../atari-assets/romdata_sndcue.h"

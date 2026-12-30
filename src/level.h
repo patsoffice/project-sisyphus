@@ -84,21 +84,17 @@
  * error at $011FB2. */
 extern struct sis_level_header *sis_level_data[6];
 
-/* THE PEN TABLE, the run's other named table and the second global the
- * relocation forces. $1358C reads a byte from a level header's +$2A
- * stream and $1358E adds it to this base with `addi.l #$2BE18,D1`, so
- * those bytes are indices into here. $2BE18 is the blob at offset $18,
- * immediately after the six-long directory, and tools/extents.py emits
- * the label; see RUN_LABELS there.
+/* THE PEN TABLE MOVED TO src/tile.h, with the decoder that defines its
+ * format. $1358C reads a byte from a level header's +$2A stream and
+ * $1358E adds it to the base with `addi.l #$2BE18,D1`, so those bytes
+ * are offsets into it; sis_decode_tile walks the records.
  *
- * REACHED WITH SIS_OFF, because Atari hands $1A668 a 32-bit address as
- * its third argument and the port keeps that signature. On a host
- * SIS_OFF subtracts the image base, which is nonsense for a symbol
- * that is not in the image - acceptable only because no host test
- * links src/upload.c or src/framescroll.c, the two files that read
- * this. A host test that linked either would need real storage here
- * first. */
-extern uint8_t sis_tile_pens[202];
+ * IT USED TO BE DECLARED HERE AND DEFINED NOWHERE. rom3.ld assigned the
+ * symbol $2BE18, so the extern linked clean and all 202 bytes were read
+ * out of the cartridge - a read-watch caught sis_decode_tile doing it in
+ * attract. The comment here conceded as much, saying a host test that
+ * linked src/upload.c "would need real storage here first". The table is
+ * transcribed now, so there is storage. */
 
 /* The header a directory entry points at. */
 struct sis_level_header {

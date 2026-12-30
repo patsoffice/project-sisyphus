@@ -297,6 +297,7 @@ all: rom3
 # have.
 ROMDATA_SRC = $(ATARI_ASSETS)/romdata_respawn.h \
               $(ATARI_ASSETS)/romdata_partoffs.h \
+              $(ATARI_ASSETS)/romdata_tilepens.h \
               $(ATARI_ASSETS)/romdata_sightcol.h \
               $(ATARI_ASSETS)/romdata_sighttabs.h \
               $(ATARI_ASSETS)/romdata_sndcue.h \
@@ -1141,6 +1142,20 @@ romcells: $(GAME_ELF)
 check-desc: $(BUILD)/rom3.elf
 	@python3 tools/romcells.py --desc --elf $(BUILD)/rom3.elf
 
+# THE INVARIANT, MECHANICALLY. Every byte ends up in C or in a blob we
+# link, and nothing references Atari's ROMs. Writing that down did not
+# hold it: src/level.h declared a 202-byte table, rom3.ld assigned the
+# symbol Atari's address, and the whole thing read out of the cartridge
+# for as long as it existed, past every check here. This asks the linked
+# image for a SIZE, and reads rom3.ld for assignments into Atari's space.
+#
+# NAME THE EDIT THAT MAKES THIS FAIL: put `sis_tile_pens = 0x2BE18` back
+# in rom3.ld, or drop romdata_tilepens.h's array and restore the bare
+# extern.
+.PHONY: check-invariants
+check-invariants: $(BUILD)/rom3.elf
+	@python3 tools/romcells.py --invariants --elf $(BUILD)/rom3.elf
+
 # THE WORKING TREE ITSELF. A file sync runs over this checkout and is
 # staying, so a tracked file can be rewritten from another machine at
 # any moment. A revert looks exactly like an edit to `git status`, and
@@ -1158,7 +1173,7 @@ check-tree:
 # to bracket the run, which is why this recurses rather than listing the
 # suites as prerequisites.
 GATE_TARGETS = all check check-snapshot check-effects check-grid \
-               check-desc check-scriptdata audit analyze lint-c \
+               check-desc check-invariants check-scriptdata audit analyze lint-c \
                lint-python check-phosphor check-sub check-cycles \
                check-cycles-planted check-tree
 

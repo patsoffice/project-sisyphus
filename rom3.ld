@@ -133,16 +133,27 @@ SECTIONS
   ASSERT(SIZEOF(.data) == 0,
          "ROM3: .data is not empty; use .bss and assign in the shim")
 
-  /* THE LEVEL DIRECTORY IS ATARI'S HERE. rom3.elf links at $030000
-     and runs inside the genuine image, so the six longs at $2BE00 are
-     Atari's own bytes and the symbol is simply that address. The
-     whole-program cartridge relocates the blob instead and
-     src/cartdata.S defines the symbol; see src/level.h.
+  /* THE LEVEL DIRECTORY IS STILL ATARI'S, AND IS THE LAST ONE. rom3.elf
+     links at $030000 and runs inside the genuine image, so the six longs
+     at $2BE00 are Atari's own bytes and the symbol is that address. This
+     is debt, not a design: the directory's six entries are POINTERS into
+     the level blob, so carrying our own directory means carrying the
+     blob it points at, which is the $2BEE2-$2FF27 work. When that lands
+     this line goes too.
+
+     AN ASSIGNMENT HERE IS A WAY TO READ ATARI'S DATA WITH OUR OWN NAME
+     ON IT. `sis_tile_pens = 0x2BE18` sat on the next line for exactly
+     that reason: src/level.h declared `extern uint8_t
+     sis_tile_pens[202];`, nothing defined it, this line resolved it, and
+     all 202 bytes were read out of the cartridge every frame while our
+     build carried none of them. It had no comment of its own and
+     inherited the justification written above for the directory. The
+     table is transcribed now, in atari-assets/romdata_tilepens.h.
+     ANYTHING ADDED HERE NEEDS ITS OWN REASON, in writing.
 
      NAME THE EDIT THAT MAKES THIS FAIL: delete this line and the ROM3
      link has an undefined reference from setup.o. */
   sis_level_data = 0x2BE00;
-  sis_tile_pens = 0x2BE18;
 
   /* .bss IS ALLOWED, and it goes in sis_work_free - the slack above
      the record block, the one piece of work RAM that is ours rather

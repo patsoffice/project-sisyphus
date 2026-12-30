@@ -17,4 +17,24 @@
  * on an odd address, and the pointer only ever advances by two. */
 void sis_decode_tile(uint32_t dest, uint32_t bits, uint32_t pen);
 
+/* One record of the pen stream the third argument walks. $1A6A6 and its
+ * three siblings each refill with `count = *pp++` then `hi = *pp++ << 8`,
+ * so the stream is pairs and this is the pair. */
+struct sis_pen_run {
+    uint8_t words;  /* +$00  how many words this pen covers */
+    uint8_t pen;    /* +$01  the high byte added to each of them */
+};
+
+/* $2BE18, the 202 bytes between the level directory and the first level
+ * header: 40 pen programs of one to five records apiece, each counting
+ * out to a tile row's 36 words. A level's pen stream byte is the BYTE
+ * OFFSET of the program to run, which is why the programs being
+ * variable length costs nothing - there is no index to multiply.
+ *
+ * NAME THE EDIT THAT MAKES THIS FAIL: rom3.ld used to assign this
+ * symbol Atari's address, so this declaration needed no definition and
+ * every read went to the cartridge. Delete the array in
+ * atari-assets/romdata_tilepens.h and the ROM3 link breaks. */
+extern const struct sis_pen_run sis_tile_pens[101];
+
 #endif /* SISYPHUS_TILE_H */

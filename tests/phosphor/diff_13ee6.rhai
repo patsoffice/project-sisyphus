@@ -327,7 +327,10 @@ let psp = m.regs(0)["A7"];
 want(h::rd32(m, psp + 4), 0x400706, "p1 decodes into sis_tilerow");
 want(h::rd32(m, psp + 8), 0x800E4 + 0x1007,
      "p1 takes the tile word of row 7");
-want(h::rd32(m, psp + 12), 0x2BE18 + 0x47,
+// THE BASE IS PER LEG. Atari's $13EE6 passes $2BE18; ours passes
+// sis_tile_pens, which is our own transcription of those 202 bytes
+// and lives in ROM3. The OFFSET is what this row is about.
+want(h::rd32(m, psp + 12), pick(m, ported, "sis_tile_pens", 0x2BE18) + 0x47,
      "p1 and the pen byte of row 7");
 vectors += 1;
 print("p1 ok");
@@ -339,7 +342,7 @@ m.run_until(0, pick(m, ported, "sis_decode_tile", 0x1A668), 200000);
 let psp2 = m.regs(0)["A7"];
 want(h::rd32(m, psp2 + 8), 0x800E4 + 0x1027,
      "p2 takes the tile word of row $27");
-want(h::rd32(m, psp2 + 12), 0x2BE18 + 0x67,
+want(h::rd32(m, psp2 + 12), pick(m, ported, "sis_tile_pens", 0x2BE18) + 0x67,
      "p2 and the pen byte of row $27");
 vectors += 1;
 print("p2 ok");
