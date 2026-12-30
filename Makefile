@@ -174,7 +174,24 @@ MEMMAP = $(MEMMAP_H) $(MEMMAP_RECMAP_H) $(MEMMAP_LD) \
 # excuse behind then built green until something unrelated touched
 # memmap.py, which is exactly how sis_desc and sis_sight_entry
 # survived a rewrite: the failure was waiting, not absent.
-MEMMAP_CHECK_SRC = $(wildcard src/*.h)
+#
+# THE PHOSPHOR SCRIPTS ARE PREREQUISITES FOR THE SAME REASON.
+# check_rhai_names reads every one of them for AT.<name>, and
+# check_converted_rhai reads them for an address our C now owns. Without
+# them here both ran against whatever tests/phosphor/ held the last time
+# a header or the script changed, so re-keying a differential onto a
+# retired cell was checked only by accident.
+#
+# AND check_bios READS .c AND .S, in src/ and in old-ports/, to prove
+# every BIOS address is documented where it is used. Listing only the
+# headers left that one reading a stale src/ as well: moving the last
+# mention of a slot out of a .c went unreported until a header changed.
+# A wildcard is cheap and the alternative is a check that runs on
+# yesterday's tree.
+MEMMAP_CHECK_SRC = $(wildcard src/*.h) $(wildcard src/*.c) \
+                   $(wildcard src/*.S) $(wildcard tests/phosphor/*.rhai) \
+                   $(wildcard old-ports/*.h) $(wildcard old-ports/*.c) \
+                   $(wildcard old-ports/*.S)
 
 $(MEMMAP) &: tools/memmap.py $(MEMMAP_CHECK_SRC) | $(BUILD)
 	python3 tools/memmap.py --outdir $(BUILD)
@@ -1123,6 +1140,8 @@ romcells: $(GAME_ELF)
 .PHONY: check-desc
 check-desc: $(BUILD)/rom3.elf
 	@python3 tools/romcells.py --desc --elf $(BUILD)/rom3.elf
+
+
 
 # THE PLAYABLE IMAGE IS PART OF A BUILD, not a gate input picked up on
 # the way to a check. `all` stopped at the ROM3 window, so an edit

@@ -32,6 +32,60 @@
 
 #include "textdesc.h"
 
+/* $22852. THE FIVE COINAGE LINES, a rule and its text for each
+ * setting, which $28232 draws across the bottom of attract.
+ *
+ * INTERLEAVED, AND THAT IS WHY ONE ARRAY HOLDS BOTH. Atari's records
+ * alternate rule, text, rule, text at a twelve-byte stride, so the two
+ * directories below index this one run at even and odd positions. Each
+ * chain is a single record: nothing here links on.
+ *
+ * FIVE AND EXACTLY FIVE. sis_coinmode is 0 through 3, or -1 for free
+ * play, so `coinmode + 1` covers 0 through 4 and cannot run past the
+ * end. The ROM scales it by four for a long index; an array subscript
+ * is the same arithmetic, so the multiply is gone. */
+/* $22852  cell sis_coinline 120 bytes */
+const struct sis_text_desc sis_coinline[10] = {
+    /* $22852 */
+    { 3, 27, "_________", 0, 0, 0 },
+    /* $2285E */
+    { 3, 28, "FREE PLAY", 0, 0, 0 },
+    /* $2286A */
+    { 3, 27, "_______________", 0, 0, 0 },
+    /* $22876 */
+    { 3, 28, "1 COIN PER PLAY", 0, 0, 0 },
+    /* $22882 */
+    { 3, 27, "________________", 0, 0, 0 },
+    /* $2288E */
+    { 3, 28, "2 COINS PER PLAY", 0, 0, 0 },
+    /* $2289A */
+    { 3, 27, "________________", 0, 0, 0 },
+    /* $228A6 */
+    { 3, 28, "3 COINS PER PLAY", 0, 0, 0 },
+    /* $228B2 */
+    { 3, 27, "________________", 0, 0, 0 },
+    /* $228BE */
+    { 3, 28, "4 COINS PER PLAY", 0, 0, 0 },
+};
+
+/* $23C04 */
+const struct sis_text_desc *const sis_coinrule[5] = {
+    &sis_coinline[0],
+    &sis_coinline[2],
+    &sis_coinline[4],
+    &sis_coinline[6],
+    &sis_coinline[8],
+};
+
+/* $23C18 */
+const struct sis_text_desc *const sis_cointext[5] = {
+    &sis_coinline[1],
+    &sis_coinline[3],
+    &sis_coinline[5],
+    &sis_coinline[7],
+    &sis_coinline[9],
+};
+
 /* $228CA */
 const struct sis_text_desc sis_creditsrule[1] = {
     /* $228CA  '_______________' */
@@ -64,6 +118,70 @@ const struct sis_text_desc sis_roundbanner[6] = {
     { 8, 9, "    EXTRA TIME FOR        ", 2, 0, &sis_roundbanner[5] },
     /* $2295A  '                          ' */
     { 8, 11, "                          ", 0, 0, 0 },
+};
+
+/* $22966. THE PER-LEVEL ROUND BANNERS, one chain per level for the
+ * race name and one for the bare difficulty, which $10928 puts up
+ * together with the level banner.
+ *
+ * ONE ARRAY FOR BOTH DIRECTORIES, as with the coinage lines, because
+ * Atari's twelve records are contiguous: six for sis_roundhud then six
+ * for sis_roundbonus. Most chains are a single record. The exception is
+ * the silly race, whose bonus chain runs three records on to spell out
+ * EVERYTHING YOU KNOW IS WRONG between two blank lines, and following
+ * the links is the only way to find those three. */
+/* $22966  cell sis_rounddesc 180 bytes */
+const struct sis_text_desc sis_rounddesc[15] = {
+    /* $22966 */
+    { 8, 10, "     PRACTICE RACE:       ", 0, 0, 0 },
+    /* $22972 */
+    { 8, 10, "     BEGINNER RACE:       ", 0, 0, 0 },
+    /* $2297E */
+    { 8, 10, " INTERMEDIATE RACE: +     ", 0, 0, 0 },
+    /* $2298A */
+    { 8, 10, "       AERIAL RACE: +     ", 0, 0, 0 },
+    /* $22996 */
+    { 8, 10, "        SILLY RACE: +     ", 0, 0, 0 },
+    /* $229A2 */
+    { 8, 10, "     ULTIMATE RACE: +     ", 0, 0, 0 },
+    /* $229AE */
+    { 13, 10, "PRACTICE", 0, 0, 0 },
+    /* $229BA */
+    { 13, 10, "BEGINNER", 0, 0, 0 },
+    /* $229C6 */
+    { 9, 10, "INTERMEDIATE", 0, 0, 0 },
+    /* $229D2 */
+    { 15, 10, "AERIAL", 0, 0, 0 },
+    /* $229DE */
+    { 16, 10, "SILLY", 2, 0, &sis_rounddesc[12] },
+    /* $229EA */
+    { 13, 10, "ULTIMATE", 0, 0, 0 },
+    /* $229F6 */
+    { 6, 14, "                               ", 2, 0, &sis_rounddesc[13] },
+    /* $22A02 */
+    { 6, 15, " EVERYTHING YOU KNOW IS WRONG  ", 2, 0, &sis_rounddesc[14] },
+    /* $22A0E */
+    { 6, 16, "                               ", 0, 0, 0 },
+};
+
+/* $1F15E */
+const struct sis_text_desc *const sis_roundhud[6] = {
+    &sis_rounddesc[0],
+    &sis_rounddesc[1],
+    &sis_rounddesc[2],
+    &sis_rounddesc[3],
+    &sis_rounddesc[4],
+    &sis_rounddesc[5],
+};
+
+/* $1F176 */
+const struct sis_text_desc *const sis_roundbonus[6] = {
+    &sis_rounddesc[6],
+    &sis_rounddesc[7],
+    &sis_rounddesc[8],
+    &sis_rounddesc[9],
+    &sis_rounddesc[10],
+    &sis_rounddesc[11],
 };
 
 /* $22A1A */

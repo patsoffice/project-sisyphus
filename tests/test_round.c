@@ -37,6 +37,7 @@
 #include "drive.h"
 #include "input.h"
 #include "membus.h"
+#include "textdesc.h"
 #include "memmap.h"
 #include "pace.h"
 #include "palette.h"
@@ -471,16 +472,22 @@ static void reset(void)
     credit_at = 0;
     credit_to = 0;
 
-    /* THE SIX ROM TABLES. Staged with values that could not arrive by
-     * accident, so a probe reading the wrong entry reads a wrong
-     * number rather than a plausible one. */
+    /* THE ROM TABLES STILL REACHED BY ADDRESS. Staged with values that
+     * could not arrive by accident, so a probe reading the wrong entry
+     * reads a wrong number rather than a plausible one.
+     *
+     * sis_roundhud AND sis_roundbonus ARE NO LONGER AMONG THEM. Both are
+     * declared in src/textdesc.c and linked into this binary, so the port
+     * indexes the real arrays and there is nothing left here to stage.
+     * The probes below name the entry they expect the same way the port
+     * reaches it, which still pins WHICH table and WHICH index: point
+     * $10928 at sis_roundbonus where it wants sis_roundhud, or at a
+     * neighboring level, and the address stops matching. */
     {
         unsigned int i;
 
         for (i = 0; i < 6u; i++) {
             at_put32(SIS_ROUNDCUE_ADDR + i * 4u, 0x1100u + i);
-            at_put32(SIS_ROUNDHUD_ADDR + i * 4u, 0x22000u + i * 0x10u);
-            at_put32(SIS_ROUNDBONUS_ADDR + i * 4u, 0x22500u + i * 0x10u);
         }
         /* One byte per option setting, and the five rows behind them. */
         for (i = 0; i < 8u; i++) {
@@ -683,14 +690,16 @@ int main(void)
 
         assert(req_find('R', SIS_OFF(&sis_roundbanner[0])) >= 0);
         assert(req_find('R', SIS_OFF(&sis_roundbanner[3])) < 0);
-        assert(req_find('R', 0x22010u) >= 0);   /* hud[1] */
-        assert(req_find('R', 0x22510u) >= 0);   /* bonus[1] */
-        assert(reqs[req_find('R', 0x22010u)].arg == 0x3000);
-        assert(reqs[req_find('R', 0x22510u)].arg == 0x3400);
+        assert(req_find('R', SIS_OFF(sis_roundhud[1])) >= 0);
+        assert(req_find('R', SIS_OFF(sis_roundbonus[1])) >= 0);
+        assert(reqs[req_find('R', SIS_OFF(sis_roundhud[1]))].arg
+               == 0x3000);
+        assert(reqs[req_find('R', SIS_OFF(sis_roundbonus[1]))].arg
+               == 0x3400);
         /* Retired again on the way out, all three. */
         assert(req_find('X', SIS_OFF(&sis_roundbanner[0])) >= 0);
-        assert(req_find('X', 0x22010u) >= 0);
-        assert(req_find('X', 0x22510u) >= 0);
+        assert(req_find('X', SIS_OFF(sis_roundhud[1])) >= 0);
+        assert(req_find('X', SIS_OFF(sis_roundbonus[1])) >= 0);
 
         reset();
         two_players(2);
@@ -699,7 +708,7 @@ int main(void)
 
         assert(req_find('R', SIS_OFF(&sis_roundbanner[3])) >= 0);
         assert(req_find('R', SIS_OFF(&sis_roundbanner[0])) < 0);
-        assert(req_find('R', 0x22020u) >= 0);   /* hud[2] */
+        assert(req_find('R', SIS_OFF(sis_roundhud[2])) >= 0);
     }
 
     /* G: THE BONUS FIGURE IS TWO LOOKUPS DEEP, and the option word

@@ -11,7 +11,8 @@
 // $1800 blit and moves the others from $3400 to $1400. J0 and
 // J1 take the two sides of that.
 //
-// $4003DE indexes two ROM pointer tables, $23C04 and $23C18, at
+// $4003DE indexes two pointer tables, Atari's $23C04 and $23C18
+// and now our sis_coinrule and sis_cointext, at
 // (word + 1) * 4, and a value of -1 ends the routine after the
 // first pair rather than drawing the fraction. J2 pins that.
 //
@@ -37,6 +38,14 @@ let m = open_lenient("marblemadness", "build/romset-mod");
 // `make check-desc` compares; this only has to know which one the
 // port passed.
 m.load_elf("build/rom3.elf");
+
+// THE DIRECTORIES ARE OURS NOW, so the answer key has to be too.
+// These five wants read entry N of the pointer table exactly as
+// $28268 does, which is also what proves the table itself; keyed on
+// Atari's $23C04 they would compare our pointer with Atari's and
+// could never match.
+let coinrule = m.address(0, "sis_coinrule");
+let cointext = m.address(0, "sis_cointext");
 
 const SETUP = 0x400392;
 const F3DE = 0x4003DE;
@@ -99,9 +108,9 @@ let b0 = blit(m, "j0 a");
 let b1 = blit(m, "j0 b");
 let b2 = blit(m, "j0 c");
 let b3 = blit(m, "j0 d");
-want(b0[0], h::rd32(m, 0x23C04 + 4), "j0 first desc is $23C04 entry 1");
+want(b0[0], h::rd32(m, coinrule + 4), "j0 first desc is rule entry 1");
 want(b0[1], 0x1800, "j0 first arg");
-want(b1[0], h::rd32(m, 0x23C18 + 4), "j0 second desc is $23C18 entry 1");
+want(b1[0], h::rd32(m, cointext + 4), "j0 second desc is text entry 1");
 want(b1[1], 0x3400, "j0 second arg");
 want(b2[0], m.address(0, "sis_creditsrule"), "j0 third desc");
 want(b2[1], 0x1800, "j0 third arg");
@@ -139,7 +148,7 @@ h::poke16(m, F3EA, 0);
 start(m);
 let c0 = blit(m, "j1 a");
 let c1 = blit(m, "j1 b");
-want(c0[0], h::rd32(m, 0x23C18 + 4), "j1 the $1800 blit is skipped");
+want(c0[0], h::rd32(m, cointext + 4), "j1 the $1800 blit is skipped");
 want(c0[1], 0x1400, "j1 and the arg drops by $2000");
 want(c1[0], m.address(0, "sis_creditsline"),
      "j1 the second $1800 blit is skipped too");
@@ -293,8 +302,8 @@ h::poke16(m, F3EA, 0);
 start(m);
 let f0 = blit(m, "j6 a");
 let f1 = blit(m, "j6 b");
-want(f0[0], h::rd32(m, 0x23C04 + 16), "j6 the rule is entry 4");
-want(f1[0], h::rd32(m, 0x23C18 + 16), "j6 and so is the text");
+want(f0[0], h::rd32(m, coinrule + 16), "j6 the rule is entry 4");
+want(f1[0], h::rd32(m, cointext + 16), "j6 and so is the text");
 m.run_until(0, 0x400160, 200000);
 h::check_clean(m, "j6");
 vectors += 1;

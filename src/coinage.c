@@ -69,9 +69,9 @@ void sis_coin_line(void)
     const uint16_t front = (uint16_t)(0x3400 - dim);
     /* $28268 adds one to the setting before scaling it, which is what
      * gives free play's -1 an entry of its own at the foot of both
-     * tables. */
-    const int16_t slot = (int16_t)((sis_coinmode + 1) * 4);
-    const uint32_t off = (uint32_t)(int32_t)slot;
+     * tables. The ROM's multiply by four was the long index; an array
+     * subscript is that same arithmetic, so only the add survives. */
+    const int16_t slot = (int16_t)(sis_coinmode + 1);
     int16_t whole;
     int16_t twelfths;
     uint32_t buf;
@@ -79,10 +79,10 @@ void sis_coin_line(void)
 
     if (dim == 0) {
         bios_stage_blit(&sis_coin_blit, BIOS_BLIT_WORDS,
-                        at_u32(SIS_COINRULE_ADDR + off), 0x1800u);
+                        SIS_OFF(sis_coinrule[slot]), 0x1800u);
     }
     bios_stage_blit(&sis_coin_blit, BIOS_BLIT_WORDS,
-                    at_u32(SIS_COINTEXT_ADDR + off), front);
+                    SIS_OFF(sis_cointext[slot]), front);
 
     /* $2829E: free play has no bonus to announce, and the whole second
      * line goes with it. */

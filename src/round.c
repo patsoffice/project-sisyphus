@@ -316,9 +316,8 @@ void sis_round_start(void)
 
         /* $10928. The level banner and the two per-level descriptor
          * tables, all three up together. */
-        hud = at_u32(SIS_ROUNDHUD_ADDR + (uint32_t)asl_l((uint32_t)level, 2u));
-        bonusdesc = at_u32(SIS_ROUNDBONUS_ADDR
-                           + (uint32_t)asl_l((uint32_t)level, 2u));
+        hud = SIS_OFF(sis_roundhud[level]);
+        bonusdesc = SIS_OFF(sis_roundbonus[level]);
         reg(banner, 0x3000u);
         reg(hud, 0x3000u);
         reg(bonusdesc, 0x3400u);

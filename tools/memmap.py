@@ -960,6 +960,20 @@ CELLS = [
         "the lists moving.",
     ),
     (
+        "sis_coinline",
+        0x22852,
+        120,
+        ROM,
+        "THE FIVE COINAGE LINES $28232 draws, ten records of twelve "
+        "bytes: a rule and its text for each setting, INTERLEAVED at a "
+        "twelve-byte stride so sis_coinrule takes the even positions "
+        "and sis_cointext the odd. Declared in C as sis_coinline; "
+        "`python3 tools/romcells.py --desc` compares every field with "
+        "these bytes and follows each text pointer to the string.\n"
+        "BOTH ENDS ARE MEASURED: the run starts at the region's first "
+        "byte and sis_creditsrule begins exactly where it stops.",
+    ),
+    (
         "sis_creditsrule",
         0x228CA,
         12,
@@ -3700,6 +3714,20 @@ CELLS = [
         "length stops at $22966 rather than running on.",
     ),
     (
+        "sis_rounddesc",
+        0x22966,
+        180,
+        ROM,
+        "THE PER-LEVEL ROUND BANNERS $10928 puts up, fifteen records of "
+        "twelve bytes: six chains for sis_roundhud, six for "
+        "sis_roundbonus, and the three the silly race's bonus chain "
+        "links on to for EVERYTHING YOU KNOW IS WRONG. Declared in C as "
+        "sis_rounddesc and checked by romcells.py --desc.\n"
+        "THE LAST THREE ARE ONLY REACHABLE BY LINK. Counting the two "
+        "directories gives twelve and stops short; following the +$8 "
+        "pointers is what finds $229F6, $22A02 and $22A0E.",
+    ),
+    (
         "sis_faultdesc",
         0x22A1A,
         12,
@@ -5653,6 +5681,32 @@ PASS_FLAGS = 1
 # is at Atari's own address.
 
 
+# CELLS WHOSE _ADDR MACRO IS NOT EMITTED, because the data is recovered
+# and src/ must reach the declaration instead.
+#
+# TAKING THE MACRO AWAY IS WHAT MAKES A RELAPSE A COMPILE ERROR rather
+# than a silent read of Atari's copy. That failure is not hypothetical:
+# the chase text's descriptors were declared, nothing read them, and
+# src/speed.c went on pulling a pointer out of $242AA, so editing the
+# string changed nothing on screen and no check anywhere said so.
+#
+# THE CELL STAYS, AND DELETING IT WOULD RETIRE A CHECK. romcells.py's
+# check_descs walks CELLS to learn where Atari put each descriptor
+# table; a table with no cell is never iterated, never compared and
+# never reported missing. The map keeps the fact, C just cannot spell
+# it. The rhai and linker faces keep theirs too, because a differential
+# legitimately reads Atari's bytes to derive what to expect.
+CONVERTED = {
+    "sis_chasetextdir",
+    "sis_coinline",
+    "sis_coinrule",
+    "sis_cointext",
+    "sis_roundbonus",
+    "sis_rounddesc",
+    "sis_roundhud",
+}
+
+
 def fail(msg) -> typing.NoReturn:
     print(f"memmap: FAIL: {msg}", file=sys.stderr)
     sys.exit(1)
@@ -7195,6 +7249,114 @@ def check_ported_romdata():
     return len(PORTED_ROMDATA)
 
 
+# PHOSPHOR SCRIPTS ALLOWED TO SPELL A CONVERTED CELL ANYWAY, keyed by
+# (script, cell) with the reason. EMPTY IS THE RIGHT STATE and it is the
+# state the tree is in; an entry here is a decision somebody made, not a
+# place to put a failing check.
+#
+# The shape that will need one: a row whose table is built before the
+# ELF is loaded, where the routine only stores what it is handed and a
+# literal measures the same work.
+RHAI_CONVERTED_OK: dict[tuple[str, str], str] = {}
+
+
+def check_converted():
+    """That every CONVERTED name is a cell, and none is still read.
+
+    A typo here is silent in the worst way: the name matches no cell, so
+    nothing is suppressed, the macro is emitted as before and the guard
+    this set exists to be simply is not there.
+
+    NAME THE EDIT THAT MAKES IT FAIL: misspell a name in CONVERTED, or
+    retire a cell that is still listed in it.
+    """
+    names = {c[0] for c in CELLS}
+    for name in sorted(CONVERTED):
+        if name not in names:
+            fail(
+                f"CONVERTED names {name}, which is not a cell, so no "
+                f"macro is suppressed and src/ can still reach it"
+            )
+    return len(CONVERTED)
+
+
+def converted_spellings(path, spans):
+    """Every place one phosphor script spells a converted cell.
+
+    Split out of check_converted_rhai to keep each side readable; the
+    reasoning lives there.
+    """
+    import re
+
+    out = []
+    with open(os.path.join(SCRIPT_DIR, path), encoding="utf-8") as fh:
+        body = fh.read()
+    for lineno, raw in enumerate(body.splitlines(), 1):
+        # COMMENTS ARE NOT CODE, and these scripts explain themselves by
+        # address constantly. A header saying the routine indexes $23C04
+        # is documentation, not an answer key.
+        code = raw.split("//", 1)[0]
+        for m in re.finditer(r"\b0[xX]([0-9A-Fa-f]+)\b", code):
+            val = int(m.group(1), 16)
+            for name, lo, hi in spans:
+                if lo <= val < hi:
+                    out.append((lineno, f"0x{val:X}", name))
+        for m in re.finditer(r"\bAT\.(\w+)\b(?!\s*\()", code):
+            if m.group(1) in CONVERTED:
+                out.append((lineno, f"AT.{m.group(1)}", m.group(1)))
+    return out
+
+
+def check_converted_rhai():
+    """That no phosphor script keys an answer on a CONVERTED cell.
+
+    WHY THE NAMED CHECK ABOVE IS NOT ENOUGH. check_rhai_names covers
+    AT.<name>; it cannot see a bare 0x23C04. That is the spelling which
+    actually broke: diff_1815a asserted the chase sound came from
+    $242AA, the port started handing out &sis_chasetextdir[n] instead,
+    and the mismatch surfaced six minutes into a gate run rather than
+    here. For a converted cell our code does not produce Atari's
+    address at all, so a literal in that range either compares two
+    things that can never be equal or passes while asking nothing.
+
+    BOTH SPELLINGS, one rule. A converted cell is barred as a literal
+    and as AT.<name>; reading Atari's bytes to derive expected CONTENT
+    is still fine, it just has to be a decision in RHAI_CONVERTED_OK.
+
+    NAME THE EDIT THAT MAKES IT FAIL: put `h::rd32(m, 0x23C04 + 4)`
+    back into diff_28232.rhai in place of the sis_coinrule lookup, or
+    write AT.sis_roundhud in any script.
+    """
+    spans = []
+    for nm, lo, ln, _, _ in CELLS:
+        if nm in CONVERTED:
+            spans.append((nm, lo, lo + (ln if ln else 1)))
+    hits, seen = [], set()
+    for path in sorted(os.listdir(SCRIPT_DIR)):
+        if path.endswith(".rhai"):
+            for row in converted_spellings(path, spans):
+                hits.append((path,) + row)
+    for path, lineno, spelling, name in hits:
+        if (path, name) in RHAI_CONVERTED_OK:
+            seen.add((path, name))
+            continue
+        fail(
+            f"tests/phosphor/{path}:{lineno} spells {spelling}, which is "
+            f"inside {name}, a cell declared in C. Our code does not "
+            f"produce Atari's address for it, so this key cannot match "
+            f"what the port now stores. Resolve the symbol from the ELF "
+            f"instead, or record the reason in RHAI_CONVERTED_OK"
+        )
+    # A STALE ENTRY IS A HOLE. It permits a spelling nobody writes any
+    # more, so the next one to appear in that file passes unremarked.
+    for key in sorted(set(RHAI_CONVERTED_OK) - seen):
+        fail(
+            f"RHAI_CONVERTED_OK permits {key[1]} in {key[0]}, which no "
+            f"longer spells it; drop the entry"
+        )
+    return len(spans)
+
+
 def check_rhai_names():
     """That every AT.<name> a phosphor script reads is a cell here.
 
@@ -7347,12 +7509,13 @@ def emit_header(path):
     # slot - src/rom3.c's $158AC shim calling $23C to play a sound -
     # needs the number, not a linker symbol it would have to declare.
     bios = [(n, a) for n, a, _, _ in BIOS_SLOTS] + [(n, a) for n, a, _ in BIOS_ROM]
-    for name, addr, _, _, _ in CELLS:
+    shown = [(n, a) for n, a, _, _, _ in CELLS if n not in CONVERTED]
+    for name, addr in shown:
         lines.append(f"#define {name.upper()}_ADDR 0x{addr:X}")
     for name, addr in bios:
         lines.append(f"#define {name.upper()}_ADDR 0x{addr:X}")
     lines.append("#else")
-    for name, addr, _, _, _ in CELLS:
+    for name, addr in shown:
         lines.append(f"#define {name.upper()}_ADDR 0x{addr:X}u")
     for name, addr in bios:
         lines.append(f"#define {name.upper()}_ADDR 0x{addr:X}u")
@@ -7974,6 +8137,8 @@ def main():
     check_romdata()
     check_ported_romdata()
     check_rhai_names()
+    check_converted()
+    check_converted_rhai()
     check_legacy_counts()
     os.makedirs(args.outdir, exist_ok=True)
     emit_header(os.path.join(args.outdir, "memmap.h"))
