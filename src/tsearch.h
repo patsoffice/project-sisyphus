@@ -55,4 +55,10 @@ SIS_CT_ASSERT(sizeof(struct sis_tilegroup) == 8);
  * g:    the first of SIS_TCLASS_GROUPS groups. */
 void sis_tclassify(int32_t flag, int32_t ref, struct sis_tilegroup *g);
 
+/* $1EC28, carried by tools/romdata.py. One word per corner difference:
+ * the band, 0 to 30, or -1 where the difference has no band and
+ * $1AB4C refuses the pair. Band 31 is not in here, $1AB30 making it
+ * from the $1000 sentinel instead. */
+extern const int16_t sis_difftab[97];
+
 #endif /* SISYPHUS_TSEARCH_H */

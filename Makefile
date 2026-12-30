@@ -303,6 +303,7 @@ ROMDATA_SRC = $(ATARI_ASSETS)/romdata_respawn.h \
                $(ATARI_ASSETS)/romdata_palscatter.h \
                $(ATARI_ASSETS)/romdata_paltab.h \
                $(ATARI_ASSETS)/romdata_dsttab.h \
+               $(ATARI_ASSETS)/romdata_difftab.h \
               $(ATARI_ASSETS)/romdata_sightcol.h \
               $(ATARI_ASSETS)/romdata_sighttabs.h \
               $(ATARI_ASSETS)/romdata_sndcue.h \
@@ -651,7 +652,7 @@ test_countdown_SRCS = src/countdown.c
 # THE TABLE SEARCH reads its two bounds from sis_tsearch_bounds, which
 # the map declares and build/memmap.c defines, so the test points them
 # at a table of its own.
-test_tsearch_SRCS = src/tsearch.c
+test_tsearch_SRCS = src/tsearch.c src/romdata.c
 
 # THE TRACKBALL reaches sis_slots and sis_nslots, which the map defines,
 # and answers its four ports from sis_ball_in on this side.

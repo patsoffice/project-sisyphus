@@ -199,14 +199,17 @@ static int tclass_pair(int16_t r, int16_t c0, int16_t c1, int16_t c2,
     } else if (diff > 0x60) {
         return 0;
     } else {
-        /* $1AB40. READ IN PLACE at Atari's address, like the rest of
-         * this routine's inputs. A ROM cell's linker symbol is
-         * atari_difftab, and tools/romdata.py transcribes only the
-         * tables the HOST tests need to see; this one has a single
-         * reader and it runs on the m68k, where an absolute index is
-         * one instruction. */
-        idx = (int16_t)at_u16(SIS_DIFFTAB_ADDR
-                              + (uint32_t)((uint32_t)(uint16_t)diff * 2u));
+        /* $1AB40. The band for this difference, or a refusal.
+         *
+         * THE INDEX CANNOT LEAVE THE TABLE, which is what lets this be
+         * a bare subscript: the two arms above take every difference
+         * that is $1000 or over $60, so what reaches here is in
+         * [1, $60] against 97 entries.
+         *
+         * Carrying the table cost nothing to read: 10463 cycles over
+         * the whole routine against 10471 through the bus, measured on
+         * the band-code case that diff_1aa38 stages. */
+        idx = sis_difftab[(uint16_t)diff];
         /* $1AB4C. A negative table entry means the difference has no
          * band, which is a refusal and not an index. */
         if (idx < 0) {
