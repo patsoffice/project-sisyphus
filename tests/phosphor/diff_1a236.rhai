@@ -7,7 +7,9 @@
 //
 // Nineteen instructions: clear the state word at $400394 and
 // $400662, set $400664 to 1, point $400474 at a long from the
-// $2BE00 table, then run four calls in order.
+// level directory, then run four calls in order. THE STOCK LEG'S
+// DIRECTORY IS $2BE00 AND OURS IS sis_level_data; each leg is
+// checked against the one its own code reads.
 //
 // THE TABLE INDEX IS ALWAYS ZERO AND THE ROM COMPUTES IT ANYWAY.
 // $1A24C re-reads $400394 - which $1A238 has just cleared - sign
@@ -150,6 +152,19 @@ let p = open_lenient("marblemadness", SUB_SET);
 p.load_elf(ROM3_ELF);
 h::arm_trap(p);
 
+// THE TWO LEGS READ DIFFERENT DIRECTORIES, and that is the whole point
+// of carrying the terrain. $2BE00 is Atari's; our port reads
+// sis_level_data in ROM3, so entry 0 is sis_l1_header and not $2BEE2.
+// Comparing this leg against $2BE00 would be comparing our answer with
+// the table we stopped using. Resolved rather than written down,
+// because the address moves with every build.
+let p_table = ();
+try { p_table = p.address(0, "sis_level_data"); } catch { p_table = (); }
+if p_table == () {
+    throw "1a236: build/rom3.elf has no sis_level_data, so the " +
+          "patched leg has no directory to check entry 0 against";
+}
+
 // Where each call lands on this image: a symbol for every one of the
 // four, now that none of them is a reverse entry. A
 // symbol that is not in the image would make run_until a no-op and
@@ -213,7 +228,8 @@ loop {
 want(h::rd16(p, 0x400394), 0, "k0 the level word clears");
 want(h::rd16(p, 0x400662), 0, "k0 $400662 clears");
 want(h::rd16(p, 0x400664), 1, "k0 $400664 takes 1");
-want(h::rd32(p, 0x400474), h::rd32(p, TABLE), "k0 $400474 takes entry 0");
+want(h::rd32(p, 0x400474), h::rd32(p, p_table),
+     "k0 $400474 takes entry 0");
 want(alpha_arg, 0, "k0 the alpha clear is given row 0");
 vectors += 1;
 print("k0 ok");
@@ -229,7 +245,7 @@ for sub in SUBJECTS {
     p.set_reg(0, "a7", sp + 4);
     p.set_reg(0, "pc", ret);
 }
-want(h::rd32(p, 0x400474), h::rd32(p, TABLE),
+want(h::rd32(p, 0x400474), h::rd32(p, p_table),
      "k1 a nonzero level word still picks entry 0");
 vectors += 1;
 print("k1 ok");

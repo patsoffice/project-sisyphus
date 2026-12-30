@@ -36,10 +36,10 @@
  * data, so atari-assets/. Bytes, so no byte order arises. */
 #include "../atari-assets/romdata_tilepens.h"
 
-/* Level 1's terrain and the six-long directory that reaches it.
+/* Every level's terrain and the six-long directory that reaches it.
  * Board only, and the file says why: every pointer in it is a
  * link-time address. */
-#include "../atari-assets/romdata_level1.h"
+#include "../atari-assets/romdata_levels.h"
 #include "../atari-assets/romdata_sightcol.h"
 #include "../atari-assets/romdata_sighttabs.h"
 #include "../atari-assets/romdata_sndcue.h"

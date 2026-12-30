@@ -138,9 +138,20 @@ RUNS = [
 # answer it should give.
 #
 # (lo, hi, symbol, [(offset, target_offset), ...])
-RELOC_RUNS = [
-    (0x2BE00, 0x2FF27, "sis_level_data", []),
-]
+#
+# EMPTY SINCE ALL SIX LEVELS WERE TRANSCRIBED. $2BE00-$2FF27 was here,
+# emitted as level_2be00.S and included by src/cartdata.S. romdata.py
+# now writes the same terrain as C arrays, so keeping both gave the
+# whole-program link two definitions of sis_level_data and of
+# sis_tile_pens, and the image carried 16,680 bytes of Atari's bytes
+# beside our own copy of them. sys1.ld places our .leveldata where this
+# run used to sit.
+#
+# THE MACHINERY BELOW IS KEPT AND IS CURRENTLY UNREACHED. It is the
+# only thing that can relocate a data run, and the next run needing one
+# wants it; with no entries it does nothing, which is the honest state
+# rather than a check that cannot fail.
+RELOC_RUNS = []
 
 # MORE THAN ONE TABLE LIVES IN THE RUN, and the port reaches each as a
 # global rather than through the first one plus an offset. Atari's code
@@ -153,14 +164,9 @@ RELOC_RUNS = [
 # declares it.
 #
 # {run_lo: [(offset, symbol), ...]}
-RUN_LABELS = {
-    0x2BE00: [
-        # $2BE18, the 202-byte pen table $1358C indexes with the level
-        # header's +$2A stream. It sits immediately after the six-long
-        # directory, which is what $18 is.
-        (0x18, "sis_tile_pens"),
-    ],
-}
+# Empty with RELOC_RUNS: sis_tile_pens was the one label, and
+# romdata.py has carried it since the pen table was transcribed.
+RUN_LABELS = {}
 
 # Where the level data actually ends in the ROM, so the cut above can
 # be checked against what it discards.

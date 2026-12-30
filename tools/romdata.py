@@ -1031,6 +1031,13 @@ LEVEL_DIR_ADDR = 0x2BE00
 LEVEL_BLOB_LO = 0x2BE00
 LEVEL_BLOB_HI = 0x2FF27
 LEVEL_COLUMNS = 36
+# Level 6's column table is LEVEL6_SETS sets of LEVEL_COLUMNS, selected by
+# sis_ram_45c; the other five levels have one set. See emit_levels().
+LEVEL_COUNT = 6
+LEVEL6_SETS = 4
+LEVEL6_EXTRA = LEVEL_COLUMNS * (LEVEL6_SETS - 1)
+# A refs stream is self-delimiting, so the walk needs a cap to fail at.
+REFS_SCAN_CAP = 0x2000
 
 # The Slapstic-banked window. Four of a header's pointers and every
 # entry of its stream table aim in here, and that data is NOT carried
@@ -1064,52 +1071,74 @@ def walk_level(img, lv):
 
     # THE STREAM TABLE IS WHAT SITS BETWEEN THE HEADER AND THE STRIPS.
     if streams >= strips or (strips - streams) % 4:
-        fail(f"level {lv + 1} stream table ${streams:05X}-${strips:05X} "
-             "is not a whole number of longs")
+        fail(
+            f"level {lv + 1} stream table ${streams:05X}-${strips:05X} "
+            "is not a whole number of longs"
+        )
     nstreams = (strips - streams) // 4
     for i in range(nstreams):
         v = be32(img, streams + 4 * i)
         if not BANKED_LO <= v < BANKED_HI:
-            fail(f"level {lv + 1} stream {i} is ${v:05X}, outside the "
-                 f"banked window ${BANKED_LO:05X}-${BANKED_HI:05X}")
+            fail(
+                f"level {lv + 1} stream {i} is ${v:05X}, outside the "
+                f"banked window ${BANKED_LO:05X}-${BANKED_HI:05X}"
+            )
 
     # THE STRIPS END AT OR BEFORE THE RUN BITS, never past them.
     if strips + runs * 8 > bits:
-        fail(f"level {lv + 1} has {runs} strips from ${strips:05X}, which "
-             f"runs past the bits at ${bits:05X}")
+        fail(
+            f"level {lv + 1} has {runs} strips from ${strips:05X}, which "
+            f"runs past the bits at ${bits:05X}"
+        )
 
     # THE REFS STREAM DELIMITS ITSELF, and must land on colbits[0].
     n = 0
     while be16(img, refs + n):
         n += 4
-        if n > 0x2000:
-            fail(f"level {lv + 1} refs stream at ${refs:05X} has no "
-                 "zero count")
+        if n > REFS_SCAN_CAP:
+            fail(f"level {lv + 1} refs stream at ${refs:05X} has no zero count")
     if refs + n + 2 != cols[0]:
-        fail(f"level {lv + 1} refs end ${refs + n + 2:05X} but colbits[0] "
-             f"is ${cols[0]:05X}")
+        fail(
+            f"level {lv + 1} refs end ${refs + n + 2:05X} but colbits[0] "
+            f"is ${cols[0]:05X}"
+        )
 
     # THE COLBITS BLOCKS ARE CONTIGUOUS, one stride apart.
     for c, ptr in enumerate(cols):
         want = cols[0] + c * stride
         if ptr != want:
-            fail(f"level {lv + 1} colbits[{c}] is ${ptr:05X}, not "
-                 f"${want:05X}: {rows} rows gives a stride of {stride}")
+            fail(
+                f"level {lv + 1} colbits[{c}] is ${ptr:05X}, not "
+                f"${want:05X}: {rows} rows gives a stride of {stride}"
+            )
 
-    for off, nm in ((0x00, "keytab"), (0x04, "tilesrc"),
-                    (0x26, "classtab"), (0x2A, "pensrc")):
+    for off, nm in (
+        (0x00, "keytab"),
+        (0x04, "tilesrc"),
+        (0x26, "classtab"),
+        (0x2A, "pensrc"),
+    ):
         v = be32(img, h + off)
         if not BANKED_LO <= v < BANKED_HI:
-            fail(f"level {lv + 1} {nm} is ${v:05X}, outside the banked "
-                 "window")
+            fail(f"level {lv + 1} {nm} is ${v:05X}, outside the banked window")
 
     return {
-        "header": h, "rows": rows, "runs": runs, "stride": stride,
-        "strips": strips, "streams": streams, "nstreams": nstreams,
-        "bits": bits, "bits_len": refs - bits, "refs": refs,
-        "refs_len": n + 2, "cols": cols,
-        "keytab": be32(img, h + 0x00), "tilesrc": be32(img, h + 0x04),
-        "classtab": be32(img, h + 0x26), "pensrc": be32(img, h + 0x2A),
+        "header": h,
+        "rows": rows,
+        "runs": runs,
+        "stride": stride,
+        "strips": strips,
+        "streams": streams,
+        "nstreams": nstreams,
+        "bits": bits,
+        "bits_len": refs - bits,
+        "refs": refs,
+        "refs_len": n + 2,
+        "cols": cols,
+        "keytab": be32(img, h + 0x00),
+        "tilesrc": be32(img, h + 0x04),
+        "classtab": be32(img, h + 0x26),
+        "pensrc": be32(img, h + 0x2A),
         "classes": be16(img, h + 0x24),
     }
 
@@ -1122,148 +1151,302 @@ def _bytes_rows(img, at, length, per=12, indent="    "):
     return out
 
 
-def emit_level1(img, out, check):
-    """Level 1's data, and the header that points at it.
+def walk_level6_extra(img, stride):
+    """The 108 pointers that follow level 6's header, and their blocks.
 
-    THE HEADER IS THE POINT. The five arrays below could have been
-    transcribed at any time; what they could not do until the header's
-    fields became sis_ptr is BE POINTED AT, so every read of level 1's
-    terrain went to Atari's cartridge through a directory entry the
-    linker script supplied.
+    LEVEL 6 IS THE ONLY LEVEL WITH THESE. Its header ends at $2E84E and
+    the table starts there; its 36 columns end at $2F418 and the extra
+    blocks start there. Both splits are exact, so the header is 190
+    bytes like every other level's and this is a SEPARATE structure
+    that happens to follow it.
+
+    NOTHING IN ATARI'S IMAGE POINTS AT THE TABLE and no routine we have
+    read reaches it: $266D2 clamps the column to $24, so the header's
+    36 are all sis_sight can ask for. The bytes are carried anyway.
+    They are ordinary ROM rather than the banked window, so there is
+    nothing to gain by leaving them out and a reader to lose.
     """
-    lv = walk_level(img, 0)
-    h = lv["header"]
-    lines = [
-        "/* GENERATED by tools/romdata.py - do not edit.",
-        " *",
-        " * LEVEL 1's TERRAIN, transcribed out of Atari's image, and the",
-        " * header that points at it. The header's layout is",
-        " * struct sis_level_header; the checks that the parts below are",
-        " * the right length are in walk_level().",
-        " *",
-        " * FOUR OF THE HEADER'S POINTERS ARE STILL ATARI'S, and so is",
-        " * every entry of the stream table: keytab, tilesrc, classtab and",
-        " * pensrc all aim into the Slapstic-banked window, which is not",
-        " * carried. Those literals are the remainder of the level-1 debt,",
-        " * and they are the reason this file does not finish the job.",
-        " */",
-        '#include "../src/level.h"',
+    h = be32(img, LEVEL_DIR_ADDR + 4 * 5)
+    tab = h + 0xBE
+    first = be32(img, tab)
+    n = 0
+    while be32(img, tab + 4 * n) == first + stride * n:
+        n += 1
+    if n != LEVEL6_EXTRA:
+        fail(f"level 6's extra table has {n} entries, not {LEVEL6_EXTRA}")
+    if first != be32(img, h + 0x2E) + LEVEL_COLUMNS * stride:
+        fail("level 6's extra blocks do not follow its 36 columns")
+    return tab, first, n
+
+
+def _emit_level_arrays(img, lv, d):
+    """One level's streams, strips, bits, refs and column bitmaps."""
+    h = d["header"]
+    lines = []
+    lines += [
+        f"/* ===== LEVEL {lv}: header ${h:05X}, {d['rows']} rows, "
+        f"{d['runs']} strips ===== */",
         "",
-        "/* BOARD ONLY. Every pointer below is a link-time address, and a",
-        " * host pointer does not fit in a sis_ptr, so none of this is a",
-        " * constant expression off the 68010. The host gets its directory",
-        " * from build/memmap.c and stages headers of its own.",
-        " */",
-        "#ifdef __m68k__",
-        "",
-        "/* The 12 height streams a strip's `top & $1F` selects. Addresses",
-        " * in the banked window, so still Atari's. */",
-        f"const sis_ptr sis_l1_streams[{lv['nstreams']}] = {{",
+        f"const sis_ptr sis_l{lv}_streams[{d['nstreams']}] SIS_LEVELDATA = {{",
     ]
-    for i in range(lv["nstreams"]):
-        lines.append(f"    0x{be32(img, lv['streams'] + 4 * i):05X}u,")
+    for i in range(d["nstreams"]):
+        lines.append(f"    0x{be32(img, d['streams'] + 4 * i):05X}u,")
     lines += ["};", ""]
 
-    lines += [f"const struct sis_strip_rec sis_l1_strips[{lv['runs']}] = {{"]
-    for i in range(lv["runs"]):
-        a = lv["strips"] + 8 * i
-        b = img[a : a + 8]
+    lines.append(
+        f"const struct sis_strip_rec sis_l{lv}_strips[{d['runs']}] SIS_LEVELDATA = {{"
+    )
+    for i in range(d["runs"]):
+        b = img[d["strips"] + 8 * i : d["strips"] + 8 * i + 8]
         lines.append(
             f"    {{ {int.from_bytes(b[0:1], 'big', signed=True):4d}, "
-            f"0x{b[1]:02X}, {int.from_bytes(b[2:3], 'big', signed=True):4d}, "
+            f"0x{b[1]:02X}, "
+            f"{int.from_bytes(b[2:3], 'big', signed=True):4d}, "
             f"0x{b[3]:02X}, {{ 0x{b[4]:02X}, 0x{b[5]:02X} }}, "
             f"{int.from_bytes(b[6:7], 'big', signed=True):4d}, "
             f"0x{b[7]:02X} }},"
         )
     lines += ["};", ""]
 
-    lines += [f"const uint8_t sis_l1_bits[{lv['bits_len']}] = {{"]
-    lines += _bytes_rows(img, lv["bits"], lv["bits_len"])
+    lines.append(f"const uint8_t sis_l{lv}_bits[{d['bits_len']}] SIS_LEVELDATA = {{")
+    lines += _bytes_rows(img, d["bits"], d["bits_len"])
     lines += ["};", ""]
 
-    npairs = (lv["refs_len"] - 2) // 4
+    npairs = (d["refs_len"] - 2) // 4
     lines += [
         f"/* {npairs} (count, value) pairs and the zero that ends them. */",
-        f"const uint16_t sis_l1_refs[{lv['refs_len'] // 2}] = {{",
+        f"const uint16_t sis_l{lv}_refs[{d['refs_len'] // 2}] SIS_LEVELDATA = {{",
     ]
     for i in range(npairs):
-        a = lv["refs"] + 4 * i
+        a = d["refs"] + 4 * i
         lines.append(f"    {be16(img, a):5d}, 0x{be16(img, a + 2):04X},")
     lines += ["    0,", "};", ""]
 
     lines += [
-        f"/* {LEVEL_COLUMNS} columns of {lv['stride']} bytes: {lv['rows']}",
+        f"/* {LEVEL_COLUMNS} columns of {d['stride']} bytes: {d['rows']}",
         " * rows at one bit each, rounded up to a whole even count. */",
-        f"const uint8_t sis_l1_colbits[{LEVEL_COLUMNS}][{lv['stride']}] = {{",
+        f"const uint8_t sis_l{lv}_colbits[{LEVEL_COLUMNS}]"
+        f"[{d['stride']}] SIS_LEVELDATA = {{",
     ]
     for c in range(LEVEL_COLUMNS):
         lines.append(f"    {{ /* column {c} */")
-        lines += _bytes_rows(img, lv["cols"][c], lv["stride"], 10, "        ")
+        lines += _bytes_rows(img, d["cols"][c], d["stride"], 10, "        ")
         lines.append("    },")
     lines += ["};", ""]
 
+    return lines
+
+
+def _emit_level_header(img, lv, d, extra):
+    """One level's header.
+
+    LEVEL 6 GETS A WRAPPER so that its three further column sets sit
+    immediately after colbits, which is where sis_sight looks for
+    them. Every other level's header stands alone.
+    """
+    h = d["header"]
+    lines = []
     st = [img[h + 0x14 + 2 * s : h + 0x16 + 2 * s] for s in range(2)]
+    # LEVEL 6'S COLUMN TABLE IS FOUR SETS OF 36, and the extra three
+    # have to be CONTIGUOUS with the header's own, so its header is
+    # wrapped in a struct that puts them there. See the note below.
+    if lv == LEVEL_COUNT:
+        lines += [
+            "const struct sis_l6_header_with_sets {",
+            "    struct sis_level_header h;",
+            f"    sis_ptr sets[{extra}];",
+            "} __attribute__((packed, aligned(2)))",
+            "sis_l6_header_ext SIS_LEVELDATA = {",
+            "  {",
+        ]
+    else:
+        lines += [f"const struct sis_level_header sis_l{lv}_header SIS_LEVELDATA = {{"]
     lines += [
-        "/* THE HEADER ITSELF. The four banked pointers keep Atari's",
-        " * addresses; every other field points at the arrays above. */",
-        "const struct sis_level_header sis_l1_header = {",
-        f"    .keytab_ptr   = 0x{lv['keytab']:05X}u,   /* banked, Atari's */",
-        f"    .tilesrc_ptr  = 0x{lv['tilesrc']:05X}u,   /* banked, Atari's */",
-        "    .bits_ptr     = (sis_ptr)sis_l1_bits,",
-        "    .refs_ptr     = (sis_ptr)sis_l1_refs,",
+        f"    .keytab_ptr   = 0x{d['keytab']:05X}u,   /* banked */",
+        f"    .tilesrc_ptr  = 0x{d['tilesrc']:05X}u,   /* banked */",
+        f"    .bits_ptr     = (sis_ptr)sis_l{lv}_bits,",
+        f"    .refs_ptr     = (sis_ptr)sis_l{lv}_refs,",
         f"    .origin       = {{ 0x{img[h + 0x10]:02X}, 0x{img[h + 0x11]:02X} }},",
         f"    .extra        = {{ 0x{img[h + 0x12]:02X}, 0x{img[h + 0x13]:02X} }},",
         f"    .start        = {{ {{ 0x{st[0][0]:02X}, 0x{st[0][1]:02X} }},"
         f" {{ 0x{st[1][0]:02X}, 0x{st[1][1]:02X} }} }},",
         f"    .rows         = {{ 0x{img[h + 0x18]:02X}, 0x{img[h + 0x19]:02X} }},",
         f"    .runs         = {{ 0x{img[h + 0x1A]:02X}, 0x{img[h + 0x1B]:02X} }},",
-        "    .runs_ptr     = (sis_ptr)sis_l1_strips,",
-        "    .streams_ptr  = (sis_ptr)sis_l1_streams,",
+        f"    .runs_ptr     = (sis_ptr)sis_l{lv}_strips,",
+        f"    .streams_ptr  = (sis_ptr)sis_l{lv}_streams,",
         f"    .classes      = {{ 0x{img[h + 0x24]:02X}, 0x{img[h + 0x25]:02X} }},",
-        f"    .classtab_ptr = 0x{lv['classtab']:05X}u,   /* banked, Atari's */",
-        f"    .pensrc_ptr   = 0x{lv['pensrc']:05X}u,   /* banked, Atari's */",
+        f"    .classtab_ptr = 0x{d['classtab']:05X}u,   /* banked */",
+        f"    .pensrc_ptr   = 0x{d['pensrc']:05X}u,   /* banked */",
         "    .colbits      = {",
     ]
     for c in range(LEVEL_COLUMNS):
-        lines.append(f"        (sis_ptr)sis_l1_colbits[{c}],")
-    lines += ["    },", "};", ""]
+        lines.append(f"        (sis_ptr)sis_l{lv}_colbits[{c}],")
+    if lv == LEVEL_COUNT:
+        lines += ["    },", "  },", "  {"]
+        for c in range(extra):
+            lines.append(f"    (sis_ptr)sis_l6_colbits_sets[{c}],")
+        lines += [
+            "  },",
+            "};",
+            "",
+            "/* THE WRAPPER EARNS ITS KEEP ONLY IF THERE IS NO PADDING.",
+            " * sis_sight reaches set `step` as a BYTE offset off",
+            " * colbits, so one pad byte between the header and the sets",
+            " * would send every set but 0 to the wrong place. This fails",
+            " * the build if that ever happens; dropping `packed` alone",
+            " * does not trip it, because 190 is already even.",
+            " */",
+            "SIS_CT_ASSERT(sizeof(struct sis_l6_header_with_sets)",
+            f"              == sizeof(struct sis_level_header) + {extra} * 4);",
+            "",
+        ]
+    else:
+        lines += ["    },", "};", ""]
 
-    # THE DIRECTORY, which is what makes any of the above reachable.
-    heads = [be32(img, LEVEL_DIR_ADDR + 4 * i) for i in range(6)]
+    return lines
+
+
+def emit_levels(img, out, check):
+    """All six levels' terrain, and the directory that reaches it.
+
+    THE HEADER IS THE POINT. The arrays could have been transcribed at
+    any time; what they could not do until the header's fields became
+    sis_ptr is BE POINTED AT, so every level's terrain was read out of
+    Atari's cartridge through a directory entry rom3.ld supplied.
+    """
+    levels = [walk_level(img, lv) for lv in range(LEVEL_COUNT)]
+    stride6 = levels[5]["stride"]
+    _tab6, first6, n6_entries = walk_level6_extra(img, stride6)
+    lines = (
+        [
+            "/* GENERATED by tools/romdata.py - do not edit.",
+            " *",
+            " * EVERY LEVEL'S TERRAIN, transcribed out of Atari's image, and the",
+            " * directory that points at it. The layout is",
+            " * struct sis_level_header; walk_level() holds the checks that each",
+            " * part below is the right length, and they are the header's own",
+            " * counts rather than a measurement from a neighbor.",
+            " *",
+            " * FOUR OF EACH HEADER'S POINTERS ARE STILL ATARI'S, and so is",
+            " * every entry of every stream table: keytab, tilesrc, classtab and",
+            " * pensrc all aim into the Slapstic-banked window, which is not",
+            " * carried. Those literals are what is left of the level debt.",
+            " *",
+            " * LEVELS 2 TO 6 SHARE ONE CLASS TABLE, at $8087E with 982 entries;",
+            " * level 1 has its own, 160 entries at $81874. That is Atari's",
+            " * sharing, not ours - the five headers hold the same address.",
+            " */",
+            '#include "../src/level.h"',
+            "",
+            "/* BOARD ONLY. Every pointer below is a link-time address, and a",
+            " * host pointer does not fit in a sis_ptr, so none of this is a",
+            " * constant expression off the 68010. The host gets its directory",
+            " * from build/memmap.c and stages headers of its own.",
+            " */",
+            "#ifdef __m68k__",
+            "",
+            "/* ONE SECTION FOR THE WHOLE BLOB. rom3.ld places .leveldata in the",
+            " * free ROM3 space ABOVE the $2FF40 selector fragments, which are",
+            " * pinned at an address they were proven at and must not move.",
+            " * Without this the terrain pushes .rodata into them and the link",
+            " * fails. DELIBERATELY NOT `KEEP`: --gc-sections still has to be",
+            " * able to drop the blob, so that an unreferenced directory shows",
+            " * up as a missing section and not as dead weight in the image.",
+            " */",
+            '#define SIS_LEVELDATA __attribute__((section(".leveldata")))',
+            "",
+            f"/* ===== LEVEL 6's COLUMN SETS 1 TO 3, ${first6:05X} =====",
+            " *",
+            " * LEVEL 6 HAS FOUR SETS OF 36 COLUMNS, not 36 columns. sis_sight",
+            " * reaches the table as `&hdr->colbits + column * 4 + sis_ram_45c`,",
+            f" * and $13262 sets sis_ram_45c to `step * $90` - ${LEVEL_COLUMNS * 4:X}"
+            " bytes, which is",
+            f" * exactly {LEVEL_COLUMNS} pointers. So the index is"
+            f" colbits[step * {LEVEL_COLUMNS} + column]",
+            f" * and step reaches 3: {n6_entries} more pointers past the header's own.",
+            " *",
+            " * THAT IS WHY sis_l6_header IS WRAPPED below. The three extra sets",
+            " * must be CONTIGUOUS with the header's colbits, because the reach",
+            " * is byte arithmetic off that field; two separate arrays would put",
+            " * them anywhere the linker liked. The wrapper is what guarantees",
+            " * the layout, and the comment in sight.c saying sis_ram_45c reads",
+            " * zero everywhere watched is why this went unnoticed: it is only",
+            " * nonzero for a drive of flavor $19.",
+            " *",
+            " * THE OTHER FIVE LEVELS HAVE ONE SET. Their 36 columns end exactly",
+            " * where the next level's header begins, so Atari's data says so.",
+            " */",
+            f"const uint8_t sis_l6_colbits_sets[{n6_entries}][{stride6}]"
+            f" SIS_LEVELDATA = {{",
+        ]
+        + [
+            line
+            for c in range(n6_entries)
+            for line in (
+                [
+                    f"    {{ /* set {1 + c // LEVEL_COLUMNS},"
+                    f" column {c % LEVEL_COLUMNS} */"
+                ]
+                + _bytes_rows(img, first6 + c * stride6, stride6, 10, "        ")
+                + ["    },"]
+            )
+        ]
+        + [
+            "};",
+            "",
+        ]
+    )
+
+    for lv, d in enumerate(levels, 1):
+        lines += _emit_level_arrays(img, lv, d)
+        lines += _emit_level_header(img, lv, d, n6_entries)
+
     lines += [
         "/* THE SIX-LONG LEVEL DIRECTORY, and the switch this whole file",
         " * exists to throw: sis_lvlrec is set from sis_level_data[level],",
-        " * so entry 0 pointing at sis_l1_header is what sends every",
-        " * level-1 terrain read into ROM3 instead of Atari's cartridge.",
-        " *",
-        " * ENTRIES 1 TO 5 ARE STILL ATARI'S HEADERS, by address, and that",
-        " * is the remaining debt. They are literals rather than symbols",
-        " * because those five headers are not transcribed yet.",
+        " * so these six entries are what send every terrain read into",
+        " * ROM3 instead of Atari's cartridge. NOT ONE OF THEM IS AN",
+        " * ADDRESS ANY MORE.",
         " *",
         " * CONST, BECAUSE ROM3 HAS NO WRITABLE DATA: `size` reports a .data",
-        " * of 0 and nothing copies one to RAM at startup. The cast drops",
-        " * const from sis_l1_header to match the declaration in level.h,",
-        " * which the host needs mutable - tests/test_setup.c stages the",
-        " * directory by writing to it.",
+        " * of 0 and nothing copies one to RAM at startup. The casts drop",
+        " * const to match the declaration in level.h, which the host needs",
+        " * mutable - tests/test_setup.c stages the directory by writing it.",
         " */",
         "struct sis_level_header *const sis_level_data[6] = {",
-        "    (struct sis_level_header *)&sis_l1_header,",
     ]
-    for i in range(1, 6):
-        lines.append(f"    (struct sis_level_header *)0x{heads[i]:05X}u,"
-                     f"   /* level {i + 1}, still Atari's */")
+    for lv in range(1, LEVEL_COUNT + 1):
+        if lv == LEVEL_COUNT:
+            lines.append("    (struct sis_level_header *)&sis_l6_header_ext.h,")
+        else:
+            lines.append(f"    (struct sis_level_header *)&sis_l{lv}_header,")
     lines += ["};", "", "#endif  /* __m68k__ */", ""]
 
-    name = os.path.join(out, "romdata_level1.h")
+    name = os.path.join(out, "romdata_levels.h")
     with open(name, "w", encoding="utf-8") as fh:
         fh.write("\n".join(lines))
-    carried = (lv["nstreams"] * 4 + lv["runs"] * 8 + lv["bits_len"]
-               + lv["refs_len"] + LEVEL_COLUMNS * lv["stride"] + 0xBE)
+
+    carried = LEVEL_COUNT * 0xBE + n6_entries * stride6 + n6_entries * 4
+    for d in levels:
+        carried += (
+            d["nstreams"] * 4
+            + d["runs"] * 8
+            + d["bits_len"]
+            + d["refs_len"]
+            + LEVEL_COLUMNS * d["stride"]
+        )
     if check:
-        print(f"romdata: sis_l1_header ${h:05X} {lv['rows']} rows, "
-              f"{lv['runs']} strips, {lv['nstreams']} streams, "
-              f"{lv['bits_len']} bits bytes, {npairs} ref pairs, "
-              f"{LEVEL_COLUMNS}x{lv['stride']} colbits, {carried} bytes")
+        for lv, d in enumerate(levels, 1):
+            print(
+                f"romdata: sis_l{lv}_header ${d['header']:05X} "
+                f"{d['rows']} rows, {d['runs']} strips, "
+                f"{d['nstreams']} streams, {d['bits_len']} bits bytes, "
+                f"{LEVEL_COLUMNS}x{d['stride']} colbits"
+            )
+        print(
+            f"romdata: sis_level_data 6 levels, {carried} bytes, "
+            f"{n6_entries} extra level-6 columns in 3 further sets"
+        )
     return carried
 
 
@@ -3828,7 +4011,7 @@ def main():
     emit_partoffs(img, args.out, args.check)
     emit_rose_seed(img, args.out, args.check)
     emit_tile_pens(img, args.out, args.check)
-    emit_level1(img, args.out, args.check)
+    emit_levels(img, args.out, args.check)
     emit_sightcol(img, args.out, args.check)
     emit_sighttabs(img, args.out, args.check)
     emit_sndcue(img, args.out, args.check)

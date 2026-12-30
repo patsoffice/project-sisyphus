@@ -82,6 +82,50 @@ fn script_base(m) {
     a
 }
 
+// A row asking for "levelptr" has our level headers mapped back onto
+// Atari's before the compare. SINCE THE TERRAIN WAS CARRIED, a routine
+// that reads sis_level_data sees sis_lN_header where the control leg
+// sees $2BEE2, and the two legs differ on that value alone while every
+// other read, the arguments and the written bytes all agree.
+//
+// A MAP AND NOT A MASK. Dropping the value would stop the row noticing
+// that a leg took the WRONG header; translating keeps that, because a
+// wrong entry maps to a different Atari address and still differs.
+// Level 6's header is inside sis_l6_header_ext, whose first member is
+// the header, so the symbol's own address is the one to map.
+const LEVEL_ROM = [0x2BEE2, 0x2C54C, 0x2CD9E, 0x2D648, 0x2DE1E, 0x2E790];
+
+fn level_pairs(m) {
+    let out = [];
+    let i = 0;
+    while i < 6 {
+        let sym = if i == 5 { "sis_l6_header_ext" } else {
+            "sis_l" + (i + 1) + "_header"
+        };
+        let a = ();
+        try { a = m.address(0, sym); } catch { a = (); }
+        if a == () {
+            throw "ab_sub: build/rom3.elf has no " + sym + ", so a " +
+                  "levelptr row cannot map our headers onto Atari's";
+        }
+        out.push([a, global::LEVEL_ROM[i]]);
+        i += 1;
+    }
+    out
+}
+
+fn level_xlate(vals, pairs) {
+    let out = [];
+    for v in vals {
+        let got = v;
+        for p in pairs {
+            if v == p[0] { got = p[1]; }
+        }
+        out.push(got);
+    }
+    out
+}
+
 fn script_xlate(vals, base) {
     let out = [];
     for v in vals {
@@ -409,6 +453,7 @@ for r in ROUTINES {
     // any named routine that reported nothing, so a row that stops being
     // substituted without coming out of the table is still caught.
     let strbase = ();
+    let lvlpairs = ();
     {
         let probe = open_lenient("marblemadness", SUB_SET);
         probe.load_elf(ROM3_ELF);
@@ -420,6 +465,7 @@ for r in ROUTINES {
             continue;
         }
         if r.scriptptr != () { strbase = script_base(probe); }
+        if r.levelptr != () { lvlpairs = level_pairs(probe); }
     }
     let a = record(CONTROL_SET, r, (), ROM3_ELF, CALLS, warm,
                    "  $" + r.name + " control    ");
@@ -463,6 +509,14 @@ for r in ROUTINES {
         while i < b.len() {
             b[i].wrote = script_xlate(b[i].wrote, strbase);
             b[i].reads = script_xlate(b[i].reads, strbase);
+            i += 1;
+        }
+    }
+    if lvlpairs != () {
+        let i = 0;
+        while i < b.len() {
+            b[i].wrote = level_xlate(b[i].wrote, lvlpairs);
+            b[i].reads = level_xlate(b[i].reads, lvlpairs);
             i += 1;
         }
     }

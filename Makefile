@@ -298,7 +298,7 @@ all: rom3
 ROMDATA_SRC = $(ATARI_ASSETS)/romdata_respawn.h \
               $(ATARI_ASSETS)/romdata_partoffs.h \
               $(ATARI_ASSETS)/romdata_tilepens.h \
-	$(ATARI_ASSETS)/romdata_level1.h \
+	$(ATARI_ASSETS)/romdata_levels.h \
               $(ATARI_ASSETS)/romdata_sightcol.h \
               $(ATARI_ASSETS)/romdata_sighttabs.h \
               $(ATARI_ASSETS)/romdata_sndcue.h \
@@ -1069,8 +1069,7 @@ $(ROMSET_MOD): $(CART_MOD) $(ROM3_BIN) tools/cartrom.py tools/roms.py \
 # object between the groups in sys1.ld, not to cut the data.
 # The extents the cartridge data sections are cut from. Gitignored,
 # so a fresh clone regenerates them from the staged image.
-EXTENT_SRC = $(ATARI_ASSETS)/extent_1d35f.bin \
-             $(ATARI_ASSETS)/level_2be00.S
+EXTENT_SRC = $(ATARI_ASSETS)/extent_1d35f.bin
 
 $(EXTENT_SRC): tools/extents.py $(ATARI_ASSETS)/marble_program.bin \
 		$(MAKEDEPS)

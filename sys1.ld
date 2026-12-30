@@ -128,15 +128,25 @@ SECTIONS
     *speed.o(.text .text.*)
   } > CART
 
-  /* The level data, relocated against _level_data by
-     tools/extents.py. It goes here rather than at the ROM's $2BE00
-     because the pointers inside it are symbol-relative now, so the
-     only requirement is a contiguous hole - and A1 is the one place
-     in a 128KB image with one big enough. docs/ab-ram.md has the
-     arithmetic and why level 6 is left out. */
-  .level_data :
+  /* THE LEVEL DATA, AND IT IS OURS NOW. This held Atari's blob,
+     relocated out of $2BE00 by tools/extents.py, until romdata.py
+     transcribed all six levels; the arrays in romdata_levels.h are the
+     same terrain as C, so carrying both put two definitions of
+     sis_level_data and sis_tile_pens in one link. The extent is gone
+     and this is what replaced it.
+
+     STILL HERE AND NOT IN .rodata, for the reason the extent was: A1
+     is the one contiguous hole in a 128KB image big enough for 16KB of
+     terrain, and leaving it to .rodata pushes A2 into the $1D35F run.
+     Every pointer inside is a symbol now, so the only requirement is
+     that the hole be contiguous.
+
+     NOT `KEEP`: --gc-sections must still be able to drop the blob, so
+     a directory nothing reaches shows up as an empty section rather
+     than as 16KB nobody notices. */
+  .leveldata :
   {
-    KEEP(*cartdata.o(.level_data))
+    *(.leveldata)
   } > CART
 
   .fixup0 sis_fixup0 :

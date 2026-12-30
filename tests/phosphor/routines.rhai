@@ -736,6 +736,12 @@ fn routines(AT, LEN) {
         // input would be agreeing about nothing for those calls.
         "name": "1AA38",
         "control": 0x1AA38,
+        // OUR HEADERS MAP ONTO ATARI'S. Since the terrain was
+        // carried this leg reads sis_lN_header where the control
+        // reads $2BEE2; everything else about the call already
+        // agreed. Mapped rather than masked, so taking the wrong
+        // entry still differs.
+        "levelptr": true,
         // WATCHED AND NOT A SHIM, for the reason $1A9CC's row gives:
         // $1A444 is substituted and calls this port by name, so no
         // call reaches rom3_1aa38.
@@ -772,6 +778,12 @@ fn routines(AT, LEN) {
         // pointer is the real comparison.
         "name": "18FD0",
         "control": 0x18FD0,
+        // OUR HEADERS MAP ONTO ATARI'S. Since the terrain was
+        // carried this leg reads sis_lN_header where the control
+        // reads $2BEE2; everything else about the call already
+        // agreed. Mapped rather than masked, so taking the wrong
+        // entry still differs.
+        "levelptr": true,
         /* AND IT WENT STALE A SECOND TIME, when $16EC6 was
            substituted: our sis_level_enter calls sis_refs_expand
            directly, so nothing enters rom3_18fd0 any more and both
@@ -4225,6 +4237,12 @@ fn routines(AT, LEN) {
     #{
         "name": "16EC6",
         "control": 0x16EC6,
+        // OUR HEADERS MAP ONTO ATARI'S, in the written record pointer: since
+        // the terrain was carried this leg carries
+        // sis_lN_header where the control carries $2BEE2, and
+        // nothing else about the call changed. Mapped rather
+        // than masked, so a wrong entry still differs.
+        "levelptr": true,
         /* WATCHED, NOT ENTERED. $11452 was substituted and calls this
          * port directly, so the shim at the entry patch is reached
          * by nothing: ab_sub reported "never reached rom3_16ec6".
@@ -4912,6 +4930,12 @@ fn routines(AT, LEN) {
         // $14500's shift and $144FE's origin subtraction.
         "name": "13EE6",
         "control": 0x13EE6,
+        // OUR HEADERS MAP ONTO ATARI'S, in the reads: since
+        // the terrain was carried this leg carries
+        // sis_lN_header where the control carries $2BEE2, and
+        // nothing else about the call changed. Mapped rather
+        // than masked, so a wrong entry still differs.
+        "levelptr": true,
         // NOTHING ENTERS THE SHIM. $13EE6 has no direct caller in the
         // cartridge - substitute.py reports it as reached only
         // indirectly - and our own sis_frame_drive calls the symbol,
@@ -4939,6 +4963,12 @@ fn routines(AT, LEN) {
         "scriptptr": true,
         "name": "144E4",
         "control": 0x144E4,
+        // OUR HEADERS MAP ONTO ATARI'S, in the reads: since
+        // the terrain was carried this leg carries
+        // sis_lN_header where the control carries $2BEE2, and
+        // nothing else about the call changed. Mapped rather
+        // than masked, so a wrong entry still differs.
+        "levelptr": true,
         // AND NOW IT HAS LOST ITS OWN SHIM THE SAME WAY, one level
         // up: $10504 is a port, and our sis_round_start calls
         // sis_scroll_cross directly at both $105DC and $105F8. The

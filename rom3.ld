@@ -124,6 +124,19 @@ SECTIONS
   ASSERT(ADDR(.rodata) + SIZEOF(.rodata) <= sis_slapswitch_org,
          "ROM3: .rodata has grown into the slapstic fragments; raise SLAPSWITCH_ORG and regenerate")
 
+  /* THE LEVEL TERRAIN, ABOVE THE FRAGMENTS. The six levels are 16KB of
+     ordinary read-only data and have nothing to do with the slapstic;
+     they are here only because .rodata below the fragments is not big
+     enough for them and the space above is empty. romdata.py tags every
+     array with SIS_LEVELDATA to land them here.
+
+     NOT `KEEP`: --gc-sections must still be able to drop the whole blob,
+     so that a directory nothing reaches shows up as an empty section
+     rather than as 16KB of dead weight nobody notices. */
+  .leveldata : { *(.leveldata) } > ROM3
+  ASSERT(ADDR(.leveldata) >= sis_slapswitch_org + SIZEOF(.slapswitch),
+         "ROM3: .leveldata overlaps the slapstic fragments")
+
   /* STILL NO .data. An initialised writable object would need its
      image copied into RAM before first use, and there is no startup
      path here - the shims are entered cold, one call at a time, by a
