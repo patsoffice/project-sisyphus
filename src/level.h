@@ -83,7 +83,23 @@
  * was a symbol at all, $400474 loaded $48780001 - our own `pea` opcode
  * read as a record pointer - and the first level draw took an address
  * error at $011FB2. */
+/* THE DIRECTORY, AND IT IS NOT THE SAME OBJECT ON BOTH TARGETS.
+ * On the board it is ROM: atari-assets/romdata_level1.h defines it,
+ * entry 0 points at our own sis_l1_header, and it has to be const
+ * because ROM3 has no writable data at all - `size` reports .data 0.
+ * On the host it is a FIXTURE: build/memmap.c defines it zeroed and
+ * tests/test_setup.c stages it by writing entries, so it cannot be
+ * const there.
+ *
+ * NAME THE EDIT THAT MAKES THIS FAIL: drop the __m68k__ arm and the
+ * ROM3 link reports a const/non-const mismatch against the generated
+ * definition; drop the other and test_setup stops compiling on the
+ * write at line 93. */
+#ifdef __m68k__
+extern struct sis_level_header *const sis_level_data[6];
+#else
 extern struct sis_level_header *sis_level_data[6];
+#endif
 
 /* THE PEN TABLE MOVED TO src/tile.h, with the decoder that defines its
  * format. $1358C reads a byte from a level header's +$2A stream and

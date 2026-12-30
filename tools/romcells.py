@@ -480,13 +480,13 @@ ROM3_BASE = 0x30000
 # each is still there. The project invariant is that every byte ends up
 # in C or in a blob we link, and NOTHING references Atari's ROMs, so an
 # entry here is debt with a date on it rather than a design.
-LD_ATARI_OK = {
-    "sis_level_data": (
-        "the six-long level directory at $2BE00, whose entries are "
-        "POINTERS into the level blob: carrying our own directory means "
-        "carrying $2BEE2-$2FF27 with it, and that work is open"
-    ),
-}
+# EMPTY, AND THAT IS THE POINT. It held sis_level_data until level 1 was
+# transcribed: the directory was assigned $2BE00 in rom3.ld, which made
+# every level's terrain an Atari read under our own name. The directory
+# is a real object now, so the excuse went with the assignment - and the
+# check below reports an entry here that no longer matches an
+# assignment, which is how this one was noticed.
+LD_ATARI_OK = {}
 
 
 def ld_assignments(path):
