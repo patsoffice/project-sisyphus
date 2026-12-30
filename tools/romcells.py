@@ -16,17 +16,29 @@ found the hard way and are encoded so they cannot be lost again:
     regex over them silently found 253 of 316, and the missing ones
     read as zero-length.
   - a cell's C name need not be its cell name. $1EDA2 is `sis_sinetab`
-    in the map and `sis_sine` in romdata, so matching on the name alone
-    reports a converted table as unconverted. Bytes decide.
+    in the map and `sis_sine` in romdata.
   - the byte search is over the whole image and address-independent,
     because a walk stepping by two from an ODD base visits only odd
     addresses. $1D35F is odd. That bug has cost this project twice.
 
-A cell can be BOTH converted and still read raw: `sis_drivetab`'s 100
-bytes at $1F016 are in .rodata already, and src/ reads the address at
-five sites anyway. 19 cells are in that state. Those are the
-interesting ones, so the two axes are reported separately and never
-collapsed into one verdict.
+PORTED_ROMDATA ANSWERS THE MAIN QUESTION AND THE BYTES DO NOT. The map
+already records cell -> (array, provenance) for every table a romdata
+array carries, and memmap.py emits that array's DECLARATION with the
+map's count while romdata.py writes the DEFINITION with its own, so the
+compiler compares two independent authorings and a stale transcription
+is `error: conflicting types`. That is a fact; a byte search is a
+guess. This tool read the bytes first and reported 113 cells where the
+answer is 136, because a `computed` table's array is derived rather
+than copied and so never matches, while a short cell matches by
+coincidence.
+
+The byte search keeps ONE job: a cell whose bytes are in .rodata with
+no PORTED_ROMDATA row and no extern is either a conversion nobody
+recorded or a coincidence, and both are worth a look. 28 cells are in
+that state.
+
+A cell can also be carried and still read raw - four are - so the axes
+stay separate and are never collapsed into one verdict.
 
 AND A CELL NAME IS NOT A SYMBOL NAME. `sis_sndcue` is a romdata array
 in .rodata; there is no sis_sndcue cell and no SIS_SNDCUE_ADDR macro.
@@ -137,19 +149,35 @@ def load_rodata(path):
     return data
 
 
+def carried_rows(rows):
+    """Cells PORTED_ROMDATA says a C array already carries."""
+    return [r for r in rows if r["carried"]]
+
+
 def to_convert(rows):
-    """The worklist: no C declaration and no bytes of ours to match."""
-    return [r for r in rows if not r["declared"] and not r["in_rodata"]]
+    """The worklist: no declaration of any kind names these bytes."""
+    return [r for r in rows if not r["declared"] and not r["carried"]]
 
 
 def state_of(row):
-    """One cell's state, as the two axes resolve it."""
+    """One cell's state. PORTED_ROMDATA first, because it is a FACT.
+
+    The byte search is not a second opinion on a cell the map has
+    already answered for - it cannot see a `computed` table, whose
+    array is derived rather than copied, and on a short cell it
+    matches by coincidence. Its one real job is the last branch here.
+    """
+    if row["carried"]:
+        ours, prov = row["carried"]
+        return f"carried by {ours} ({prov})"
     if row["declared"]:
         return "declared in C"
     if row["in_rodata"]:
-        return "bytes already in .rodata, under another name"
-    if not row["checked"]:
-        return f"ADDRESS ONLY (under {BYTE_FLOOR} bytes, not byte-checked)"
+        # A CONVERSION NOBODY RECORDED, which is a finding and not a
+        # guess: the bytes are in our .rodata and no PORTED_ROMDATA row
+        # says so, so either the table was converted without being
+        # written down or the match is a coincidence worth a look.
+        return "bytes in .rodata with NO PORTED_ROMDATA row"
     if row["sites"]:
         return "ADDRESS ONLY"
     return "address only, unreferenced"
@@ -160,6 +188,11 @@ def report_cell(rows, want):
         if r["name"] != want:
             continue
         print(f"{r['name']}  ${r['addr']:05X}  {r['len']} bytes")
+        if r["carried"]:
+            ours, prov = r["carried"]
+            print(f"   PORTED_ROMDATA   : {ours} ({prov})")
+        else:
+            print("   PORTED_ROMDATA   : no row")
         print(f"   declared in src/ : {'yes' if r['declared'] else 'no'}")
         print(f"   bytes in .rodata : {'yes' if r['in_rodata'] else 'no'}")
         print(f"   reference sites  : {len(r['sites'])}")
@@ -184,14 +217,29 @@ def report_table(rows, no_rodata, elf):
             f"{len(r['sites']):>5}  {state_of(r)}"
         )
     todo = to_convert(rows)
-    both = [r for r in rows if r["sites"] and (r["declared"] or r["in_rodata"])]
+    both = [r for r in rows if r["sites"] and (r["declared"] or r["carried"])]
+    # A cell DECLARED in src/ is recorded, just not by PORTED_ROMDATA -
+    # sis_tile_pens is an extern with a linker address, which is a
+    # different and equally deliberate mechanism. Only a cell no
+    # mechanism names belongs on this list.
+    loose = [
+        r for r in rows if r["in_rodata"] and not r["carried"] and not r["declared"]
+    ]
     print(f"\n   to convert : {len(todo)} cells, {sum(r['len'] for r in todo)} bytes")
-    print(f"   converted AND still read raw: {len(both)} cells")
+    print(f"   carried by a C array already  : {len(carried_rows(rows))} cells")
+    print(f"   carried AND still read raw    : {len(both)} cells")
+    if loose:
+        print(
+            f"   bytes in .rodata with no row  : {len(loose)} cells "
+            "(unrecorded, or a coincidence)"
+        )
+        for r in sorted(loose, key=lambda r: -r["len"])[:6]:
+            print(f"      {r['name']:<24} ${r['addr']:05X} {r['len']:>5}")
     if no_rodata:
         print(
-            "\n   NOTE: no .rodata to compare against, so the byte check "
-            "did not run\n   and a converted cell under another name will "
-            f"read as ADDRESS ONLY.\n   Build {elf} first."
+            f"\n   NOTE: {elf} was not read, so the cross-check for an "
+            "unrecorded\n   conversion did not run. PORTED_ROMDATA is "
+            "unaffected and the\n   worklist above is still right."
         )
 
 
@@ -265,6 +313,7 @@ def main():
                 "declared": name in declared,
                 "in_rodata": in_rodata,
                 "checked": byte_check,
+                "carried": memmap.PORTED_ROMDATA.get(name),
             }
         )
 
