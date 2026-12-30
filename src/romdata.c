@@ -47,6 +47,7 @@
 #include "../atari-assets/romdata_difftab.h"
 #include "../atari-assets/romdata_defscores.h"
 #include "../atari-assets/romdata_rlinkseed.h"
+#include "../atari-assets/romdata_border.h"
 #include "../atari-assets/romdata_sightcol.h"
 #include "../atari-assets/romdata_sighttabs.h"
 #include "../atari-assets/romdata_sndcue.h"

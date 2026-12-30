@@ -176,7 +176,7 @@ void sis_border_draw(void)
 {
     uint8_t row;
     uint8_t i;
-    uint32_t cols;
+    const uint16_t *cols;
     uint8_t n;
 
     /* $283C8: thirty rows, six words each. */
@@ -191,22 +191,18 @@ void sis_border_draw(void)
 
     /* $28412: a word compare picks the run and its column table. */
     if (at_u16(SIS_NSLOTS_ADDR) == 1u) {
-        cols = SIS_BORDERCOL1_ADDR;
+        cols = sis_bordercol1;
         n = 12u;
     } else {
-        cols = SIS_BORDERCOL2_ADDR;
+        cols = sis_bordercol2;
         n = 24u;
     }
 
     /* $28430: column, row and glyph from the three tables at the same
      * index, with the attribute constant. */
     for (i = 0; i != n; ++i) {
-        const uint32_t k = (uint32_t)i * 2u;
-
-        bios_vpoke((int8_t)at_u16(cols + k),
-                   (int8_t)at_u16(SIS_BORDERROW_ADDR + k),
-                   at_u16(SIS_BORDERGLYPH_ADDR + k),
-                   BORDER_ATTR);
+        bios_vpoke((int8_t)cols[i], (int8_t)sis_borderrow[i],
+                   sis_borderglyph[i], BORDER_ATTR);
     }
 }
 

@@ -47,4 +47,14 @@ void sis_blit_at(int32_t col, int32_t row);
  * BIOS call is an argument short; see the definition. */
 void sis_hex_place(int32_t value, int32_t width, int32_t col, int32_t row);
 
+/* $23C2C, $23CA4, $23C44 and $23C74, carried by tools/romdata.py.
+ * $28430 reads a column, a row and a glyph at one index to draw a
+ * score box outline: twelve cells, once for one player and twice for
+ * two, which is why the row and glyph tables repeat and why the
+ * two-player columns are the one-player columns six either side. */
+extern const uint16_t sis_bordercol1[12];
+extern const uint16_t sis_bordercol2[24];
+extern const uint16_t sis_borderrow[24];
+extern const uint16_t sis_borderglyph[24];
+
 #endif /* SISYPHUS_TEXT_H */
