@@ -30,4 +30,15 @@
  * bare `jsr` at both of its sites in $10504. */
 void sis_display_build(void);
 
+/* $20F64 and $20F92, carried by tools/romdata.py: one sprite code and
+ * one signed row offset per animation frame of the kind 6 tail, both
+ * read with the same index. A code of $FFFF draws nothing, which is
+ * what the first three hold.
+ *
+ * 23 ENTRIES, AND THE INDEX CANNOT LEAVE THEM. $27B0A draws the tail
+ * only for the script at $2227A, which holds 23 frame pointers before
+ * its terminator. */
+extern const uint16_t sis_kind6_code[23];
+extern const int8_t sis_kind6_rowbias[23];
+
 #endif /* SISYPHUS_DISPLAY_LIST_H */

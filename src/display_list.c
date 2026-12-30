@@ -451,13 +451,11 @@ static void dl_kind06(const struct sis_drive_rec *r)
      * shown frame is past the first; a code of $FFFF draws nothing at
      * all, which is what the early frames hold. */
     if (r->anim_a == SIS_ANIM_2227A_ADDR) {
-        const uint16_t code =
-            SIS_AS_CONST(uint16_t, SIS_KIND6_CODE_ADDR)[frame];
+        const uint16_t code = sis_kind6_code[frame];
 
         if (code != 0xFFFF) {
             int16_t x = (int16_t)(col + 0x20);
-            int16_t y = (int16_t)((int16_t)(int8_t)SIS_AS_CONST(
-                                      int8_t, SIS_KIND6_ROWBIAS_ADDR)[frame]
+            int16_t y = (int16_t)(sis_kind6_rowbias[frame]
                                   + row - 0x30);
             int32_t k;
 

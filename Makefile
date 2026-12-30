@@ -310,6 +310,7 @@ ROMDATA_SRC = $(ATARI_ASSETS)/romdata_respawn.h \
                $(ATARI_ASSETS)/romdata_tiletabs.h \
                $(ATARI_ASSETS)/romdata_lvl3.h \
                $(ATARI_ASSETS)/romdata_acthop.h \
+               $(ATARI_ASSETS)/romdata_kind6.h \
               $(ATARI_ASSETS)/romdata_sightcol.h \
               $(ATARI_ASSETS)/romdata_sighttabs.h \
               $(ATARI_ASSETS)/romdata_sndcue.h \

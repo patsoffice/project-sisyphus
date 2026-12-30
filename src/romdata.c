@@ -51,6 +51,7 @@
 #include "../atari-assets/romdata_tiletabs.h"
 #include "../atari-assets/romdata_lvl3.h"
 #include "../atari-assets/romdata_acthop.h"
+#include "../atari-assets/romdata_kind6.h"
 #include "../atari-assets/romdata_sightcol.h"
 #include "../atari-assets/romdata_sighttabs.h"
 #include "../atari-assets/romdata_sndcue.h"
