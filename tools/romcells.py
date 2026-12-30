@@ -63,6 +63,15 @@ import memmap  # noqa: E402  (after sys.path)
 # Atari's, and the cartridge header is reproduced by src/crt0.S.
 SKIP_PREFIXES = ("sis_vec_", "sis_slap_")
 
+# Atari's descriptor run. A cell outside it whose length divides by
+# twelve is some other table and is not read as descriptors.
+# objdump -h prints a section on one line; the VMA is the fourth
+# field, so a shorter line is not a section at all.
+SECT_FIELDS = 5
+
+DESC_LO = 0x22852
+DESC_HI = 0x22E8E
+
 # Shortest cell whose bytes appearing in .rodata means anything. Four
 # bytes is about one chance in 300 over a 13KB section; two bytes is a
 # near certainty and tells you nothing.
@@ -255,6 +264,173 @@ def report_table(rows, no_rodata, elf):
         )
 
 
+# A DESCRIPTOR IS TWELVE BYTES: col, row, a string pointer, a depth
+# byte, a zero and a link pointer. src/textdesc.h declares the struct
+# and asserts the layout; this is the other half, which checks that
+# what we emit says the same thing as Atari's record.
+DESC_SIZE = 12
+DESC_TEXT = 2
+DESC_LINK = 8
+
+
+def elf_symbols(path):
+    """name -> address, from the linked image."""
+    r = subprocess.run(["m68k-none-elf-nm", path], capture_output=True, text=True)
+    if r.returncode != 0:
+        return {}
+    out = {}
+    for line in r.stdout.splitlines():
+        parts = line.split()
+        if len(parts) == GREP_FIELDS:
+            out[parts[2]] = int(parts[0], 16)
+    return out
+
+
+def rodata_vma(path):
+    """Where .rodata starts, so a symbol indexes into its bytes."""
+    r = subprocess.run(
+        ["m68k-none-elf-objdump", "-h", path], capture_output=True, text=True
+    )
+    for line in r.stdout.splitlines():
+        parts = line.split()
+        if len(parts) > SECT_FIELDS and parts[1] == ".rodata":
+            return int(parts[3], 16)
+    return None
+
+
+def cstr(buf, off):
+    """The NUL-terminated string at an offset, or None past the end."""
+    end = buf.find(b"\x00", off)
+    if off < 0 or off >= len(buf) or end < 0:
+        return None
+    return buf[off:end]
+
+
+def desc_fields(buf, off):
+    """One descriptor's six fields, from twelve bytes at an offset."""
+    b = buf[off : off + DESC_SIZE]
+    if len(b) != DESC_SIZE:
+        return None
+    return (
+        b[0],
+        b[1],
+        int.from_bytes(b[DESC_TEXT : DESC_TEXT + 4], "big"),
+        b[6],
+        b[7],
+        int.from_bytes(b[DESC_LINK : DESC_LINK + 4], "big"),
+    )
+
+
+def check_one_desc(where, theirs, ours, bufs):
+    """One descriptor against Atari's. Returns how many fields differ.
+
+    `bufs` is (Atari's image, our .rodata, its vma), which is what a
+    pointer needs to be followed on either side.
+
+    The pointers are FOLLOWED rather than compared: ours names our own
+    copy of the string, so the addresses can never match and what has
+    to match is the text.
+    """
+    img, rodata, vma = bufs
+    bad = 0
+    for i, what in ((0, "col"), (1, "row"), (3, "depth"), (4, "pad")):
+        if theirs[i] != ours[i]:
+            print(f"romcells: {where} {what} is {ours[i]}, Atari's is {theirs[i]}")
+            bad += 1
+    want = cstr(img, theirs[2])
+    got = cstr(rodata, ours[2] - vma)
+    if want is None or got is None or want != got:
+        print(f"romcells: {where} points at {got!r}, Atari's points at {want!r}")
+        bad += 1
+    if (theirs[5] == 0) != (ours[5] == 0):
+        said = "empty" if ours[5] == 0 else "set"
+        theirsaid = "empty" if theirs[5] == 0 else "set"
+        print(f"romcells: {where} link is {said}, Atari's is {theirsaid}")
+        bad += 1
+    return bad
+
+
+def declared_descs():
+    """The tables src/textdesc.h declares, by name.
+
+    A DECLARED TABLE THE LINKER DROPPED has to be reported rather than
+    skipped: one that nothing references is discarded, and without this
+    the check would pass on whichever few survive and say nothing about
+    the rest.
+    """
+    out = set()
+    hdr = os.path.join(REPO, "src", "textdesc.h")
+    if not os.path.exists(hdr):
+        return out
+    with open(hdr, encoding="utf-8") as fh:
+        for line in fh:
+            m = re.match(r"extern const struct sis_text_desc (\w+)\[", line.strip())
+            if m:
+                out.add(m.group(1))
+    return out
+
+
+def check_descs(img, elf):
+    """Every descriptor we declare, against Atari's bytes.
+
+    WHAT THIS CATCHES that a compile cannot: a wrong column or row, a
+    pointer aimed at the wrong string, a link that Atari leaves empty
+    or fills where we do the opposite. The struct's layout asserts hold
+    the shape; nothing else holds the CONTENT, because our descriptor
+    lands at our own address and a byte compare against $22852 would
+    only ever report the pointers as different.
+
+    The text pointer is followed on both sides and the STRINGS are
+    compared, which is the point: our pointer naming our own copy of
+    the same text is what moves the string into our image.
+    """
+    syms = elf_symbols(elf)
+    vma = rodata_vma(elf)
+    if not syms or vma is None:
+        print(f"romcells: no symbols in {elf}, skipping the descriptor check")
+        return 0
+    rodata = load_rodata(elf)
+    if rodata is None:
+        print("romcells: no .rodata, skipping the descriptor check")
+        return 0
+
+    declared = declared_descs()
+    bad = 0
+    seen = 0
+    missing = []
+    for name, addr, length, kind, *_ in memmap.CELLS:
+        if kind != memmap.ROM:
+            continue
+        if length % DESC_SIZE or not DESC_LO <= addr < DESC_HI:
+            continue
+        if name not in syms:
+            if name in declared:
+                missing.append(name)
+            continue
+        base = syms[name] - vma
+        for i in range(length // DESC_SIZE):
+            theirs = desc_fields(img, addr + i * DESC_SIZE)
+            ours = desc_fields(rodata, base + i * DESC_SIZE)
+            if ours is None or theirs is None:
+                print(f"romcells: {name}[{i}] is not in .rodata")
+                bad += 1
+                continue
+            seen += 1
+            where = f"{name}[{i}] (${addr + i * DESC_SIZE:05X})"
+            bad += check_one_desc(where, theirs, ours, (img, rodata, vma))
+    if missing:
+        print(
+            f"romcells: {len(missing)} declared tables are not in the image, "
+            f"so nothing checked them: {' '.join(sorted(missing))}"
+        )
+        bad += len(missing)
+    if bad:
+        print(f"romcells: {bad} descriptor problems")
+    else:
+        print(f"romcells: {seen} descriptors agree with Atari")
+    return bad
+
+
 def main():
     ap = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -275,6 +451,11 @@ def main():
         help="only the cells still to convert, one per line",
     )
     ap.add_argument("--cell", help="report one cell in full, with every site")
+    ap.add_argument(
+        "--desc",
+        action="store_true",
+        help="check every descriptor we declare against Atari's bytes",
+    )
     args = ap.parse_args()
 
     img = b""
@@ -289,6 +470,9 @@ def main():
     top = max(a + n for _, a, n, k, *_ in memmap.CELLS if k == memmap.ROM)
     if len(img) < top:
         fail(f"{args.image} is {len(img)} bytes, short of ${top:05X}")
+
+    if args.desc:
+        sys.exit(1 if check_descs(img, args.elf) else 0)
 
     rodata = load_rodata(args.elf)
     refs = scan_refs()

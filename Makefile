@@ -297,6 +297,8 @@ ROMDATA_SRC = $(ATARI_ASSETS)/romdata_respawn.h \
               $(ATARI_ASSETS)/romdata_crossing.h \
               $(ATARI_ASSETS)/romdata_bump.h \
               $(ATARI_ASSETS)/romdata_titletiles.h \
+             $(ATARI_ASSETS)/romdata_textstr.h \
+             $(ATARI_ASSETS)/romdata_textstr_decl.h \
               $(BUILD)/romdata_sine.h \
               $(BUILD)/romdata_sqrttab.h \
               $(BUILD)/romdata_oritab.h \
@@ -491,18 +493,22 @@ $(BUILD)/test_bump: tests/test_bump.c src/bump.c \
 	$(call hostlink)
 
 $(BUILD)/test_credits: tests/test_credits.c src/credits.c \
-	src/bios.c src/romdata.c src/scriptdata.c | $(BUILD) $(ROMDATA_SRC)
+	src/bios.c src/romdata.c src/scriptdata.c src/textdesc.c \
+	| $(BUILD) $(ROMDATA_SRC)
 	$(call hostlink)
 
 $(BUILD)/test_boot: tests/test_boot.c src/boot.c \
-	src/bios.c src/romdata.c src/scriptdata.c | $(BUILD) $(ROMDATA_SRC)
+	src/bios.c src/romdata.c src/scriptdata.c src/textdesc.c \
+	| $(BUILD) $(ROMDATA_SRC)
 	$(call hostlink)
 
-$(BUILD)/test_round: tests/test_round.c src/round.c | $(BUILD)
+$(BUILD)/test_round: tests/test_round.c src/round.c src/romdata.c src/textdesc.c \
+	| $(BUILD) $(ROMDATA_SRC)
 	$(call hostlink)
 
 $(BUILD)/test_gamestate: tests/test_gamestate.c src/gamestate.c \
-	src/romdata.c src/scriptdata.c | $(BUILD) $(ROMDATA_SRC)
+	src/romdata.c src/scriptdata.c src/textdesc.c \
+	| $(BUILD) $(ROMDATA_SRC)
 	$(call hostlink)
 
 $(BUILD)/test_playerstate: tests/test_playerstate.c src/playerstate.c \
@@ -571,7 +577,7 @@ $(BUILD)/test_rng: tests/test_rng.c src/rng.c | $(BUILD)
 # reachable from a host and nowhere else. src/romdata.c comes with it
 # for the award tables $285B0 indexes.
 $(BUILD)/test_score: tests/test_score.c src/score.c src/romdata.c \
-	| $(BUILD) $(ROMDATA_SRC)
+	src/textdesc.c | $(BUILD) $(ROMDATA_SRC)
 	$(call hostlink)
 
 # THE SQUASH TAKES THE SCORE PAIR WITH IT, because both of its payouts
@@ -580,7 +586,7 @@ $(BUILD)/test_score: tests/test_score.c src/score.c src/romdata.c \
 # can read the score and the clock the squash actually paid.
 # src/romdata.c comes with them for the award tables.
 $(BUILD)/test_mini: tests/test_mini.c src/mini.c src/score.c \
-	src/romdata.c | $(BUILD) $(ROMDATA_SRC)
+	src/romdata.c src/textdesc.c | $(BUILD) $(ROMDATA_SRC)
 	$(call hostlink)
 
 # THE DRIVE RECORD'S START AND STOP needs the motion object list with
@@ -853,7 +859,7 @@ ROM3_SRCS = src/rom3.c src/tile.c src/upload.c src/roll.c src/framescroll.c src/
 	src/bump.c src/input.c src/countdown.c src/tsearch.c src/trackball.c \
 	src/tilt.c src/credits.c src/gamestate.c \
 	src/playerstate.c \
-	src/scroll.c src/coinage.c src/display_tiles.c src/display_alpha.c src/text.c \
+	src/scroll.c src/coinage.c src/display_tiles.c src/display_alpha.c src/text.c src/textdesc.c \
 	src/blank.c src/boot.c src/sysctl.c src/slapstic.c src/proxwalk.c src/initials.c src/round.c src/roundover.c \
 	src/diag.c \
 	src/selftest.c \
@@ -1098,6 +1104,19 @@ game: $(GAME_BIN)
 .PHONY: romcells
 romcells: $(GAME_ELF)
 	@python3 tools/romcells.py
+
+# EVERY DESCRIPTOR WE DECLARE, AGAINST ATARI'S BYTES. src/textdesc.h's
+# asserts hold the twelve-byte layout; nothing else holds the content,
+# because our descriptor lands at our own address and a byte compare
+# with $22852 would only ever report the pointers as different. This
+# follows the pointers instead and compares the strings.
+#
+# It runs on rom3.elf, which has the tables and is what `all` builds.
+# A table the linker dropped for want of a reference is reported, not
+# skipped, or the check would pass while covering almost nothing.
+.PHONY: check-desc
+check-desc: $(BUILD)/rom3.elf
+	@python3 tools/romcells.py --desc --elf $(BUILD)/rom3.elf
 
 # THE PLAYABLE IMAGE IS PART OF A BUILD, not a gate input picked up on
 # the way to a check. `all` stopped at the ROM3 window, so an edit

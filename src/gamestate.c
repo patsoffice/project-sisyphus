@@ -26,6 +26,7 @@
 #include "setup.h"
 #include "sndcue.h"
 #include "text.h"
+#include "textdesc.h"
 
 /* THE AUDIT FOLD IS WITNESSED, which is what bios_stage_audit is for -
  * its own comment names $11272, this routine's call site, because that
@@ -98,11 +99,11 @@ void sis_game_step(void)
                  * reading of arguments the board already compares. */
                 uint32_t args[1];
 
-                args[0] = SIS_CREDITDESC_ADDR + 0x30u;
+                args[0] = SIS_OFF(&sis_push1start[0]);
                 bios_perform(BIOS_THUNK_2678, 1u, args);
-                args[0] = SIS_CREDITDESC_ADDR + 0x3Cu;
+                args[0] = SIS_OFF(&sis_push1start[1]);
                 bios_perform(BIOS_THUNK_2678, 1u, args);
-                args[0] = SIS_CREDITDESC_ADDR + 0x48u;
+                args[0] = SIS_OFF(&sis_push1start[2]);
                 bios_perform(BIOS_THUNK_2678, 1u, args);
 #endif
                 sis_chasetimer = 0xFFFFu;

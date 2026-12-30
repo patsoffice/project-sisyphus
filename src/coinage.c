@@ -13,6 +13,7 @@
 #include "membus.h"
 #include "memmap.h"
 #include "recmap.h"
+#include "textdesc.h"
 #include "score.h"
 
 #ifndef __m68k__ /* host witness only: see bios.h */
@@ -91,10 +92,10 @@ void sis_coin_line(void)
 
     if (dim == 0) {
         bios_stage_blit(&sis_coin_blit, BIOS_BLIT_WORDS,
-                        SIS_BONUSRULE_ADDR, 0x1800u);
+                        SIS_OFF(&sis_creditsrule[0]), 0x1800u);
     }
     bios_stage_blit(&sis_coin_blit, BIOS_BLIT_WORDS,
-                    SIS_BONUSTEXT_ADDR, front);
+                    SIS_OFF(sis_creditsline), front);
 
     whole = divs_w(sis_snd_timer, 12);
     twelfths = (int16_t)(sis_snd_timer - (int16_t)(whole * 12));

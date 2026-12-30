@@ -31,6 +31,12 @@ import "mach" as h;
 // OUR IMAGE AND NOT THE STOCK ONE. $28232 is substituted, so the entry
 // patch has to be in the image under test.
 let m = open_lenient("marblemadness", "build/romset-mod");
+// THE ELF, so a descriptor we declare can be named rather than
+// spelled as Atari's address. src/textdesc.c's objects hold the
+// same fields and point at our copy of the same text, which is what
+// `make check-desc` compares; this only has to know which one the
+// port passed.
+m.load_elf("build/rom3.elf");
 
 const SETUP = 0x400392;
 const F3DE = 0x4003DE;
@@ -97,9 +103,9 @@ want(b0[0], h::rd32(m, 0x23C04 + 4), "j0 first desc is $23C04 entry 1");
 want(b0[1], 0x1800, "j0 first arg");
 want(b1[0], h::rd32(m, 0x23C18 + 4), "j0 second desc is $23C18 entry 1");
 want(b1[1], 0x3400, "j0 second arg");
-want(b2[0], 0x228CA, "j0 third desc");
+want(b2[0], m.address(0, "sis_creditsrule"), "j0 third desc");
 want(b2[1], 0x1800, "j0 third arg");
-want(b3[0], 0x228D6, "j0 fourth desc");
+want(b3[0], m.address(0, "sis_creditsline"), "j0 fourth desc");
 want(b3[1], 0x3400, "j0 fourth arg");
 // $28E3C then runs for real and blits its own digits through
 // the $40041C descriptor, so the number of calls between here
@@ -135,7 +141,8 @@ let c0 = blit(m, "j1 a");
 let c1 = blit(m, "j1 b");
 want(c0[0], h::rd32(m, 0x23C18 + 4), "j1 the $1800 blit is skipped");
 want(c0[1], 0x1400, "j1 and the arg drops by $2000");
-want(c1[0], 0x228D6, "j1 the second $1800 blit is skipped too");
+want(c1[0], m.address(0, "sis_creditsline"),
+     "j1 the second $1800 blit is skipped too");
 want(c1[1], 0x1400, "j1 and its arg");
 m.run_until(0, 0x400160, 60000);
 h::check_clean(m, "j1");

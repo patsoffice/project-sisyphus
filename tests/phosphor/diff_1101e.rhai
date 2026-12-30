@@ -157,6 +157,18 @@ fn leg(ported) {
     mm
 }
 
+// A DESCRIPTOR, BY LEG. Atari's bytes on the stock leg and our own
+// object on the ported one: the port hands the BIOS src/textdesc.c's
+// record, which holds the same fields and points at our copy of the
+// same text. `make check-desc` is what compares those fields; this
+// only says which descriptor the leg passed.
+//
+// The symbol is resolved rather than tried, so a table the linker
+// dropped throws here instead of quietly reading as Atari's address.
+fn desc(m, ported, sym, idx, rom) {
+    if ported { m.address(0, sym) + idx * 12 } else { rom + idx * 12 }
+}
+
 fn want(got, exp, what) {
     if got != exp {
         throw what + ": got " + got + " want " + exp;
@@ -332,9 +344,12 @@ for ported in [false, true] {
     h::poke8(m, F3EE, 1);
     h::poke16(m, F3EA, 0x18);
     h::poke16(m, SETUP, 2);
-    through1(m, ported, 0x2678, 0x00022A56, "1101e state1 dereg one");
-    through1(m, ported, 0x2678, 0x00022A62, "1101e state1 dereg two");
-    through1(m, ported, 0x2678, 0x00022A6E, "1101e state1 dereg three");
+    through1(m, ported, 0x2678,
+             desc(m, ported, "sis_push1start", 0, 0x00022A56), "1101e state1 dereg one");
+    through1(m, ported, 0x2678,
+             desc(m, ported, "sis_push1start", 1, 0x00022A56), "1101e state1 dereg two");
+    through1(m, ported, 0x2678,
+             desc(m, ported, "sis_push1start", 2, 0x00022A56), "1101e state1 dereg three");
     // The timer is -1, and $400392 of 2 takes the $11654 branch.
     through(m, ported, 0x11654, "1101e state1 loader");
     through(m, ported, 0x28232, "1101e state1 attract");
@@ -350,9 +365,12 @@ for ported in [false, true] {
     h::poke8(m, F3EE, 1);
     h::poke16(m, F3EA, 0x18);
     h::poke16(m, SETUP, 0);
-    through1(m, ported, 0x2678, 0x00022A56, "1101e state1b dereg one");
-    through1(m, ported, 0x2678, 0x00022A62, "1101e state1b dereg two");
-    through1(m, ported, 0x2678, 0x00022A6E, "1101e state1b dereg three");
+    through1(m, ported, 0x2678,
+             desc(m, ported, "sis_push1start", 0, 0x00022A56), "1101e state1b dereg one");
+    through1(m, ported, 0x2678,
+             desc(m, ported, "sis_push1start", 1, 0x00022A56), "1101e state1b dereg two");
+    through1(m, ported, 0x2678,
+             desc(m, ported, "sis_push1start", 2, 0x00022A56), "1101e state1b dereg three");
     through(m, ported, 0x11452, "1101e state1b setup machine");
     through(m, ported, 0x28232, "1101e state1b attract");
     finish(m, "1101e state1b");

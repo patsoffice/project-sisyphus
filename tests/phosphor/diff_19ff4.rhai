@@ -8,9 +8,9 @@
 // THE TITLE IS ONE BLIT AND TWO LINES. $22A3E holds 'MOTION
 // OBJECT' and CHAINS to $22A4A, 'OBSCURING TEST', through the
 // link byte at +6 and the pointer at +8, so the blitter draws
-// both from a single descriptor. Both sit inside sis_creditdesc,
-// which is a ten-descriptor block rather than one record, so the
-// port reaches the title as that cell plus $18.
+// both from a single descriptor. The pair is sis_mobtest, which
+// the port reaches as an array rather than as an offset into the
+// ten-record block it used to sit inside.
 //
 // SEVEN OBJECTS, TWO OF THEM STEERABLE. Entries 0 and 1 take
 // their position from the x and y the loop carries; 2 to 6 are

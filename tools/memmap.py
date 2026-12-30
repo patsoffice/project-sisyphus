@@ -954,17 +954,21 @@ CELLS = [
         "the lists moving.",
     ),
     (
-        "sis_bonusrule",
+        "sis_creditsrule",
         0x228CA,
         12,
         ROM,
         "ONE DESCRIPTOR, SINGLED OUT BY ADDRESS, like sis_marbpath_26e "
         "below: $282AE pushes $228CA as a literal rather than reading it "
-        "out of a table. It is the underline under the bonus line, "
+        "out of a table. It is the underline over the credit counter, "
         "blitted at $1800 and skipped on the dimmed attract page.\n"
+        "WAS sis_bonusrule, renamed 2026-12-30. Its string is a "
+        "fifteen-glyph rule and the line it underlines is 'CREDITS:  ', "
+        "so nothing about either one is a bonus; the old name said "
+        "bonus for the pair and was wrong for both.\n"
         "Twelve bytes, which is the stride of the descriptor pool it "
         "sits in: $228BE before it is sis_cointext's last entry and "
-        "$228D6 after it is sis_bonustext, so both ends are held by "
+        "$228D6 after it is sis_creditsline, so both ends are held by "
         "descriptors that code cites. Column $18, row $1B, text at "
         "$22FE8.",
     ),
@@ -1094,7 +1098,7 @@ CELLS = [
         "differ in besides position.",
     ),
     (
-        "sis_roundlabel",
+        "sis_scorelabel",
         0x22B16,
         48,
         ROM,
@@ -1143,19 +1147,27 @@ CELLS = [
         "the way the ROM does.",
     ),
     (
-        "sis_bonustext",
+        "sis_creditsline",
         0x228D6,
         12,
         ROM,
-        "The bonus line itself, pushed as a literal by $282C6 and "
+        "THE CREDIT COUNTER'S LABEL, pushed as a literal by $282C6 and "
         "blitted at $3400, or $1400 on the dimmed page. It is drawn only "
-        "when sis_coinmode is not -1, since free play has no bonus to "
-        "announce, and $28232 follows it with sis_snd_timer's quotient "
-        "printed at column $21 and its fraction at column $23.\n"
+        "when sis_coinmode is not -1, since free play has no credits to "
+        "count, and $28232 follows it with a quotient at column $21 and "
+        "a fraction at column $23.\n"
+        "WAS sis_bonustext, renamed 2026-12-30. Its string is "
+        "'CREDITS:  ', with the two trailing spaces the number lands in, "
+        "and what src/coinage.c prints there is that counter divided by "
+        "twelve with the remainder as twelfths: a credit and a fraction "
+        "of one, the way a coin door reads mid-credit. Nothing in it is "
+        "a bonus. The counter's own cell is still called sis_snd_timer, "
+        "which the divide says is wrong too.\n"
         "Column $18, row $1C, text at $22FF8: the row below "
-        "sis_bonusrule, the same pairing the coinage tables use. Twelve "
-        "bytes, bounded by that cell before it and by the descriptor at "
-        "$228E2 after it, which $14826 cites by address in turn.",
+        "sis_creditsrule, the same pairing the coinage tables use. "
+        "Twelve bytes, bounded by that cell before it and by the "
+        "descriptor at $228E2 after it, which $14826 cites by address "
+        "in turn.",
     ),
     (
         "sis_sndfaildesc",
@@ -3686,31 +3698,62 @@ CELLS = [
         "is 0, which is what $100D8 stores when D0 was zero.",
     ),
     (
-        "sis_creditdesc",
+        "sis_copyline",
         0x22A26,
-        0x78,
+        24,
         ROM,
-        "TEN BIOS DESCRIPTORS OF TWELVE BYTES, which is the whole of what "
-        "$11654 pushes to the blitter for the credits page. Each is a "
-        "position byte pair, then a long pointing at the glyph run, then "
-        "a link byte at +6 and a long at +8 that chains to another "
-        "descriptor: $22A3E is the only one here that uses the chain, "
-        "with +6 of $02 and +8 of $00022A4A.\n"
-        "$11654 NAMES EIGHT OF THE TEN and the two it skips are $22A3E "
-        "and $22A4A, the chained pair. THEY ARE NOT ORPHANS AND THIS "
-        "NOTE SAID THEY WERE: $1A016 pushes $22A3E, inside $19FF4, "
-        "and the two are that screen's title - 'MOTION  OBJECT' at "
-        "$238D0 and 'OBSCURING TEST' at $238E0, one blit drawing both "
-        "because the chain is followed. So they belong to the "
-        "obscuring test and sit in this table only by their stride. The eight are the "
-        "page's two headers at $22A26 and $22A32, then two groups of "
-        "three at $22A56 and $22A7A, one group per branch of the "
-        "sis_snd_timer window.\n"
-        "THE STRIDE IS MEASURED, not declared: $22A26 through $22A9D are "
-        "ten records of $C with no gap, and $22A9E begins an eleventh "
-        "this routine does not reach. The length stops where the reader "
-        "does. Pushed as long immediates at $11686, $116A2, $116DE, "
-        "$116FE, $1171E and the three in the second arm.",
+        "THE ATTRACT PAGE'S BOTTOM TWO LINES: a rule at column $C row "
+        "$1C and '@ 1984 ATARI GAMES' on the row under it. $11654 "
+        "pushes both, src/credits.c blits the rule at $1800 and the "
+        "copyright after it.\n"
+        "WAS THE HEAD OF sis_creditdesc, split out 2026-12-30. That "
+        "cell ran $22A26-$22A9D over ten records and the note already "
+        "said what they were: two headers, a chained pair belonging to "
+        "another screen, and two groups of three. One span over four "
+        "unrelated groups let three files reach in at a constant "
+        "offset, and &sis_creditdesc[2] reading 'MOTION  OBJECT' is "
+        "what a cell boundary is supposed to prevent.",
+    ),
+    (
+        "sis_mobtest",
+        0x22A3E,
+        24,
+        ROM,
+        "THE OBSCURING TEST'S TITLE, two chained descriptors: $22A3E "
+        "carries +6 of $02 and +8 of $00022A4A, so one blit draws "
+        "'MOTION  OBJECT' and 'OBSCURING TEST' under it. $1A016 pushes "
+        "the first, inside $19FF4.\n"
+        "IT SAT INSIDE sis_creditdesc BY STRIDE ALONE and the credits "
+        "page never reaches it; the old note had called the pair "
+        "orphans before $1A016 was found. Split out 2026-12-30.",
+    ),
+    (
+        "sis_push1start",
+        0x22A56,
+        36,
+        ROM,
+        "'PUSH 1 PLAYER START' AT THREE ROWS, column $B and rows $18, "
+        "$19 and $1A. src/gamestate.c picks one of the three rather "
+        "than drawing all of them, which is what three identical "
+        "strings at consecutive rows are for: the prompt moves up the "
+        "screen as the lines above it fill.\n"
+        "Atari stores the text three times over, once per descriptor, "
+        "because a 1984 compiler pooled no literals; our three point "
+        "at one object. Split out of sis_creditdesc 2026-12-30.",
+    ),
+    (
+        "sis_push12start",
+        0x22A7A,
+        36,
+        ROM,
+        "'PUSH 1 OR 2 PLAYER START' AT THREE ROWS, column $9 and the "
+        "same rows $18 to $1A as sis_push1start, which is the other "
+        "arm of the same choice: one prompt per coinage, three "
+        "positions each. src/credits.c pushes these three.\n"
+        "Split out of sis_creditdesc 2026-12-30. $22A9E after it is "
+        "sis_paltest_desc, which the credits page does not reach "
+        "either; the old cell's length stopped where its reader did "
+        "rather than where the group does.",
     ),
     (
         "sis_attract_page",
@@ -4777,6 +4820,784 @@ CELLS = [
         "attribute, and the long at +8 names the next record. ONLY THE "
         "HEAD IS NAMED HERE, because only the head's address is ever "
         "passed; the BIOS walks the rest.",
+    ),
+    # THE 150 STRINGS, $22EC6-$2398B, one cell each. A string is the unit
+    # of data here: every one is a separate object a text descriptor's
+    # +$2 field points at by ADDRESS, so every one needs a name, a
+    # length and an address of its own. A single cell over the block
+    # would be an untyped blob and would name nothing.
+    #
+    # Lengths are content plus the terminator. The ROM pads 84 of them
+    # with a second NUL to keep the next one word aligned; that padding
+    # belongs to the assembler and is not in any cell.
+    #
+    # Generated from the block itself and pasted: tools/romdata.py's
+    # textstr_walk finds the boundaries and textstr_names derives each
+    # name from the content, which is the only thing about a string
+    # this project can know. romdata.py reads these cells back and
+    # transcribes each one, so the map is what says where a string is.
+    (
+        "sis_str_player_1_start",
+        0x22EC6,
+        15,
+        ROM,
+        '"PLAYER 1 START", NUL terminated.',
+    ),
+    (
+        "sis_str_player_2_start",
+        0x22ED6,
+        15,
+        ROM,
+        '"PLAYER 2 START", NUL terminated.',
+    ),
+    (
+        "sis_str_trakball",
+        0x22EE6,
+        9,
+        ROM,
+        '"TRAKBALL", NUL terminated.',
+    ),
+    (
+        "sis_str_rule18",
+        0x22EF0,
+        19,
+        ROM,
+        '"__________________", NUL terminated.',
+    ),
+    (
+        "sis_str_copyright_1984_atari_games",
+        0x22F04,
+        19,
+        ROM,
+        '"@ 1984 ATARI GAMES", NUL terminated.',
+    ),
+    (
+        "sis_str_6502_not_responding",
+        0x22F18,
+        21,
+        ROM,
+        '"6502 NOT RESPONDING!", NUL terminated.',
+    ),
+    (
+        "sis_str_software_exception_error",
+        0x22F2E,
+        25,
+        ROM,
+        '"SOFTWARE EXCEPTION ERROR", NUL terminated.',
+    ),
+    (
+        "sis_str_rule9",
+        0x22F48,
+        10,
+        ROM,
+        '"_________", NUL terminated.',
+    ),
+    (
+        "sis_str_free_play",
+        0x22F52,
+        10,
+        ROM,
+        '"FREE PLAY", NUL terminated.',
+    ),
+    (
+        "sis_str_rule15",
+        0x22F5C,
+        16,
+        ROM,
+        '"_______________", NUL terminated. Atari repeats it at $22FE8.',
+    ),
+    (
+        "sis_str_1_coin_per_play",
+        0x22F6C,
+        16,
+        ROM,
+        '"1 COIN PER PLAY", NUL terminated.',
+    ),
+    (
+        "sis_str_rule16",
+        0x22F7C,
+        17,
+        ROM,
+        '"________________", NUL terminated. Atari repeats it at $22FA0 $22FC4.',
+    ),
+    (
+        "sis_str_2_coins_per_play",
+        0x22F8E,
+        17,
+        ROM,
+        '"2 COINS PER PLAY", NUL terminated.',
+    ),
+    (
+        "sis_str_3_coins_per_play",
+        0x22FB2,
+        17,
+        ROM,
+        '"3 COINS PER PLAY", NUL terminated.',
+    ),
+    (
+        "sis_str_4_coins_per_play",
+        0x22FD6,
+        17,
+        ROM,
+        '"4 COINS PER PLAY", NUL terminated.',
+    ),
+    (
+        "sis_str_credits",
+        0x22FF8,
+        11,
+        ROM,
+        '"CREDITS:  ", NUL terminated.',
+    ),
+    (
+        "sis_str_push_1_player_start",
+        0x23004,
+        20,
+        ROM,
+        '"PUSH 1 PLAYER START", NUL terminated. Atari repeats it at $23018 $2302C.',
+    ),
+    (
+        "sis_str_push_1_or_2_player_start",
+        0x23040,
+        25,
+        ROM,
+        '"PUSH 1 OR 2 PLAYER START", NUL terminated. Atari repeats it at $2305A $23074.',
+    ),
+    (
+        "sis_str_congratulations",
+        0x2308E,
+        17,
+        ROM,
+        '"CONGRATULATIONS!", NUL terminated.',
+    ),
+    (
+        "sis_str_you_have_completed",
+        0x230A0,
+        19,
+        ROM,
+        '"YOU HAVE COMPLETED", NUL terminated.',
+    ),
+    (
+        "sis_str_the_ultimate_race",
+        0x230B4,
+        19,
+        ROM,
+        '"THE ULTIMATE RACE!", NUL terminated.',
+    ),
+    (
+        "sis_str_bonus_for_finishing_20_000",
+        0x230C8,
+        31,
+        ROM,
+        '"BONUS FOR FINISHING     20,000", NUL terminated.',
+    ),
+    (
+        "sis_str_sec_left_x_1000",
+        0x230E8,
+        16,
+        ROM,
+        '"sec LEFT x 1000", NUL terminated.',
+    ),
+    (
+        "sis_str_died_times_x_1000",
+        0x230F8,
+        27,
+        ROM,
+        '"DIED    TIMES x -1000    -", NUL terminated.',
+    ),
+    (
+        "sis_str_total",
+        0x23114,
+        6,
+        ROM,
+        '"TOTAL", NUL terminated.',
+    ),
+    (
+        "sis_str_final",
+        0x2311A,
+        6,
+        ROM,
+        '"FINAL", NUL terminated.',
+    ),
+    (
+        "sis_str_score_6",
+        0x23120,
+        7,
+        ROM,
+        '"SCORE:", NUL terminated.',
+    ),
+    (
+        "sis_str_press_start_1_or_start_2_to_advance",
+        0x23128,
+        36,
+        ROM,
+        '"PRESS START 1 OR START 2 TO ADVANCE", NUL terminated.',
+    ),
+    (
+        "sis_str_rule5",
+        0x2314C,
+        6,
+        ROM,
+        '"_____", NUL terminated. Atari repeats it at $23158.',
+    ),
+    (
+        "sis_str_score_5",
+        0x23152,
+        6,
+        ROM,
+        '"SCORE", NUL terminated. Atari repeats it at $2315E.',
+    ),
+    (
+        "sis_str_enter_the_ranks_of_the",
+        0x23164,
+        23,
+        ROM,
+        '"ENTER THE RANKS OF THE", NUL terminated.',
+    ),
+    (
+        "sis_str_blank26",
+        0x2317C,
+        27,
+        ROM,
+        '"                          ", NUL terminated. Atari repeats it at $231B4 $231D0 $23208.',
+    ),
+    (
+        "sis_str_time_to_finish",
+        0x23198,
+        27,
+        ROM,
+        '"    TIME TO FINISH        ", NUL terminated.',
+    ),
+    (
+        "sis_str_extra_time_for",
+        0x231EC,
+        27,
+        ROM,
+        '"    EXTRA TIME FOR        ", NUL terminated.',
+    ),
+    (
+        "sis_str_practice_race",
+        0x23224,
+        27,
+        ROM,
+        '"     PRACTICE RACE:       ", NUL terminated.',
+    ),
+    (
+        "sis_str_beginner_race",
+        0x23240,
+        27,
+        ROM,
+        '"     BEGINNER RACE:       ", NUL terminated.',
+    ),
+    (
+        "sis_str_intermediate_race",
+        0x2325C,
+        27,
+        ROM,
+        '" INTERMEDIATE RACE: +     ", NUL terminated.',
+    ),
+    (
+        "sis_str_aerial_race",
+        0x23278,
+        27,
+        ROM,
+        '"       AERIAL RACE: +     ", NUL terminated.',
+    ),
+    (
+        "sis_str_silly_race",
+        0x23294,
+        27,
+        ROM,
+        '"        SILLY RACE: +     ", NUL terminated.',
+    ),
+    (
+        "sis_str_ultimate_race",
+        0x232B0,
+        27,
+        ROM,
+        '"     ULTIMATE RACE: +     ", NUL terminated.',
+    ),
+    (
+        "sis_str_blank31",
+        0x232CC,
+        32,
+        ROM,
+        '"                               ", NUL terminated. Atari repeats it at $2330C.',
+    ),
+    (
+        "sis_str_everything_you_know_is_wrong",
+        0x232EC,
+        32,
+        ROM,
+        '" EVERYTHING YOU KNOW IS WRONG  ", NUL terminated.',
+    ),
+    (
+        "sis_str_practice",
+        0x2332C,
+        9,
+        ROM,
+        '"PRACTICE", NUL terminated.',
+    ),
+    (
+        "sis_str_beginner",
+        0x23336,
+        9,
+        ROM,
+        '"BEGINNER", NUL terminated.',
+    ),
+    (
+        "sis_str_intermediate",
+        0x23340,
+        13,
+        ROM,
+        '"INTERMEDIATE", NUL terminated.',
+    ),
+    (
+        "sis_str_aerial",
+        0x2334E,
+        7,
+        ROM,
+        '"AERIAL", NUL terminated.',
+    ),
+    (
+        "sis_str_silly",
+        0x23356,
+        6,
+        ROM,
+        '"SILLY", NUL terminated.',
+    ),
+    (
+        "sis_str_ultimate",
+        0x2335C,
+        9,
+        ROM,
+        '"ULTIMATE", NUL terminated.',
+    ),
+    (
+        "sis_str_won_last",
+        0x23366,
+        17,
+        ROM,
+        '"WON LAST        ", NUL terminated. Atari repeats it at $2338A.',
+    ),
+    (
+        "sis_str_race_sec",
+        0x23378,
+        17,
+        ROM,
+        '"   RACE: +   sec", NUL terminated. Atari repeats it at $2339C.',
+    ),
+    (
+        "sis_str_bonus_for_17",
+        0x233AE,
+        18,
+        ROM,
+        '"BONUS FOR        ", NUL terminated. Atari repeats it at $233D2.',
+    ),
+    (
+        "sis_str_time_left",
+        0x233C0,
+        18,
+        ROM,
+        '"TIME LEFT:       ", NUL terminated. Atari repeats it at $233E4.',
+    ),
+    (
+        "sis_str_blank13",
+        0x233F6,
+        14,
+        ROM,
+        '"             ", NUL terminated. Atari repeats it at $2342E $2343C $23466 $23474 $2349E $234AC $234E4 $234F2 $2351C $2352A $23554 $23562 $2359A.',
+    ),
+    (
+        "sis_str_finish_race",
+        0x23404,
+        14,
+        ROM,
+        '" FINISH RACE ", NUL terminated.',
+    ),
+    (
+        "sis_str_in_this",
+        0x23412,
+        14,
+        ROM,
+        '"   IN THIS   ", NUL terminated.',
+    ),
+    (
+        "sis_str_time",
+        0x23420,
+        14,
+        ROM,
+        '"    TIME     ", NUL terminated. Atari repeats it at $234D6.',
+    ),
+    (
+        "sis_str_warning",
+        0x2344A,
+        14,
+        ROM,
+        '" WARNING:    ", NUL terminated. Atari repeats it at $23538.',
+    ),
+    (
+        "sis_str_cliffs",
+        0x23458,
+        14,
+        ROM,
+        '"    CLIFFS!  ", NUL terminated. Atari repeats it at $23546.',
+    ),
+    (
+        "sis_str_avoid",
+        0x23482,
+        14,
+        ROM,
+        '"  AVOID      ", NUL terminated. Atari repeats it at $23500.',
+    ),
+    (
+        "sis_str_delays",
+        0x23490,
+        14,
+        ROM,
+        '"    DELAYS   ", NUL terminated. Atari repeats it at $2350E.',
+    ),
+    (
+        "sis_str_bonus_for_13",
+        0x234BA,
+        14,
+        ROM,
+        '"  BONUS FOR  ", NUL terminated.',
+    ),
+    (
+        "sis_str_remaining",
+        0x234C8,
+        14,
+        ROM,
+        '"  REMAINING  ", NUL terminated.',
+    ),
+    (
+        "sis_str_danger",
+        0x23570,
+        14,
+        ROM,
+        '" DANGER:     ", NUL terminated.',
+    ),
+    (
+        "sis_str_marble",
+        0x2357E,
+        14,
+        ROM,
+        '"    MARBLE   ", NUL terminated.',
+    ),
+    (
+        "sis_str_muncher",
+        0x2358C,
+        14,
+        ROM,
+        '"    MUNCHER  ", NUL terminated.',
+    ),
+    (
+        "sis_str_troublemakers",
+        0x235A8,
+        14,
+        ROM,
+        '"TROUBLEMAKERS", NUL terminated.',
+    ),
+    (
+        "sis_str_designer_graphics_programmer",
+        0x235B6,
+        30,
+        ROM,
+        '"DESIGNER/GRAPHICS PROGRAMMER:", NUL terminated.',
+    ),
+    (
+        "sis_str_mark_cerny",
+        0x235D4,
+        11,
+        ROM,
+        '"MARK CERNY", NUL terminated.',
+    ),
+    (
+        "sis_str_game_programmer",
+        0x235E0,
+        17,
+        ROM,
+        '"GAME PROGRAMMER:", NUL terminated.',
+    ),
+    (
+        "sis_str_bob_flanagan",
+        0x235F2,
+        13,
+        ROM,
+        '"BOB FLANAGAN", NUL terminated.',
+    ),
+    (
+        "sis_str_animator",
+        0x23600,
+        10,
+        ROM,
+        '"ANIMATOR:", NUL terminated.',
+    ),
+    (
+        "sis_str_sam_comstock",
+        0x2360A,
+        13,
+        ROM,
+        '"SAM COMSTOCK", NUL terminated.',
+    ),
+    (
+        "sis_str_sound_design",
+        0x23618,
+        14,
+        ROM,
+        '"SOUND DESIGN:", NUL terminated.',
+    ),
+    (
+        "sis_str_hal_canon_brad_fuller",
+        0x23626,
+        23,
+        ROM,
+        '"HAL CANON, BRAD FULLER", NUL terminated.',
+    ),
+    (
+        "sis_str_hardware_design",
+        0x2363E,
+        17,
+        ROM,
+        '"HARDWARE DESIGN:", NUL terminated.',
+    ),
+    (
+        "sis_str_s_ly_j_margolin_d_paauw_d_snyder",
+        0x23650,
+        36,
+        ROM,
+        '"S LY, J MARGOLIN, D PAAUW, D SNYDER", NUL terminated.',
+    ),
+    (
+        "sis_str_system_support",
+        0x23674,
+        16,
+        ROM,
+        '"SYSTEM SUPPORT:", NUL terminated.',
+    ),
+    (
+        "sis_str_c_downend_m_hoff_j_ritter",
+        0x23684,
+        28,
+        ROM,
+        '"C DOWNEND, M HOFF, J RITTER", NUL terminated.',
+    ),
+    (
+        "sis_str_software_support",
+        0x236A0,
+        18,
+        ROM,
+        '"SOFTWARE SUPPORT:", NUL terminated.',
+    ),
+    (
+        "sis_str_m_albaugh_m_mahar_r_moore",
+        0x236B2,
+        28,
+        ROM,
+        '"M ALBAUGH, M MAHAR, R MOORE", NUL terminated.',
+    ),
+    (
+        "sis_str_hardware_support",
+        0x236CE,
+        18,
+        ROM,
+        '"HARDWARE SUPPORT:", NUL terminated.',
+    ),
+    (
+        "sis_str_j_castillo_e_durfey",
+        0x236E0,
+        21,
+        ROM,
+        '"J CASTILLO, E DURFEY", NUL terminated.',
+    ),
+    (
+        "sis_str_p_mccarthy_n_minh",
+        0x236F6,
+        19,
+        ROM,
+        '"P McCARTHY, N MINH", NUL terminated.',
+    ),
+    (
+        "sis_str_out_of_time",
+        0x2370A,
+        17,
+        ROM,
+        '"   OUT OF TIME  ", NUL terminated.',
+    ),
+    (
+        "sis_str_game_over",
+        0x2371C,
+        17,
+        ROM,
+        '"    GAME OVER   ", NUL terminated.',
+    ),
+    (
+        "sis_str_blank16",
+        0x2372E,
+        17,
+        ROM,
+        '"                ", NUL terminated.',
+    ),
+    (
+        "sis_str_left_player_16",
+        0x23740,
+        17,
+        ROM,
+        '"   LEFT PLAYER  ", NUL terminated.',
+    ),
+    (
+        "sis_str_right_player_16",
+        0x23752,
+        17,
+        ROM,
+        '"  RIGHT PLAYER  ", NUL terminated.',
+    ),
+    (
+        "sis_str_ready",
+        0x23764,
+        17,
+        ROM,
+        '"     READY      ", NUL terminated.',
+    ),
+    (
+        "sis_str_set",
+        0x23776,
+        17,
+        ROM,
+        '"      SET       ", NUL terminated.',
+    ),
+    (
+        "sis_str_go",
+        0x23788,
+        17,
+        ROM,
+        '"      GO!       ", NUL terminated.',
+    ),
+    (
+        "sis_str_high_rollers",
+        0x2379A,
+        13,
+        ROM,
+        '"HIGH ROLLERS", NUL terminated.',
+    ),
+    (
+        "sis_str_left_player_18",
+        0x237A8,
+        19,
+        ROM,
+        '"   LEFT PLAYER    ", NUL terminated.',
+    ),
+    (
+        "sis_str_right_player_18",
+        0x237BC,
+        19,
+        ROM,
+        '"   RIGHT PLAYER   ", NUL terminated.',
+    ),
+    (
+        "sis_str_press_start_2",
+        0x237D0,
+        19,
+        ROM,
+        '"  PRESS START 2   ", NUL terminated. Atari repeats it at $2380C.',
+    ),
+    (
+        "sis_str_insert_coin",
+        0x237E4,
+        19,
+        ROM,
+        '"   INSERT COIN    ", NUL terminated. Atari repeats it at $23820.',
+    ),
+    (
+        "sis_str_insert_coins",
+        0x237F8,
+        19,
+        ROM,
+        '"   INSERT COINS   ", NUL terminated. Atari repeats it at $23834.',
+    ),
+    (
+        "sis_str_blank18",
+        0x23848,
+        19,
+        ROM,
+        '"                  ", NUL terminated. Atari repeats it at $2385C $23928.',
+    ),
+    (
+        "sis_str_blank30",
+        0x23870,
+        31,
+        ROM,
+        '"                              ", NUL terminated. Atari repeats it at $238B0.',
+    ),
+    (
+        "sis_str_press_start_1_to_go_on_alone",
+        0x23890,
+        31,
+        ROM,
+        '" PRESS START 1 TO GO ON ALONE ", NUL terminated.',
+    ),
+    (
+        "sis_str_motion_object",
+        0x238D0,
+        15,
+        ROM,
+        '"MOTION  OBJECT", NUL terminated.',
+    ),
+    (
+        "sis_str_obscuring_test",
+        0x238E0,
+        15,
+        ROM,
+        '"OBSCURING TEST", NUL terminated.',
+    ),
+    (
+        "sis_str_color_palette_test",
+        0x238F0,
+        19,
+        ROM,
+        '"COLOR PALETTE TEST", NUL terminated.',
+    ),
+    (
+        "sis_str_press_player_1_start",
+        0x23904,
+        21,
+        ROM,
+        '"Press PLAYER 1 START", NUL terminated.',
+    ),
+    (
+        "sis_str_for_next_test",
+        0x2391A,
+        14,
+        ROM,
+        '"for Next Test", NUL terminated.',
+    ),
+    (
+        "sis_str_to",
+        0x2393C,
+        19,
+        ROM,
+        '"        TO        ", NUL terminated.',
+    ),
+    (
+        "sis_str_continue_race",
+        0x23950,
+        19,
+        ROM,
+        '"  CONTINUE RACE   ", NUL terminated.',
+    ),
+    (
+        "sis_str_with",
+        0x23964,
+        19,
+        ROM,
+        '"       WITH       ", NUL terminated.',
+    ),
+    (
+        "sis_str_sec",
+        0x23978,
+        19,
+        ROM,
+        '"            sec   ", NUL terminated.',
     ),
     (
         "sis_creditsdesc_b",
@@ -6392,6 +7213,14 @@ PORTED_ROMDATA = {
 # size and position are already pinned by offsetof asserts in its
 # parent. Those are permanent. The rest are work.
 NO_ROW = {
+    "sis_text_desc": "IN ROM, where a RECORDS row cannot reach, the same "
+    "reason as sis_acid_node below. It is not unbound though: every "
+    "descriptor cell in the $22852 run is a whole number of these "
+    "twelve bytes, which is what ties the struct to the cells, and "
+    "tools/romcells.py checks that for each one. A RECORDS row would "
+    "have to name a single RAM cell and there is no such cell: the "
+    "descriptors are seventeen separate ROM cells and the struct "
+    "describes all of them.",
     # SIX ENTRIES LEFT WITH THEIR STRUCTS when the ports moved out, and
     # the check below fails on an excuse whose struct is gone: it reads
     # as a considered decision about live code when there is no live

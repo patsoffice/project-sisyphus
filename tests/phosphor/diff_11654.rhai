@@ -170,11 +170,11 @@ fn finish(m, label) {
 }
 
 // The two leading copies, which every path makes. Answers nothing.
-fn lead(m, shift, what) {
+fn lead(m, copy, shift, what) {
     if shift == 0 {
-        blit_is(m, 0x00022A26, 0x1800, what + " first");
+        blit_is(m, copy, 0x1800, what + " first");
     }
-    blit_is(m, 0x00022A32, 0x3000 - shift, what + " second");
+    blit_is(m, copy + 12, 0x3000 - shift, what + " second");
 }
 
 fn leg(ported) {
@@ -189,18 +189,18 @@ fn leg(ported) {
     mm
 }
 
-fn run_leg(m, DELAY) {
+fn run_leg(m, DELAY, copy, push1, push12) {
     let vectors = 0;
 
     // ---------------- 1: flavor A, no shift ----------------
 
     enter(m, 0, 0xFFFF);
-    lead(m, 0, "11654 A");
-    reg_is(m, 0x00022A7A, 0x3800, "11654 A one");
+    lead(m, copy, 0, "11654 A");
+    reg_is(m, push12, 0x3800, "11654 A one");
     delay_is(m, DELAY, 10, "11654 A one");
-    reg_is(m, 0x00022A86, 0x3000, "11654 A two");
+    reg_is(m, push12 + 12, 0x3000, "11654 A two");
     delay_is(m, DELAY, 10, "11654 A two");
-    reg_is(m, 0x00022A92, 0x3C00, "11654 A three");
+    reg_is(m, push12 + 24, 0x3C00, "11654 A three");
     finish(m, "11654 A");
     want(m.read(0, 0x4003EE), 2, "11654 flavor A leaves 2 at 4003EE");
     want(m.regs(0)["A7"], 0x401284, "11654 balances the stack on return");
@@ -211,12 +211,12 @@ fn run_leg(m, DELAY) {
     // The shift does not move the first copy, it removes it: $011680
     // branches past the call entirely. Everything else drops by $2000.
     enter(m, 2, 0xFFFF);
-    lead(m, 0x2000, "11654 shifted");
-    reg_is(m, 0x00022A7A, 0x1800, "11654 shifted one");
+    lead(m, copy, 0x2000, "11654 shifted");
+    reg_is(m, push12, 0x1800, "11654 shifted one");
     delay_is(m, DELAY, 10, "11654 shifted one");
-    reg_is(m, 0x00022A86, 0x1000, "11654 shifted two");
+    reg_is(m, push12 + 12, 0x1000, "11654 shifted two");
     delay_is(m, DELAY, 10, "11654 shifted two");
-    reg_is(m, 0x00022A92, 0x1C00, "11654 shifted three");
+    reg_is(m, push12 + 24, 0x1C00, "11654 shifted three");
     finish(m, "11654 shifted");
     want(m.read(0, 0x4003EE), 2, "11654 state 2 still takes flavor A");
     vectors += 11;
@@ -224,7 +224,7 @@ fn run_leg(m, DELAY) {
     // ---------------- 3: state 3 stops after the copies ----------------
 
     enter(m, 3, 0xFFFF);
-    lead(m, 0, "11654 state3");
+    lead(m, copy, 0, "11654 state3");
     finish(m, "11654 state3");
     want(m.read(0, 0x4003EE), 0x5A, "11654 state 3 writes no flavor byte");
     vectors += 4;
@@ -232,24 +232,24 @@ fn run_leg(m, DELAY) {
     // ---------------- 4: flavor B ----------------
 
     enter(m, 0, 0x0C);
-    lead(m, 0, "11654 B");
-    reg_is(m, 0x00022A56, 0x3800, "11654 B one");
+    lead(m, copy, 0, "11654 B");
+    reg_is(m, push1, 0x3800, "11654 B one");
     delay_is(m, DELAY, 10, "11654 B one");
-    reg_is(m, 0x00022A62, 0x3000, "11654 B two");
+    reg_is(m, push1 + 12, 0x3000, "11654 B two");
     delay_is(m, DELAY, 10, "11654 B two");
-    reg_is(m, 0x00022A6E, 0x3C00, "11654 B three");
+    reg_is(m, push1 + 24, 0x3C00, "11654 B three");
     finish(m, "11654 B");
     want(m.read(0, 0x4003EE), 1, "11654 flavor B leaves 1 at 4003EE");
     vectors += 11;
 
     // $17 is the top of flavor B's range.
     enter(m, 0, 0x17);
-    lead(m, 0, "11654 B top");
-    reg_is(m, 0x00022A56, 0x3800, "11654 B top one");
+    lead(m, copy, 0, "11654 B top");
+    reg_is(m, push1, 0x3800, "11654 B top one");
     delay_is(m, DELAY, 10, "11654 B top one");
-    reg_is(m, 0x00022A62, 0x3000, "11654 B top two");
+    reg_is(m, push1 + 12, 0x3000, "11654 B top two");
     delay_is(m, DELAY, 10, "11654 B top two");
-    reg_is(m, 0x00022A6E, 0x3C00, "11654 B top three");
+    reg_is(m, push1 + 24, 0x3C00, "11654 B top three");
     finish(m, "11654 B top");
     want(m.read(0, 0x4003EE), 1, "11654 17 is still flavor B");
     vectors += 11;
@@ -258,12 +258,12 @@ fn run_leg(m, DELAY) {
 
     // $18 is the bottom of flavor A.
     enter(m, 0, 0x18);
-    lead(m, 0, "11654 A bottom");
-    reg_is(m, 0x00022A7A, 0x3800, "11654 A bottom one");
+    lead(m, copy, 0, "11654 A bottom");
+    reg_is(m, push12, 0x3800, "11654 A bottom one");
     delay_is(m, DELAY, 10, "11654 A bottom one");
-    reg_is(m, 0x00022A86, 0x3000, "11654 A bottom two");
+    reg_is(m, push12 + 12, 0x3000, "11654 A bottom two");
     delay_is(m, DELAY, 10, "11654 A bottom two");
-    reg_is(m, 0x00022A92, 0x3C00, "11654 A bottom three");
+    reg_is(m, push12 + 24, 0x3C00, "11654 A bottom three");
     finish(m, "11654 A bottom");
     want(m.read(0, 0x4003EE), 2, "11654 18 is flavor A");
     vectors += 11;
@@ -272,13 +272,13 @@ fn run_leg(m, DELAY) {
     // the trap at all is itself the proof: a flavor body would have
     // entered $28DB8 and spun there until run_until gave up.
     enter(m, 0, 0x0B);
-    lead(m, 0, "11654 none");
+    lead(m, copy, 0, "11654 none");
     finish(m, "11654 none");
     want(m.read(0, 0x4003EE), 0x5A, "11654 0B takes neither flavor");
     vectors += 4;
 
     enter(m, 0, 0);
-    lead(m, 0, "11654 zero");
+    lead(m, copy, 0, "11654 zero");
     finish(m, "11654 zero");
     want(m.read(0, 0x4003EE), 0x5A, "11654 zero takes neither flavor");
     vectors += 4;
@@ -288,13 +288,13 @@ fn run_leg(m, DELAY) {
     // $0116BE tests for -1 exactly and sends it to flavor A. Any
     // other negative falls to the range test, where $0C > it drops it.
     enter(m, 0, 0xFFFE);
-    lead(m, 0, "11654 minus2");
+    lead(m, copy, 0, "11654 minus2");
     finish(m, "11654 minus2");
     want(m.read(0, 0x4003EE), 0x5A, "11654 -2 takes neither flavor");
     vectors += 4;
 
     enter(m, 0, 0x8000);
-    lead(m, 0, "11654 minmax");
+    lead(m, copy, 0, "11654 minmax");
     finish(m, "11654 minmax");
     want(m.read(0, 0x4003EE), 0x5A,
          "11654 the most negative word takes neither flavor");
@@ -313,7 +313,29 @@ for pass in 0..2 {
     } else {
         0x28DB8
     };
-    counts.push(run_leg(mm, delay));
+    // THE DESCRIPTORS GO THE SAME WAY as the delay entry above. On the
+    // patched leg the port hands the BIOS src/textdesc.c's records,
+    // which hold the same fields and point at our copy of the same
+    // text; `make check-desc` is what compares those fields, and this
+    // only says which descriptor the leg passed. Resolved per leg
+    // rather than per call so a missing symbol throws here instead of
+    // quietly reading as Atari's address.
+    let copy = if pass == 1 {
+        mm.address(0, "sis_copyline")
+    } else {
+        0x00022A26
+    };
+    let push1 = if pass == 1 {
+        mm.address(0, "sis_push1start")
+    } else {
+        0x00022A56
+    };
+    let push12 = if pass == 1 {
+        mm.address(0, "sis_push12start")
+    } else {
+        0x00022A7A
+    };
+    counts.push(run_leg(mm, delay, copy, push1, push12));
 }
 
 if counts[0] != counts[1] {

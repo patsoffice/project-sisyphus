@@ -10,6 +10,7 @@
 #include "pace.h"     /* sis_frame_wait and sis_frame_hold */
 #include "palette.h"  /* sis_lvlpal_load and sis_palette_clear */
 #include "recmap.h"
+#include "textdesc.h"
 #include "romcall.h"  /* $1A8, $1B4 and $1C0, the three BIOS thunks */
 #include "score.h"    /* sis_scores_default */
 #include "setup.h"    /* sis_records_free */
@@ -235,7 +236,7 @@ void sis_boot_init(void)
         if (sis_faultcode == 0) {
             sis_text_init();
             (void)bios_register(&sis_boot_reg, &sis_boot_blits,
-                                SIS_FAULTDESC_ADDR, 0x3400u, 0x28u);
+                                SIS_OFF(&sis_faultdesc[0]), 0x3400u, 0x28u);
         }
 
         sis_inputdbnc.edges = 0;
@@ -266,7 +267,7 @@ void sis_boot_init(void)
         if (sis_faultcode == 0) {
             uint32_t args[1];
 
-            args[0] = SIS_FAULTDESC_ADDR;
+            args[0] = SIS_OFF(&sis_faultdesc[0]);
             bios_perform(BIOS_THUNK_2678, 1u, args);
         }
 #endif
@@ -281,7 +282,7 @@ void sis_boot_init(void)
     if (sis_snd_disable != 0u) {
         sis_lvlpal_load(0);
         (void)bios_register(&sis_boot_reg, &sis_boot_blits,
-                            SIS_SNDFAILDESC_ADDR, 0x3400u, 0x28u);
+                            SIS_OFF(&sis_sndfaildesc[0]), 0x3400u, 0x28u);
 
         while (sis_snd_disable != 0u) {
             sis_frame_wait();
@@ -299,7 +300,7 @@ void sis_boot_init(void)
         {
             uint32_t args[1];
 
-            args[0] = SIS_SNDFAILDESC_ADDR;
+            args[0] = SIS_OFF(&sis_sndfaildesc[0]);
             bios_perform(BIOS_THUNK_2678, 1u, args);
         }
 #endif

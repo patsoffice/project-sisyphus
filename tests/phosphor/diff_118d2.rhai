@@ -27,8 +27,8 @@
 // of $64 formats as 9900 rather than 10000. J2 sits on the
 // clamp.
 //
-// THE PER-PLAYER CONSTANTS DIFFER: player 0 blits $22B82 with
-// attribute $2000, player 1 blits $22B9A with $2400, and the
+// THE PER-PLAYER CONSTANTS DIFFER: player 0 blits sis_bonuspanel[0]
+// with attribute $2000, player 1 blits [2] with $2400, and the
 // column comes from the byte table at $1D36E. J3 reads both.
 //
 // THE SCORE IS CARRIED BETWEEN THE TWO WALKS in a stack local,
@@ -222,7 +222,13 @@ let b0 = [h::rd32(m, b0sp + 4), h::rd32(m, b0sp + 8),
 m.set_reg(0, "pc", h::rd32(m, b0sp));
 m.set_reg(0, "a7", b0sp + 4);
 want(b0[0], 0x2572, "j2 the blit is the BIOS word blitter");
-want(b0[1], 0x22B82, "j2 player 0 blits $22B82");
+// OUR OBJECT, RESOLVED FROM THE ELF, not Atari's $22B82. The port
+// hands the BIOS src/textdesc.c's descriptor, which holds the same
+// fields and points at our copy of the same text; `make check-desc`
+// is what compares those fields. A literal here would only ever say
+// that the two are at different addresses.
+    want(b0[1], m.address(0, "sis_bonuspanel"),
+         "j2 player 0 blits sis_bonuspanel[0]");
 want(b0[2], 0x2000, "j2 with attribute $2000");
 let f0 = pop_over(m, SYM_FMT, 6);
 want(f0[0], 0x63 * 0x64, "j2 the score clamps at $63 and scales by $64");
@@ -246,7 +252,8 @@ let b1sp = m.regs(0)["A7"];
 let b1 = [h::rd32(m, b1sp + 8), h::rd32(m, b1sp + 12)];
 m.set_reg(0, "pc", h::rd32(m, b1sp));
 m.set_reg(0, "a7", b1sp + 4);
-want(b1[0], 0x22B9A, "j3 player 1 blits $22B9A");
+want(b1[0], m.address(0, "sis_bonuspanel") + 0x18,
+         "j3 player 1 blits sis_bonuspanel[2]");
 want(b1[1], 0x2400, "j3 with attribute $2400");
 let f1 = pop_over(m, SYM_FMT, 6);
 want(f1[0], 5 * 0x64, "j3 its own score is scaled");

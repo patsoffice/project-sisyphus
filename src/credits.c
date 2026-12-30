@@ -18,6 +18,7 @@
 #include "membus.h"
 #include "pace.h"
 #include "recmap.h"
+#include "textdesc.h"
 
 #ifndef __m68k__ /* host witness only: see bios.h */
 struct bios_blit sis_credit_blits;
@@ -98,12 +99,12 @@ void sis_credits_page(void)
      * is. */
     if (bias == 0) {
         bios_stage_blit(&sis_credit_blits, BIOS_BLIT_WORDS,
-                        SIS_CREDITDESC_ADDR + 0x00u, 0x1800u);
+                        SIS_OFF(&sis_copyline[0]), 0x1800u);
     }
 
     /* $11694-$116AE. */
     bios_stage_blit(&sis_credit_blits, BIOS_BLIT_WORDS,
-                    SIS_CREDITDESC_ADDR + 0x0Cu,
+                    SIS_OFF(&sis_copyline[1]),
                     (uint16_t)(0x3000 - bias));
 
     /* $116B0-$116B8. */
@@ -115,15 +116,15 @@ void sis_credits_page(void)
      * $18 and above. */
     if (sis_snd_timer == -1 || sis_snd_timer >= 0x18) {
         (void)bios_register(&sis_credit_reg, &sis_credit_blits,
-                            SIS_CREDITDESC_ADDR + 0x54u,
+                            SIS_OFF(&sis_push12start[0]),
                             (uint16_t)(0x3800 - bias), 0x1Eu);
         sis_frame_hold(10);
         (void)bios_register(&sis_credit_reg, &sis_credit_blits,
-                            SIS_CREDITDESC_ADDR + 0x60u,
+                            SIS_OFF(&sis_push12start[1]),
                             (uint16_t)(0x3000 - bias), 0x1Eu);
         sis_frame_hold(10);
         (void)bios_register(&sis_credit_reg, &sis_credit_blits,
-                            SIS_CREDITDESC_ADDR + 0x6Cu,
+                            SIS_OFF(&sis_push12start[2]),
                             (uint16_t)(0x3C00 - bias), 0x1Eu);
         sis_snd_state = 2u;
         return;
@@ -139,15 +140,15 @@ void sis_credits_page(void)
 
     /* $11746 onward, the second group. */
     (void)bios_register(&sis_credit_reg, &sis_credit_blits,
-                        SIS_CREDITDESC_ADDR + 0x30u,
+                        SIS_OFF(&sis_push1start[0]),
                         (uint16_t)(0x3800 - bias), 0x1Eu);
     sis_frame_hold(10);
     (void)bios_register(&sis_credit_reg, &sis_credit_blits,
-                        SIS_CREDITDESC_ADDR + 0x3Cu,
+                        SIS_OFF(&sis_push1start[1]),
                         (uint16_t)(0x3000 - bias), 0x1Eu);
     sis_frame_hold(10);
     (void)bios_register(&sis_credit_reg, &sis_credit_blits,
-                        SIS_CREDITDESC_ADDR + 0x48u,
+                        SIS_OFF(&sis_push1start[2]),
                         (uint16_t)(0x3C00 - bias), 0x1Eu);
     sis_snd_state = 1u;
 }

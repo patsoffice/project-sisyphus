@@ -1,0 +1,64 @@
+/* THE CARTRIDGE'S TEXT DESCRIPTORS.
+ *
+ * A descriptor is the twelve-byte record the cartridge hands the BIOS
+ * to put a string on the screen. bios.h's struct bios_desc_rec is the
+ * BIOS's own seven-byte view of the same bytes; this is the cartridge
+ * side, which carries five more.
+ *
+ * Atari's run at $22852-$22E8D holds 133 of them and the map names the
+ * ones our code reaches. They are data the original source declared,
+ * so they are declared here too rather than read out of Atari's bytes.
+ *
+ * THE FIELDS ARE C POINTERS, not addresses. A descriptor points at a
+ * string and at the next descriptor, and on the cartridge a pointer is
+ * the four bytes the BIOS reads, laid down by the linker. That is what
+ * moves a string out of Atari's bytes and into our image: the pointer
+ * names our object, so our object is what has to be there.
+ */
+#ifndef SIS_TEXTDESC_H
+#define SIS_TEXTDESC_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+#include "romabi.h"  /* SIS_CT_ASSERT */
+
+struct sis_text_desc {
+    uint8_t col;                        /* +$0  column, in 8-pixel cells */
+    uint8_t row;                        /* +$1  row */
+    const char *text;                   /* +$2  the string */
+    uint8_t depth;                      /* +$6  0 or 2; $2A3C reads it */
+    uint8_t pad;                        /* +$7  always zero in all 133 */
+    const struct sis_text_desc *link;   /* +$8  the next one, or none */
+};
+
+/* THE LAYOUT IS A CARTRIDGE FACT. A 68010 pointer is four bytes and
+ * wants two-byte alignment, so these twelve fall out with no padding
+ * and no packed attribute. A host pointer is eight and the struct is
+ * bigger there, which costs nothing: a host reads Atari's staged bytes
+ * through struct bios_desc_rec, never this. */
+#ifdef __m68k__
+SIS_CT_ASSERT(sizeof(struct sis_text_desc) == 12);
+SIS_CT_ASSERT(offsetof(struct sis_text_desc, text) == 2);
+SIS_CT_ASSERT(offsetof(struct sis_text_desc, depth) == 6);
+SIS_CT_ASSERT(offsetof(struct sis_text_desc, link) == 8);
+#endif
+
+extern const struct sis_text_desc sis_creditsrule[1];
+extern const struct sis_text_desc sis_creditsline[1];
+extern const struct sis_text_desc sis_sndfaildesc[1];
+extern const struct sis_text_desc sis_roundbanner[6];
+extern const struct sis_text_desc sis_faultdesc[1];
+extern const struct sis_text_desc sis_copyline[2];
+extern const struct sis_text_desc sis_mobtest[2];
+extern const struct sis_text_desc sis_push1start[3];
+extern const struct sis_text_desc sis_push12start[3];
+extern const struct sis_text_desc sis_paltest_desc[1];
+extern const struct sis_text_desc sis_gameover_desc[9];
+extern const struct sis_text_desc sis_scorelabel[4];
+extern const struct sis_text_desc sis_contbonus[4];
+extern const struct sis_text_desc sis_bonuspanel[4];
+extern const struct sis_text_desc sis_contframe[3];
+extern const struct sis_text_desc sis_contmsg[10];
+
+#endif

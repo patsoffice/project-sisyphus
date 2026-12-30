@@ -51,6 +51,7 @@
 #include "setup.h"
 #include "sndcue.h"
 #include "text.h"
+#include "textdesc.h"
 
 /* Big enough for the whole board: the routine reads six ROM tables
  * through SIS_AT and writes the display queue at $400408, so the image
@@ -561,7 +562,7 @@ int main(void)
         assert(at_u32(SIS_DISPQ_ADDR) == SIS_DISPQ_ADDR + 4u);
         /* $10AC0: sixty seconds flat, and no banner or offer. */
         assert(sis_slots[0].timer.secs == 0x3C);
-        assert(req_find('R', SIS_ROUNDBANNER_ADDR) < 0);
+        assert(req_find('R', SIS_OFF(&sis_roundbanner[0])) < 0);
         assert(n_glyph == 0);
         assert(n_str == 0);
         /* The tail ran: one live slot counted, the clock restarted. */
@@ -651,9 +652,9 @@ int main(void)
 
         sis_round_start();
 
-        assert(req_is(0, 'R', SIS_ROUNDLABEL_ADDR, 0x1C00));
-        assert(req_is(1, 'R', SIS_ROUNDLABEL_ADDR + 0x0Cu, 0x2000));
-        assert(req_find('R', SIS_ROUNDLABEL_ADDR + 0x18u) < 0);
+        assert(req_is(0, 'R', SIS_OFF(&sis_scorelabel[0]), 0x1C00));
+        assert(req_is(1, 'R', SIS_OFF(&sis_scorelabel[1]), 0x2000));
+        assert(req_find('R', SIS_OFF(&sis_scorelabel[2])) < 0);
         /* $106D0: one player is mask 1. */
         assert(sis_score_request[0] == 1);
 
@@ -663,8 +664,8 @@ int main(void)
 
         sis_round_start();
 
-        assert(req_is(2, 'R', SIS_ROUNDLABEL_ADDR + 0x18u, 0x1C00));
-        assert(req_is(3, 'R', SIS_ROUNDLABEL_ADDR + 0x24u, 0x2400));
+        assert(req_is(2, 'R', SIS_OFF(&sis_scorelabel[2]), 0x1C00));
+        assert(req_is(3, 'R', SIS_OFF(&sis_scorelabel[3]), 0x2400));
         /* Two players is mask 3. */
         assert(sis_score_request[0] == 3);
     }
@@ -680,14 +681,14 @@ int main(void)
 
         sis_round_start();
 
-        assert(req_find('R', SIS_ROUNDBANNER_ADDR) >= 0);
-        assert(req_find('R', SIS_ROUNDBANNER_ADDR + 0x24u) < 0);
+        assert(req_find('R', SIS_OFF(&sis_roundbanner[0])) >= 0);
+        assert(req_find('R', SIS_OFF(&sis_roundbanner[3])) < 0);
         assert(req_find('R', 0x22010u) >= 0);   /* hud[1] */
         assert(req_find('R', 0x22510u) >= 0);   /* bonus[1] */
         assert(reqs[req_find('R', 0x22010u)].arg == 0x3000);
         assert(reqs[req_find('R', 0x22510u)].arg == 0x3400);
         /* Retired again on the way out, all three. */
-        assert(req_find('X', SIS_ROUNDBANNER_ADDR) >= 0);
+        assert(req_find('X', SIS_OFF(&sis_roundbanner[0])) >= 0);
         assert(req_find('X', 0x22010u) >= 0);
         assert(req_find('X', 0x22510u) >= 0);
 
@@ -696,8 +697,8 @@ int main(void)
 
         sis_round_start();
 
-        assert(req_find('R', SIS_ROUNDBANNER_ADDR + 0x24u) >= 0);
-        assert(req_find('R', SIS_ROUNDBANNER_ADDR) < 0);
+        assert(req_find('R', SIS_OFF(&sis_roundbanner[3])) >= 0);
+        assert(req_find('R', SIS_OFF(&sis_roundbanner[0])) < 0);
         assert(req_find('R', 0x22020u) >= 0);   /* hud[2] */
     }
 
@@ -758,14 +759,14 @@ int main(void)
 
         /* Slot 1's panel at $2C00, and the countdown printed at that
          * slot's own column. */
-        assert(req_is(4, 'R', SIS_CONTBONUS_ADDR + 0x18u, 0x2C00));
+        assert(req_is(4, 'R', SIS_OFF(&sis_contbonus[2]), 0x2C00));
         assert(glyphs[0].value == 5);
         assert(glyphs[0].col == 0x21);
         assert(glyphs[0].mode == 0x2C00);
         assert(glyphs[1].value == 4);
         assert(glyphs[5].value == 0);
         /* Five seconds to slot 1 alone, then the bonus on top of it. */
-        assert(req_find('X', SIS_CONTBONUS_ADDR + 0x18u) >= 0);
+        assert(req_find('X', SIS_OFF(&sis_contbonus[2])) >= 0);
         assert(n_283c2 == 2);
 
         reset();
@@ -776,7 +777,7 @@ int main(void)
 
         sis_round_start();
 
-        assert(req_is(4, 'R', SIS_CONTBONUS_ADDR, 0x2800));
+        assert(req_is(4, 'R', SIS_OFF(&sis_contbonus[0]), 0x2800));
         assert(glyphs[0].col == 0x0D);
         assert(glyphs[0].mode == 0x2800);
 
@@ -789,7 +790,7 @@ int main(void)
 
         sis_round_start();
 
-        assert(req_find('R', SIS_CONTBONUS_ADDR) < 0);
+        assert(req_find('R', SIS_OFF(&sis_contbonus[0])) < 0);
         assert(n_283c2 == 1);
 
         /* And so does a previous tail that counted only one slot. */
@@ -801,7 +802,7 @@ int main(void)
 
         sis_round_start();
 
-        assert(req_find('R', SIS_CONTBONUS_ADDR) < 0);
+        assert(req_find('R', SIS_OFF(&sis_contbonus[0])) < 0);
     }
 
     /* J: THE CONTINUE OFFER'S THREE GATES, each shown to skip it on
@@ -816,7 +817,7 @@ int main(void)
 
         sis_round_start();
 
-        assert(req_find('R', SIS_CONTFRAME_ADDR) < 0);
+        assert(req_find('R', SIS_OFF(&sis_contframe[0])) < 0);
 
         /* The flag clear. */
         reset();
@@ -826,7 +827,7 @@ int main(void)
 
         sis_round_start();
 
-        assert(req_find('R', SIS_CONTFRAME_ADDR) < 0);
+        assert(req_find('R', SIS_OFF(&sis_contframe[0])) < 0);
 
         /* Level 1 is not past the first race. */
         reset();
@@ -836,7 +837,7 @@ int main(void)
 
         sis_round_start();
 
-        assert(req_find('R', SIS_CONTFRAME_ADDR) < 0);
+        assert(req_find('R', SIS_OFF(&sis_contframe[0])) < 0);
 
         /* Both slots alive: nobody to offer it to. */
         reset();
@@ -845,7 +846,7 @@ int main(void)
 
         sis_round_start();
 
-        assert(req_find('R', SIS_CONTFRAME_ADDR) < 0);
+        assert(req_find('R', SIS_OFF(&sis_contframe[0])) < 0);
         assert(sis_ram_398[0] == 1);  /* and the flag is not consumed */
     }
 
@@ -866,9 +867,9 @@ int main(void)
 
         /* $10B12 consumes the flag on the way in. */
         assert(sis_ram_398[0] == 0);
-        assert(req_find('R', SIS_CONTFRAME_ADDR) >= 0);
+        assert(req_find('R', SIS_OFF(&sis_contframe[0])) >= 0);
         /* Slot 1's column is $12 and its heading is +$30. */
-        assert(req_find('R', SIS_CONTMSG_ADDR + 0x30u) >= 0);
+        assert(req_find('R', SIS_OFF(&sis_contmsg[4])) >= 0);
         /* THE SCORE SHOWN IS THE OTHER PLAYER'S, AND THE PAYOUT HAS
          * ALREADY RUN: 42 on the clock plus the level-2 bonus of 12,
          * which three steps of five round up to 15. A figure of 42
@@ -1020,8 +1021,8 @@ int main(void)
 
         /* The tick starts at $27 and reaches $28 on the first wait,
          * so the plain line goes up at once. Slot 1's is +$0C. */
-        assert(req_find('R', SIS_CONTMSG_ADDR + 0x0Cu) >= 0);
-        assert(reqs[req_find('R', SIS_CONTMSG_ADDR + 0x0Cu)].arg == 0x3000);
+        assert(req_find('R', SIS_OFF(&sis_contmsg[1])) >= 0);
+        assert(reqs[req_find('R', SIS_OFF(&sis_contmsg[1]))].arg == 0x3000);
 
         /* One unit short takes the second line. */
         reset();
@@ -1037,8 +1038,8 @@ int main(void)
         sis_round_start();
 
         /* 0 * 1 / 12 - 1 is -1 exactly: the one-unit line, +$24. */
-        assert(req_find('R', SIS_CONTMSG_ADDR + 0x24u) >= 0);
-        assert(req_find('R', SIS_CONTMSG_ADDR + 0x0Cu) < 0);
+        assert(req_find('R', SIS_OFF(&sis_contmsg[3])) >= 0);
+        assert(req_find('R', SIS_OFF(&sis_contmsg[1])) < 0);
 
         /* More than one short takes the third. */
         reset();
@@ -1054,7 +1055,7 @@ int main(void)
         sis_round_start();
 
         /* 0 * 4 / 12 - 4 is -4: the many-units line, +$6C. */
-        assert(req_find('R', SIS_CONTMSG_ADDR + 0x6Cu) >= 0);
+        assert(req_find('R', SIS_OFF(&sis_contmsg[9])) >= 0);
     }
 
     /* Q: FREE PLAY TAKES THE AFFORDABLE ARM however short the count,
@@ -1072,7 +1073,7 @@ int main(void)
 
         sis_round_start();
 
-        assert(req_find('R', SIS_CONTMSG_ADDR + 0x0Cu) >= 0);
+        assert(req_find('R', SIS_OFF(&sis_contmsg[1])) >= 0);
         assert(cues[0] == 0x67);
     }
 
@@ -1090,8 +1091,8 @@ int main(void)
 
         sis_round_start();
 
-        assert(req_find('R', SIS_CONTMSG_ADDR + 0x3Cu) >= 0);
-        assert(req_find('R', SIS_CONTMSG_ADDR + 0x30u) < 0);
+        assert(req_find('R', SIS_OFF(&sis_contmsg[5])) >= 0);
+        assert(req_find('R', SIS_OFF(&sis_contmsg[4])) < 0);
         assert(glyphs[n_glyph - 1].col == 0x06 + 7);
         assert(glyphs[n_glyph - 1].value == 70);   /* 55 and the bonus */
         /* $10BA8's nine lines, the blank standing in five times: rows

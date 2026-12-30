@@ -33,6 +33,7 @@
 #include "pace.h"          /* sis_frame_hold, the drain's two frames */
 #include "players.h"
 #include "recmap.h"
+#include "textdesc.h"
 #include "score.h"         /* sis_num_print, sis_glyph_print, sis_score_add */
 #include "text.h"          /* sis_print_string, the side label */
 
@@ -142,9 +143,9 @@ void sis_final_tally(void)
         attr_b = (p->index == 0u) ? 0x1400u : 0x1000u;
 
         bios_stage_blit(&gameover_congrats, BIOS_BLIT_GLYPH,
-                        SIS_GAMEOVER_DESC_ADDR + 0x60u, attr_a);
+                        SIS_OFF(&sis_gameover_desc[8]), attr_a);
         bios_stage_blit(&gameover_body, BIOS_BLIT_WORDS,
-                        SIS_GAMEOVER_DESC_ADDR, attr_b);
+                        SIS_OFF(&sis_gameover_desc[0]), attr_b);
 
         if (count == 2) {
             sis_print_string(at_u32(SIS_SIDELABEL_ADDR
@@ -173,9 +174,9 @@ void sis_final_tally(void)
         sis_heartbeat[0]++;
 
         bios_stage_blit(&gameover_final, BIOS_BLIT_GLYPH,
-                        SIS_GAMEOVER_DESC_ADDR + 0x48u, attr_a);
+                        SIS_OFF(&sis_gameover_desc[6]), attr_a);
         bios_stage_blit(&gameover_label, BIOS_BLIT_GLYPH,
-                        SIS_GAMEOVER_DESC_ADDR + 0x54u, attr_a);
+                        SIS_OFF(&sis_gameover_desc[7]), attr_a);
 
         /* THE CREDIT IS THE FULL 250 ON EVERY STEP, the last one
          * included, and the subtraction happens first. The glyph line

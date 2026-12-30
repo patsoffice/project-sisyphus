@@ -33,6 +33,7 @@
 #include "sndcue.h"
 #include "sysctl.h"
 #include "text.h"
+#include "textdesc.h"
 
 /* THE ADDRESS SPACE, AND IT REACHES THE HARDWARE, which no other host
  * test here needs: $1464A writes the two scroll mirrors at $800000 and
@@ -413,7 +414,7 @@ int main(void)
         assert(sis_master == 0);
         assert(pal_level == 0);
         assert(sis_boot_blits.n == 1u);
-        assert(sis_boot_blits.desc == SIS_FAULTDESC_ADDR);
+        assert(sis_boot_blits.desc == SIS_OFF(&sis_faultdesc[0]));
         assert(sis_boot_blits.arg == 0x3400u);
         /* $147BA arms the countdown and clears both prescalers, so the
          * $FF the prologue put in `sixths` is gone again. */
@@ -489,7 +490,7 @@ int main(void)
         /* The 6502 banner, registered against the right descriptor, and
          * the level palette loaded before it as $14816 has it. */
         assert(sis_boot_blits.n == 1u);
-        assert(sis_boot_blits.desc == SIS_SNDFAILDESC_ADDR);
+        assert(sis_boot_blits.desc == SIS_OFF(&sis_sndfaildesc[0]));
         assert(sis_boot_blits.arg == 0x3400u);
         assert(pal_level == 0);
 

@@ -12,6 +12,7 @@
 #include "memmap.h"
 #include "players.h"
 #include "recmap.h"
+#include "textdesc.h"
 #include "romcall.h" /* sis_rom_1b4, the BIOS high score insert */
 #include "romdata.h" /* sis_awarddelta and sis_awardanim */
 
@@ -589,8 +590,8 @@ void sis_bonus_show(void)
          * in; the page word differs with them. */
         page = (i == 0) ? 0x2000u : 0x2400u;
         bios_stage_blit(&sis_bonus_blit, BIOS_BLIT_WORDS,
-                        (i == 0) ? SIS_BONUSPANEL_ADDR
-                                 : SIS_BONUSPANEL_ADDR + 0x18u,
+                        (i == 0) ? SIS_OFF(&sis_bonuspanel[0])
+                                 : SIS_OFF(&sis_bonuspanel[2]),
                         page);
 
         secs = p->timer.secs;

@@ -14,6 +14,7 @@
 #include "memmap.h"
 #include "pace.h"
 #include "recmap.h"
+#include "textdesc.h"
 
 /* The address space, so SIS_AT reaches the descriptor table and the six
  * registration tables bios_register models into. */
@@ -149,9 +150,9 @@ int main(void)
         assert(at_b(SIS_BLITFLAG_ADDR + 3) == 0u);
         /* D1: and the three descriptors are the first group's, in
          * order. */
-        assert(at_u32(SIS_BLITSLOT_ADDR + 0) == SIS_CREDITDESC_ADDR + 0x54u);
-        assert(at_u32(SIS_BLITSLOT_ADDR + 4) == SIS_CREDITDESC_ADDR + 0x60u);
-        assert(at_u32(SIS_BLITSLOT_ADDR + 8) == SIS_CREDITDESC_ADDR + 0x6Cu);
+        assert(at_u32(SIS_BLITSLOT_ADDR + 0) == SIS_OFF(&sis_push12start[0]));
+        assert(at_u32(SIS_BLITSLOT_ADDR + 4) == SIS_OFF(&sis_push12start[1]));
+        assert(at_u32(SIS_BLITSLOT_ADDR + 8) == SIS_OFF(&sis_push12start[2]));
         /* D2: with the unbiased destinations and the one attribute. */
         assert(at_u16(SIS_BLITDEST_ADDR + 0) == 0x3800u);
         assert(at_u16(SIS_BLITDEST_ADDR + 2) == 0x3000u);
@@ -172,9 +173,9 @@ int main(void)
         /* D4: the second group's descriptors are a different three. */
         reset(0, 0x0C);
         sis_credits_page();
-        assert(at_u32(SIS_BLITSLOT_ADDR + 0) == SIS_CREDITDESC_ADDR + 0x30u);
-        assert(at_u32(SIS_BLITSLOT_ADDR + 4) == SIS_CREDITDESC_ADDR + 0x3Cu);
-        assert(at_u32(SIS_BLITSLOT_ADDR + 8) == SIS_CREDITDESC_ADDR + 0x48u);
+        assert(at_u32(SIS_BLITSLOT_ADDR + 0) == SIS_OFF(&sis_push1start[0]));
+        assert(at_u32(SIS_BLITSLOT_ADDR + 4) == SIS_OFF(&sis_push1start[1]));
+        assert(at_u32(SIS_BLITSLOT_ADDR + 8) == SIS_OFF(&sis_push1start[2]));
     }
 
     printf("test_credits: ok\n");

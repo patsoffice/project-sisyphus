@@ -145,6 +145,18 @@ fn leg(ported) {
     mm
 }
 
+// A DESCRIPTOR, BY LEG. Atari's bytes on the stock leg and our own
+// object on the ported one: the port hands the BIOS src/textdesc.c's
+// record, which holds the same fields and points at our copy of the
+// same text. `make check-desc` is what compares those fields; this
+// only says which descriptor the leg passed.
+//
+// The symbol is resolved rather than tried, so a table the linker
+// dropped throws here instead of quietly reading as Atari's address.
+fn desc(m, ported, sym, idx, rom) {
+    if ported { m.address(0, sym) + idx * 12 } else { rom + idx * 12 }
+}
+
 fn want(got, exp, what) {
     if got != exp {
         throw what + ": got " + got + " want " + exp;
@@ -347,7 +359,8 @@ for ported in [false, true] {
     // $2A24 takes the descriptor, the destination and the attribute.
     m.run_until(0, 0x2A24, 8);
     let sp = m.regs(0)["A7"];
-    want(h::rd32(m, sp + 4), 0x00022A1A, "1464a zero registers 22A1A");
+    want(h::rd32(m, sp + 4), desc(m, ported, "sis_faultdesc", 0, 0x00022A1A),
+         "1464a zero registers sis_faultdesc");
     want(h::rd32(m, sp + 8), 0x3400, "1464a zero at 3400");
     want(h::rd32(m, sp + 12), 0x28, "1464a zero with attribute 28");
     step_over(m);
@@ -358,7 +371,8 @@ for ported in [false, true] {
     want(m.read(0, F3A2), 0, "1464a clears 4003A2 after stamping it");
     h::poke8(m, F3AC, 1);
     step_over(m);
-    through1(m, 0x2678, 0x00022A1A, "1464a zero deregisters 22A1A");
+    through1(m, 0x2678, desc(m, ported, "sis_faultdesc", 0, 0x00022A1A),
+             "1464a zero deregisters sis_faultdesc");
     through(m, brk(m, ported, 0x121A6), "1464a zero palette clear");
     through(m, brk(m, ported, 0x28580), "1464a zero second descriptors");
     through1(m, brk(m, ported, 0x28DB8), 0x3C, "1464a zero pace");
@@ -376,7 +390,8 @@ for ported in [false, true] {
     m.run_until(0, brk(m, ported, 0x28DEA), 8);
     h::poke16(m, F39E, 0xFFFF);
     step_over(m);
-    through1(m, 0x2678, 0x00022A1A, "1464a f39e deregisters");
+    through1(m, 0x2678, desc(m, ported, "sis_faultdesc", 0, 0x00022A1A),
+             "1464a f39e deregisters");
     through(m, brk(m, ported, 0x121A6), "1464a f39e palette clear");
     through(m, brk(m, ported, 0x28580), "1464a f39e second descriptors");
     through1(m, brk(m, ported, 0x28DB8), 0x3C, "1464a f39e pace");
@@ -420,7 +435,8 @@ for ported in [false, true] {
     through1(m, brk(m, ported, 0x26B2A), 0, "1464a drain level table");
     m.run_until(0, 0x2A24, 8);
     sp = m.regs(0)["A7"];
-    want(h::rd32(m, sp + 4), 0x000228E2, "1464a drain registers 228E2");
+    want(h::rd32(m, sp + 4), desc(m, ported, "sis_sndfaildesc", 0, 0x000228E2),
+         "1464a drain registers sis_sndfaildesc");
     want(h::rd32(m, sp + 8), 0x3400, "1464a drain at 3400");
     step_over(m);
     // One wait with the cell left alone: the loop decrements 2 to 1
@@ -432,7 +448,8 @@ for ported in [false, true] {
     want(h::rd16(m, F3B8), 1, "1464a the drain decremented its own cell");
     h::poke16(m, F3B8, 0);
     step_over(m);
-    through1(m, 0x2678, 0x000228E2, "1464a drain deregisters 228E2");
+    through1(m, 0x2678, desc(m, ported, "sis_sndfaildesc", 0, 0x000228E2),
+             "1464a drain deregisters sis_sndfaildesc");
     through(m, brk(m, ported, 0x121A6), "1464a drain palette clear");
     tail(m, ported, 0, 0, 0x401E00, "1464a drain");
     finish(m, "1464a drain");
@@ -454,7 +471,8 @@ for ported in [false, true] {
     // And then the loop goes round again, so the exit still needs the
     // cell to be zero at the top - which it is, because $100E0 was
     // stepped over and never re-armed it.
-    through1(m, 0x2678, 0x000228E2, "1464a rearm deregisters");
+    through1(m, 0x2678, desc(m, ported, "sis_sndfaildesc", 0, 0x000228E2),
+             "1464a rearm deregisters");
     through(m, brk(m, ported, 0x121A6), "1464a rearm palette clear");
     tail(m, ported, 0, 0, 0x401E00, "1464a rearm");
     finish(m, "1464a rearm");

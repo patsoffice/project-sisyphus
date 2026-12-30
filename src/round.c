@@ -46,6 +46,7 @@
 #include "palette.h"  /* sis_palette_clear and sis_lvlpal_load */
 #include "players.h"
 #include "recmap.h"
+#include "textdesc.h"
 #include "rlink.h"    /* sis_rlink_seed, $11AC2 */
 #include "rng.h"      /* sis_rand, $13A98 */
 #include "romcall.h"  /* $16E8E, the one callee still Atari's */
@@ -204,11 +205,11 @@ void sis_round_start(void)
     /* $1068C. Two labels per player: slot 0's at banks $1C00 and $2000,
      * slot 1's at $1C00 and $2400, and slot 1's pair only on two
      * players. */
-    reg(SIS_ROUNDLABEL_ADDR, 0x1C00u);
-    reg(SIS_ROUNDLABEL_ADDR + 0x0Cu, 0x2000u);
+    reg(SIS_OFF(&sis_scorelabel[0]), 0x1C00u);
+    reg(SIS_OFF(&sis_scorelabel[1]), 0x2000u);
     if (sis_nslots == 2u) {
-        reg(SIS_ROUNDLABEL_ADDR + 0x18u, 0x1C00u);
-        reg(SIS_ROUNDLABEL_ADDR + 0x24u, 0x2400u);
+        reg(SIS_OFF(&sis_scorelabel[2]), 0x1C00u);
+        reg(SIS_OFF(&sis_scorelabel[3]), 0x2400u);
     }
 
     /* $106D0. THE LOW BYTE OF THE SLOT COUNT OR'ED WITH ONE LESS THAN
@@ -261,8 +262,8 @@ void sis_round_start(void)
     } else {
         int16_t level = (int16_t)sis_level;
         uint32_t banner = ((int16_t)sis_level < 2)
-            ? SIS_ROUNDBANNER_ADDR
-            : (SIS_ROUNDBANNER_ADDR + 0x24u);
+            ? SIS_OFF(&sis_roundbanner[0])
+            : (SIS_OFF(&sis_roundbanner[3]));
         uint32_t hud;
         uint32_t bonusdesc;
         int8_t bonus;
@@ -278,8 +279,8 @@ void sis_round_start(void)
             && (int8_t)sis_ram_3a4[0] != -1) {
             int16_t who = (int16_t)(int8_t)sis_ram_3a4[0];
             uint16_t bank = (who != 0) ? 0x2C00u : 0x2800u;
-            uint32_t panel = (who != 0) ? (SIS_CONTBONUS_ADDR + 0x18u)
-                                        : SIS_CONTBONUS_ADDR;
+            uint32_t panel = (who != 0) ? (SIS_OFF(&sis_contbonus[2]))
+                                        : SIS_OFF(&sis_contbonus[0]);
             int32_t col = (int32_t)(int16_t)(int8_t)
                 at_b(SIS_ROUNDCOL_ADDR + (uint32_t)who);
             int8_t n = 5;
@@ -417,7 +418,7 @@ void sis_round_start(void)
                 secs = 99;
             }
 
-            reg(SIS_CONTFRAME_ADDR, 0x3400u);
+            reg(SIS_OFF(&sis_contframe[0]), 0x3400u);
 
             /* $10B4A. FIVE MESSAGES AND A COLUMN PER PLAYER. The
              * heading pair is stored slot 1 first where the four other
@@ -425,18 +426,18 @@ void sis_round_start(void)
              * constant offsets and not an index. */
             if (out->index != 0u) {
                 col = 0x12;
-                head = SIS_CONTMSG_ADDR + 0x30u;
-                plain = SIS_CONTMSG_ADDR + 0x0Cu;
-                one = SIS_CONTMSG_ADDR + 0x24u;
-                alt = SIS_CONTMSG_ADDR + 0x54u;
-                many = SIS_CONTMSG_ADDR + 0x6Cu;
+                head = SIS_OFF(&sis_contmsg[4]);
+                plain = SIS_OFF(&sis_contmsg[1]);
+                one = SIS_OFF(&sis_contmsg[3]);
+                alt = SIS_OFF(&sis_contmsg[7]);
+                many = SIS_OFF(&sis_contmsg[9]);
             } else {
                 col = 0x06;
-                head = SIS_CONTMSG_ADDR + 0x3Cu;
-                plain = SIS_CONTMSG_ADDR;
-                one = SIS_CONTMSG_ADDR + 0x18u;
-                alt = SIS_CONTMSG_ADDR + 0x48u;
-                many = SIS_CONTMSG_ADDR + 0x60u;
+                head = SIS_OFF(&sis_contmsg[5]);
+                plain = SIS_OFF(&sis_contmsg[0]);
+                one = SIS_OFF(&sis_contmsg[2]);
+                alt = SIS_OFF(&sis_contmsg[6]);
+                many = SIS_OFF(&sis_contmsg[8]);
             }
 
             /* $10BA8. The box is drawn a line at a time, the blank

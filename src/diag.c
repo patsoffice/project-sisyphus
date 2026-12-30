@@ -15,6 +15,7 @@
 #include "setup.h"
 #include "speed.h"
 #include "trackball.h"
+#include "textdesc.h"
 
 #ifndef __m68k__ /* host witnesses only: see bios.h */
 static struct bios_blit paltest_title;
@@ -71,7 +72,7 @@ void sis_paltest_screen(void)
     sis_palette_scatter();
 
     bios_stage_blit(&paltest_title, BIOS_BLIT_WORDS,
-                    SIS_PALTEST_DESC_ADDR, 0x2000u);
+                    SIS_OFF(&sis_paltest_desc[0]), 0x2000u);
     bios_stage_blit(&paltest_prompt, BIOS_BLIT_WORDS,
                     SIS_PRESSSTART_DESC_ADDR, 0x2000u);
 
@@ -113,8 +114,9 @@ void sis_paltest_screen(void)
  * the palette test above. Its title is one blit and two lines: $22A3E
  * holds 'MOTION  OBJECT' and CHAINS to $22A4A, 'OBSCURING TEST',
  * through the link byte at +6 and the pointer at +8, so the blitter
- * draws both from a single descriptor. Both sit inside sis_creditdesc,
- * which is a ten-descriptor block and not one record.
+ * draws both from a single descriptor. The pair is sis_mobtest, split
+ * out of sis_creditdesc once it was clear it sat in that ten-record
+ * block by stride alone and the credits page never reaches it.
  *
  * SEVEN OBJECTS, TWO OF THEM STEERABLE. Entries 0 and 1 take their
  * position from x and y below; entries 2 to 6 are fixed bars at
@@ -155,7 +157,7 @@ void sis_obscure_screen(void)
     sis_round_reset();
 
     bios_stage_blit(&obscure_title, BIOS_BLIT_WORDS,
-                    SIS_CREDITDESC_ADDR + 0x18u, 0x2000u);
+                    SIS_OFF(&sis_mobtest[0]), 0x2000u);
     bios_stage_blit(&obscure_prompt, BIOS_BLIT_WORDS,
                     SIS_PRESSSTART_DESC_ADDR, 0x2000u);
 
