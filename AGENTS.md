@@ -215,12 +215,24 @@ something is FAILING run only the failing thing:
   runs every group, which is the slow way to learn one failed.
 - `make check-sub ONLY=<name>`, `make check-cycles ONLY=<name>`
   and `make check-effects ONLY=<name>` run one routine's row.
-- RUN THE WHOLE GATE SET AS ONE INVOCATION: `make all check
-  check-snapshot check-effects check-grid audit analyze lint-c
-  lint-python check-phosphor check-sub check-cycles
-  check-cycles-planted MAME_ROMS=...`. The Makefile defaults to
+- RUN THE WHOLE GATE SET AS `make gate MAME_ROMS=...`, which
+  carries the list in GATE_TARGETS. The Makefile defaults to
   `-j8`, so no flag is needed; pass `-j1` to serialize a parallel
   failure for reading.
+
+  IT ALSO PINS THE TREE, and that is not housekeeping. A file sync
+  runs over this checkout and is staying: on 2026-12-30 it rewrote
+  eight tracked files 56 seconds after a commit, putting back
+  content older than the commit before it. The suites all read the
+  working tree rather than the index, so a rewrite part way through
+  leaves a green result describing a tree that is no longer here.
+  `gate` snapshots every tracked file first and verifies them after,
+  so that result either means something or says why it does not.
+
+  SPELLING THE LIST OUT BY HAND IS HOW IT ROTS. The version this
+  bullet carried for months was missing check-desc and
+  check-scriptdata, so anyone following it ran a gate two checks
+  short and had no way to tell.
 
   NO RUNTIME IS QUOTED HERE ON PURPOSE. This bullet used to claim
   the set was "under a minute" and "about four minutes" in the

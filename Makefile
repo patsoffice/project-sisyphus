@@ -1141,6 +1141,34 @@ romcells: $(GAME_ELF)
 check-desc: $(BUILD)/rom3.elf
 	@python3 tools/romcells.py --desc --elf $(BUILD)/rom3.elf
 
+# THE WORKING TREE ITSELF. A file sync runs over this checkout and is
+# staying, so a tracked file can be rewritten from another machine at
+# any moment. A revert looks exactly like an edit to `git status`, and
+# staging one commits stale work as new; treeguard separates them by
+# asking whether the content is something an ancestor commit already
+# held. Run it before staging.
+.PHONY: check-tree
+check-tree:
+	@python3 tools/treeguard.py reverts
+
+# THE WHOLE GATE, WITH THE TREE PINNED EITHER SIDE. The suites read the
+# working tree and not the index, so a rewrite part way through leaves a
+# green result describing a tree that is no longer here. The snapshot
+# and the verify are what make the result mean something, and they have
+# to bracket the run, which is why this recurses rather than listing the
+# suites as prerequisites.
+GATE_TARGETS = all check check-snapshot check-effects check-grid \
+               check-desc check-scriptdata audit analyze lint-c \
+               lint-python check-phosphor check-sub check-cycles \
+               check-cycles-planted check-tree
+
+.PHONY: gate
+gate:
+	@python3 tools/treeguard.py snapshot $(BUILD)/gate.tree
+	$(MAKE) $(GATE_TARGETS)
+	@python3 tools/treeguard.py verify $(BUILD)/gate.tree
+
+
 
 
 # THE PLAYABLE IMAGE IS PART OF A BUILD, not a gate input picked up on
