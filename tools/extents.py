@@ -46,16 +46,29 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # links. romset-mod is the exception and not a gap: there ROM3 is a
 # third bank and ROM1/ROM2 are genuine, by construction.
 #
-# A C ARRAY IS THE WRONG SHAPE FOR THIS ONE, PERMANENTLY, and the
-# reason is the BIOS and not the transcription. A descriptor is handed
-# to BIOS $142 by its ADDRESS; $2A3C stores that address into a
-# registration table in work RAM and $2ABC reads it back and follows
-# both the +$2 string pointer and the +$8 link. The BIOS is
-# motherboard ROM this port does not replace, so the descriptors have
-# to live at an address a 32-bit cell can hold and a host model can
-# dereference. tools/romdata.py emitted them as typed C with real
-# pointers once; it verified clean and was reverted, because on the
-# host a pointer is eight bytes and the registration cell is four.
+# A DESCRIPTOR IS HANDED TO BIOS $142 BY ITS ADDRESS; $2A3C stores
+# that address into a registration table in work RAM and $2ABC reads it
+# back and follows both the +$2 string pointer and the +$8 link. The
+# BIOS is motherboard ROM this port does not replace.
+#
+# THAT DOES NOT PIN THE DATA TO ATARI'S ADDRESS, and this comment used
+# to say it did - "a C array is the wrong shape for this one,
+# PERMANENTLY". That was wrong twice over:
+#   - on the board a C array's address IS a 32-bit value. It fits the
+#     registration cell exactly, the BIOS follows a pointer to wherever
+#     the array lives, and nothing requires $22852
+#   - the eight-against-four-byte problem is the HOST MODEL only, where
+#     a native pointer does not fit a four-byte cell. SIS_OFF answers
+#     that and already exists
+# Checked 2026-12-30: of the pointers anywhere in the image aiming at
+# sis_gameover_desc, sis_contmsg, sis_cointext, sis_readystr,
+# sis_creditsdesc_a and sis_faultdesc, every one is in the cartridge
+# and none in the BIOS - and the cartridge is our C now.
+#
+# So converting this region is ordinary work, not a thing to refuse.
+# tools/romdata.py's emit_textstr already carries twenty of the strings
+# src/ reaches. What the cut above still answers for is the data the
+# COLD BOOT needs before any of our code runs.
 #
 # THREE THINGS THE REGION'S SHAPE HIDES, each of which cost a wrong
 # reading first:
