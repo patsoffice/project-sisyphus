@@ -275,31 +275,6 @@ extern const uint16_t sis_maze[SIS_MAZE_ROWS];
 extern const uint16_t sis_titletiles[SIS_TITLETILES_ROWS]
                                     [SIS_TITLETILES_COLS];
 
-/* THE DESCRIPTOR STRINGS, transcribed from the cartridge. Each was a
- * string literal inside a twelve-byte text descriptor, so each is its
- * own object; tools/romdata.py has the addresses and verifies every
- * copy of a text the ROM repeats. */
-extern const char sis_str_creditrule[19];
-extern const char sis_str_atari1984[19];
-extern const char sis_str_sndfail[21];
-extern const char sis_str_fault[25];
-extern const char sis_str_bonusrule[16];
-extern const char sis_str_credits[11];
-extern const char sis_str_push1[20];
-extern const char sis_str_push12[25];
-extern const char sis_str_congrats[17];
-extern const char sis_str_completed[19];
-extern const char sis_str_final[6];
-extern const char sis_str_scorecolon[7];
-extern const char sis_str_scorerule[6];
-extern const char sis_str_score[6];
-extern const char sis_str_wonlast[17];
-extern const char sis_str_bonusfor[18];
-extern const char sis_str_troublemakers[14];
-extern const char sis_str_designer[30];
-extern const char sis_str_cerny[11];
-extern const char sis_str_leftplayer[19];
-
 /* NAME THE EDIT THAT MAKES IT FAIL: hold the rows as byte pairs, which
  * the hex dump invites. That halves the sizeof. */
 SIS_CT_ASSERT(sizeof(sis_maze) == SIS_MAZE_ROWS * 2);
