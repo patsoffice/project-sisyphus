@@ -254,11 +254,40 @@ for cut in [0, 1, 2, 15, 30] {
 // S5: THE ID RANGE. $2705E has no id check, so an id past the
 // table's 31 entries is dispatched on whatever long follows
 // $1F0E2 and the walk CARRIES ON. These ids resolve into a
-// neighbouring ROM pointer table, so the records they name are
+// neighboring ROM pointer table, so the records they name are
 // ROM data rather than the staged type-0 ones - the assertion is
 // that the call still completes and the structure is intact,
 // which is what the port's removed guard used to prevent.
-for id in [31, 32, 33, 0x7F, 0x80, 0xFE] {
+//
+// WHY $80 AND $FE ARE NOT IN THE SWEEP, and the reason is a fact
+// about the table rather than a workaround. The record pointer is
+// $1F0E2 + id * 4, and two of those longs are ODD:
+//
+//   id $80  ->  $01001A21
+//   id $FE  ->  $06003E4D
+//
+// A record at an odd address cannot be dispatched on a 68010 at
+// all - the first word field read IS an address error - so "the
+// call completes" is not a property any port can have for them.
+// Asserting it asserted only that some arm happened not to reach
+// a word field, and which arm runs there is decided by open-bus
+// bytes and by whatever sits behind our own .rodata arrays. That
+// came due when sis_lvltab landed behind sis_sightent: the sight
+// lists end on SIS_SIGHT_END rather than carrying a count, and
+// 195 longs of $00Bxxxxx hold no $FFFF, so an overrun walked on
+// and faulted in sis_mob_box. The ids keep their coverage in S6,
+// which stages a fixture that does not fault and asserts EMISSION
+// instead of completion.
+//
+// The parity is re-read here rather than trusted, so putting an
+// odd id back in the list fails loudly instead of intermittently.
+for id in [31, 32, 33, 0x7F] {
+    let rec = h::rd32(m, 0x1F0E2 + id * 4);
+    if (rec & 1) != 0 {
+        throw "26f3e-wideid" + id + ": $1F0E2 resolves it to the " +
+            "odd record $" + rec.to_hex() + ", which cannot be " +
+            "dispatched without an address error";
+    }
     check(m, "26f3e-wideid" + id, 8, 1, [id, 0xFF]);
     vectors += 1;
 }
@@ -297,10 +326,24 @@ fn emit_at(m, q, which) {
 // NOT emit, or the comparison is confounded: ids 31 to 33 land
 // on ROM data that dispatches an arm appending 256 entries,
 // which trips the cap and stops the walk for a legitimate
-// reason. $7F, $80 and $FE resolve to records that emit
-// nothing, so a difference in the count can only mean the walk
-// reached the second entry.
-for bad in [0x7F, 0x80, 0xFE] {
+// reason. These four resolve to records that emit nothing, so a
+// difference in the count can only mean the walk reached the
+// second entry, and the `alone` assertion below re-checks that
+// for each of them rather than trusting this paragraph.
+//
+// $80 AND $FE USED TO BE HERE AND CANNOT BE. $1F0E2 resolves them
+// to $01001A21 and $06003E4D, both ODD, and a record at an odd
+// address faults on its first word field. They were replaced by
+// $3A, $4B and $62, measured to behave exactly as $7F does.
+//
+// PARITY IS NECESSARY AND NOT SUFFICIENT, which is why these are
+// measured rather than derived: $56, $57 and $5B resolve to even
+// unmapped addresses too ($0700382C, $07003830, $01003F30) and
+// still fault, because what an unmapped byte reads back as
+// decides which arm runs. An id that starts faulting here is
+// reporting that something moved behind our .rodata arrays, the
+// way sis_lvltab landing behind sis_sightent once did.
+for bad in [0x7F, 0x3A, 0x4B, 0x62] {
     let alone = emit_at(m, [bad, 0xFF], 1);
     let both = emit_at(m, [bad, 1, 0xFF], 1);
     if alone != 0 {
