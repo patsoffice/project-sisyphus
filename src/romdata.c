@@ -61,6 +61,7 @@
 /* $19F04's title logo, the one ROM cell our own image never carried:
  * it sits where sys1.ld puts our code. */
 #include "../atari-assets/romdata_titletiles.h"
+#include "../atari-assets/romdata_textstr.h"
 
 /* $285B0's seventeen awards: what each pays and what it draws. */
 #include "../atari-assets/romdata_award.h"
