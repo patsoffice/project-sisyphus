@@ -586,19 +586,25 @@ int main(void)
         }
 
         /* O8: FLAVOR 3 TURNS ITS FRAME CURSOR INTO A CUE. The distance
-         * from the sequence it came from, over eight, indexes
+         * from the sequence it came from, over eight, is the column into
          * sis_projcue; the answer is one of the four arms $26B66 has.
          *
          * THE DIVISOR IS EIGHT AND NOT FOUR, which is what a port
          * reading the pointer difference as an entry index would get
-         * wrong: at a distance of 8 the index is 1, not 2, and the table
-         * reads 1 rather than 1 - which is why the sweep below runs to
-         * the end of the unbiased range rather than stopping at one
-         * agreeing case. */
+         * wrong: at a distance of 8 the column is 1, not 2 - which is
+         * why the sweeps below run the whole arm rather than stopping at
+         * one agreeing case.
+         *
+         * THESE SWEPT EIGHT COLUMNS WHEN sis_projcue WAS A FLAT [15],
+         * and the eighth is what made that length look right. The table
+         * is a [2][7]: $1DEC0 puts level 1's spawn list at $1DF26, so a
+         * fifteenth entry was sis_spawn1's first byte, and $1342E never
+         * reads it. Staging a column of 7 here proved only that the test
+         * could reach past the arm. */
         {
             unsigned i;
 
-            for (i = 0; i != 8u; i++) {
+            for (i = 0; i != SIS_PROJCUE_STEPS; i++) {
                 struct sis_drive_rec *r = stage(REC_AT, 3, 3);
 
                 put_world(r, 64, 96, 32);
@@ -606,13 +612,13 @@ int main(void)
                 r->anim = (uint32_t)(0x30000u + i * 8u);
                 sis_drive_project(r);
                 assert(n_26b66 == 1);
-                assert(seen_26b66 == (int32_t)(int8_t)sis_projcue[i]);
+                assert(seen_26b66 == (int32_t)(int8_t)sis_projcue[0][i]);
                 assert(n_1d06a == 0);
             }
 
-            /* AND THE $21192 SEQUENCE BIASES IT BY SEVEN, which reaches
-             * the second half of the table and nothing else does. */
-            for (i = 0; i != 8u; i++) {
+            /* AND THE $21192 SEQUENCE TAKES THE OTHER ARM, which is what
+             * $13424's add of seven selects and nothing else reaches. */
+            for (i = 0; i != SIS_PROJCUE_STEPS; i++) {
                 struct sis_drive_rec *r = stage(REC_AT, 3, 3);
 
                 put_world(r, 64, 96, 32);
@@ -620,13 +626,22 @@ int main(void)
                 r->anim = (uint32_t)(SIS_IDENTITY_ADDR + i * 8u);
                 sis_drive_project(r);
                 assert(n_26b66 == 1);
-                assert(seen_26b66 == (int32_t)(int8_t)sis_projcue[i + 7u]);
+                assert(seen_26b66 == (int32_t)(int8_t)sis_projcue[1][i]);
             }
 
-            /* AND THE TWO RANGES MEET AT THE PEAK. Index 7 unbiased and
-             * index 0 biased both reach entry 7, the only entry both
-             * halves of this group can name. */
-            assert(sis_projcue[7] == sis_projcue[0 + 7]);
+            /* AND THE PLATEAU SPANS THE ARM BOUNDARY: the rising arm
+             * ends on the value the falling arm starts at, which is what
+             * made the flat reading look like one table with a peak in
+             * the middle. */
+            assert(sis_projcue[0][SIS_PROJCUE_STEPS - 1] == sis_projcue[1][0]);
+
+            /* AND THE ARMS ARE COMPLEMENTS at every column, summing to
+             * the highest arm $26B66 answers to. A swapped pair of arms
+             * keeps that sum, so it is checked beside the sweeps above
+             * and not instead of them. */
+            for (i = 0; i != SIS_PROJCUE_STEPS; i++) {
+                assert(sis_projcue[0][i] + sis_projcue[1][i] == 3);
+            }
         }
 
         /* O9: AND NO OTHER FLAVOR REACHES EITHER TAIL. The two arms are

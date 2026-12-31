@@ -578,13 +578,28 @@ CELLS = [
         "pointing into the decoded stream, and the port indexes that.",
     ),
     (
-        "sis_awardmap",
+        "sis_projcue",
         0x1DF18,
         14,
         ROM,
-        "The award bytes $1342E indexes when a slot's +$1F is 3, by the "
-        "scaled gap between its +$3E and +$46 pointers. The length is "
-        "that indexing's reach, not a measured extent.",
+        "THE CUE RAMP $1342E INDEXES when a slot's +$1F is 3, by the gap "
+        "between its +$3E and +$46 pointers over eight. TWO PARITY ARMS "
+        "OF SEVEN, not a flat fifteen: $13424 adds 7 only when +$46 is "
+        "sis_identity, and that 7 is the row stride of a [2][7], the "
+        "same shape as sis_gridstep's $12.\n"
+        "THE TWO ARMS ARE COMPLEMENTS: 0 1 1 2 2 3 3 rising and 3 2 2 1 "
+        "1 0 0 falling, which sum to 3 at every column, 3 being the "
+        "highest arm $26B66 answers to.\n"
+        "FOURTEEN IS MEASURED, NOT A REACH. The name was sis_awardmap "
+        "and this note said the length was the indexing's reach; "
+        "romdata.py went further and read 15, on the reasoning that the "
+        "byte after was $0D and so out of range. $0D IS THE SECOND BYTE "
+        "OF A SPAWN RECORD: $1DEC0's first long says level 1's list "
+        "starts at $1DF26, and its first entry is 00 0D 00 01 DE 9E, so "
+        "the 15th byte belonged to sis_spawn1. Watching $1DF26 over "
+        "22000 frames of full-playthrough agrees - every reader is "
+        "$12E18's family or the BIOS checksum, and $1342E never "
+        "appears.",
     ),
     (
         "sis_contstr",
@@ -1998,22 +2013,23 @@ CELLS = [
         "is what keeps raising it.",
     ),
     (
-        "sis_rstep0",
+        "sis_gridstep",
         0x24B3A,
-        0x12,
+        0x24,
         ROM,
-        "The step triples $1CABA walks, one per corner: three words "
-        "each of a sub-step, a cell step and an output step. $1CAF4 "
-        "takes this arm when the cell index is even.",
-    ),
-    (
-        "sis_rstep1",
-        0x24B4C,
-        0x12,
-        ROM,
-        "The odd-parity arm of sis_rstep0, taken at $1CB00. The two "
-        "abut, which is why $1CAF4 can pick between them with a single "
-        "bit of the index.",
+        "THE STEP TRIPLES $1CABA WALKS, one per corner: three words each "
+        "of a sub-step, a cell step and an output step, in two parity "
+        "arms. $1CAF4 takes the even arm and $1CB00 the odd one with "
+        "`lea (0x12,A6),A6`, and $12 is sizeof(row) of a [2][3] of "
+        "triples rather than a second table's address.\n"
+        "IT WAS TWO CELLS, sis_rstep0 and sis_rstep1, and that is what "
+        "let the array be carried twice: romdata.py transcribes all 36 "
+        "bytes as one sis_gridstep, so a cell covering half of it never "
+        "matched the array it names and never dropped out of the "
+        "extent. src/romdata.h had already reconciled them by hand, "
+        "asserting sizeof against RSTEP0_LEN + RSTEP1_LEN; a sum spelled "
+        "out like that is the tell that the split was the port's and "
+        "not Atari's.",
     ),
     (
         "sis_chasetextdir",
@@ -6752,6 +6768,27 @@ ROMDATA = [
         "int8_t",
         8,
         "The y half of the pair above, read in the same loop and bounded the same way.",
+    ),
+    (
+        "sis_projcue",
+        "uint8_t",
+        14,
+        "The cue ramp, as 14 bytes: two parity arms of seven that sum "
+        "to 3 at every column. SHAPED IN src/romdata.h as a [2][7] with "
+        "an assert against SIS_PROJCUE_LEN, the sis_oritab pattern, "
+        "which is why there is no PORTED_ROMDATA row here.",
+    ),
+    (
+        "sis_gridstep",
+        "int16_t",
+        18,
+        "The step triples, as 18 words: two parity arms of three "
+        "triples, each a sub-step, a cell step and an output step. "
+        "COUNTED IN WORDS BECAUSE ROMDATA_WIDTH TAKES SCALARS ONLY, so "
+        "the shape lives in src/romdata.h as a [2][3] of struct "
+        "sis_gridstep with an assert against SIS_GRIDSTEP_LEN. That is "
+        "the sis_oritab pattern, and the reason there is no "
+        "PORTED_ROMDATA row for this cell.",
     ),
     (
         "sis_oribias",

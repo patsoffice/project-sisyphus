@@ -183,7 +183,7 @@ extern const uint8_t sis_pf_extract[2 * SIS_PF_SHIFT_OFF];
  * NAME THE EDIT THAT MAKES EACH FAIL: give the triple two words instead
  * of three, or put the shift half at $16 on the theory that the parity
  * rows are not both in front of it. */
-SIS_CT_ASSERT(sizeof(sis_gridstep) == SIS_RSTEP0_LEN + SIS_RSTEP1_LEN);
+SIS_CT_ASSERT(sizeof(sis_gridstep) == SIS_GRIDSTEP_LEN);
 SIS_CT_ASSERT(sizeof(sis_pf_extract) == SIS_RSHIFT_LEN);
 SIS_CT_ASSERT(SIS_PF_SHIFT_OFF == SIS_GRIDSTEP_PHASES * SIS_PF_COLS);
 
@@ -296,17 +296,25 @@ extern const int16_t sis_stepy[SIS_STEP_COUNT];
 SIS_CT_ASSERT(sizeof(sis_stepx) == SIS_STEP_COUNT * 2);
 SIS_CT_ASSERT(sizeof(sis_stepy) == SIS_STEP_COUNT * 2);
 
-/* $13334's cue ramp, 15 bytes at $1DF18, indexed by the frame cursor's
- * distance from its sequence over eight, plus seven when the sequence is
- * the one at $21192. Every entry is one of $26B66's four arms, which is
- * what tools/romdata.py uses to find both ends of it: the byte past the
- * end is $0D, a script's first word, and no reader has an arm for it.
+/* $13334's cue ramp at $1DF18, TWO PARITY ARMS OF SEVEN. The column is
+ * the frame cursor's distance from its sequence over eight; $13424 adds
+ * seven when the sequence is the one at $21192, and that seven is this
+ * array's row stride, not a bias into a flat table. One arm rises
+ * 0 1 1 2 2 3 3 and the other falls 3 2 2 1 1 0 0, summing to 3 at every
+ * column, 3 being the highest arm $26B66 answers to.
  *
- * NAME THE EDIT THAT MAKES IT FAIL: give it 8 entries, which covers the
- * unbiased index range and nothing the $21192 bias reaches. */
-#define SIS_PROJCUE_COUNT 15
-extern const uint8_t sis_projcue[SIS_PROJCUE_COUNT];
-SIS_CT_ASSERT(sizeof(sis_projcue) == SIS_PROJCUE_COUNT);
+ * IT WAS A FLAT [15] AND THE LAST BYTE WAS NOT OURS: $1DEC0's first long
+ * puts level 1's spawn list at $1DF26, so entry 14 was sis_spawn1's
+ * first byte. A read-watch on $1DF26 over 22000 frames of
+ * full-playthrough never catches $1342E, only $12E18's family and the
+ * BIOS checksum, so the reader cannot reach a fifteenth entry.
+ *
+ * NAME THE EDIT THAT MAKES IT FAIL: give SIS_PROJCUE_STEPS any other
+ * value, and the length assert below stops matching the cell. */
+#define SIS_PROJCUE_PHASES 2
+#define SIS_PROJCUE_STEPS 7
+extern const uint8_t sis_projcue[SIS_PROJCUE_PHASES][SIS_PROJCUE_STEPS];
+SIS_CT_ASSERT(sizeof(sis_projcue) == SIS_PROJCUE_LEN);
 
 /* $25E7C's speed curve, 17 words at $1EEF8: how much to take off a
  * velocity, by speed. SEVENTEEN AND NOT SIXTEEN, because the four-bit

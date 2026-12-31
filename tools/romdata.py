@@ -3114,7 +3114,7 @@ def emit_height(img, out, check):
         " */",
         '#include "../src/romdata.h"',
         "",
-        f"SIS_CT_ASSERT(SIS_RSTEP0_ADDR == 0x{GRIDSTEP_ADDR:05X}u);",
+        f"SIS_CT_ASSERT(SIS_GRIDSTEP_ADDR == 0x{GRIDSTEP_ADDR:05X}u);",
         f"SIS_CT_ASSERT(SIS_RSHIFT_ADDR == 0x{PFSHIFT_ADDR:05X}u);",
         f"SIS_CT_ASSERT(SIS_RWINDOW_ADDR == 0x{PFROW_ADDR:05X}u);",
         f"SIS_CT_ASSERT(SIS_RBIAS_ADDR == 0x{CORNERBIAS_ADDR:05X}u);",
@@ -3196,13 +3196,20 @@ STEP_QUARTER = 4
 # The amplitude both tables reach, at the four points of the compass.
 STEP_AMPLITUDE = 0x400
 
-# $13334's cue ramp, read one byte at a time by an index the frame
-# cursor's distance produces. PROJCUE_BIAS is the $21192 offset, which
-# is also where the peak sits.
+# $13334's cue ramp, TWO PARITY ARMS OF SEVEN. $13424 adds 7 to the
+# index only when the slot's +$46 is sis_identity, so the 7 is a row
+# stride and not a bias into a flat table: the arms are [0] and [1] of a
+# [2][7], the same shape sis_gridstep's $12 row stride gives.
+#
+# IT WAS PROJCUE_COUNT = 15 and that read one byte too many. The old
+# reasoning was that the byte after the table is $0D and so outside the
+# four arms $26B66 answers to; $0D is the SECOND byte of a spawn record.
+# PROJCUE_LVLTAB's first long is where the table really ends.
 PROJCUE_ADDR = 0x1DF18
-PROJCUE_COUNT = 15
+PROJCUE_PHASES = 2
+PROJCUE_STEPS = 7
 PROJCUE_MAX = 3
-PROJCUE_BIAS = 7
+PROJCUE_LVLTAB = 0x1DEC0
 
 # $25E7C's speed curve. 17 words, because the interpolation reads the
 # entry past the one its 4-bit index names.
@@ -4028,94 +4035,102 @@ def emit_projcue_table(img, out, check):
     index by seven when the sequence is the one at $21192. That byte is
     the whole argument to $26B66.
 
-    FIFTEEN BYTES, AND BOTH ENDS ARE FOUND RATHER THAN ASSUMED. Every
-    one of the fifteen is in 0..3, which is the range $26B66's four arms
-    cover, and the byte after them is $0D, the first word of a script.
-    So the length is read off the data: a window one byte wider takes a
-    value no reader has an arm for, and one byte narrower cannot reach
-    the index the $21192 bias produces.
+    FOURTEEN BYTES IN TWO ARMS OF SEVEN, and the end is witnessed rather
+    than inferred. $1DEC0's first long is where level 1's spawn list
+    starts, and the table runs up to it: that is an independent reader
+    naming the boundary, where the old test only asked whether the next
+    byte looked like a cue.
 
-    AND IT RISES THEN FALLS, once, which is the shape rather than the
-    numbers: 0 1 1 2 2 3 3 3 2 2 1 1 0 0 0. The peak covers index 7,
-    where the biased and unbiased index ranges meet. A window read from
-    the wrong address gives a sequence with several turns in it, and a
-    reversed one falls before it rises, so neither passes.
+    THE ARMS ARE COMPLEMENTS. One rises 0 1 1 2 2 3 3 and the other
+    falls 3 2 2 1 1 0 0, and they sum to PROJCUE_MAX at every column.
+    A wrong base, a wrong row stride or a reversed read each break that
+    sum, and it holds at all seven columns rather than at one peak.
 
     NAME THE EDIT THAT MAKES IT FAIL: move the address one byte either
-    way, read it backward, or widen it to sixteen.
+    way, swap the two arms' order, or give PROJCUE_STEPS any other
+    value.
     """
-    tab = [img[PROJCUE_ADDR + i] for i in range(PROJCUE_COUNT)]
+    count = PROJCUE_PHASES * PROJCUE_STEPS
+    tab = [
+        [img[PROJCUE_ADDR + p * PROJCUE_STEPS + i] for i in range(PROJCUE_STEPS)]
+        for p in range(PROJCUE_PHASES)
+    ]
 
     # EVERY ENTRY IS AN ARM $26B66 HAS.
-    for i, v in enumerate(tab):
-        if v > PROJCUE_MAX:
+    for p, arm in enumerate(tab):
+        for i, v in enumerate(arm):
+            if v > PROJCUE_MAX:
+                fail(
+                    f"projection cue[{p}][{i}] at "
+                    f"${PROJCUE_ADDR + p * PROJCUE_STEPS + i:05X} reads "
+                    f"${v:02X}, past the {PROJCUE_MAX} arms $26B66 answers "
+                    "to; this window is not the table"
+                )
+
+    # THE END IS WHERE LEVEL 1'S SPAWN LIST BEGINS.
+    spawn1 = int.from_bytes(img[PROJCUE_LVLTAB : PROJCUE_LVLTAB + 4], "big")
+    if spawn1 != PROJCUE_ADDR + count:
+        fail(
+            f"the cue table would end at ${PROJCUE_ADDR + count:05X}, but "
+            f"${PROJCUE_LVLTAB:05X} says level 1's spawn list starts at "
+            f"${spawn1:05X}: {count} entries is the wrong length, or this "
+            "is the wrong address"
+        )
+
+    # ONE ARM RISES, THE OTHER FALLS, AND THEY SUM TO THE TOP ARM.
+    rise, fall = tab[0], tab[1]
+    for i in range(1, PROJCUE_STEPS):
+        if rise[i] < rise[i - 1]:
             fail(
-                f"projection cue[{i}] at ${PROJCUE_ADDR + i:05X} reads "
-                f"${v:02X}, past the {PROJCUE_MAX} arms $26B66 answers to; "
-                "this window is not the table"
+                f"arm 0 of the cue table falls at column {i}: {rise}. The "
+                "unbiased arm rises to its plateau, so these are the wrong "
+                "bytes or the arms are the other way round"
             )
-
-    # AND THE BYTE PAST THE END IS NOT.
-    after = img[PROJCUE_ADDR + PROJCUE_COUNT]
-    if after <= PROJCUE_MAX:
-        fail(
-            f"the byte after the cue table, ${PROJCUE_ADDR + PROJCUE_COUNT:05X}, "
-            f"reads ${after:02X}, which is in range too: the table does not "
-            f"end at {PROJCUE_COUNT} entries where this assumed it does"
-        )
-
-    # ONE RISE AND ONE FALL, with the peak over the bias point.
-    turns = 0
-    for i in range(1, PROJCUE_COUNT - 1):
-        before = tab[i] - tab[i - 1]
-        later = tab[i + 1] - tab[i]
-        if before > 0 and later < 0:
-            turns += 1
-        if before < 0 and later > 0:
-            turns += 1
-    if turns != 0:
-        fail(
-            f"the cue table at ${PROJCUE_ADDR:05X} turns {turns} time(s) "
-            f"inside its run: {tab}. Atari's rises to a plateau and comes "
-            "back down once, so these are the wrong bytes or the wrong order"
-        )
-    if tab[PROJCUE_BIAS] != max(tab):
-        fail(
-            f"the cue table peaks at {max(tab)} but index {PROJCUE_BIAS}, "
-            f"where the $21192 bias puts the two index ranges together, "
-            f"reads {tab[PROJCUE_BIAS]}"
-        )
+        if fall[i] > fall[i - 1]:
+            fail(
+                f"arm 1 of the cue table rises at column {i}: {fall}. The "
+                "biased arm comes back down, so these are the wrong bytes "
+                "or the arms are the other way round"
+            )
+    for i in range(PROJCUE_STEPS):
+        if rise[i] + fall[i] != PROJCUE_MAX:
+            fail(
+                f"the cue arms sum to {rise[i] + fall[i]} at column {i}, "
+                f"not {PROJCUE_MAX}: {rise} and {fall}. Atari's two arms "
+                "are complements about the top arm at every column"
+            )
 
     if check:
         print(
-            f"romdata: sis_projcue ${PROJCUE_ADDR:05X}, {PROJCUE_COUNT} "
-            f"bytes, transcribed; one rise and one fall, every entry an arm "
-            "$26B66 has, and the byte past the end is not"
+            f"romdata: sis_projcue ${PROJCUE_ADDR:05X}, {count} bytes in "
+            f"{PROJCUE_PHASES} arms of {PROJCUE_STEPS}, transcribed; the "
+            "arms sum to the top arm at every column and the run ends where "
+            "$1DEC0 puts level 1's spawn list"
         )
-        return PROJCUE_COUNT
+        return count
 
     lines = [
         "/* Generated by tools/romdata.py. Do not edit.",
         " *",
-        " * $13334's cue ramp. The frame cursor's distance from its",
-        " * sequence, divided by eight and biased by seven for the",
-        " * sequence at $21192, indexes this; the byte is $26B66's only",
-        " * argument.",
+        " * $13334's cue ramp, in two parity arms. The frame cursor's",
+        " * distance from its sequence, divided by eight, is the column;",
+        " * $13424 picks arm 1 for the sequence at $21192 by adding the",
+        " * row stride. The byte is $26B66's only argument.",
         " */",
         '#include "../src/romdata.h"',
         "",
-        f"const uint8_t sis_projcue[{PROJCUE_COUNT}] = {{",
+        f"const uint8_t sis_projcue[{PROJCUE_PHASES}][{PROJCUE_STEPS}] = {{",
     ]
-    for v in tab:
-        lines.append(f"    {v}u,")
+    for arm in tab:
+        lines.append("    { " + ", ".join(f"{v}u" for v in arm) + " },")
     lines.append("};")
     lines.append("")
 
     name = os.path.join(out, "romdata_projcue.h")
     with open(name, "w", encoding="utf-8") as fh:
         fh.write("\n".join(lines))
-    print(f"romdata: wrote {name}, {PROJCUE_COUNT} byte(s) from ${PROJCUE_ADDR:05X}")
-    return PROJCUE_COUNT
+    print(f"romdata: wrote {name}, {count} byte(s) from ${PROJCUE_ADDR:05X}")
+    return count
 
 
 def emit_bird_tables(img, out, check):

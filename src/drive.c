@@ -168,14 +168,17 @@ void sis_drive_project(struct sis_drive_rec *rec)
         sis_rlink_fill((int16_t)(int8_t)rec->loop2_n);
     }
 
-    /* $13402: flavor 3's frame cursor, as a cue. */
+    /* $13402: flavor 3's frame cursor, as a cue. $13424 adds the row
+     * stride rather than a bias, so this picks the arm: indexing
+     * sis_projcue[arm][at] would cost a multiply by seven, where the
+     * two arms as pointers are a compare and a lea. */
     if (rec->flavor == 3u) {
-        int16_t at = (int16_t)((rec->anim - rec->anim_a) >> 3);
+        const int16_t at = (int16_t)((rec->anim - rec->anim_a) >> 3);
+        const uint8_t *arm = (rec->anim_a == SIS_IDENTITY_ADDR)
+                                 ? sis_projcue[1]
+                                 : sis_projcue[0];
 
-        if (rec->anim_a == SIS_IDENTITY_ADDR) {
-            at = (int16_t)(at + 7);
-        }
-        sis_palette_push((int16_t)(int8_t)sis_projcue[at]);
+        sis_palette_push((int16_t)(int8_t)arm[at]);
     }
 
     /* $13440: and the frame is now the one shown. */
