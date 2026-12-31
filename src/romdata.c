@@ -31,6 +31,13 @@
  * Signed bytes again, so no byte order arises. */
 #include "../atari-assets/romdata_windrose.h"
 
+/* The scroll's tuning, transcribed: three step sizes at a
+ * two-byte stride and the two widenings of the deadband they
+ * ramp across. Atari's data, so atari-assets/ and not build/:
+ * 1, 2 and 4 against 16 and 48 is the camera's feel and no
+ * formula produces it. */
+#include "../atari-assets/romdata_scroll.h"
+
 /* The tile pen programs, transcribed: 40 variable-length programs of
  * (words, pen) records, each counting out a tile row's 36 words. Atari's
  * data, so atari-assets/. Bytes, so no byte order arises. */

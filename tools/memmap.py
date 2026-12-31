@@ -7618,6 +7618,39 @@ ROMDATA = [
         "way sis_oritab's is. tools/romdata.py writes the definition with "
         "its own count.",
     ),
+    (
+        "sis_scroll_ramp",
+        "uint8_t",
+        6,
+        "The scroll's three step sizes and the padding between them: 1, "
+        "0, 2, 0, 4, 0. SIX ELEMENTS AND NOT THREE, because six is what "
+        "the cell covers and the odd bytes belong to no reader; the port "
+        "takes [0], [2] and [4], the byte at the even address that "
+        "$142E0, $14302 and $14312 read.\n"
+        "WHETHER ATARI WROTE THREE char GLOBALS OR ONE PADDED ARRAY IS "
+        "NOT DECIDABLE FROM THE CODE: a byte read at a 2-byte stride is "
+        "what both compile to when the index is constant, so the honest "
+        "declaration is the bytes the cell holds. What IS decided is that "
+        "a step is not a word. The reads are move.b at EVEN addresses, "
+        "so a word table would carry these values in its high byte, and "
+        "that is not a shape to invent.\n"
+        "UNSIGNED TO MATCH ITS DESTINATION. The port's sis_scroll_step "
+        "is a uint8_t, so a signed table would put a cast on every "
+        "comparison for a question the values never raise. $14318's "
+        "ext.w sign-extends the byte ALREADY STORED there, which is the "
+        "destination's business and not this table's.",
+    ),
+    (
+        "sis_scroll_margin",
+        "int16_t",
+        2,
+        "The two widenings of the scroll's deadband, 16 and 48, read as "
+        "WORDS. Going up, $142CA and $142F4 subtract them from "
+        "sis_rowbound's 72 to get the step-4 and step-2 thresholds; going "
+        "down, $143AC and $143CE add them to the 168. BOTH EDGES SHARE "
+        "THE ONE PAIR, which is what makes it a pair and not four "
+        "numbers.",
+    ),
 ]
 
 # The widths a ROMDATA row may claim. Spelled out rather than taken from
@@ -7700,6 +7733,12 @@ PORTED_ROMDATA = {
     # second name would imply a transformation that is not happening.
     "sis_windrose_x": ("sis_windrose_x", "transcribed"),
     "sis_windrose_y": ("sis_windrose_y", "transcribed"),
+    # THE SCROLL'S TUNING, transcribed: three step sizes and the two
+    # widenings of the deadband they ramp across. Nothing computes 1, 2
+    # and 4 against 16 and 48 - they are the feel of the camera, chosen
+    # by hand - so these are Atari's data and not arithmetic we confirm.
+    "sis_scroll_ramp": ("sis_scroll_ramp", "transcribed"),
+    "sis_scroll_margin": ("sis_scroll_margin", "transcribed"),
     # sis_enemy_delay IS ABSENT FOR sis_oritab'S REASON. Its [2][24] is
     # new information rather than a count this map holds, so the
     # declaration stays in src/romdata.h and asserts back against the

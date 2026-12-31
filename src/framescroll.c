@@ -18,16 +18,18 @@
 #include "tile.h"
 #include "upload.h"
 
-/* The three step sizes, read as BYTES at even addresses: 1, 2 and 4. */
-#define RAMP1 at_b(SIS_SCROLL_RAMP_ADDR)
-#define RAMP2 at_b(SIS_SCROLL_RAMP_ADDR + 2u)
-#define RAMP4 at_b(SIS_SCROLL_RAMP_ADDR + 4u)
+/* The three step sizes, 1, 2 and 4. The odd elements are the padding
+ * between them and belong to no reader; $142E0, $14302 and $14312 each
+ * read the byte at an EVEN address, which is why the stride is two. */
+#define RAMP1 sis_scroll_ramp[0]
+#define RAMP2 sis_scroll_ramp[2]
+#define RAMP4 sis_scroll_ramp[4]
 
 /* The two bases, 72 up and 168 down, and the two widenings, 16 and 48. */
 #define BASE_UP   ((int16_t)at_u16(SIS_ROWBOUND_ADDR))
 #define BASE_DOWN ((int16_t)at_u16(SIS_ROWBOUND_ADDR + 2u))
-#define MARGIN_S  ((int16_t)at_u16(SIS_SCROLL_MARGIN_ADDR))
-#define MARGIN_L  ((int16_t)at_u16(SIS_SCROLL_MARGIN_ADDR + 2u))
+#define MARGIN_S  (sis_scroll_margin[0])
+#define MARGIN_L  (sis_scroll_margin[1])
 
 /* How far down the level the camera is, in rows. $13F02 and $13F5A both
  * compute it, and both mask to $7FFF after the shift. */
