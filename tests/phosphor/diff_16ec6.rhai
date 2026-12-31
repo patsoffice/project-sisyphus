@@ -73,6 +73,16 @@ let SYM_BUILD = m.address(0, "sis_terrain_build");
 // staged for it. Resolved from the ELF because the address moves with
 // every build.
 let SYM_DIR = m.address(0, "sis_level_data");
+// AND SO ARE THE TWO WORD TABLES, for the same reason and since the
+// same commit: sis_level_enter reads sis_accesstab_idx and
+// sis_accesstab_fixed out of ROM3, so poking $239A0 stages six words
+// nothing here reads and every vector would see the real entries.
+let SYM_T662 = m.address(0, "sis_accesstab_idx");
+let SYM_T664 = m.address(0, "sis_accesstab_fixed");
+if SYM_T662 == () || SYM_T664 == () {
+    throw "16ec6: the two access tables did not resolve, so the " +
+        "published words could not be staged";
+}
 if SYM_BUILD == () {
     throw "16ec6: sis_terrain_build did not resolve, so the three " +
         "vectors that order the build would watch nothing";
@@ -102,8 +112,6 @@ const REC = 0x401C80;
 // every level then passes every vector here, which is what the teeth
 // test caught. Both records are inside sis_work_free.
 const DECOY = 0x401D80;
-const T662 = 0x239A0;
-const T664 = 0x239AC;
 
 let vectors = 0;
 
@@ -132,7 +140,8 @@ fn want(got, exp, what) {
 // going in, which is what the fixed switch should be handed.
 // `build` is sis_terrain_build's address: a Rhai function does not see
 // the outer script's variables, so the symbol comes in as a parameter.
-fn stage(m, build, dir, level, w662, w664, prev664, f10, f12, f26) {
+fn stage(m, build, dir, t662, t664, level, w662, w664,
+         prev664, f10, f12, f26) {
     // A function does not see the file's consts in Rhai, so the two
     // record addresses are spelled again here and the pairs must agree.
     let rec = 0x401C80;
@@ -147,14 +156,15 @@ fn stage(m, build, dir, level, w662, w664, prev664, f10, f12, f26) {
     m.poke(0, build + 1, 0x75);
 
     // ALL SIX SLOTS OF THE RECORD TABLE, so that reading the wrong
-    // one is visible, and both word tables at this level's slot. `dir`
-    // is sis_level_data: the slots are in ROM3 now, and poking $2BE00
-    // would leave this leg reading its own real headers.
+    // one is visible, and both word tables at this level's slot. `dir`,
+    // `t662` and `t664` all come in resolved: every one of the three is
+    // in ROM3 now, and poking Atari's address would leave this leg
+    // reading its own real data.
     for k in 0..6 {
         rpoke32(m, dir + k * 4, if k == level { rec } else { decoy });
     }
-    rpoke16(m, 0x239A0 + level * 2, w662);
-    rpoke16(m, 0x239AC + level * 2, w664);
+    rpoke16(m, t662 + level * 2, w662);
+    rpoke16(m, t664 + level * 2, w664);
 
     for j in 0..0x30 {
         h::poke16(m, decoy + j * 2, 0x5A5A);
@@ -187,7 +197,7 @@ fn stage(m, build, dir, level, w662, w664, prev664, f10, f12, f26) {
 
 // ---------------- the three published cells ----------------
 
-stage(m, SYM_BUILD, SYM_DIR, 0, 0x0011, 0x0022, 0x00FF, 7, 0, 0x00123456);
+stage(m, SYM_BUILD, SYM_DIR, SYM_T662, SYM_T664, 0, 0x0011, 0x0022, 0x00FF, 7, 0, 0x00123456);
 m.run_until(0, 0x400160, 60);
 want(h::rd32(m, 0x400474), REC, "16ec6 publishes the record pointer");
 want(h::rd16(m, 0x400662), 0x0011, "16ec6 publishes 400662 from its table");
@@ -197,7 +207,7 @@ vectors += 4;
 
 // The level word indexes all three tables, so a different level
 // takes a different slot.
-stage(m, SYM_BUILD, SYM_DIR, 3, 0x0033, 0x0044, 0x00FF, 7, 0, 0x00654321);
+stage(m, SYM_BUILD, SYM_DIR, SYM_T662, SYM_T664, 3, 0x0033, 0x0044, 0x00FF, 7, 0, 0x00654321);
 m.run_until(0, 0x400160, 60);
 want(h::rd32(m, 0x400474), REC, "16ec6 the level indexes the record table");
 want(h::rd16(m, 0x400662), 0x0033, "16ec6 and the 662 table");
@@ -208,13 +218,13 @@ vectors += 4;
 // ---------------- the two window requests ----------------
 
 // The arm is handed the NEW $400662, sign-extended.
-stage(m, SYM_BUILD, SYM_DIR, 0, 0x0011, 0x0022, 0x00FF, 7, 0, 0);
+stage(m, SYM_BUILD, SYM_DIR, SYM_T662, SYM_T664, 0, 0x0011, 0x0022, 0x00FF, 7, 0, 0);
 m.run_until(0, SYM_BANKR, 60);
 let sp = m.regs(0)["A7"];
 want(h::rd32(m, sp + 4), 0x0011, "16ec6 arms with the new 400662");
 vectors += 1;
 
-stage(m, SYM_BUILD, SYM_DIR, 0, 0xFFF0, 0x0022, 0x00FF, 7, 0, 0);
+stage(m, SYM_BUILD, SYM_DIR, SYM_T662, SYM_T664, 0, 0xFFF0, 0x0022, 0x00FF, 7, 0, 0);
 m.run_until(0, SYM_BANKR, 60);
 let sp1 = m.regs(0)["A7"];
 want(h::rd32(m, sp1 + 4), 0xFFFFFFF0, "16ec6 and sign-extends it");
@@ -222,7 +232,7 @@ vectors += 1;
 
 // The fixed switch is handed the OLD $400664 - the value from
 // before this call, not the one it is about to write.
-stage(m, SYM_BUILD, SYM_DIR, 0, 0x0011, 0x0022, 0x0099, 7, 0, 0);
+stage(m, SYM_BUILD, SYM_DIR, SYM_T662, SYM_T664, 0, 0x0011, 0x0022, 0x0099, 7, 0, 0);
 m.run_until(0, SYM_BANKW, 60);
 let sp2 = m.regs(0)["A7"];
 want(h::rd32(m, sp2 + 4), 0x0099, "16ec6 switches with the OLD 400664");
@@ -233,14 +243,14 @@ vectors += 2;
 // ---------------- the sequence ----------------
 
 // $18FD0 runs BEFORE the search base is published.
-stage(m, SYM_BUILD, SYM_DIR, 0, 0x0011, 0x0022, 0x00FF, 7, 0, 0x00ABCDEF);
+stage(m, SYM_BUILD, SYM_DIR, SYM_T662, SYM_T664, 0, 0x0011, 0x0022, 0x00FF, 7, 0, 0x00ABCDEF);
 m.run_until(0, SYM_REFS, 60);
 want(h::rd32(m, 0x40065A), 0, "16ec6 18FD0 runs before the search base");
 want(h::rd16(m, 0x400664), 0x0022, "16ec6 but after 400664 is rewritten");
 vectors += 2;
 
 // The build runs AFTER it, and after both window requests.
-stage(m, SYM_BUILD, SYM_DIR, 0, 0x0011, 0x0022, 0x00FF, 7, 0, 0x00ABCDEF);
+stage(m, SYM_BUILD, SYM_DIR, SYM_T662, SYM_T664, 0, 0x0011, 0x0022, 0x00FF, 7, 0, 0x00ABCDEF);
 m.run_until(0, SYM_BUILD, 60);
 want(h::rd32(m, 0x40065A), 0x00ABCDEF,
      "16ec6 the search base is set before the build");
@@ -248,42 +258,42 @@ want(h::rd32(m, 0x400474), REC, "16ec6 and so is the record pointer");
 vectors += 2;
 
 // $40097C is published AFTER the build, not before.
-stage(m, SYM_BUILD, SYM_DIR, 0, 0x0011, 0x0022, 0x00FF, 7, 0, 0);
+stage(m, SYM_BUILD, SYM_DIR, SYM_T662, SYM_T664, 0, 0x0011, 0x0022, 0x00FF, 7, 0, 0);
 m.run_until(0, SYM_BUILD, 60);
 want(h::rd32(m, 0x40097C), 0, "16ec6 40097C is not set before the build");
 vectors += 1;
 
 // ---------------- the +$10 and +$12 fields ----------------
 
-stage(m, SYM_BUILD, SYM_DIR, 0, 0x0011, 0x0022, 0x00FF, 100, 7, 0);
+stage(m, SYM_BUILD, SYM_DIR, SYM_T662, SYM_T664, 0, 0x0011, 0x0022, 0x00FF, 100, 7, 0);
 m.run_until(0, 0x400160, 60);
 want(h::rd32(m, 0x40097C), 100, "16ec6 40097C takes the word at +10");
 vectors += 1;
 
 // A long, from a SIGN-EXTENDED word.
-stage(m, SYM_BUILD, SYM_DIR, 0, 0x0011, 0x0022, 0x00FF, 0xFFFB, 0, 0);
+stage(m, SYM_BUILD, SYM_DIR, SYM_T662, SYM_T664, 0, 0x0011, 0x0022, 0x00FF, 0xFFFB, 0, 0);
 m.run_until(0, 0x400160, 60);
 want(h::rd32(m, 0x40097C), 0xFFFFFFFB, "16ec6 and sign-extends it");
 vectors += 1;
 
 // Level 4 adds the word at +$12 on top; no other level does.
-stage(m, SYM_BUILD, SYM_DIR, 4, 0x0011, 0x0022, 0x00FF, 100, 7, 0);
+stage(m, SYM_BUILD, SYM_DIR, SYM_T662, SYM_T664, 4, 0x0011, 0x0022, 0x00FF, 100, 7, 0);
 m.run_until(0, 0x400160, 60);
 want(h::rd32(m, 0x40097C), 107, "16ec6 level 4 adds the word at +12");
 vectors += 1;
 
-stage(m, SYM_BUILD, SYM_DIR, 3, 0x0011, 0x0022, 0x00FF, 100, 7, 0);
+stage(m, SYM_BUILD, SYM_DIR, SYM_T662, SYM_T664, 3, 0x0011, 0x0022, 0x00FF, 100, 7, 0);
 m.run_until(0, 0x400160, 60);
 want(h::rd32(m, 0x40097C), 100, "16ec6 level 3 does not");
 vectors += 1;
 
-stage(m, SYM_BUILD, SYM_DIR, 5, 0x0011, 0x0022, 0x00FF, 100, 7, 0);
+stage(m, SYM_BUILD, SYM_DIR, SYM_T662, SYM_T664, 5, 0x0011, 0x0022, 0x00FF, 100, 7, 0);
 m.run_until(0, 0x400160, 60);
 want(h::rd32(m, 0x40097C), 100, "16ec6 nor level 5");
 vectors += 1;
 
 // The +$12 add is signed too.
-stage(m, SYM_BUILD, SYM_DIR, 4, 0x0011, 0x0022, 0x00FF, 100, 0xFFF9, 0);
+stage(m, SYM_BUILD, SYM_DIR, SYM_T662, SYM_T664, 4, 0x0011, 0x0022, 0x00FF, 100, 0xFFF9, 0);
 m.run_until(0, 0x400160, 60);
 want(h::rd32(m, 0x40097C), 93, "16ec6 and the +12 add is signed");
 vectors += 1;

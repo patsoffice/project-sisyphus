@@ -8396,6 +8396,67 @@ def converted_spellings(path, spans):
     return out
 
 
+def check_carried_rhai_pokes():
+    """That no phosphor script POKES a table our code carries.
+
+    THE DIFFERENCE FROM check_converted_rhai IS THE DIRECTION. A
+    CONVERTED cell has no _ADDR macro at all, so naming it is barred
+    outright. A PORTED_ROMDATA cell keeps its macro, because
+    romdata.py's CT_ASSERTs need it, and a fixture READING Atari's
+    bytes at that address to derive an expected value is exactly
+    right: that is where the answer key comes from. 64 reads across
+    the scripts do it today and all of them are fine.
+
+    A POKE IS THE OPPOSITE CLAIM. Our code reads the C array, so a
+    byte written into Atari's copy lands where nothing looks: the
+    vector either stages a value the routine never sees, or passes
+    while asking nothing. diff_16ec6 poked both access tables at
+    $239A0 and diff_1a444 poked sis_terrainbank at $24994, and both
+    survived every targeted test and one whole gate run before failing
+    in the next, because the leg that runs them stops at the first row
+    that throws.
+
+    WHAT THIS CANNOT SEE is a poke through a helper whose name holds
+    neither "poke" nor "write". rpoke16 is covered by the "poke" in
+    it; a helper called `put16` would not be, and the honest statement
+    is that this bars the spellings the scripts actually use rather
+    than every spelling possible.
+
+    NAME THE EDIT THAT MAKES IT FAIL: put `m.poke(0, 0x24994, 0xFF)`
+    back into diff_1a444.rhai's K5 in place of the SYM_TBANK poke, or
+    spell 0x239A0 in diff_16ec6's rpoke16 calls again.
+    """
+    import re
+
+    spans = []
+    for nm, lo, ln, _, _ in CELLS:
+        if nm in PORTED_ROMDATA and nm not in CONVERTED:
+            spans.append((nm, lo, lo + (ln if ln else 1)))
+    writer = re.compile(r"\b\w*(poke|write)\w*\s*\(")
+    for path in sorted(os.listdir(SCRIPT_DIR)):
+        if not path.endswith(".rhai"):
+            continue
+        with open(os.path.join(SCRIPT_DIR, path), encoding="utf-8") as fh:
+            body = fh.read()
+        for lineno, raw in enumerate(body.splitlines(), 1):
+            code = raw.split("//", 1)[0]
+            if not writer.search(code):
+                continue
+            for m in re.finditer(r"\b0[xX]([0-9A-Fa-f]+)\b", code):
+                val = int(m.group(1), 16)
+                for name, lo, hi in spans:
+                    if lo <= val < hi:
+                        fail(
+                            f"tests/phosphor/{path}:{lineno} pokes "
+                            f"0x{val:X}, which is inside {name}, a table "
+                            f"our code CARRIES. The port reads the C "
+                            f"array, so this byte lands where nothing "
+                            f"looks. Resolve the symbol from the ELF and "
+                            f"poke ours; reading Atari's bytes here to "
+                            f"derive the expected value is still fine"
+                        )
+
+
 def check_converted_rhai():
     """That no phosphor script keys an answer on a CONVERTED cell.
 
@@ -9254,6 +9315,7 @@ def main():
     check_rhai_names()
     check_converted()
     check_converted_rhai()
+    check_carried_rhai_pokes()
     check_legacy_counts()
     os.makedirs(args.outdir, exist_ok=True)
     emit_header(os.path.join(args.outdir, "memmap.h"))

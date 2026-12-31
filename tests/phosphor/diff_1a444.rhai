@@ -56,6 +56,15 @@ import "mach" as h;
 let m = open_lenient("marblemadness", "build/romset-mod");
 m.load_elf("build/rom3.elf");
 
+// THE BANK TABLE THIS LEG READS IS OURS. sis_terrainbank was carried,
+// so $24994 is six bytes nothing here looks at and K5's negative entry
+// has to go into ROM3. Resolved because the address moves every build.
+let SYM_TBANK = m.address(0, "sis_terrainbank");
+if SYM_TBANK == () {
+    throw "1a444: sis_terrainbank did not resolve, so K5 could not " +
+        "stage the negative bank byte it exists to check";
+}
+
 // $1AA38 AND $1A9CC WERE SUBSTITUTED BEFORE THIS ROUTINE WAS, so the C
 // calls sis_tclassify and sis_paint_row by name and their ROM entries
 // are never reached. Nothing here breaks on either - what the vectors
@@ -548,15 +557,16 @@ print("k4 ok");
 
 // K5: THE BANK BYTE IS SIGN-EXTENDED, which Atari's own table cannot
 // show: every entry of sis_terrainbank is under $80, so a port reading
-// it unsigned agrees on all six. Poking a negative entry into the ROM
-// is what separates them, and the poke sticks.
+// it unsigned agrees on all six. Poking a negative entry is what
+// separates them, and the poke sticks. It goes into OUR array, which is
+// what the port reads; the declared int8_t is the whole claim here.
 stage(m, 24, 0, 2, [0xFFFF]);
-m.poke(0, 0x24994, 0xFF);
+m.poke(0, SYM_TBANK, 0xFF);
 m.run_until(0, m.address(0, "sis_bank_read"), 60);
 let bk = args_over(m, 1);
 want(bk[0], 0xFFFFFFFF, "1a444 a bank byte of $FF arms with -1");
 vectors += 1;
-m.poke(0, 0x24994, 0x02);
+m.poke(0, SYM_TBANK, 0x02);
 print("k5 ok");
 
 print("diff_1a444 ok: " + vectors + " vectors");
