@@ -854,6 +854,23 @@ CELLS = [
         "that pointer and fires sound $5F.",
     ),
     (
+        "sis_anim_mode9",
+        0x21062,
+        0x20,
+        ROM,
+        "MODE 9'S SCRIPT, and the reader is what found it: $27CF2's op 9 "
+        "arm plants $21062 in a record's +$5A and sets the mode to 9 "
+        "immediately after, which src/setup.c had as a bare 0x21062 with "
+        "no cell behind it at all.\n"
+        "SEVEN FRAMES AND A TERMINATOR. The run begins where "
+        "sis_anim_break's terminator ends and stops on the long at "
+        "$2107E, which is the same walk $26026 ends on. Its seven frames "
+        "are the seven the other player scripts leave out: break, caught, "
+        "long and short together name frames 0 to 20 of the run at "
+        "$2137A, sis_anim_aux names 28 to 33, and this one names 21 to "
+        "27 exactly.",
+    ),
+    (
         "sis_anim_aux",
         0x215F6,
         4,

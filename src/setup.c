@@ -394,13 +394,13 @@ void sis_rspawn(struct sis_player_rec *rec, int32_t subop)
         sis_sound_request(0x38);
         rec->anim_tick = 0;
         rec->anim_rate = 2;
-        rec->script_5A = 0x20FDEu;
+        rec->script_5A = SIS_ANIM_BREAK_ADDR;
         rec->drag = 2;
         rec->mode = 2;
     } else if (op == 9) {
         rec->anim_tick = 0;
         rec->anim_rate = 4;
-        rec->script_5A = 0x21062u;
+        rec->script_5A = SIS_ANIM_MODE9_ADDR;
         rec->mode = 9;
     } else if (op == 4) {
         sis_rsetup(rec);
@@ -650,7 +650,7 @@ void sis_impact(struct sis_player_rec *rec, int32_t amount)
             rec->drag = 1;
         }
         rec->anim_rate = 2;
-        rec->script_5A = 0x20FD2u;
+        rec->script_5A = SIS_ANIM_SHORT_ADDR;
         if (row > -0x10 && row < 0xF0) {
             sis_rspawn(rec, 2);
         } else {
@@ -660,7 +660,7 @@ void sis_impact(struct sis_player_rec *rec, int32_t amount)
     } else if (was != 1) {
         rec->anim_tick = 0;
         rec->anim_rate = 2;
-        rec->script_5A = 0x20FAAu;
+        rec->script_5A = SIS_ANIM_CAUGHT_ADDR;
         sis_sound_request(0x39);
     }
 }
