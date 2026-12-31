@@ -563,7 +563,7 @@ void sis_bonus_show(void)
     int32_t paid[2];
     struct sis_player_rec *p = &sis_slots[0];
     const int16_t count = (int16_t)sis_nslots;
-    const uint8_t *col = SIS_AT(SIS_BONUSCOL_ADDR);
+    const uint8_t *col = sis_bonuscol;
     int16_t race;
     int8_t i;
 
@@ -618,8 +618,7 @@ void sis_bonus_show(void)
      * race exists. $16AD6 reads the same table by the word itself,
      * which is why sis_levelcue is seven longs and not six. */
     race = (int16_t)sis_level;
-    sis_sound_request((int32_t)at_u32(SIS_LEVELCUE_ADDR
-                                      + 4u * (uint32_t)(race - 1)));
+    sis_sound_request((int32_t)sis_levelcue[race - 1]);
 
     /* $11A1A: the sixth race has no terrain after it. THE ROM READS THE
      * RACE AGAIN HERE, at $11A1C, rather than keeping the word it read

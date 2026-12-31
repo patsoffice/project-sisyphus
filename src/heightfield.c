@@ -1893,11 +1893,9 @@ void sis_support(struct sis_player_rec *slot, int32_t ground)
                     int cv;
 
                     if ((s6 < s4 && s4 < 5) || 4 < s6) {
-                        cv = (int)(int8_t)at_b(SIS_SUPPORT_RANK_ADDR
-                                               + (uint32_t)s4);
+                        cv = (int)sis_support_rank[s4];
                     } else {
-                        cv = (int)(int8_t)at_b(SIS_SUPPORT_RANK_ADDR
-                                               + (uint32_t)s6);
+                        cv = (int)sis_support_rank[s6];
                     }
                     if (best == -1 || cv < best) {
                         besth = h;

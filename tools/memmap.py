@@ -7619,6 +7619,74 @@ ROMDATA = [
         "its own count.",
     ),
     (
+        "sis_roundcue",
+        "uint32_t",
+        6,
+        "Six sound cues, one per level, as LONGS: that is the width "
+        "$1073C and $10F16 read them at. Cue NUMBERS and not addresses, "
+        "which is what makes them safe to carry as integers; the cell's "
+        "own note has the values and the two readers' bounds.",
+    ),
+    (
+        "sis_levelcue",
+        "uint32_t",
+        10,
+        "Ten sound cues as LONGS, the same width and the same kind of "
+        "value as sis_roundcue. TEN AND NOT SEVEN because a third "
+        "reader, $115F8, takes entries 6 to 9 at random; the cell's note "
+        "sets out all three readers' ranges.",
+    ),
+    (
+        "sis_bonusrow",
+        "int8_t",
+        8,
+        "Eight bytes saying which of sis_bonustab's rows a race uses. "
+        "SIGNED because $1099C's reader is, and the cast is the port's "
+        "evidence: round.c narrows the byte to int8_t before using it.",
+    ),
+    (
+        "sis_support_rank",
+        "int8_t",
+        6,
+        "Six signed bytes ranking how much a corner supports the ball, "
+        "indexed by the corner mask's population. Signed for its "
+        "reader's reason: $1C8xx sign-extends each byte before adding "
+        "it, which src/heightfield.c reproduces with (int8_t).",
+    ),
+    (
+        "sis_panelcol",
+        "uint8_t",
+        3,
+        "Three columns, one per `nslots + slot - 1`, read UNSIGNED: "
+        "roundover.c's panel_col hands the byte straight to a column "
+        "argument with no sign extension, and 13, 4 and 22 are columns "
+        "rather than offsets.",
+    ),
+    (
+        "sis_terrainbank",
+        "int8_t",
+        6,
+        "Six signed bytes, the tile bank each level's terrain lives in. "
+        "Signed because display_tiles.c narrows to int8_t before passing "
+        "the value to sis_bank_read, which is what $1A4xx's ext.w does.",
+    ),
+    (
+        "sis_roundcol",
+        "uint8_t",
+        2,
+        "The two columns the round banner is drawn at, 13 and 33, read "
+        "as unsigned bytes and indexed by the slot. TWO BYTES is the "
+        "whole cell, and the pair below it is sis_bonuscol's.",
+    ),
+    (
+        "sis_bonuscol",
+        "uint8_t",
+        2,
+        "The two columns the bonus panel is drawn at, 14 and 33. "
+        "score.c takes a POINTER to this one rather than indexing it in "
+        "place, which is why the carried array is what it now points at.",
+    ),
+    (
         "sis_scroll_ramp",
         "uint8_t",
         6,
@@ -7739,6 +7807,18 @@ PORTED_ROMDATA = {
     # by hand - so these are Atari's data and not arithmetic we confirm.
     "sis_scroll_ramp": ("sis_scroll_ramp", "transcribed"),
     "sis_scroll_margin": ("sis_scroll_margin", "transcribed"),
+    # THE FLAT TABLES tools/romdata.py's emit_flat transcribes together.
+    # Each is scalars at an address with a count the map already holds,
+    # so none of them needs an emitter of its own; what each DOES need
+    # is an answer key, and FLAT_TABLES carries one per table.
+    "sis_roundcue": ("sis_roundcue", "transcribed"),
+    "sis_levelcue": ("sis_levelcue", "transcribed"),
+    "sis_bonusrow": ("sis_bonusrow", "transcribed"),
+    "sis_support_rank": ("sis_support_rank", "transcribed"),
+    "sis_panelcol": ("sis_panelcol", "transcribed"),
+    "sis_terrainbank": ("sis_terrainbank", "transcribed"),
+    "sis_roundcol": ("sis_roundcol", "transcribed"),
+    "sis_bonuscol": ("sis_bonuscol", "transcribed"),
     # sis_enemy_delay IS ABSENT FOR sis_oritab'S REASON. Its [2][24] is
     # new information rather than a count this map holds, so the
     # declaration stays in src/romdata.h and asserts back against the

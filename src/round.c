@@ -236,7 +236,7 @@ void sis_round_start(void)
     /* $10736: level 0's cue is entry 0 of the table, reached with the
      * index the guard has just proved is zero. */
     if (sis_level == 0u) {
-        sis_sound_request((int32_t)at_u32(SIS_ROUNDCUE_ADDR));
+        sis_sound_request((int32_t)sis_roundcue[0]);
     }
 
     /* $1074C. THE SCROLL-IN, four pixels a frame until the last $20 rows
@@ -282,7 +282,7 @@ void sis_round_start(void)
             uint32_t panel = (who != 0) ? (SIS_OFF(&sis_contbonus[2]))
                                         : SIS_OFF(&sis_contbonus[0]);
             int32_t col = (int32_t)(int16_t)(int8_t)
-                at_b(SIS_ROUNDCOL_ADDR + (uint32_t)who);
+                sis_roundcol[who];
             int8_t n = 5;
 
             /* $10806 PUSHES A THIRD LONG, $5A, AND $2572 NEVER READS
@@ -327,9 +327,7 @@ void sis_round_start(void)
          * level indexes that row. The option word is SIGN-EXTENDED
          * before the mask, which costs nothing and is what the ROM
          * does. */
-        row = (int8_t)at_b(SIS_BONUSROW_ADDR
-                           + (uint32_t)((int32_t)at_s16(SIS_RAM_3DC_ADDR)
-                                        & 7));
+        row = sis_bonusrow[(int32_t)at_s16(SIS_RAM_3DC_ADDR) & 7];
         bonusrow = at_u32(SIS_BONUSTAB_ADDR
                           + asl_l((uint32_t)(int32_t)row, 2u));
         bonus = (int8_t)at_b(bonusrow + sis_level);
@@ -565,10 +563,9 @@ void sis_round_start(void)
     sis_heartbeat[0]++;
 
     if (sis_level != 0u) {
-        sis_sound_request((int32_t)at_u32(SIS_ROUNDCUE_ADDR
-                                          + (uint32_t)asl_l(
-                                              (uint32_t)(int32_t)
-                                              (int16_t)sis_level, 2u)));
+        /* The ROM scales the level by four because the table is
+         * longs; an array index does that for us. */
+        sis_sound_request((int32_t)sis_roundcue[(int16_t)sis_level]);
     }
 
     /* $10F2A. Count the live slots as they are reset, which is the

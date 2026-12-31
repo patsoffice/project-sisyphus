@@ -44,7 +44,7 @@ static uint8_t panel_col(uint8_t slot)
     const int32_t idx = (int32_t)(int16_t)sis_nslots + (int32_t)(int8_t)slot
                         - 1;
 
-    return at_b(SIS_PANELCOL_ADDR + (uint32_t)(uint16_t)(int16_t)idx);
+    return sis_panelcol[(uint32_t)(uint16_t)(int16_t)idx];
 }
 
 static int32_t slot_attr(uint8_t slot)
@@ -152,8 +152,7 @@ void sis_round_over(void)
             sis_sound_request(0x17);
             sis_sound_request(0x15);
         } else {
-            sis_sound_request((int32_t)at_u32(SIS_LEVELCUE_ADDR
-                                              + ((uint32_t)sis_level * 4u)));
+            sis_sound_request((int32_t)sis_levelcue[sis_level]);
         }
     }
     sis_sound_request(0x3F);

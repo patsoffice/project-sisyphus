@@ -139,8 +139,10 @@ void sis_attract_step(void)
             if (*SIS_AT(SIS_ATTRACT_JINGLE_ADDR) != 0u) {
                 const int16_t pick = sis_rand(3);
 
-                sis_sound_request((int32_t)at_u32(
-                    SIS_LEVELCUE_ADDR + 0x18u + (uint32_t)pick * 4u));
+                /* Entries 6 to 9, which is the $18 the ROM adds:
+                 * four cues past the per-race six, picked at
+                 * random. */
+                sis_sound_request((int32_t)sis_levelcue[6 + pick]);
                 *SIS_AT(SIS_ATTRACT_JINGLE_ADDR) = 0u;
             }
             break;

@@ -487,22 +487,18 @@ static void reset(void)
     {
         unsigned int i;
 
-        for (i = 0; i < 6u; i++) {
-            at_put32(SIS_ROUNDCUE_ADDR + i * 4u, 0x1100u + i);
-        }
-        /* One byte per option setting, and the five rows behind them. */
-        for (i = 0; i < 8u; i++) {
-            *SIS_AT(SIS_BONUSROW_ADDR + i) = (uint8_t)(i < 5u ? i : 2u);
-        }
+        /* sis_roundcue, sis_bonusrow and sis_roundcol are CARRIED
+         * now, so there is nothing here to stage: the cue assertions
+         * name the entry they expect instead of a planted value, and
+         * the other two were being staged with Atari's own numbers.
+         * The five bonus rows behind sis_bonustab are still read out
+         * of the image, so they stay. */
         for (i = 0; i < 5u; i++) {
             at_put32(SIS_BONUSTAB_ADDR + i * 4u, BONUSROWS_AT + i * 6u);
         }
         for (i = 0; i < 30u; i++) {
             *SIS_AT(BONUSROWS_AT + i) = (uint8_t)(10u + i);
         }
-        /* The two countdown columns, one per slot. */
-        *SIS_AT(SIS_ROUNDCOL_ADDR) = 0x0D;
-        *SIS_AT(SIS_ROUNDCOL_ADDR + 1u) = 0x21;
     }
 }
 
@@ -617,7 +613,7 @@ int main(void)
         /* Five waits outside the loop plus one a step. */
         assert(n_wait == 68 + 4);
         /* Level 0's cue is entry 0 and nothing else. */
-        assert(n_cue == 1 && cues[0] == 0x1100);
+        assert(n_cue == 1 && cues[0] == (int32_t)sis_roundcue[0]);
     }
 
     /* C: LEVEL 4 COMES IN FROM THE OTHER SIDE. */
@@ -893,7 +889,7 @@ int main(void)
         assert(n_clear16e8e == 1);
         /* The loss, and then the tail's own level cue behind it. */
         assert(cues[n_cue - 2] == 0x62);
-        assert(cues[n_cue - 1] == 0x1102);
+        assert(cues[n_cue - 1] == (int32_t)sis_roundcue[2]);
         /* Nothing affordable, so the opening jingle was the short one. */
         assert(cues[0] == 0x65);
         assert(n_account == 0);
@@ -1161,7 +1157,7 @@ int main(void)
         assert(sis_slots[0].vel_y.all == 0);
         /* $10F0E's cue, then $10F8A's level-3 one. */
         assert(n_cue == 2);
-        assert(cues[0] == 0x1103);
+        assert(cues[0] == (int32_t)sis_roundcue[3]);
         assert(cues[1] == 0x43);
         assert(sis_palcyc_pre == -1);
 
@@ -1172,7 +1168,7 @@ int main(void)
 
         sis_round_start();
 
-        assert(cues[0] == 0x1105);
+        assert(cues[0] == (int32_t)sis_roundcue[5]);
         assert(n_cue == 1);
         assert(sis_palcyc_pre == 0);
     }

@@ -38,6 +38,12 @@
  * formula produces it. */
 #include "../atari-assets/romdata_scroll.h"
 
+/* The flat tables, transcribed: sound cues, bonus row picks,
+ * corner support ranks, terrain banks and the columns three
+ * panels are drawn at. Atari's numbers, each checked against an
+ * answer key in tools/romdata.py. */
+#include "../atari-assets/romdata_flat.h"
+
 /* The tile pen programs, transcribed: 40 variable-length programs of
  * (words, pen) records, each counting out a tile row's 36 words. Atari's
  * data, so atari-assets/. Bytes, so no byte order arises. */

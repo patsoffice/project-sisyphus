@@ -813,9 +813,8 @@ void sis_terrain_build(void)
         }
 
         runs = SIS_AT(hdr->runs_ptr);
-        sis_bank_read((int32_t)(int8_t)at_b(SIS_TERRAINBANK_ADDR
-                                             + (uint32_t)(int32_t)
-                                                   (int16_t)sis_level));
+        sis_bank_read((int32_t)sis_terrainbank[(uint32_t)(int32_t)
+                                                       (int16_t)sis_level]);
 
         for (i = 0; i < (int32_t)nruns; i++) {
             sis_heartbeat[0]++;
