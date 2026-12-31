@@ -4467,6 +4467,260 @@ CELLS = [
         "four walkers are still Atari's.",
     ),
     (
+        "sis_driveframes2",
+        0x2123E,
+        48,
+        ROM,
+        "4 struct sis_frame, read by sis_driveanim2. A FRAME BLOCK AND "
+        "NOT A SCRIPT: the scripts above are arrays of longs pointing "
+        "INTO blocks like this one, and this is the twelve bytes a long "
+        "names. Its bounds are the referenced frames' own: consecutive, "
+        "twelve apart, and cut where a named cell begins.",
+    ),
+    (
+        "sis_driveframes3",
+        0x21282,
+        48,
+        ROM,
+        "4 struct sis_frame, read by sis_driveanim3. A FRAME BLOCK AND "
+        "NOT A SCRIPT: the scripts above are arrays of longs pointing "
+        "INTO blocks like this one, and this is the twelve bytes a long "
+        "names. Its bounds are the referenced frames' own: consecutive, "
+        "twelve apart, and cut where a named cell begins.",
+    ),
+    (
+        "sis_frames_2137a",
+        0x2137A,
+        588,
+        ROM,
+        "49 struct sis_frame, shared by sis_anim_aux, sis_anim_break, "
+        "sis_anim_caught, sis_anim_long, sis_anim_mode8, "
+        "sis_anim_mode9, sis_anim_short. A FRAME BLOCK AND NOT A "
+        "SCRIPT: the scripts above are arrays of longs pointing INTO "
+        "blocks like this one, and this is the twelve bytes a long "
+        "names. Its bounds are the referenced frames' own: consecutive, "
+        "twelve apart, and cut where a named cell begins.",
+    ),
+    (
+        "sis_frames_215d2",
+        0x215D2,
+        24,
+        ROM,
+        "2 struct sis_frame, read by sis_anim_mode8. A FRAME BLOCK AND "
+        "NOT A SCRIPT: the scripts above are arrays of longs pointing "
+        "INTO blocks like this one, and this is the twelve bytes a long "
+        "names. Its bounds are the referenced frames' own: consecutive, "
+        "twelve apart, and cut where a named cell begins.",
+    ),
+    (
+        "sis_mini8frames",
+        0x2192A,
+        36,
+        ROM,
+        "3 struct sis_frame, shared by sis_mini_face8_down, "
+        "sis_mini_face8_left, sis_mini_face8_right, "
+        "sis_mini_face8_still, sis_mini_face8_up. A FRAME BLOCK AND NOT "
+        "A SCRIPT: the scripts above are arrays of longs pointing INTO "
+        "blocks like this one, and this is the twelve bytes a long "
+        "names. Its bounds are the referenced frames' own: consecutive, "
+        "twelve apart, and cut where a named cell begins.",
+    ),
+    (
+        "sis_mini8frames_right",
+        0x21956,
+        36,
+        ROM,
+        "3 struct sis_frame, read by sis_mini_face8_right. A FRAME "
+        "BLOCK AND NOT A SCRIPT: the scripts above are arrays of longs "
+        "pointing INTO blocks like this one, and this is the twelve "
+        "bytes a long names. Its bounds are the referenced frames' own: "
+        "consecutive, twelve apart, and cut where a named cell begins.",
+    ),
+    (
+        "sis_mini8frames_down",
+        0x2198E,
+        36,
+        ROM,
+        "3 struct sis_frame, read by sis_mini_face8_down. A FRAME BLOCK "
+        "AND NOT A SCRIPT: the scripts above are arrays of longs "
+        "pointing INTO blocks like this one, and this is the twelve "
+        "bytes a long names. Its bounds are the referenced frames' own: "
+        "consecutive, twelve apart, and cut where a named cell begins.",
+    ),
+    (
+        "sis_mini8frames_left",
+        0x219C6,
+        36,
+        ROM,
+        "3 struct sis_frame, read by sis_mini_face8_left. A FRAME BLOCK "
+        "AND NOT A SCRIPT: the scripts above are arrays of longs "
+        "pointing INTO blocks like this one, and this is the twelve "
+        "bytes a long names. Its bounds are the referenced frames' own: "
+        "consecutive, twelve apart, and cut where a named cell begins.",
+    ),
+    (
+        "sis_mini8frames_up",
+        0x21A0E,
+        36,
+        ROM,
+        "3 struct sis_frame, read by sis_mini_face8_up. A FRAME BLOCK "
+        "AND NOT A SCRIPT: the scripts above are arrays of longs "
+        "pointing INTO blocks like this one, and this is the twelve "
+        "bytes a long names. Its bounds are the referenced frames' own: "
+        "consecutive, twelve apart, and cut where a named cell begins.",
+    ),
+    (
+        "sis_mini8frames_anim",
+        0x21A56,
+        12,
+        ROM,
+        "1 struct sis_frame, read by sis_mini_anim8. A FRAME BLOCK AND "
+        "NOT A SCRIPT: the scripts above are arrays of longs pointing "
+        "INTO blocks like this one, and this is the twelve bytes a long "
+        "names. Its bounds are the referenced frames' own: consecutive, "
+        "twelve apart, and cut where a named cell begins.",
+    ),
+    (
+        "sis_frames_21a6a",
+        0x21A6A,
+        624,
+        ROM,
+        "52 struct sis_frame, shared by sis_anim_m4_x_neg, "
+        "sis_anim_m4_x_pos, sis_anim_m4_y_neg, sis_anim_m4_y_pos, "
+        "sis_anim_mode1, sis_anim_mode2, sis_anim_mode5, "
+        "sis_anim_mode6, sis_anim_rest, sis_anim_x_neg, sis_anim_x_pos, "
+        "sis_anim_y_neg, sis_anim_y_pos, sis_mini_face9_down, "
+        "sis_mini_face9_left, sis_mini_face9_right, "
+        "sis_mini_face9_still, sis_mini_face9_up. A FRAME BLOCK AND NOT "
+        "A SCRIPT: the scripts above are arrays of longs pointing INTO "
+        "blocks like this one, and this is the twelve bytes a long "
+        "names. Its bounds are the referenced frames' own: consecutive, "
+        "twelve apart, and cut where a named cell begins.",
+    ),
+    (
+        "sis_mini9frames_right",
+        0x21CE2,
+        108,
+        ROM,
+        "9 struct sis_frame, shared by sis_mini_face9_right, "
+        "sis_mini_face9_still. A FRAME BLOCK AND NOT A SCRIPT: the "
+        "scripts above are arrays of longs pointing INTO blocks like "
+        "this one, and this is the twelve bytes a long names. Its "
+        "bounds are the referenced frames' own: consecutive, twelve "
+        "apart, and cut where a named cell begins.",
+    ),
+    (
+        "sis_mini9frames_left",
+        0x21D72,
+        84,
+        ROM,
+        "7 struct sis_frame, read by sis_mini_face9_left. A FRAME BLOCK "
+        "AND NOT A SCRIPT: the scripts above are arrays of longs "
+        "pointing INTO blocks like this one, and this is the twelve "
+        "bytes a long names. Its bounds are the referenced frames' own: "
+        "consecutive, twelve apart, and cut where a named cell begins.",
+    ),
+    (
+        "sis_mini9frames_down",
+        0x21DEA,
+        84,
+        ROM,
+        "7 struct sis_frame, shared by sis_mini_face9_down, "
+        "sis_mini_face9_still. A FRAME BLOCK AND NOT A SCRIPT: the "
+        "scripts above are arrays of longs pointing INTO blocks like "
+        "this one, and this is the twelve bytes a long names. Its "
+        "bounds are the referenced frames' own: consecutive, twelve "
+        "apart, and cut where a named cell begins.",
+    ),
+    (
+        "sis_mini9frames_up",
+        0x21E62,
+        84,
+        ROM,
+        "7 struct sis_frame, read by sis_mini_face9_up. A FRAME BLOCK "
+        "AND NOT A SCRIPT: the scripts above are arrays of longs "
+        "pointing INTO blocks like this one, and this is the twelve "
+        "bytes a long names. Its bounds are the referenced frames' own: "
+        "consecutive, twelve apart, and cut where a named cell begins.",
+    ),
+    (
+        "sis_mini9frames_anim",
+        0x21EE6,
+        12,
+        ROM,
+        "1 struct sis_frame, read by sis_mini_anim9. A FRAME BLOCK AND "
+        "NOT A SCRIPT: the scripts above are arrays of longs pointing "
+        "INTO blocks like this one, and this is the twelve bytes a long "
+        "names. Its bounds are the referenced frames' own: consecutive, "
+        "twelve apart, and cut where a named cell begins.",
+    ),
+    (
+        "sis_frames_21fb6",
+        0x21FB6,
+        12,
+        ROM,
+        "1 struct sis_frame, read by sis_anim_22016. A FRAME BLOCK AND "
+        "NOT A SCRIPT: the scripts above are arrays of longs pointing "
+        "INTO blocks like this one, and this is the twelve bytes a long "
+        "names. Its bounds are the referenced frames' own: consecutive, "
+        "twelve apart, and cut where a named cell begins.",
+    ),
+    (
+        "sis_frames_2200a",
+        0x2200A,
+        12,
+        ROM,
+        "1 struct sis_frame, read by sis_anim_22016. A FRAME BLOCK AND "
+        "NOT A SCRIPT: the scripts above are arrays of longs pointing "
+        "INTO blocks like this one, and this is the twelve bytes a long "
+        "names. Its bounds are the referenced frames' own: consecutive, "
+        "twelve apart, and cut where a named cell begins.",
+    ),
+    (
+        "sis_frames_22046",
+        0x22046,
+        12,
+        ROM,
+        "1 struct sis_frame, read by sis_anim_220a6. A FRAME BLOCK AND "
+        "NOT A SCRIPT: the scripts above are arrays of longs pointing "
+        "INTO blocks like this one, and this is the twelve bytes a long "
+        "names. Its bounds are the referenced frames' own: consecutive, "
+        "twelve apart, and cut where a named cell begins.",
+    ),
+    (
+        "sis_frames_2209a",
+        0x2209A,
+        12,
+        ROM,
+        "1 struct sis_frame, read by sis_anim_220a6. A FRAME BLOCK AND "
+        "NOT A SCRIPT: the scripts above are arrays of longs pointing "
+        "INTO blocks like this one, and this is the twelve bytes a long "
+        "names. Its bounds are the referenced frames' own: consecutive, "
+        "twelve apart, and cut where a named cell begins.",
+    ),
+    (
+        "sis_frames_22106",
+        0x22106,
+        36,
+        ROM,
+        "3 struct sis_frame, read by sis_anim_2227a. A FRAME BLOCK AND "
+        "NOT A SCRIPT: the scripts above are arrays of longs pointing "
+        "INTO blocks like this one, and this is the twelve bytes a long "
+        "names. Its bounds are the referenced frames' own: consecutive, "
+        "twelve apart, and cut where a named cell begins.",
+    ),
+    (
+        "sis_frames_22136",
+        0x22136,
+        240,
+        ROM,
+        "20 struct sis_frame, read by sis_anim_2227a. A FRAME BLOCK AND "
+        "NOT A SCRIPT: the scripts above are arrays of longs pointing "
+        "INTO blocks like this one, and this is the twelve bytes a long "
+        "names. Its bounds are the referenced frames' own: consecutive, "
+        "twelve apart, and cut where a named cell begins.",
+    ),
+    (
         "sis_acidsolo",
         0x23D62,
         8,
@@ -8323,6 +8577,182 @@ ROMDATA = [
     ("sis_spawnrgn5", "uint8_t", 14, "One region per byte and the $FF."),
     ("sis_spawnrgn2b", "uint8_t", 9, "One region per byte and the $FF."),
     ("sis_spawnrgn3b", "uint8_t", 14, "One region per byte and the $FF."),
+    (
+        "sis_driveframes2",
+        "uint8_t",
+        48,
+        "4 animation frames. uint8_t BECAUSE TWELVE IS NOT A SCALAR "
+        "WIDTH and a row has to claim one; the SHAPE is struct "
+        "sis_frame, in src/mobrec.h, which asserts the $0C itself.",
+    ),
+    (
+        "sis_driveframes3",
+        "uint8_t",
+        48,
+        "4 animation frames. uint8_t BECAUSE TWELVE IS NOT A SCALAR "
+        "WIDTH and a row has to claim one; the SHAPE is struct "
+        "sis_frame, in src/mobrec.h, which asserts the $0C itself.",
+    ),
+    (
+        "sis_frames_2137a",
+        "uint8_t",
+        588,
+        "49 animation frames. uint8_t BECAUSE TWELVE IS NOT A SCALAR "
+        "WIDTH and a row has to claim one; the SHAPE is struct "
+        "sis_frame, in src/mobrec.h, which asserts the $0C itself.",
+    ),
+    (
+        "sis_frames_215d2",
+        "uint8_t",
+        24,
+        "2 animation frames. uint8_t BECAUSE TWELVE IS NOT A SCALAR "
+        "WIDTH and a row has to claim one; the SHAPE is struct "
+        "sis_frame, in src/mobrec.h, which asserts the $0C itself.",
+    ),
+    (
+        "sis_mini8frames",
+        "uint8_t",
+        36,
+        "3 animation frames. uint8_t BECAUSE TWELVE IS NOT A SCALAR "
+        "WIDTH and a row has to claim one; the SHAPE is struct "
+        "sis_frame, in src/mobrec.h, which asserts the $0C itself.",
+    ),
+    (
+        "sis_mini8frames_right",
+        "uint8_t",
+        36,
+        "3 animation frames. uint8_t BECAUSE TWELVE IS NOT A SCALAR "
+        "WIDTH and a row has to claim one; the SHAPE is struct "
+        "sis_frame, in src/mobrec.h, which asserts the $0C itself.",
+    ),
+    (
+        "sis_mini8frames_down",
+        "uint8_t",
+        36,
+        "3 animation frames. uint8_t BECAUSE TWELVE IS NOT A SCALAR "
+        "WIDTH and a row has to claim one; the SHAPE is struct "
+        "sis_frame, in src/mobrec.h, which asserts the $0C itself.",
+    ),
+    (
+        "sis_mini8frames_left",
+        "uint8_t",
+        36,
+        "3 animation frames. uint8_t BECAUSE TWELVE IS NOT A SCALAR "
+        "WIDTH and a row has to claim one; the SHAPE is struct "
+        "sis_frame, in src/mobrec.h, which asserts the $0C itself.",
+    ),
+    (
+        "sis_mini8frames_up",
+        "uint8_t",
+        36,
+        "3 animation frames. uint8_t BECAUSE TWELVE IS NOT A SCALAR "
+        "WIDTH and a row has to claim one; the SHAPE is struct "
+        "sis_frame, in src/mobrec.h, which asserts the $0C itself.",
+    ),
+    (
+        "sis_mini8frames_anim",
+        "uint8_t",
+        12,
+        "1 animation frames. uint8_t BECAUSE TWELVE IS NOT A SCALAR "
+        "WIDTH and a row has to claim one; the SHAPE is struct "
+        "sis_frame, in src/mobrec.h, which asserts the $0C itself.",
+    ),
+    (
+        "sis_frames_21a6a",
+        "uint8_t",
+        624,
+        "52 animation frames. uint8_t BECAUSE TWELVE IS NOT A SCALAR "
+        "WIDTH and a row has to claim one; the SHAPE is struct "
+        "sis_frame, in src/mobrec.h, which asserts the $0C itself.",
+    ),
+    (
+        "sis_mini9frames_right",
+        "uint8_t",
+        108,
+        "9 animation frames. uint8_t BECAUSE TWELVE IS NOT A SCALAR "
+        "WIDTH and a row has to claim one; the SHAPE is struct "
+        "sis_frame, in src/mobrec.h, which asserts the $0C itself.",
+    ),
+    (
+        "sis_mini9frames_left",
+        "uint8_t",
+        84,
+        "7 animation frames. uint8_t BECAUSE TWELVE IS NOT A SCALAR "
+        "WIDTH and a row has to claim one; the SHAPE is struct "
+        "sis_frame, in src/mobrec.h, which asserts the $0C itself.",
+    ),
+    (
+        "sis_mini9frames_down",
+        "uint8_t",
+        84,
+        "7 animation frames. uint8_t BECAUSE TWELVE IS NOT A SCALAR "
+        "WIDTH and a row has to claim one; the SHAPE is struct "
+        "sis_frame, in src/mobrec.h, which asserts the $0C itself.",
+    ),
+    (
+        "sis_mini9frames_up",
+        "uint8_t",
+        84,
+        "7 animation frames. uint8_t BECAUSE TWELVE IS NOT A SCALAR "
+        "WIDTH and a row has to claim one; the SHAPE is struct "
+        "sis_frame, in src/mobrec.h, which asserts the $0C itself.",
+    ),
+    (
+        "sis_mini9frames_anim",
+        "uint8_t",
+        12,
+        "1 animation frames. uint8_t BECAUSE TWELVE IS NOT A SCALAR "
+        "WIDTH and a row has to claim one; the SHAPE is struct "
+        "sis_frame, in src/mobrec.h, which asserts the $0C itself.",
+    ),
+    (
+        "sis_frames_21fb6",
+        "uint8_t",
+        12,
+        "1 animation frames. uint8_t BECAUSE TWELVE IS NOT A SCALAR "
+        "WIDTH and a row has to claim one; the SHAPE is struct "
+        "sis_frame, in src/mobrec.h, which asserts the $0C itself.",
+    ),
+    (
+        "sis_frames_2200a",
+        "uint8_t",
+        12,
+        "1 animation frames. uint8_t BECAUSE TWELVE IS NOT A SCALAR "
+        "WIDTH and a row has to claim one; the SHAPE is struct "
+        "sis_frame, in src/mobrec.h, which asserts the $0C itself.",
+    ),
+    (
+        "sis_frames_22046",
+        "uint8_t",
+        12,
+        "1 animation frames. uint8_t BECAUSE TWELVE IS NOT A SCALAR "
+        "WIDTH and a row has to claim one; the SHAPE is struct "
+        "sis_frame, in src/mobrec.h, which asserts the $0C itself.",
+    ),
+    (
+        "sis_frames_2209a",
+        "uint8_t",
+        12,
+        "1 animation frames. uint8_t BECAUSE TWELVE IS NOT A SCALAR "
+        "WIDTH and a row has to claim one; the SHAPE is struct "
+        "sis_frame, in src/mobrec.h, which asserts the $0C itself.",
+    ),
+    (
+        "sis_frames_22106",
+        "uint8_t",
+        36,
+        "3 animation frames. uint8_t BECAUSE TWELVE IS NOT A SCALAR "
+        "WIDTH and a row has to claim one; the SHAPE is struct "
+        "sis_frame, in src/mobrec.h, which asserts the $0C itself.",
+    ),
+    (
+        "sis_frames_22136",
+        "uint8_t",
+        240,
+        "20 animation frames. uint8_t BECAUSE TWELVE IS NOT A SCALAR "
+        "WIDTH and a row has to claim one; the SHAPE is struct "
+        "sis_frame, in src/mobrec.h, which asserts the $0C itself.",
+    ),
     (
         "sis_acidspawn",
         "uint32_t",
