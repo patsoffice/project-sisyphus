@@ -43,6 +43,15 @@ fn leg(ported) {
     })
 }
 
+fn strp(m, ported, sym, base, n) {
+    let at = if ported { m.address(0, sym) } else { base };
+    if at == () || at == 0 {
+        throw "16a20: build/rom3.elf has no " + sym +
+              ", so this fixture cannot name its entries";
+    }
+    (at + n * 4).to_hex()
+}
+
 fn stops_of(m, ported) {
     let k = #{};
     for row in [["snd", "sis_sound_request", 0x158AC],
@@ -65,6 +74,22 @@ fn stops_of(m, ported) {
     }
     k["bios"] = 0x1BA;
     k["entry"] = if ported { m.address(0, "sis_round_over") } else { 0x16A20 };
+    // THE PANEL POINTERS RESOLVE PER LEG TOO, because sis_overstr and
+    // sis_readystr are carried: Atari's code pushes the address of an
+    // entry in its own ROM and ours pushes &sis_overstr[n] in the ROM3
+    // window, so a literal here would compare two things that can never
+    // be equal. WHAT THE FIXTURE IS ASSERTING IS THE ENTRY INDEX, which
+    // is the same number on both legs, so naming the entry is not a
+    // weaker check than naming the address - it is the check that was
+    // meant.
+    k["out"] = strp(m, ported, "sis_overstr", 0x22E8E, 0);
+    k["over"] = strp(m, ported, "sis_overstr", 0x22E8E, 1);
+    k["blank"] = strp(m, ported, "sis_overstr", 0x22E8E, 2);
+    k["left"] = strp(m, ported, "sis_overstr", 0x22E8E, 3);
+    k["right"] = strp(m, ported, "sis_overstr", 0x22E8E, 4);
+    k["ready"] = strp(m, ported, "sis_readystr", 0x22EA6, 0);
+    k["set"] = strp(m, ported, "sis_readystr", 0x22EA6, 1);
+    k["goword"] = strp(m, ported, "sis_readystr", 0x22EA6, 2);
     k
 }
 
@@ -200,11 +225,11 @@ fn run(m, k) {
         "snd d",
         "snd 3f",
         "tick",
-        "str 22e96 c13 r18 m2000",
-        "str 22e8e c13 r19 m2000",
-        "str 22e96 c13 r1a m2000",
-        "str 22e92 c13 r1b m2000",
-        "str 22e96 c13 r1c m2000",
+        "str " + k.blank + " c13 r18 m2000",
+        "str " + k.out + " c13 r19 m2000",
+        "str " + k.blank + " c13 r1a m2000",
+        "str " + k.over + " c13 r1b m2000",
+        "str " + k.blank + " c13 r1c m2000",
         "hold 180",
         "aclear 14",
     ], "j0 one player out of time");
@@ -236,11 +261,11 @@ fn run(m, k) {
         for c in row[1] { exp.push(c); }
         exp.push("snd 3f");
         exp.push("tick");
-        exp.push("str 22e96 c13 r18 m2000");
-        exp.push("str 22e8e c13 r19 m2000");
-        exp.push("str 22e96 c13 r1a m2000");
-        exp.push("str 22e92 c13 r1b m2000");
-        exp.push("str 22e96 c13 r1c m2000");
+        exp.push("str " + k.blank + " c13 r18 m2000");
+        exp.push("str " + k.out + " c13 r19 m2000");
+        exp.push("str " + k.blank + " c13 r1a m2000");
+        exp.push("str " + k.over + " c13 r1b m2000");
+        exp.push("str " + k.blank + " c13 r1c m2000");
         exp.push("hold 180");
         exp.push("aclear 14");
         same(got, exp, "j1 level " + row[0]);
@@ -271,15 +296,15 @@ fn run(m, k) {
         "snd 3f",
         "hold 180",
         "aclear 14",
-        "str 22e96 c13 r18 m2000",
-        "str 22e9a c13 r19 m2000",
-        "str 22e96 c13 r1a m2000",
-        "str 22ea6 c13 r1b m2000",
-        "str 22e96 c13 r1c m2000",
+        "str " + k.blank + " c13 r18 m2000",
+        "str " + k.left + " c13 r19 m2000",
+        "str " + k.blank + " c13 r1a m2000",
+        "str " + k.ready + " c13 r1b m2000",
+        "str " + k.blank + " c13 r1c m2000",
         "hold 60",
-        "str 22eaa c13 r1b m2000",
+        "str " + k.set + " c13 r1b m2000",
         "hold 60",
-        "str 22eae c13 r1b m2000",
+        "str " + k.goword + " c13 r1b m2000",
         "hold 60",
         "aclear 14",
     ], "j2 one player ready set go");
@@ -304,21 +329,21 @@ fn run(m, k) {
         "snd 15",
         "snd 3f",
         "tick",
-        "str 22e96 c4 r16 m2000",
-        "str 22e9a c4 r17 m2000",
-        "str 22e96 c4 r18 m2000",
-        "str 22e8e c4 r19 m2000",
-        "str 22e96 c4 r1a m2000",
-        "str 22e92 c4 r1b m2000",
-        "str 22e96 c4 r1c m2000",
+        "str " + k.blank + " c4 r16 m2000",
+        "str " + k.left + " c4 r17 m2000",
+        "str " + k.blank + " c4 r18 m2000",
+        "str " + k.out + " c4 r19 m2000",
+        "str " + k.blank + " c4 r1a m2000",
+        "str " + k.over + " c4 r1b m2000",
+        "str " + k.blank + " c4 r1c m2000",
         "tick",
-        "str 22e96 c22 r16 m2400",
-        "str 22e9e c22 r17 m2400",
-        "str 22e96 c22 r18 m2400",
-        "str 22e8e c22 r19 m2400",
-        "str 22e96 c22 r1a m2400",
-        "str 22e92 c22 r1b m2400",
-        "str 22e96 c22 r1c m2400",
+        "str " + k.blank + " c22 r16 m2400",
+        "str " + k.right + " c22 r17 m2400",
+        "str " + k.blank + " c22 r18 m2400",
+        "str " + k.out + " c22 r19 m2400",
+        "str " + k.blank + " c22 r1a m2400",
+        "str " + k.over + " c22 r1b m2400",
+        "str " + k.blank + " c22 r1c m2400",
         "hold 180",
         "aclear 14",
     ], "j3 two players both out");
@@ -347,11 +372,11 @@ fn run(m, k) {
         "tick",
         "snd 46",
         "snd 44",
-        "str 22e96 c13 r18 m2000",
-        "str 22e8e c13 r19 m2000",
-        "str 22e96 c13 r1a m2000",
-        "str 22e92 c13 r1b m2000",
-        "str 22e96 c13 r1c m2000",
+        "str " + k.blank + " c13 r18 m2000",
+        "str " + k.out + " c13 r19 m2000",
+        "str " + k.blank + " c13 r1a m2000",
+        "str " + k.over + " c13 r1b m2000",
+        "str " + k.blank + " c13 r1c m2000",
         "hold 180",
         "aclear 14",
     ], "j4 both conditional cues");
@@ -364,11 +389,11 @@ fn run(m, k) {
         "snd b",
         "snd 3f",
         "tick",
-        "str 22e96 c13 r18 m2000",
-        "str 22e8e c13 r19 m2000",
-        "str 22e96 c13 r1a m2000",
-        "str 22e92 c13 r1b m2000",
-        "str 22e96 c13 r1c m2000",
+        "str " + k.blank + " c13 r18 m2000",
+        "str " + k.out + " c13 r19 m2000",
+        "str " + k.blank + " c13 r1a m2000",
+        "str " + k.over + " c13 r1b m2000",
+        "str " + k.blank + " c13 r1c m2000",
         "hold 180",
         "aclear 14",
     ], "j4b neighboring values fire nothing");
@@ -387,24 +412,24 @@ fn run(m, k) {
         "bios 1",
         "snd 3f",
         "tick",
-        "str 22e96 c22 r16 m2400",
-        "str 22e9e c22 r17 m2400",
-        "str 22e96 c22 r18 m2400",
-        "str 22e8e c22 r19 m2400",
-        "str 22e96 c22 r1a m2400",
-        "str 22e92 c22 r1b m2400",
-        "str 22e96 c22 r1c m2400",
+        "str " + k.blank + " c22 r16 m2400",
+        "str " + k.right + " c22 r17 m2400",
+        "str " + k.blank + " c22 r18 m2400",
+        "str " + k.out + " c22 r19 m2400",
+        "str " + k.blank + " c22 r1a m2400",
+        "str " + k.over + " c22 r1b m2400",
+        "str " + k.blank + " c22 r1c m2400",
         "hold 180",
         "aclear 14",
-        "str 22e96 c4 r18 m2000",
-        "str 22e9a c4 r19 m2000",
-        "str 22e96 c4 r1a m2000",
-        "str 22ea6 c4 r1b m2000",
-        "str 22e96 c4 r1c m2000",
+        "str " + k.blank + " c4 r18 m2000",
+        "str " + k.left + " c4 r19 m2000",
+        "str " + k.blank + " c4 r1a m2000",
+        "str " + k.ready + " c4 r1b m2000",
+        "str " + k.blank + " c4 r1c m2000",
         "hold 60",
-        "str 22eaa c4 r1b m2000",
+        "str " + k.set + " c4 r1b m2000",
         "hold 60",
-        "str 22eae c4 r1b m2000",
+        "str " + k.goword + " c4 r1b m2000",
         "hold 60",
         "aclear 14",
         "respawn 4000fa 2",

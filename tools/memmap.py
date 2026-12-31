@@ -8314,6 +8314,17 @@ RHAI_CONVERTED_OK: dict[tuple[str, str], str] = {
         "the ELF beside it"
     ),
     ("diff_11b18.rhai", "sis_ranksdesc"): "the other half of that pair",
+    ("diff_11b18.rhai", "sis_overstr"): (
+        "the side label's target, resolved from the ELF on the ported "
+        "leg beside the two descriptors and spelled as Atari's $22E9E "
+        "on the stock one"
+    ),
+    ("diff_16a20.rhai", "sis_overstr"): (
+        "the game-over panel's five lines, resolved per leg by strp(): "
+        "the literal is the STOCK leg's base and the ported leg reads "
+        "sis_overstr out of the ELF"
+    ),
+    ("diff_16a20.rhai", "sis_readystr"): "the countdown's three, the same way",
     ("cycles_planted.rhai", "sis_hiroller"): (
         "a COST row, not a comparison of content: it hands ONE argument "
         "to Atari's $286B0 and to our shim and compares cycles, and the "
@@ -8366,10 +8377,22 @@ def converted_spellings(path, spans):
             val = int(m.group(1), 16)
             for name, lo, hi in spans:
                 if lo <= val < hi:
-                    out.append((lineno, f"0x{val:X}", name))
+                    out.append((lineno, f"0x{val:X}", name, val))
         for m in re.finditer(r"\bAT\.(\w+)\b(?!\s*\()", code):
             if m.group(1) in CONVERTED:
-                out.append((lineno, f"AT.{m.group(1)}", m.group(1)))
+                out.append((lineno, f"AT.{m.group(1)}", m.group(1), None))
+        # THE THIRD SPELLING, AND THE ONE THAT COST A GATE RUN. An
+        # answer key is a STRING, and the log it is compared against
+        # writes addresses as bare lowercase hex: "str 22e96 c13 r18".
+        # No 0x, so neither pass above sees it. diff_16a20 and
+        # diff_11b18 both keyed panel pointers that way and went on
+        # agreeing with memmap while disagreeing with the port.
+        for s in re.finditer(r'"([^"\\]*)"', code):
+            for m in re.finditer(r"\b([0-9a-fA-F]{4,6})\b", s.group(1)):
+                val = int(m.group(1), 16)
+                for name, lo, hi in spans:
+                    if lo <= val < hi:
+                        out.append((lineno, m.group(1), name, val))
     return out
 
 
@@ -8385,25 +8408,38 @@ def check_converted_rhai():
     address at all, so a literal in that range either compares two
     things that can never be equal or passes while asking nothing.
 
-    BOTH SPELLINGS, one rule. A converted cell is barred as a literal
-    and as AT.<name>; reading Atari's bytes to derive expected CONTENT
-    is still fine, it just has to be a decision in RHAI_CONVERTED_OK.
+    THREE SPELLINGS, one rule. A converted cell is barred as a
+    literal, as AT.<name> and as bare hex inside an answer-key string;
+    reading Atari's bytes to derive expected CONTENT is still fine, it
+    just has to be a decision in RHAI_CONVERTED_OK.
+
+    AN EXEMPTION IS FOR THE CELL'S BASE AND NOT FOR ITS INSIDES. A
+    two-leg fixture needs to name Atari's array somewhere, so the base
+    is permitted once a reason is recorded; an address PART WAY INTO
+    the cell is a different claim, because it names an entry that only
+    the stock leg can produce. diff_11b18 held $22E9E, which is
+    sis_overstr entry 4, and the per-file exemption would have waved it
+    through forever; it spells the base plus the offset now, and both
+    legs add the same $10.
 
     NAME THE EDIT THAT MAKES IT FAIL: put `h::rd32(m, 0x23C04 + 4)`
-    back into diff_28232.rhai in place of the sis_coinrule lookup, or
-    write AT.sis_roundhud in any script.
+    back into diff_28232.rhai in place of the sis_coinrule lookup,
+    write AT.sis_roundhud in any script, or put `"str 22e96"` back into
+    diff_16a20.rhai where it builds that string from k.blank.
     """
     spans = []
+    base_of = {}
     for nm, lo, ln, _, _ in CELLS:
         if nm in CONVERTED:
             spans.append((nm, lo, lo + (ln if ln else 1)))
+            base_of[nm] = lo
     hits, seen = [], set()
     for path in sorted(os.listdir(SCRIPT_DIR)):
         if path.endswith(".rhai"):
             for row in converted_spellings(path, spans):
                 hits.append((path,) + row)
-    for path, lineno, spelling, name in hits:
-        if (path, name) in RHAI_CONVERTED_OK:
+    for path, lineno, spelling, name, val in hits:
+        if (path, name) in RHAI_CONVERTED_OK and (val is None or val == base_of[name]):
             seen.add((path, name))
             continue
         fail(
@@ -8411,7 +8447,9 @@ def check_converted_rhai():
             f"inside {name}, a cell declared in C. Our code does not "
             f"produce Atari's address for it, so this key cannot match "
             f"what the port now stores. Resolve the symbol from the ELF "
-            f"instead, or record the reason in RHAI_CONVERTED_OK"
+            f"instead, or record the reason in RHAI_CONVERTED_OK; an "
+            f"entry there permits the cell's BASE and not an address "
+            f"part way into it"
         )
     # A STALE ENTRY IS A HOLE. It permits a spelling nobody writes any
     # more, so the next one to appear in that file passes unremarked.

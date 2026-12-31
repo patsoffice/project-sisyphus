@@ -265,14 +265,17 @@ fn run(m, k, d) {
     //
     // TWO PLAYERS ALSO ADDS THE SIDE LABEL at column $C row 4, and its
     // attribute is the SLOT's, so slot 1 is $2400. It arrives as
-    // $22E9E, which is sis_overstr + $10, through sis_sidelabel.
+    // sis_overstr + $10, reached through sis_sidelabel, and RESOLVES
+    // PER LEG like the two descriptors do: Atari's $22E9E against our
+    // own copy's entry 4. The ENTRY is what this asserts, and that is
+    // the same on both legs.
     stage(m, 2, 0x1234, [0x41, 0x42, 0x43], 1, 0, 0);
     let j2 = trace_calls(m, k, 9, 3);
     same(j2, [
         "rank? 1234",
         "scatter 6 1",
         "scores 9",
-        "str 22e9e c12 r4 m2400",
+        "str " + d.side.to_hex() + " c12 r4 m2400",
         "glyph c6 r6 m1000 '35'",
         "num 1234 f0 c19 r6 w7",
         "reg " + d.a.to_hex() + " 1400",
@@ -324,9 +327,10 @@ for ported in [false, true] {
         #{
             a: m.address(0, "sis_advancedesc"),
             b: m.address(0, "sis_ranksdesc"),
+            side: m.address(0, "sis_overstr") + 0x10,
         }
     } else {
-        #{ a: 0x22B76, b: 0x228EE }
+        #{ a: 0x22B76, b: 0x228EE, side: 0x22E8E + 0x10 }
     };
     vectors += run(m, stops_of(m, ported), d);
 }
