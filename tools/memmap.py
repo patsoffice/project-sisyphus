@@ -1190,6 +1190,52 @@ CELLS = [
         "it.",
     ),
     (
+        "sis_enemyframes",
+        0x21312,
+        0x30,
+        ROM,
+        "THE FOUR FRAMES sis_enemy_seq NAMES, and all four of them: its "
+        "13 entries resolve to exactly these slots and to nothing else, "
+        "every one on the 12-byte stride. One struct sis_frame each.\n"
+        "IT ENDS WHERE ITS OWN SCRIPT BEGINS, at $21342. That is the "
+        "layout everywhere in this region - frames, then the script over "
+        "them - and it is what bounds the block at both ends.",
+    ),
+    (
+        "sis_acidframes",
+        0x21786,
+        0x1A4,
+        ROM,
+        "THE 35 FRAMES THE FOUR ACID SEQUENCES NAME, saturated: every "
+        "slot in $21786-$21929 is named by sis_acidseq_xpos, _ypos, "
+        "_yneg or _rest, and no named frame falls off the stride. "
+        "Nothing here is inferred from the bytes.\n"
+        "ITS TOP IS THE NEXT RUN'S BASE. $2192A begins the frames the "
+        "mini face8 scripts name, which is what closes this one: reading "
+        "$2192A as a script yields $FEFE0404, frame data and not a "
+        "pointer.",
+    ),
+    (
+        "sis_mini7frames",
+        0x21F42,
+        0x30,
+        ROM,
+        "THE FOUR FRAMES THE KIND 7 MINI SCRIPTS NAME, all four named "
+        "and all on the stride. It starts where sis_frame_21f36 ends and "
+        "stops at $21F72, which is sis_mini_face7 - frames then script "
+        "again.",
+    ),
+    (
+        "sis_birdframes",
+        0x22452,
+        0x78,
+        ROM,
+        "THE TEN FRAMES THE FOUR BIRD SCRIPTS NAME, saturated and on the "
+        "stride: the launch, the flight, the burst and the catch "
+        "together name every slot in $22452-$224C9. It ends at $224CA, "
+        "which is sis_birdanim.",
+    ),
+    (
         "sis_frame_21f36",
         0x21F36,
         0x0C,
