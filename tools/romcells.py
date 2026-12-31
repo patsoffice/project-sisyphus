@@ -49,6 +49,7 @@ CELLS and says so plainly when it does not know one.
 
 import argparse
 import os
+import pathlib
 import re
 import subprocess
 import sys
@@ -58,6 +59,7 @@ sys.path.insert(0, os.path.join(REPO, "tools"))
 
 import extents  # noqa: E402  (after sys.path)
 import memmap  # noqa: E402  (after sys.path)
+import scriptgen  # noqa: E402  (after sys.path)
 
 # Cells this deliberately leaves out: the ROM kinds that are not data
 # we could ever declare. A vector table is the CPU's, not a table of
@@ -769,6 +771,13 @@ ANIM_LONG = 4
 
 ANIM_PART_LO = 0x29000
 ANIM_PART_HI = 0x29D00
+# A group's first byte is its part count, unless it is $FF: then the
+# count is at +2 and each part carries its own y as well as its
+# attribute, four bytes instead of two ($1A964 against $1A9A2).
+# A list entry is one long: the address of a frame.
+ANIM_LIST_ENTRY = 4
+ANIM_PART_FLAG = 0xFF
+ANIM_PART_HEAD = 4
 ANIM_AREA_LO = 0x20000
 ANIM_AREA_HI = 0x23000
 
@@ -851,6 +860,167 @@ def check_drawparts(img):
             f"as long as its own header says, every tail index zero"
         )
     return bad
+
+
+def _anim_named_in_src():
+    """Every cell name src/ mentions, by symbol or by SIS_<CELL>_ADDR."""
+    text = "\n".join(
+        f.read_text()
+        for f in pathlib.Path(REPO, "src").iterdir()
+        if f.suffix in (".c", ".h")
+    )
+    return set(re.findall(r"\bsis_[a-z0-9_]+\b", text)) | {
+        m.lower() for m in re.findall(r"\bSIS_([A-Z0-9_]+)_ADDR\b", text)
+    }
+
+
+def anim_is_frame(img, v):
+    """A FRAME IS ITS +$8, a group pointer with the flip bit masked off."""
+    if not 0 < v < len(img) - ANIM_FRAME_SIZE:
+        return False
+    at = int.from_bytes(img[v + 8 : v + 12], "big") & ~1
+    return ANIM_PART_LO <= at < ANIM_PART_HI
+
+
+def anim_roots(img):
+    """Where the descent starts: what the SCRIPTS and the C both name.
+
+    A list is reached one of two ways and this collects both. The
+    scripts name 19 of them outright, as the long operand of SCR_FRAMES,
+    and tools/scriptgen.py already extracts those. The rest are chosen
+    in C by mode or by award, so the root is wherever src/ names the
+    cell. A frame can be a root on its own too: display_list.c names one
+    directly rather than walking a list to it.
+    """
+    lists = {
+        f[1]
+        for f in scriptgen.find_frames_cuts(
+            scriptgen.decode(
+                scriptgen.Image(
+                    os.path.join(REPO, "atari-assets", "marble_program.bin")
+                )
+            )
+        )
+    }
+    named, frames = _anim_named_in_src(), set()
+    for name, a, n, kind, *_ in memmap.CELLS:
+        if kind != memmap.ROM:
+            continue
+        sym = memmap.PORTED_ROMDATA.get(name, (name,))[0]
+        if anim_is_frame(img, a):
+            if name in named or name[4:] in named or sym in named:
+                frames.update(range(a, a + n, ANIM_FRAME_SIZE))
+        elif n >= ANIM_LIST_ENTRY and n % ANIM_LIST_ENTRY == 0:
+            vals = [
+                int.from_bytes(img[x : x + ANIM_LIST_ENTRY], "big")
+                for x in range(a, a + n, ANIM_LIST_ENTRY)
+            ]
+            body = [v for v in vals if v != ANIM_LIST_TERM]
+            if body and all(anim_is_frame(img, v) for v in body):
+                lists.add(a)
+    return lists, frames
+
+
+def walk_anim_graph(img):
+    """Descend from the roots: every list, frame and group, with extents.
+
+    THE GRAPH IS CLOSED, SO IT IS WALKED RATHER THAN GUESSED AT. A list
+    ends at its terminator, a frame is twelve bytes and its +$8 names a
+    group, and a group's own count byte gives its length. Nothing here
+    is a range or a signature: each level's extent comes from the level
+    above it, which is why this finds what a signature scan cannot and
+    why it can say a thing is UNREACHED.
+
+    A terminator that is not at the cell's end means the cell holds
+    MORE THAN ONE LIST, and the second is walked as its own root:
+    sis_driveanim1 is a forward walk at $211FE and the same frames back
+    down at $2121E. Two lists do not terminate at all; they are
+    reported, and their extent is the cell's.
+    """
+    roots, direct = anim_roots(img)
+    lists, frames, groups, loose, counted = {}, {}, {}, [], []
+    queue, seen = sorted(roots), set()
+    while queue:
+        a = queue.pop()
+        if a in seen:
+            continue
+        seen.add(a)
+        row = anim_cell_of(a)
+        if row is None:
+            loose.append(f"the list at ${a:05X} is in no cell")
+            continue
+        name, base, span = row
+        pair, stop = name.startswith("sis_drawreq_"), base + span
+        at, ents, term = a, [], False
+        while at < stop:
+            v = int.from_bytes(img[at : at + 4], "big")
+            at += 8 if pair else 4
+            if v == ANIM_LIST_TERM:
+                term = True
+                break
+            ents.append(v)
+        lists[a] = (name, ents, term)
+        if term and at < stop and not pair:
+            queue.append(at)
+        elif not term:
+            # A COUNTED ARRAY, NOT A FAULT. sis_awardlong is exactly
+            # SIS_AWARD_COUNT entries and sis_anim_aux is 45: the reader
+            # knows the length, so there is no terminator to find and
+            # the entries fill the cell.
+            counted.append(name)
+        for v in ents:
+            if anim_is_frame(img, v):
+                frames.setdefault(v, set()).add(a)
+            elif not pair:
+                loose.append(f"{name} entry ${v:05X} is not a frame")
+    for a in direct:
+        frames.setdefault(a, set()).add("src/")
+    for a in frames:
+        g = int.from_bytes(img[a + 8 : a + 12], "big") & ~1
+        cnt = img[g + 2] if img[g] == ANIM_PART_FLAG else img[g]
+        groups[g] = (
+            ANIM_PART_HEAD + 4 * cnt
+            if img[g] == ANIM_PART_FLAG
+            else ANIM_PART_HEAD + 2 * cnt
+        )
+    return lists, frames, groups, loose, counted
+
+
+def check_animwalk(img):
+    """What the descent reaches must be exactly what the map declares.
+
+    NAME THE EDIT: drop the sis_anim_21ef2 cell and the frame at $21EDA
+    goes unreached, because that twelve-byte list is the only long in
+    the image that names it. Give a group cell a different length and
+    the count byte disagrees here. Both were how this was confirmed able
+    to fail.
+    """
+    lists, frames, groups, loose, counted = walk_anim_graph(img)
+    bad = list(loose)
+    for a, want in sorted(groups.items()):
+        row = anim_cell_of(a)
+        if row is None:
+            bad.append(f"the group at ${a:05X} is in no cell")
+        elif row[2] != want:
+            bad.append(f"{row[0]} is {row[2]} bytes and its count byte makes it {want}")
+    for a in sorted(frames):
+        row = anim_cell_of(a)
+        if row is None:
+            bad.append(f"the frame at ${a:05X} is in no cell")
+        elif (a - row[1]) % ANIM_FRAME_SIZE:
+            bad.append(f"the frame at ${a:05X} is off {row[0]}'s twelve-byte grid")
+    for name, a, n, kind, *_ in memmap.CELLS:
+        if kind == memmap.ROM and name.startswith("sis_mobparts_") and a not in groups:
+            bad.append(f"{name} is declared but no frame reaches it")
+    for msg in bad:
+        print(f"romcells: {msg}", file=sys.stderr)
+    if not bad:
+        print(
+            f"romcells: anim walk ok, {len(lists)} lists reaching {len(frames)} "
+            f"frames and {len(groups)} groups, every extent the map's; "
+            f"{len(counted)} of the lists are counted, not terminated"
+        )
+    return len(bad)
 
 
 def check_animparts(img):
@@ -1328,6 +1498,7 @@ def main():
             + check_strtabs(img, args.elf)
             + check_coverage()
             + check_animgraph(img)
+            + check_animwalk(img)
             + check_animparts(img)
             + check_drawparts(img)
             else 0

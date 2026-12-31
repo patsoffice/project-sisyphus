@@ -1095,6 +1095,17 @@ CELLS = [
         "own scripts.",
     ),
     (
+        "sis_anim_21ef2",
+        0x21EF2,
+        0x0C,
+        ROM,
+        "Two mini-9 frames and the terminator: $21EDA, then the $21EE6 "
+        "that sis_mini_anim9 names on its own. THE ONLY LONG IN THE "
+        "IMAGE THAT NAMES $21EDA, which is how that frame and its group "
+        "at $29B74 went unreached: the descent from the scripts and "
+        "from src/ arrives at neither without this cell.",
+    ),
+    (
         "sis_mini_anim9",
         0x21EFE,
         0x08,
