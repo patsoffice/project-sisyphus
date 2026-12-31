@@ -43,4 +43,13 @@ void sis_board_vblank(void);
 
 int main(void);
 
+/* THE THREE LABELS THE BIOS PRINTS IN ITS INPUT SELF TEST. crt0.S's
+ * cartridge config block holds a pointer to each at $10074, and
+ * assembly cannot carry a C literal, so each needs a name. Atari's are
+ * at $22EC6, $22ED6 and $22EE6: three NUL-terminated strings in
+ * sixteen-byte slots, inside the $1D35F data run. */
+extern const char sis_str_player_1_start[];
+extern const char sis_str_player_2_start[];
+extern const char sis_str_trakball[];
+
 #endif /* SISYPHUS_CART_H */

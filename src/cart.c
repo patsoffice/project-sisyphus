@@ -11,6 +11,17 @@
 #include "memmap.h"
 #include "pace.h"     /* sis_vblank_isr, the port of $10116 */
 
+/* THE BIOS INPUT SELF TEST'S THREE LABELS, as C strings. See cart.h.
+ * They are HERE and not in a romdata.py header because the bytes are
+ * all there is to them: a string literal in the translation unit that
+ * needs it is what Atari's source had, and generating three arrays of
+ * characters from the image would restate the same text without
+ * checking anything about it. The run they came from no longer has to
+ * carry them. */
+const char sis_str_player_1_start[] = "PLAYER 1 START";
+const char sis_str_player_2_start[] = "PLAYER 2 START";
+const char sis_str_trakball[] = "TRAKBALL";
+
 volatile uint32_t vblank_count = 0;
 volatile unsigned char tick_flag = 0;
 volatile unsigned short trap_marker = 0;
