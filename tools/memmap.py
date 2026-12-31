@@ -1578,15 +1578,18 @@ CELLS = [
     (
         "sis_marbpath_26e",
         0x2276E,
-        2,
+        84,
         ROM,
         "The leading tile pair of one marble path, singled out by "
         "address: $15A9A compares the spawned record's +$72 against "
         "$2276E itself and subtracts $10 from the record's +$78 when "
         "they match. An identity test on an address, like $13418's, so "
         "what the cell has to be is the address.\n"
-        "TWO BYTES AND NOT THE WHOLE LIST. $15AAC reads the pair at the "
-        "front of it and nothing else here; the bytes after it are "
+        "THE WHOLE PATH, NOW THAT THE TERMINATOR SAYS WHERE IT ENDS. "
+        "This was two bytes while the rest was unestablished: it is 20 "
+        "struct sis_acid_node and the $FFFFFF after them, reached from "
+        "sis_marblist1 entry 0. $15AAC reads the leading pair and "
+        "nothing else here; the bytes after it are "
         "walked by whatever advances the record's +$6E, which has not "
         "been read. Sizing the cell to the pair says what is known "
         "instead of guessing an extent.",
@@ -3880,6 +3883,333 @@ CELLS = [
         "sis_ram_3dc at $10992. The repeated 2 in the top half is "
         "Atari's, not a transcription slip - five rows exist and the "
         "three settings above 4 all take the middle one.",
+    ),
+    (
+        "sis_munchlist0",
+        0x22592,
+        8,
+        ROM,
+        "LEVEL 0 SPAWNS NO MUNCHERS: the list is the $FF terminator "
+        "alone, eight bytes of it, which is still an object $14C46 "
+        "dereferences.",
+    ),
+    (
+        "sis_munchlist1",
+        0x2259A,
+        32,
+        ROM,
+        "LEVEL 1'S MUNCHER SPAWN LIST: 3 struct sis_spawn_entry and the "
+        "$FF that ends them. $14C46 indexes the table at $2257A with "
+        "the level and walks this. Regions 3, 3, 4.",
+    ),
+    (
+        "sis_munchlist2",
+        0x225BA,
+        24,
+        ROM,
+        "LEVEL 2'S MUNCHER SPAWN LIST: 2 struct sis_spawn_entry and the "
+        "$FF that ends them. $14C46 indexes the table at $2257A with "
+        "the level and walks this. Regions 1, 2.",
+    ),
+    (
+        "sis_munchlist3",
+        0x225D2,
+        8,
+        ROM,
+        "LEVEL 3 SPAWNS NO MUNCHERS: the list is the $FF terminator "
+        "alone, eight bytes of it, which is still an object $14C46 "
+        "dereferences.",
+    ),
+    (
+        "sis_munchlist4",
+        0x225DA,
+        8,
+        ROM,
+        "LEVEL 4 SPAWNS NO MUNCHERS: the list is the $FF terminator "
+        "alone, eight bytes of it, which is still an object $14C46 "
+        "dereferences.",
+    ),
+    (
+        "sis_munchlist5",
+        0x225E2,
+        40,
+        ROM,
+        "LEVEL 5'S MUNCHER SPAWN LIST: 4 struct sis_spawn_entry and the "
+        "$FF that ends them. $14C46 indexes the table at $2257A with "
+        "the level and walks this. Regions 4, 4, 5, 5.",
+    ),
+    (
+        "sis_marblist0",
+        0x2271E,
+        8,
+        ROM,
+        "LEVEL 0 SPAWNS NO STEEL MARBLES: the list is the $FF "
+        "terminator alone, eight bytes of it, which is still an object "
+        "$15A12 dereferences.",
+    ),
+    (
+        "sis_marblist1",
+        0x22726,
+        24,
+        ROM,
+        "LEVEL 1'S STEEL MARBLE SPAWN LIST: 2 struct sis_spawn_entry "
+        "and the $FF that ends them. $15A12 indexes the table at $22706 "
+        "with the level and walks this. Regions 1, 7.",
+    ),
+    (
+        "sis_marblist2",
+        0x2273E,
+        8,
+        ROM,
+        "LEVEL 2 SPAWNS NO STEEL MARBLES: the list is the $FF "
+        "terminator alone, eight bytes of it, which is still an object "
+        "$15A12 dereferences.",
+    ),
+    (
+        "sis_marblist3",
+        0x22746,
+        16,
+        ROM,
+        "LEVEL 3'S STEEL MARBLE SPAWN LIST: 1 struct sis_spawn_entry "
+        "and the $FF that ends them. $15A12 indexes the table at $22706 "
+        "with the level and walks this. Regions 4.",
+    ),
+    (
+        "sis_marblist4",
+        0x22756,
+        8,
+        ROM,
+        "LEVEL 4 SPAWNS NO STEEL MARBLES: the list is the $FF "
+        "terminator alone, eight bytes of it, which is still an object "
+        "$15A12 dereferences.",
+    ),
+    (
+        "sis_marblist5",
+        0x2275E,
+        16,
+        ROM,
+        "LEVEL 5'S STEEL MARBLE SPAWN LIST: 1 struct sis_spawn_entry "
+        "and the $FF that ends them. $15A12 indexes the table at $22706 "
+        "with the level and walks this. Regions 9.",
+    ),
+    (
+        "sis_acidlist0",
+        0x23D9A,
+        8,
+        ROM,
+        "LEVEL 0 SPAWNS NO ACID POOLS: the list is the $FF terminator "
+        "alone, eight bytes of it, which is still an object $17346 "
+        "dereferences.",
+    ),
+    (
+        "sis_acidlist1",
+        0x23DA2,
+        8,
+        ROM,
+        "LEVEL 1 SPAWNS NO ACID POOLS: the list is the $FF terminator "
+        "alone, eight bytes of it, which is still an object $17346 "
+        "dereferences.",
+    ),
+    (
+        "sis_acidlist2",
+        0x23DAA,
+        64,
+        ROM,
+        "LEVEL 2'S ACID POOL SPAWN LIST: 7 struct sis_spawn_entry and "
+        "the $FF that ends them. $17346 indexes the table at $23D4A "
+        "with the level and walks this. Regions 5, 6, 6, 6, 6, 6, 6.",
+    ),
+    (
+        "sis_acidlist3",
+        0x23DEA,
+        8,
+        ROM,
+        "LEVEL 3 SPAWNS NO ACID POOLS: the list is the $FF terminator "
+        "alone, eight bytes of it, which is still an object $17346 "
+        "dereferences.",
+    ),
+    (
+        "sis_acidlist4",
+        0x23DF2,
+        8,
+        ROM,
+        "LEVEL 4 SPAWNS NO ACID POOLS: the list is the $FF terminator "
+        "alone, eight bytes of it, which is still an object $17346 "
+        "dereferences.",
+    ),
+    (
+        "sis_acidlist5",
+        0x23DFA,
+        40,
+        ROM,
+        "LEVEL 5'S ACID POOL SPAWN LIST: 4 struct sis_spawn_entry and "
+        "the $FF that ends them. $17346 indexes the table at $23D4A "
+        "with the level and walks this. Regions 3, 3, 30, 30.",
+    ),
+    (
+        "sis_munchpath0",
+        0x2260A,
+        56,
+        ROM,
+        "A munch patrol path: 13 struct sis_acid_node and the $FFFFFF "
+        "that ends them. Reached only through a sis_munchlist entry's "
+        "def field, which is why no cell named it. Node 0 is tile (51, "
+        "45) and links to 1; node 12 links to 0, so the path is a "
+        "cycle.",
+    ),
+    (
+        "sis_munchpath1",
+        0x22642,
+        56,
+        ROM,
+        "A munch patrol path: 13 struct sis_acid_node and the $FFFFFF "
+        "that ends them. Reached only through a sis_munchlist entry's "
+        "def field, which is why no cell named it. Node 0 is tile (45, "
+        "51) and links to 1; node 12 links to 0, so the path is a "
+        "cycle.",
+    ),
+    (
+        "sis_munchpath2",
+        0x2267A,
+        28,
+        ROM,
+        "A munch patrol path: 6 struct sis_acid_node and the $FFFFFF "
+        "that ends them. Reached only through a sis_munchlist entry's "
+        "def field, which is why no cell named it. Node 0 is tile (61, "
+        "51) and links to 1; node 5 links to 0, so the path is a cycle.",
+    ),
+    (
+        "sis_munchpath3",
+        0x22696,
+        20,
+        ROM,
+        "A munch patrol path: 4 struct sis_acid_node and the $FFFFFF "
+        "that ends them. Reached only through a sis_munchlist entry's "
+        "def field, which is why no cell named it. Node 0 is tile (44, "
+        "33) and links to 1; node 3 links to 0, so the path is a cycle.",
+    ),
+    (
+        "sis_munchpath4",
+        0x226AA,
+        20,
+        ROM,
+        "A munch patrol path: 4 struct sis_acid_node and the $FFFFFF "
+        "that ends them. Reached only through a sis_munchlist entry's "
+        "def field, which is why no cell named it. Node 0 is tile (32, "
+        "45) and links to 1; node 3 links to 0, so the path is a cycle.",
+    ),
+    (
+        "sis_munchpath5",
+        0x226BE,
+        28,
+        ROM,
+        "A munch patrol path: 6 struct sis_acid_node and the $FFFFFF "
+        "that ends them. Reached only through a sis_munchlist entry's "
+        "def field, which is why no cell named it. Node 0 is tile (40, "
+        "48) and links to 1; node 5 links to 0, so the path is a cycle.",
+    ),
+    (
+        "sis_munchpath6",
+        0x226DA,
+        20,
+        ROM,
+        "A munch patrol path: 4 struct sis_acid_node and the $FFFFFF "
+        "that ends them. Reached only through a sis_munchlist entry's "
+        "def field, which is why no cell named it. Node 0 is tile (41, "
+        "57) and links to 1; node 3 links to 0, so the path is a cycle.",
+    ),
+    (
+        "sis_munchpath7",
+        0x226EE,
+        12,
+        ROM,
+        "A munch patrol path: 2 struct sis_acid_node and the $FFFFFF "
+        "that ends them. Reached only through a sis_munchlist entry's "
+        "def field, which is why no cell named it. Node 0 is tile (58, "
+        "52) and links to 1; node 1 links to 0, so the path is a cycle.",
+    ),
+    (
+        "sis_munchpath8",
+        0x226FA,
+        12,
+        ROM,
+        "A munch patrol path: 2 struct sis_acid_node and the $FFFFFF "
+        "that ends them. Reached only through a sis_munchlist entry's "
+        "def field, which is why no cell named it. Node 0 is tile (64, "
+        "49) and links to 1; node 1 links to 0, so the path is a cycle.",
+    ),
+    (
+        "sis_marbpath1",
+        0x227C2,
+        72,
+        ROM,
+        "A marb patrol path: 17 struct sis_acid_node and the $FFFFFF "
+        "that ends them. Reached only through a sis_marblist entry's "
+        "def field, which is why no cell named it. Node 0 is tile (57, "
+        "69) and links to 1; node 16 links to 255, so the path is a "
+        "cycle.",
+    ),
+    (
+        "sis_marbpath2",
+        0x2280A,
+        48,
+        ROM,
+        "A marb patrol path: 11 struct sis_acid_node and the $FFFFFF "
+        "that ends them. Reached only through a sis_marblist entry's "
+        "def field, which is why no cell named it. Node 0 is tile (67, "
+        "53) and links to 1; node 10 links to 255, so the path is a "
+        "cycle.",
+    ),
+    (
+        "sis_marbpath3",
+        0x2283A,
+        24,
+        ROM,
+        "A marb patrol path: 5 struct sis_acid_node and the $FFFFFF "
+        "that ends them. Reached only through a sis_marblist entry's "
+        "def field, which is why no cell named it. Node 0 is tile (79, "
+        "83) and links to 1; node 4 links to 255, so the path is a "
+        "cycle.",
+    ),
+    (
+        "sis_acidpath0",
+        0x240E6,
+        36,
+        ROM,
+        "A acid patrol path: 8 struct sis_acid_node and the $FFFFFF "
+        "that ends them. Reached only through a sis_acidlist entry's "
+        "def field, which is why no cell named it. Node 0 is tile (48, "
+        "40) and links to 1; node 7 links to 0, so the path is a cycle.",
+    ),
+    (
+        "sis_acidpath1",
+        0x2410A,
+        36,
+        ROM,
+        "A acid patrol path: 8 struct sis_acid_node and the $FFFFFF "
+        "that ends them. Reached only through a sis_acidlist entry's "
+        "def field, which is why no cell named it. Node 0 is tile (50, "
+        "43) and links to 1; node 7 links to 0, so the path is a cycle.",
+    ),
+    (
+        "sis_acidpath2",
+        0x2412E,
+        36,
+        ROM,
+        "A acid patrol path: 8 struct sis_acid_node and the $FFFFFF "
+        "that ends them. Reached only through a sis_acidlist entry's "
+        "def field, which is why no cell named it. Node 0 is tile (50, "
+        "59) and links to 1; node 7 links to 0, so the path is a cycle.",
+    ),
+    (
+        "sis_acidpath3",
+        0x24152,
+        36,
+        ROM,
+        "A acid patrol path: 8 struct sis_acid_node and the $FFFFFF "
+        "that ends them. Reached only through a sis_acidlist entry's "
+        "def field, which is why no cell named it. Node 0 is tile (56, "
+        "66) and links to 1; node 7 links to 0, so the path is a cycle.",
     ),
     (
         "sis_chasescript0",
