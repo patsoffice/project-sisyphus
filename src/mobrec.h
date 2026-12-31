@@ -384,8 +384,12 @@ struct sis_marble_rec {
      * is a CURSOR and +$72 the BASE of a list of six-byte nodes, whose
      * first two bytes $15DB6 reads as a stop coordinate and whose next
      * four are link indices. */
-    sis_ptr path SIS_BE;     /* +$6E */
-    sis_ptr path_start SIS_BE; /* +$72 */
+    /* REAL POINTERS, as the actor record's two are and for the same
+     * reason: the four node graphs are carried, so these cannot hold a
+     * cartridge address and stay ours. Four big-endian bytes on the
+     * 68010, so the layout below is Atari's unchanged. */
+    const struct sis_spawn_node *path SIS_BE;       /* +$6E */
+    const struct sis_spawn_node *path_start SIS_BE; /* +$72 */
     int16_t bound_lo SIS_BE;  /* +$76  the entry's first region byte */
     int16_t bound_hi SIS_BE;  /* +$78  its second */
     /* +$7A. WHICH RECORD THIS ONE STEERS TOWARDS, as an index into the
@@ -397,7 +401,9 @@ struct sis_marble_rec {
     int16_t target SIS_BE;   /* +$7A */
 } SIS_BE_STRUCT;
 
+#if __SIZEOF_POINTER__ == 4 /* the board, where Atari's layout holds */
 SIS_CT_ASSERT(sizeof(struct sis_marble_rec) == 0x7C);
+#endif
 SIS_CT_ASSERT(offsetof(struct sis_marble_rec, status) == 0x18);
 SIS_CT_ASSERT(offsetof(struct sis_marble_rec, pos_x) == 0x0C);
 SIS_CT_ASSERT(offsetof(struct sis_marble_rec, ground) == 0x14);
@@ -408,10 +414,14 @@ SIS_CT_ASSERT(offsetof(struct sis_marble_rec, effect_on) == 0x67);
 SIS_CT_ASSERT(offsetof(struct sis_marble_rec, shadow) == 0x1C);
 SIS_CT_ASSERT(offsetof(struct sis_marble_rec, script_5A) == 0x5A);
 SIS_CT_ASSERT(offsetof(struct sis_marble_rec, anim_aux) == 0x62);
+#if __SIZEOF_POINTER__ == 4 /* the board, where Atari's layout holds */
 SIS_CT_ASSERT(offsetof(struct sis_marble_rec, path) == 0x6E);
 SIS_CT_ASSERT(offsetof(struct sis_marble_rec, path_start) == 0x72);
+#endif
+#if __SIZEOF_POINTER__ == 4
 SIS_CT_ASSERT(offsetof(struct sis_marble_rec, bound_lo) == 0x76);
 SIS_CT_ASSERT(offsetof(struct sis_marble_rec, bound_hi) == 0x78);
+#endif
 SIS_MOB_HEAD_AGREES(sis_marble_rec);
 
 /* THE DRAW REQUEST'S RECORD, two longs, which $13456 and $13FB6 both

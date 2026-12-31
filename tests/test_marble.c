@@ -12,6 +12,7 @@
 #include "display_mob.h"
 #include "heightfield.h"
 #include "marble.h"
+#include "romdata.h"
 #include "sight.h"   /* sis_gate, stubbed for $158F6 */
 #include "anim.h"    /* sis_anim_step, stubbed with it */
 #include "speed.h"   /* sis_roll_steer, stubbed with them */
@@ -36,7 +37,6 @@
 #define IMAGE_LEN 0x30000
 #define REC_AT 0x2F000   /* two records the allocator can answer with */
 #define LIST_AT 0x28000  /* a spawn list of our own */
-#define PATH_AT 0x29000  /* a path of our own */
 static uint8_t image[IMAGE_LEN];
 extern uint8_t *sis_host_image;
 
@@ -45,7 +45,7 @@ extern uint8_t *sis_host_image;
  * the REAL sis_marbrec array, which the first pass cannot reach on a
  * host, so staging it there says nothing about the spawn's own writes.
  */
-static void hold_path(int i, uint32_t path)
+static void hold_path(int i, const struct sis_spawn_node *path)
 {
     sis_marbrec[i].status = 1;
     sis_marbrec[i].path_start = path;
@@ -215,21 +215,52 @@ static void wr32(uint32_t at, uint32_t v)
     image[at + 3] = (uint8_t)v;
 }
 
-/* One spawn entry at LIST_AT + i*8. */
-static void entry(int i, uint8_t lo, uint8_t hi, uint32_t path, uint8_t region)
-{
-    uint32_t at = LIST_AT + (uint32_t)i * 8u;
+/* THE SPAWN TABLE IS THE FIXTURE'S, as test_spawnpoint's region tables
+ * are: this binary links src/marble.c alone, so it has to define what
+ * the port reads. The cartridge's own six lists and four graphs are
+ * checked against the ROM by tools/romdata.py, which holds the stride,
+ * terminator and exit-range checks.
+ *
+ * sis_marbpath0 IS THE ONE THE ROUTINE SINGLES OUT, whose spawn lowers
+ * the record's high bound by $10, so the fixture defines it under that
+ * name rather than staging bytes at $2276E. */
+/* ROOM FOR THE OFFSETS THE CASES USE. Several say "a different
+ * path" as PATH plus $10 or $20, which were byte offsets into the
+ * staged image and are node offsets now. The number is arbitrary
+ * either way; the array just has to own them. */
+#define PATH_NODES 64
+static struct sis_spawn_node path_nodes[PATH_NODES];
+const struct sis_spawn_node
+    sis_marbpath0[SIS_MARBPATH0_LEN / sizeof(struct sis_spawn_node)] = {
+    { 0x28, 0x23, { 1, 1, 1, 1 } },
+    { -1, -1, { -1, -1, -1, -1 } },
+};
+#define PATH (&path_nodes[0])
 
-    image[at] = lo;
-    image[at + 1] = hi;
-    wr32(at + 2, path);
-    image[at + 6] = region;
-    image[at + 7] = 0;
+#define LIST_ENTS 8
+static struct sis_marble_spawn list_ents[LIST_ENTS];
+static const struct sis_marble_spawn list_none[] = {
+    { -1, -1, NULL, 0, 0 },
+};
+
+const struct sis_marble_spawn *const sis_marbspawn[6] = {
+    list_none, list_ents, list_none, list_none, list_none, list_none,
+};
+
+/* One spawn entry at list_ents[i]. */
+static void entry(int i, uint8_t lo, uint8_t hi,
+                  const struct sis_spawn_node *path, uint8_t region)
+{
+    list_ents[i].band_lo = (int8_t)lo;
+    list_ents[i].band_hi = (int8_t)hi;
+    list_ents[i].path = path;
+    list_ents[i].region = region;
+    list_ents[i].res_07 = 0;
 }
 
 static void endlist(int i)
 {
-    image[LIST_AT + (uint32_t)i * 8u] = 0xFF;
+    entry(i, 0xFF, 0xFF, NULL, 0);
 }
 
 static struct sis_marble_rec *imgrec(int i)
@@ -244,14 +275,11 @@ static void reset(void)
     memset(sis_marbrec, 0, sizeof sis_marbrec);
     sis_host_image = image;
     sis_level = 1;
-    /* Level 1's long points at our own list. */
-    wr32(SIS_MARBSPAWN_ADDR + 4u, LIST_AT);
+    memset(list_ents, 0, sizeof list_ents);
+    memset(path_nodes, 0, sizeof path_nodes);
     /* A path whose leading pair is identifiable. */
-    image[PATH_AT] = 0x14;
-    image[PATH_AT + 1] = 0x22;
-    /* The path the routine singles out, staged where the ROM has it. */
-    image[SIS_MARBPATH_26E_ADDR] = 0x28;
-    image[SIS_MARBPATH_26E_ADDR + 1] = 0x23;
+    path_nodes[0].cell_x = 0x14;
+    path_nodes[0].cell_y = 0x22;
     /* TYPE $02'S ENTRY TABLE POINTS AT OUR TWO RECORDS, because that is
      * where the allocator reads them from, and record 1 is staged in
      * play so that the free one it answers with is record 0. Both free
@@ -286,7 +314,7 @@ int main(void)
         struct sis_marble_rec *r;
 
         reset();
-        entry(0, 0x10, 0x20, PATH_AT, 0x07);
+        entry(0, 0x10, 0x20, PATH, 0x07);
         endlist(1);
         /* EVERY FIELD THE ROUTINE CLEARS IS POISONED FIRST, or a
          * missing clear is indistinguishable from a zeroed fixture:
@@ -306,8 +334,8 @@ int main(void)
         r = imgrec(0);
 
         /* A1: THE PATH IS STORED TWICE. */
-        assert(r->path == PATH_AT);
-        assert(r->path_start == PATH_AT);
+        assert(r->path == PATH);
+        assert(r->path_start == PATH);
 
         /* A2: the region comes from the entry's +$6, and the bounds
          * from its first two bytes, sign extended. */
@@ -395,7 +423,7 @@ int main(void)
 
         for (k = 0; k < sizeof rows / sizeof rows[0]; k++) {
             reset();
-            entry(0, 0x10, 0x20, PATH_AT, 0x07);
+            entry(0, 0x10, 0x20, PATH, 0x07);
             endlist(1);
             sis_marble_spawn(rows[k].from, rows[k].to);
             assert(n_add == (rows[k].fires ? 1 : 0));
@@ -410,7 +438,7 @@ int main(void)
         /* C1: a record on that one path has its HIGH bound lowered by
          * $10, and nothing else changes. */
         reset();
-        entry(0, 0x10, 0x20, SIS_MARBPATH_26E_ADDR, 0x07);
+        entry(0, 0x10, 0x20, sis_marbpath0, 0x07);
         endlist(1);
         sis_marble_spawn(0x05, 0x10);
         r = imgrec(0);
@@ -422,7 +450,7 @@ int main(void)
 
         /* C2: one byte away is not that path. */
         reset();
-        entry(0, 0x10, 0x20, SIS_MARBPATH_26E_ADDR + 1u, 0x07);
+        entry(0, 0x10, 0x20, &sis_marbpath0[1], 0x07);
         endlist(1);
         sis_marble_spawn(0x05, 0x10);
         assert(imgrec(0)->bound_hi == 0x20);
@@ -433,18 +461,18 @@ int main(void)
         /* D1: AN ENTRY WHOSE PATH IS ALREADY HELD IS SKIPPED, and the
          * entry would otherwise fire. */
         reset();
-        entry(0, 0x10, 0x20, PATH_AT, 0x07);
+        entry(0, 0x10, 0x20, PATH, 0x07);
         endlist(1);
-        hold_path(0, PATH_AT);
+        hold_path(0, PATH);
         sis_marble_spawn(0x05, 0x10);
         assert(n_add == 0);
 
         /* D1b: AND IT IS THAT ENTRY'S OWN PATH THAT IS COMPARED. The
          * same record holding a different path leaves the entry alone. */
         reset();
-        entry(0, 0x10, 0x20, PATH_AT, 0x07);
+        entry(0, 0x10, 0x20, PATH, 0x07);
         endlist(1);
-        hold_path(0, PATH_AT + 1u);
+        hold_path(0, PATH + 1);
         sis_marble_spawn(0x05, 0x10);
         assert(n_add == 1);
 
@@ -454,9 +482,9 @@ int main(void)
          * is what makes the allocator answer -1. */
         reset();
         imgrec(0)->status = 1;
-        entry(0, 0x10, 0x20, PATH_AT, 0x07);
-        entry(1, 0x10, 0x20, PATH_AT, 0x07);
-        entry(2, 0x10, 0x20, PATH_AT, 0x07);
+        entry(0, 0x10, 0x20, PATH, 0x07);
+        entry(1, 0x10, 0x20, PATH, 0x07);
+        entry(2, 0x10, 0x20, PATH, 0x07);
         endlist(3);
         sis_marble_spawn(0x05, 0x10);
         assert(n_add == 0);
@@ -471,8 +499,8 @@ int main(void)
          * and that is gone with the stub; what the real allocator gives
          * back instead is this, which the stub could not stage at all. */
         reset();
-        entry(0, 0x10, 0x20, PATH_AT, 0x07);
-        entry(1, 0x10, 0x20, PATH_AT, 0x07);
+        entry(0, 0x10, 0x20, PATH, 0x07);
+        entry(1, 0x10, 0x20, PATH, 0x07);
         endlist(2);
         sis_marble_spawn(0x05, 0x10);
         assert(n_add == 1);
@@ -481,8 +509,8 @@ int main(void)
         /* D4: and with both records free, both entries spawn. */
         reset();
         imgrec(1)->status = 0;
-        entry(0, 0x10, 0x20, PATH_AT, 0x07);
-        entry(1, 0x10, 0x20, PATH_AT, 0x07);
+        entry(0, 0x10, 0x20, PATH, 0x07);
+        entry(1, 0x10, 0x20, PATH, 0x07);
         endlist(2);
         sis_marble_spawn(0x05, 0x10);
         assert(n_add == 2);
@@ -508,10 +536,10 @@ int main(void)
          * SECOND one's, which is the entry that would otherwise fire: a
          * port reading the path from a fixed entry spawns here. */
         reset();
-        entry(0, 0x40, 0x50, PATH_AT, 0x07);
-        entry(1, 0x10, 0x20, PATH_AT + 0x10u, 0x07);
+        entry(0, 0x40, 0x50, PATH, 0x07);
+        entry(1, 0x10, 0x20, PATH + 0x10u, 0x07);
         endlist(2);
-        hold_path(0, PATH_AT + 0x10u);
+        hold_path(0, PATH + 0x10u);
         sis_marble_spawn(0x05, 0x10);
         assert(n_add == 0);
 
@@ -519,13 +547,13 @@ int main(void)
          * what says the group above turned on the entry's own path and
          * not on there being a live record at all. */
         reset();
-        entry(0, 0x40, 0x50, PATH_AT + 0x10u, 0x07);
-        entry(1, 0x10, 0x20, PATH_AT, 0x07);
+        entry(0, 0x40, 0x50, PATH + 0x10u, 0x07);
+        entry(1, 0x10, 0x20, PATH, 0x07);
         endlist(2);
-        hold_path(0, PATH_AT + 0x10u);
+        hold_path(0, PATH + 0x10u);
         sis_marble_spawn(0x05, 0x10);
         assert(n_add == 1);
-        assert(imgrec(0)->path_start == PATH_AT);
+        assert(imgrec(0)->path_start == PATH);
 
         /* E3: THE LEVEL CHOOSES THE LIST, by four times the level word.
          * Level 3's long points somewhere else, which is empty. */
@@ -533,7 +561,7 @@ int main(void)
         sis_level = 3;
         wr32(SIS_MARBSPAWN_ADDR + 3u * 4u, LIST_AT + 0x100u);
         image[LIST_AT + 0x100u] = 0xFF;
-        entry(0, 0x10, 0x20, PATH_AT, 0x07);
+        entry(0, 0x10, 0x20, PATH, 0x07);
         endlist(1);
         sis_marble_spawn(0x05, 0x10);
         assert(n_add == 0);
@@ -614,7 +642,7 @@ int main(void)
         /* F3: AND IT RUNS EVEN WHEN THE LIST SPAWNED SOMETHING, which a
          * port that returned after the first pass would skip. */
         reset();
-        entry(0, 0x40, 0x50, PATH_AT, 0x07);
+        entry(0, 0x40, 0x50, PATH, 0x07);
         endlist(1);
         sis_marbrec[1].status = 1;
         sis_marbrec[1].bound_lo = 0x10;
@@ -629,7 +657,7 @@ int main(void)
         /* $15A16 and $15A1A read the LOW BYTE of each long, so the high
          * bits cannot reach the comparisons. */
         reset();
-        entry(0, 0x10, 0x20, PATH_AT, 0x07);
+        entry(0, 0x10, 0x20, PATH, 0x07);
         endlist(1);
         sis_marble_spawn(0x7F00, (int32_t)0x1234FF10);
         assert(n_add == 1);
@@ -637,7 +665,7 @@ int main(void)
         /* AND THEY ARE SIGNED. A bound of $F0 is -16, which $80 as a
          * signed byte is below. */
         reset();
-        entry(0, 0xF0, 0xFA, PATH_AT, 0x07);
+        entry(0, 0xF0, 0xFA, PATH, 0x07);
         endlist(1);
         sis_marble_spawn(0x80, 0xF0);
         assert(n_add == 1);
@@ -683,32 +711,32 @@ int main(void)
 
     /* ---- I: $159D8 on its own ---------------------------------------- */
     {
-        const uint8_t *e = &image[LIST_AT];
+        const struct sis_marble_spawn *e = &list_ents[0];
 
         /* I1: nothing in play, nothing holds the path. */
         reset();
-        entry(0, 0x10, 0x20, PATH_AT, 0x07);
+        entry(0, 0x10, 0x20, PATH, 0x07);
         assert(sis_marble_path_taken(e) == 0);
 
         /* I2: a record in play holding it answers one. */
         reset();
-        entry(0, 0x10, 0x20, PATH_AT, 0x07);
-        hold_path(0, PATH_AT);
+        entry(0, 0x10, 0x20, PATH, 0x07);
+        hold_path(0, PATH);
         assert(sis_marble_path_taken(e) == 1);
 
         /* I3: THE LIVENESS BYTE IS TESTED FIRST. The same record with
          * the same path and status zero answers nothing. */
         reset();
-        entry(0, 0x10, 0x20, PATH_AT, 0x07);
-        hold_path(0, PATH_AT);
+        entry(0, 0x10, 0x20, PATH, 0x07);
+        hold_path(0, PATH);
         sis_marbrec[0].status = 0;
         assert(sis_marble_path_taken(e) == 0);
 
         /* I4: BOTH RECORDS ARE WALKED, so the second one holding it is
          * found too. A port that looked at record 0 alone answers 0. */
         reset();
-        entry(0, 0x10, 0x20, PATH_AT, 0x07);
-        hold_path(1, PATH_AT);
+        entry(0, 0x10, 0x20, PATH, 0x07);
+        hold_path(1, PATH);
         assert(sis_marble_path_taken(e) == 1);
 
         /* I5: IT IS +$72 THAT IS COMPARED, NOT +$6E. The record holds
@@ -717,17 +745,18 @@ int main(void)
          * are equal on a fresh spawn, which is why a port can read
          * either and pass everything but this. */
         reset();
-        entry(0, 0x10, 0x20, PATH_AT, 0x07);
-        hold_path(0, PATH_AT + 0x20u);
-        sis_marbrec[0].path = PATH_AT;
+        entry(0, 0x10, 0x20, PATH, 0x07);
+        hold_path(0, PATH + 0x20u);
+        sis_marbrec[0].path = PATH;
         assert(sis_marble_path_taken(e) == 0);
 
-        /* I6: and the entry's path is read as a long out of +$2. One
-         * byte short of it is a different path. */
-        reset();
-        entry(0, 0x10, 0x20, PATH_AT, 0x07);
-        hold_path(0, PATH_AT >> 8);
-        assert(sis_marble_path_taken(e) == 0);
+        /* I6 IS THE COMPILER'S JOB NOW. It staged a record holding the
+         * entry's path shifted a byte, to catch a port reading the long
+         * at +$1 or +$3 instead of +$2. The entry is a struct and the
+         * member is named, so there is no offset left to get wrong, and
+         * the eight-byte stride the bytes do have is checked where they
+         * are, in tools/romdata.py.
+         */
     }
 
     /* ---- J: $15BD0 on its own ---------------------------------------- */

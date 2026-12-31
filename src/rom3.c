@@ -263,7 +263,7 @@ void rom3_12896(struct sis_drive_rec *rec);
 void rom3_1924e(struct sis_player_rec *rec);
 int32_t rom3_1881c(struct sis_player_rec *rec);
 uint32_t rom3_1599a(void);
-int32_t rom3_159d8(const uint8_t *entry);
+int32_t rom3_159d8(const struct sis_marble_spawn *entry);
 void rom3_15bd0(struct sis_marble_rec *rec, int32_t players, int32_t kill);
 void rom3_18f46(int32_t type, int32_t index);
 void rom3_17934(const struct sis_player_rec *rec);
@@ -494,9 +494,11 @@ rom3_15bd0(struct sis_marble_rec *rec, int32_t players, int32_t kill)
 }
 
 /* $159D8: one long at $8(SP), the spawn entry, and a 0 or 1 answer.
- * One call site, in $15A4A. */
+ * Its one call site is $15A4A inside $15A12, which is ours, so this is
+ * the entry patch and nothing else - the same standing as $14C0C
+ * below, and the reason it can take our own entry type. */
 __attribute__((section(".rom3_shim"))) int32_t
-rom3_159d8(const uint8_t *entry)
+rom3_159d8(const struct sis_marble_spawn *entry)
 {
     return sis_marble_path_taken(entry);
 }

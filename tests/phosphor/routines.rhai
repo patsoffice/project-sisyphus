@@ -1394,8 +1394,16 @@ fn routines(AT, LEN) {
         "watch": "sis_nearest",
         "nargs": 1,
         "inputs": [],
-        "before": [[0, 8, 0x0C], [0, 4, 0x6E], [0, 4, 0x72]],
-        "outputs": [[0, 4, 0x6E]],
+        // THE CURSOR AND ITS BASE ARE POINTERS INTO A CARRIED GRAPH, so
+        // both are compared as an offset into the named object rather
+        // than as an address. Without it the row reported 24 of 24
+        // calls differing on $22786 against our $40FBC, with the
+        // position bytes agreeing exactly.
+        "rebase": ["sis_marbpath0", "sis_marbpath1", "sis_marbpath2",
+                   "sis_marbpath3"],
+        "before": [[0, 8, 0x0C], [0, 4, 0x6E, "rebase"],
+                   [0, 4, 0x72, "rebase"]],
+        "outputs": [[0, 4, 0x6E, "rebase"]],
         "after": [],
         // First fire is frame 2284, from the census.
         "warmup": 2270,
@@ -4822,11 +4830,20 @@ fn routines(AT, LEN) {
         "nargs": 2,
         "inputs": [[AT.sis_level, 2]],
         "outputs": [],
+        // +$6E AND +$72 ARE POINTERS INTO A CARRIED GRAPH, so they are
+        // compared as an offset into the named object. They were one
+        // eight-byte read and are two four-byte ones, because a pair
+        // read as a single value cannot be rebased.
+        "rebase": ["sis_marbpath0", "sis_marbpath1", "sis_marbpath2",
+                   "sis_marbpath3"],
         "after": [[AT.sis_marbrec + 0x18, 4], [AT.sis_marbrec + 0x0C, 8],
-                  [AT.sis_marbrec + 0x6E, 8], [AT.sis_marbrec + 0x76, 4],
+                  [AT.sis_marbrec + 0x6E, 4, "rebase"],
+                  [AT.sis_marbrec + 0x72, 4, "rebase"],
+                  [AT.sis_marbrec + 0x76, 4],
                   [AT.sis_marbrec + 0x7C + 0x18, 4],
                   [AT.sis_marbrec + 0x7C + 0x0C, 8],
-                  [AT.sis_marbrec + 0x7C + 0x6E, 8],
+                  [AT.sis_marbrec + 0x7C + 0x6E, 4, "rebase"],
+                  [AT.sis_marbrec + 0x7C + 0x72, 4, "rebase"],
                   [AT.sis_marbrec + 0x7C + 0x76, 4]],
         // The first plant is frame 2031, measured on the ROM.
         "warmup": 2020,

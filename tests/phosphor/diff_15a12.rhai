@@ -43,6 +43,8 @@ fn call_15a12(m, c1, c2, budget) {
 // never made. See beads project-sisyphus-8mvb; tools/audit.py keeps it
 // true from here on.
 let m = open_lenient("marblemadness", "build/romset-mod");
+// FOR sis_marbpath0, whose address the planted record now holds.
+m.load_elf("build/rom3.elf");
 
 h::arm_trap(m);
 
@@ -58,6 +60,16 @@ if m.read(0, 0x400A20 + 0x18) != 0 {
 }
 print("r0 ok");
 
+// THE GRAPH IS OURS NOW, so the record's +$6E and +$72 hold the address
+// of sis_marbpath0 in ROM3 and not Atari's $2276E. Asking the ELF for
+// the symbol is the row's own claim; a literal here would be asserting
+// where Atari put the nodes, which is tools/romdata.py's.
+let SYM_PATH0 = m.address(0, "sis_marbpath0");
+if SYM_PATH0 == () {
+    throw "sis_marbpath0 is not in build/rom3.elf, so --gc-sections " +
+          "dropped it and this row would compare against nothing";
+}
+
 // R1: level 1 plants entry 0 with the bound trim.
 clear_slots(m);
 h::poke8(m, 0x400A20 + 0x19, 0);
@@ -68,11 +80,13 @@ m.write_bytes(0, 0x4003BC, [0xFF]);
 h::poke8(m, 0x4001DC, 0);
 call_15a12(m, 0x20, 0x00, 600);
 let s = 0x400A20;
-if h::rd32(m, s + 0x6E) != 0x2276E {
-    throw "r1: want entry pointer planted";
+if h::rd32(m, s + 0x6E) != SYM_PATH0 {
+    throw "r1: want entry pointer planted, got " +
+          h::rd32(m, s + 0x6E).to_hex() + " want " + SYM_PATH0.to_hex();
 }
-if h::rd32(m, s + 0x72) != 0x2276E {
-    throw "r1: want holder pointer planted";
+if h::rd32(m, s + 0x72) != SYM_PATH0 {
+    throw "r1: want holder pointer planted, got " +
+          h::rd32(m, s + 0x72).to_hex() + " want " + SYM_PATH0.to_hex();
 }
 if m.read(0, s + 0x1B) != 1 {
     throw "r1: want entry flavor planted";

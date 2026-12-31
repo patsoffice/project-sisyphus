@@ -67,8 +67,7 @@ int32_t sis_waypick(const struct sis_marble_rec *rec)
         SIS_AS_CONST(struct sis_mob_head,
                      rd_be32(SIS_AT(SIS_EXTAB_T1_ADDR
                                     + (uint32_t)((int32_t)rec->target * 4))));
-    const struct sis_spawn_node *const cur =
-        SIS_AS_CONST(struct sis_spawn_node, rec->path);
+    const struct sis_spawn_node *const cur = rec->path;
     const int16_t tx = (int16_t)((int32_t)t->pos_x.all >> 19);
     const int16_t ty = (int16_t)((int32_t)t->pos_y.all >> 19);
     uint16_t best = 0x800u;
@@ -76,10 +75,17 @@ int32_t sis_waypick(const struct sis_marble_rec *rec)
     int16_t i;
 
     for (i = 0; i != 4; i++) {
+        /* THE BYTE POINTER KEEPS THE ROM'S ARITHMETIC. The graph is
+         * carried and path_start is a real pointer, so the index would
+         * naturally be `path_start + exit[i]`; that is NOT what $15C92
+         * computes. It widens the byte to a word and multiplies by six,
+         * so a -1 exit reaches $FFFF nodes forward rather than one
+         * back, and the terminating node's four exits are all -1. */
         const struct sis_spawn_node *const n =
-            SIS_AS_CONST(struct sis_spawn_node,
-                         rec->path_start
-                         + (uint32_t)(uint16_t)(int16_t)cur->exit[i] * 6u);
+            (const struct sis_spawn_node *)
+            ((const uint8_t *)rec->path_start
+             + (uint32_t)(uint16_t)(int16_t)cur->exit[i]
+               * sizeof(struct sis_spawn_node));
         const int16_t dx = (int16_t)(tx - n->cell_x);
         const int16_t dy = (int16_t)(ty - n->cell_y);
         const uint16_t ax = (uint16_t)((uint16_t)(dx < 0 ? -dx : dx) << 4);
@@ -495,8 +501,7 @@ void sis_effort_pick(void)
  * send that case to the wrong callee. */
 void sis_path_arrive(struct sis_marble_rec *rec)
 {
-    const struct sis_spawn_node *const stop =
-        SIS_AS_CONST(struct sis_spawn_node, rec->path);
+    const struct sis_spawn_node *const stop = rec->path;
     int32_t matched = 0;
 
     if ((int32_t)stop->cell_x == ((int32_t)rec->pos_x.all >> 19)
@@ -604,13 +609,13 @@ void sis_roll_steer(struct sis_marble_rec *rec)
             dx = (int32_t)tab->pos_x.all - (int32_t)rec->pos_x.all;
             dy = (int32_t)tab->pos_y.all - (int32_t)rec->pos_y.all;
         } else {
-            const uint8_t *path = SIS_AT(rec->path);
+            const struct sis_spawn_node *const node = rec->path;
 
             /* $1833C: nineteen is one tile in 16.16, and $40000 is
              * half of one. */
-            dx = ((int32_t)(int8_t)path[0] << 19)
+            dx = ((int32_t)node->cell_x << 19)
                  - (int32_t)rec->pos_x.all + 0x40000;
-            dy = ((int32_t)(int8_t)path[1] << 19)
+            dy = ((int32_t)node->cell_y << 19)
                  - (int32_t)rec->pos_y.all + 0x40000;
         }
 
@@ -835,12 +840,15 @@ void sis_chase_mode(struct sis_marble_rec *rec, int32_t force)
  * arithmetic: the adds are cheaper than `mulu.w` on a 68010. */
 void sis_path_step(struct sis_marble_rec *rec, int16_t idx)
 {
-    const int8_t *const exits = SIS_AS_CONST(
-        int8_t, rec->path + offsetof(struct sis_spawn_node, exit));
-    const int16_t link = (int16_t)exits[idx];
+    const int16_t link = (int16_t)rec->path->exit[idx];
 
-    rec->path = rec->path_start
-                + (uint32_t)(uint16_t)link * sizeof(struct sis_spawn_node);
+    /* THE BYTE POINTER KEEPS THE ROM'S ARITHMETIC, as sis_waypick's
+     * does: $160C4 widens the exit byte to a word and multiplies by
+     * six, so a -1 link lands $FFFF nodes forward rather than one
+     * back. */
+    rec->path = (const struct sis_spawn_node *)
+        ((const uint8_t *)rec->path_start
+         + (uint32_t)(uint16_t)link * sizeof(struct sis_spawn_node));
 }
 
 /* The ROM takes the magnitude by zero-extending the word difference into
@@ -909,13 +917,12 @@ void sis_nearest(struct sis_marble_rec *rec)
 {
     const int16_t x = (int16_t)((int32_t)rec->pos_x.all >> 19);
     const int16_t y = (int16_t)((int32_t)rec->pos_y.all >> 19);
-    sis_ptr p = rec->path_start;
-    sis_ptr at = 0u;
+    const struct sis_spawn_node *p = rec->path_start;
+    const struct sis_spawn_node *at = NULL;
     uint16_t best = 0x400u;
 
     for (;;) {
-        const struct sis_spawn_node *const n =
-            SIS_AS_CONST(struct sis_spawn_node, p);
+        const struct sis_spawn_node *const n = p;
         uint16_t dx;
         uint16_t dy;
         uint16_t d;
@@ -934,9 +941,12 @@ void sis_nearest(struct sis_marble_rec *rec)
             best = d;
             at = p;
         }
-        p += sizeof(struct sis_spawn_node);
+        p++;
     }
 
+    /* NO NODE NEARER THAN $400 LEAVES THE CURSOR NULL, which is what
+     * $15D44's zeroed D1 does: the ROM stores a 0 there and every
+     * reader of +$6E tests it before following. */
     rec->path = at;
 }
 

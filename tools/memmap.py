@@ -1576,7 +1576,7 @@ CELLS = [
         "is the banner sitting there until the board comes up.",
     ),
     (
-        "sis_marbpath_26e",
+        "sis_marbpath0",
         0x2276E,
         84,
         ROM,
@@ -7454,7 +7454,7 @@ def emit_cell_vars(lines):
 # not listed here fails the HOST build on the assert, which is the
 # direction that failure should go: the guard is granted deliberately
 # and never by default.
-POINTER_BEARING_RECORDS = ("sis_actor_rec",)
+POINTER_BEARING_RECORDS = ("sis_actor_rec", "sis_marble_rec")
 
 
 def pointer_width_guard(struct, body):
@@ -8128,6 +8128,53 @@ ROMDATA = [
     ("sis_spawnrgn5", "uint8_t", 14, "One region per byte and the $FF."),
     ("sis_spawnrgn2b", "uint8_t", 9, "One region per byte and the $FF."),
     ("sis_spawnrgn3b", "uint8_t", 14, "One region per byte and the $FF."),
+    (
+        "sis_marbpath0",
+        "uint8_t",
+        84,
+        "One of the four node graphs, 13 live nodes and the "
+        "four-way -1 node that ends them. uint8_t BECAUSE SIX IS NOT A "
+        "SCALAR WIDTH and a row has to claim one; the SHAPE is struct "
+        "sis_spawn_node, in src/mobrec.h, which the extern spells with "
+        "sizeof rather than a literal 6.",
+    ),
+    (
+        "sis_marbpath1",
+        "uint8_t",
+        72,
+        "One of the four node graphs, 11 live nodes and the "
+        "four-way -1 node that ends them. uint8_t BECAUSE SIX IS NOT A "
+        "SCALAR WIDTH and a row has to claim one; the SHAPE is struct "
+        "sis_spawn_node, in src/mobrec.h, which the extern spells with "
+        "sizeof rather than a literal 6.",
+    ),
+    (
+        "sis_marbpath2",
+        "uint8_t",
+        48,
+        "One of the four node graphs, 7 live nodes and the "
+        "four-way -1 node that ends them. uint8_t BECAUSE SIX IS NOT A "
+        "SCALAR WIDTH and a row has to claim one; the SHAPE is struct "
+        "sis_spawn_node, in src/mobrec.h, which the extern spells with "
+        "sizeof rather than a literal 6.",
+    ),
+    (
+        "sis_marbpath3",
+        "uint8_t",
+        24,
+        "One of the four node graphs, 3 live nodes and the "
+        "four-way -1 node that ends them. uint8_t BECAUSE SIX IS NOT A "
+        "SCALAR WIDTH and a row has to claim one; the SHAPE is struct "
+        "sis_spawn_node, in src/mobrec.h, which the extern spells with "
+        "sizeof rather than a literal 6.",
+    ),
+    (
+        "sis_marbspawn",
+        "uint32_t",
+        6,
+        "One per level: the steel-marble spawn list $15A12 walks. The C "
+        "type is const struct sis_marble_spawn *const [6].",
+    ),
     (
         "sis_munchpath0",
         "uint32_t",

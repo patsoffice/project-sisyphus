@@ -6,6 +6,7 @@
  */
 
 #include "marble.h"
+#include "romdata.h"
 
 #include "heightfield.h"
 #include "display_mob.h"
@@ -84,15 +85,14 @@ uint32_t sis_marble_free(void)
  * table for the same pair. Both are the ROM's and the port keeps each
  * as it is: sis_marbrec here, the table there.
  */
-int32_t sis_marble_path_taken(const uint8_t *entry)
+int32_t sis_marble_path_taken(const struct sis_marble_spawn *entry)
 {
-    uint32_t path = rd_be32(&entry[SIS_MARBSPAWN_PATH]);
     uint8_t i;
 
     for (i = 0; i != SIS_MARBREC_COUNT; i++) {
         const struct sis_marble_rec *rec = &sis_marbrec[i];
 
-        if (rec->status != 0 && rec->path_start == path) {
+        if (rec->status != 0 && rec->path_start == entry->path) {
             return 1;
         }
     }
@@ -187,20 +187,15 @@ void sis_marble_spawn(int32_t from, int32_t to)
 {
     int8_t a = (int8_t)from;
     int8_t b = (int8_t)to;
-    uint32_t at;
+    const struct sis_marble_spawn *entry = sis_marbspawn[sis_level];
     int8_t i;
 
-    at = rd_be32(SIS_AT(SIS_MARBSPAWN_ADDR
-                        + (uint32_t)((int16_t)(uint16_t)sis_level * 4)));
-
-    for (; *SIS_AT(at) != 0xFFu; at += SIS_MARBSPAWN_STEP) {
-        const uint8_t *entry = SIS_AT(at);
-        int8_t lo = (int8_t)entry[SIS_MARBSPAWN_LO];
-        int8_t hi = (int8_t)entry[SIS_MARBSPAWN_HI];
+    for (; entry->band_lo != -1; entry++) {
+        int8_t lo = entry->band_lo;
+        int8_t hi = entry->band_hi;
         uint32_t slot = sis_marble_free();
         struct sis_marble_rec *rec;
-        uint32_t path;
-        const uint8_t *pair;
+        const struct sis_spawn_node *path;
         int8_t j;
 
         /* IT ANSWERS AN ADDRESS OR -1, so the wrapper hands back the
@@ -221,20 +216,21 @@ void sis_marble_spawn(int32_t from, int32_t to)
             continue;
         }
 
-        path = rd_be32(&entry[SIS_MARBSPAWN_PATH]);
+        path = entry->path;
         rec->path = path;
         rec->path_start = path;
-        rec->region = entry[SIS_MARBSPAWN_REGION];
+        rec->region = entry->region;
         rec->bound_lo = (int16_t)lo;
         rec->bound_hi = (int16_t)hi;
-        if (rec->path_start == SIS_MARBPATH_26E_ADDR) {
+        if (rec->path_start == sis_marbpath0) {
             rec->bound_hi = (int16_t)(rec->bound_hi - 0x10);
         }
 
-        pair = SIS_AT(path);
-        rec->pos_x.all = (uint32_t)(((int32_t)(int8_t)pair[0] << 0x13)
+        /* $15A74: node 0 places the record, a whole tile per cell and
+         * half a tile into it. */
+        rec->pos_x.all = (uint32_t)(((int32_t)path->cell_x << 0x13)
                                     + 0x40000);
-        rec->pos_y.all = (uint32_t)(((int32_t)(int8_t)pair[1] << 0x13)
+        rec->pos_y.all = (uint32_t)(((int32_t)path->cell_y << 0x13)
                                     + 0x40000);
 
         sis_tile_y = 0xFFFFu;

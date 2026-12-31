@@ -187,6 +187,56 @@ fn rdbytes(m, at, n) {
 // accumulates at slot+$BC - would otherwise have to be witnessed by
 // reading the whole 192 bytes up to it, which drags in whatever else
 // the record holds and reports unrelated churn as a difference.
+// A WITNESS THAT IS A POINTER INTO CARRIED DATA cannot be compared as a
+// number. Once a ROM table becomes a C array the two legs hold
+// addresses of two different objects with the same contents: $15A12's
+// record held $2276E against our $40FA4 and every other byte of the
+// comparison agreed, and $15D10's whole output is such a cursor, so
+// narrowing the row would have left it comparing nothing.
+//
+// A row lists the carried objects its witnesses can point into, by cell
+// name, and marks each such spec. ab_sub turns the value into
+// "<cell>+<offset>" on both legs, so a cursor on the same node of the
+// same object matches and one on a different node does not. The control
+// base comes from the map and ours from the ELF, which is also what
+// makes a missing symbol loud rather than a silent mismatch.
+fn rebase_spans(m, r) {
+    let spans = [];
+    if r.rebase == () { return spans; }
+    for nm in r.rebase {
+        let ours = m.address(0, nm);
+        if ours == () {
+            throw "$" + r.name + ": rebase names " + nm +
+                  ", which is not in build/rom3.elf";
+        }
+        let base = mm::at()[nm];
+        let len = mm::len()[nm];
+        if base == () || len == () {
+            throw "$" + r.name + ": rebase names " + nm +
+                  ", which the map does not hold";
+        }
+        spans.push([nm, base, ours, len]);
+    }
+    spans
+}
+
+// A spec opts in with a trailing "rebase": [arg, 4, off, "rebase"] for
+// `before` and `outputs`, [addr, 4, "rebase"] for `after`.
+fn spec_rebases(spec) {
+    spec.len() > 0 && spec[spec.len() - 1] == "rebase"
+}
+
+fn rebase_val(spans, v) {
+    for s in spans {
+        if v >= s[1] && v < s[1] + s[3] { return s[0] + "+" + (v - s[1]); }
+        if v >= s[2] && v < s[2] + s[3] { return s[0] + "+" + (v - s[2]); }
+    }
+    // NOT IN ANY SPAN IS STILL A DIFFERENCE, and reported as the raw
+    // value: a witness the row expected to be a cursor and is not is
+    // exactly what a reader should see.
+    v.to_hex()
+}
+
 fn spec_off(spec) {
     if spec.len() > 2 { spec[2] } else { 0 }
 }
@@ -195,7 +245,7 @@ fn spec_off(spec) {
 // Resolving it needs the machine, so it happens here rather than in the
 // table: the ELF is loaded onto the substituted run and the address
 // comes out of it.
-fn record(set, r, shim, elf, calls, warmup, label) {
+fn record(set, r, shim, elf, calls, warmup, label, spans) {
     let m = open_lenient("marblemadness", set);
     // DRIVEN BY A RECORDED GAME, not by attract. Both sides replay the
     // same movie, so the inputs are identical and a difference is still
@@ -288,8 +338,11 @@ fn record(set, r, shim, elf, calls, warmup, label) {
         // state signature rather than a separate field to compare.
         if r.before != () {
             for spec in r.before {
-                for b in rdbytes(m, args[spec[0]] + spec_off(spec), spec[1]) {
-                    reads.push(b);
+                let at = args[spec[0]] + spec_off(spec);
+                if spec_rebases(spec) {
+                    reads.push(rebase_val(spans, rd(m, at, spec[1])));
+                } else {
+                    for b in rdbytes(m, at, spec[1]) { reads.push(b); }
                 }
             }
         }
@@ -311,13 +364,22 @@ fn record(set, r, shim, elf, calls, warmup, label) {
         let wrote = [];
         if back {
             for spec in r.outputs {
-                for b in rdbytes(m, args[spec[0]] + spec_off(spec), spec[1]) {
-                    wrote.push(b);
+                let at = args[spec[0]] + spec_off(spec);
+                if spec_rebases(spec) {
+                    wrote.push(rebase_val(spans, rd(m, at, spec[1])));
+                } else {
+                    for b in rdbytes(m, at, spec[1]) { wrote.push(b); }
                 }
             }
             // Fixed addresses, for a routine whose effect is not at an
             // address it was handed.
-            for spec in r.after { wrote.push(rd(m, spec[0], spec[1])); }
+            for spec in r.after {
+                if spec_rebases(spec) {
+                    wrote.push(rebase_val(spans, rd(m, spec[0], spec[1])));
+                } else {
+                    wrote.push(rd(m, spec[0], spec[1]));
+                }
+            }
         }
         // THE ARGUMENTS COMPARED, which is not always the arguments
         // PASSED. A routine handed a pointer to its CALLER's stack
@@ -454,6 +516,7 @@ for r in ROUTINES {
     // substituted without coming out of the table is still caught.
     let strbase = ();
     let lvlpairs = ();
+    let spans = [];
     {
         let probe = open_lenient("marblemadness", SUB_SET);
         probe.load_elf(ROM3_ELF);
@@ -466,11 +529,15 @@ for r in ROUTINES {
         }
         if r.scriptptr != () { strbase = script_base(probe); }
         if r.levelptr != () { lvlpairs = level_pairs(probe); }
+        // BOTH LEGS SHARE ONE TABLE, built here because this is where
+        // the ELF is open: the control leg runs Atari's image and still
+        // needs OUR base to recognize a cursor into a carried array.
+        spans = rebase_spans(probe, r);
     }
     let a = record(CONTROL_SET, r, (), ROM3_ELF, CALLS, warm,
-                   "  $" + r.name + " control    ");
+                   "  $" + r.name + " control    ", spans);
     let b = record(SUB_SET, r, shim, ROM3_ELF, CALLS, warm,
-                   "  $" + r.name + " substituted");
+                   "  $" + r.name + " substituted", spans);
 
     if a.len() == 0 {
         throw "the control never reached $" + r.control.to_hex() +

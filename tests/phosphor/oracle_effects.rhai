@@ -986,6 +986,17 @@ let rows = [
         // the break and paste what it says.
         "name": "15A12", "at": 0x15A12, "port": "sis_marble_spawn",
         "nargs": 2, "from": 2000, "probes": 1,
+        // THE RECORD'S +$6E AND +$72 ARE A CARRIED GRAPH'S ADDRESS, so
+        // the ROM writes $02276E where we write $040FA4: the same node
+        // out of a different copy. Six bytes of the eight differed and
+        // every one was that.
+        //
+        // WHAT COVERS THEM INSTEAD: diff_15a12's r1 compares both
+        // planted longs against the SYMBOL, so which graph the entry
+        // named is asserted exactly where this row stops looking.
+        // Excepting the pointer is not excepting the choice.
+        "except": [[0x400A8E, 0x400A96],
+                   [0x400A8E + 0x7C, 0x400A96 + 0x7C]],
         "density": "4 writing calls in 6000 attract frames (2032, 2619, 5127, 5714); the scan reaches one, and 2032 is the $2276E special case",
     },
     #{

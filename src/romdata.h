@@ -824,6 +824,58 @@ struct sis_actor_spawn {
 extern const struct sis_actor_spawn *const
     sis_actspawn[SIS_ACTSPAWN_LEVELS];
 
+/* THE STEEL MARBLE'S SPAWN ENTRY, eight bytes in the cartridge and the
+ * twin of struct sis_actor_spawn above: two band edges, a graph, and
+ * the region the spawned record takes. $15A12 walks one of these lists
+ * per level and $15A1C ends a list on an $FF in the first byte.
+ *
+ * THE GRAPH IS A POINTER AND NOT A LONG, for the reason the actor
+ * entry's is: the four node graphs are carried, so an entry naming one
+ * by address would be our data pointing into Atari's ROM. No size
+ * assert here either, and for the same reason: the cartridge entry is
+ * eight bytes and a host aligns the pointer, so what is checked is the
+ * eight-byte stride where the bytes are, in tools/romdata.py. */
+struct sis_marble_spawn {
+    int8_t band_lo;                     /* +$0  -1 terminates the list */
+    int8_t band_hi;                     /* +$1 */
+    const struct sis_spawn_node *path;  /* +$2  -> the record's +$6E */
+    uint8_t region;                     /* +$6  -> the record's +$26 */
+    uint8_t res_07;                     /* +$7  read by nothing in $15A12 */
+};
+
+extern const struct sis_spawn_node
+    sis_marbpath0[SIS_MARBPATH0_LEN / sizeof(struct sis_spawn_node)];
+SIS_CT_ASSERT(sizeof(sis_marbpath0) == SIS_MARBPATH0_LEN);
+
+extern const struct sis_spawn_node
+    sis_marbpath1[SIS_MARBPATH1_LEN / sizeof(struct sis_spawn_node)];
+SIS_CT_ASSERT(sizeof(sis_marbpath1) == SIS_MARBPATH1_LEN);
+
+extern const struct sis_spawn_node
+    sis_marbpath2[SIS_MARBPATH2_LEN / sizeof(struct sis_spawn_node)];
+SIS_CT_ASSERT(sizeof(sis_marbpath2) == SIS_MARBPATH2_LEN);
+
+extern const struct sis_spawn_node
+    sis_marbpath3[SIS_MARBPATH3_LEN / sizeof(struct sis_spawn_node)];
+SIS_CT_ASSERT(sizeof(sis_marbpath3) == SIS_MARBPATH3_LEN);
+
+extern const struct sis_marble_spawn sis_marblist0[1];
+
+extern const struct sis_marble_spawn sis_marblist1[3];
+
+extern const struct sis_marble_spawn sis_marblist2[1];
+
+extern const struct sis_marble_spawn sis_marblist3[2];
+
+extern const struct sis_marble_spawn sis_marblist4[1];
+
+extern const struct sis_marble_spawn sis_marblist5[2];
+
+extern const struct sis_marble_spawn *const
+    sis_marbspawn[SIS_MARBSPAWN_COUNT];
+SIS_CT_ASSERT(sizeof(sis_marbspawn) / sizeof(sis_marbspawn[0])
+              == SIS_MARBSPAWN_COUNT);
+
 /* THE NINE PATROL ROUTES AND THE SIX LISTS OVER THEM, named rather than
  * file-local. They were `static` inside the generated header, which
  * left them invisible twice over: make romcells could only match their

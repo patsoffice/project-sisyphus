@@ -39,7 +39,9 @@ uint32_t sis_marble_free(void);
 
 /* $159D8. One spawn entry. Nonzero when a marble already in play holds
  * the path that entry names, which is $15A12's reason to pass it by. */
-int32_t sis_marble_path_taken(const uint8_t *entry);
+struct sis_marble_spawn;
+
+int32_t sis_marble_path_taken(const struct sis_marble_spawn *entry);
 
 struct sis_marble_rec;
 

@@ -4954,6 +4954,190 @@ def actspawn_chain_of(chains, addr):
     return ""
 
 
+MARBSPAWN_GRAPHS = tuple(f"sis_marbpath{n}" for n in range(4))
+MARBSPAWN_LISTS = tuple(f"sis_marblist{n}" for n in range(6))
+MARBSPAWN_NODE = 6
+MARBSPAWN_EXITS = 4
+MARBSPAWN_STRIDE = 8
+MARBSPAWN_END = 0xFF
+MARBSPAWN_DEAD = -1
+MARBSPAWN_SIGN_BIT = 0x80
+MARBSPAWN_BYTE_WRAP = 0x100
+
+
+def signed_byte(v):
+    """A cartridge byte as the 68010 sign-extends it."""
+    return v - MARBSPAWN_BYTE_WRAP if v >= MARBSPAWN_SIGN_BIT else v
+
+
+def marbspawn_graphs(img):
+    """The four node graphs, read from the map.
+
+    EVERY EXIT IS EITHER -1 OR INSIDE ITS OWN GRAPH, which is what lets
+    each graph be its own array. The -1 exits all belong to the LAST
+    node of each graph, all four of them, which is how a graph ends:
+    $15C92 widens the byte and multiplies by six, so -1 reaches far past
+    the array rather than before it, and src/speed.c keeps that
+    arithmetic. A -1 anywhere but the last node would mean a graph that
+    ends in the middle and cannot be split from its neighbor.
+    """
+    out = []
+    for nm in MARBSPAWN_GRAPHS:
+        at = memmap.addr(nm)
+        ln = memmap.length(nm)
+        if ln % MARBSPAWN_NODE != 0:
+            fail(f"{nm} is {ln} bytes, which is not whole nodes")
+        n = ln // MARBSPAWN_NODE
+        nodes = []
+        for k in range(n):
+            p = at + k * MARBSPAWN_NODE
+            exits = tuple(img[p + 2 + e] for e in range(MARBSPAWN_EXITS))
+            dead = [e for e, v in enumerate(exits) if signed_byte(v) == MARBSPAWN_DEAD]
+            if dead and k != n - 1:
+                fail(
+                    f"{nm} node {k} of {n} has a -1 exit and is not the last, "
+                    f"so this cell spans more than one graph"
+                )
+            if k == n - 1 and len(dead) != MARBSPAWN_EXITS:
+                fail(
+                    f"{nm}'s last node has {len(dead)} of {MARBSPAWN_EXITS} "
+                    f"exits dead, and a graph ends on all four"
+                )
+            for e, v in enumerate(exits):
+                idx = signed_byte(v)
+                if idx != MARBSPAWN_DEAD and not 0 <= idx < n:
+                    fail(
+                        f"{nm} node {k} exit {e} steps to {idx}, outside its "
+                        f"own {n} nodes: this graph is not its own array"
+                    )
+            nodes.append((img[p], img[p + 1], exits))
+        out.append((nm, at, nodes))
+    return out
+
+
+def marbspawn_graph_of(graphs, addr):
+    """The carried graph an entry's long names."""
+    for nm, at, _ in graphs:
+        if at == addr:
+            return nm
+    fail(
+        f"a steel-marble entry names graph ${addr:05X} and no cell begins "
+        f"there: the map's graphs are " + ", ".join(f"${at:05X}" for _, at, _ in graphs)
+    )
+    return ""
+
+
+def marbspawn_lists(img, graphs):
+    """The six per-level lists and the table over them."""
+    tab = memmap.addr("sis_marbspawn")
+    out = []
+    for lv, nm in enumerate(MARBSPAWN_LISTS):
+        want = be32(img, tab + lv * 4)
+        at = memmap.addr(nm)
+        if want != at:
+            fail(
+                f"sis_marbspawn[{lv}] points at ${want:05X} and the map puts "
+                f"{nm} at ${at:05X}"
+            )
+        ln = memmap.length(nm)
+        if ln % MARBSPAWN_STRIDE != 0:
+            fail(f"{nm} is {ln} bytes, which is not whole entries")
+        entries = []
+        for k in range(ln // MARBSPAWN_STRIDE):
+            p = at + k * MARBSPAWN_STRIDE
+            lo, hi = img[p], img[p + 1]
+            path = be32(img, p + 2)
+            graph = ""
+            if lo == MARBSPAWN_END:
+                if k != ln // MARBSPAWN_STRIDE - 1:
+                    fail(f"{nm} entry {k} ends the list before its cell ends")
+            else:
+                graph = marbspawn_graph_of(graphs, path)
+            entries.append((lo, hi, path, img[p + 6], img[p + 7], graph))
+        if entries[-1][0] != MARBSPAWN_END:
+            fail(f"{nm} does not end on an $FF in the first byte")
+        out.append((lv, at, entries))
+    return out
+
+
+def emit_marbspawn(img, out, check):
+    """$15A12's six steel-marble spawn lists and their four graphs."""
+    graphs = marbspawn_graphs(img)
+    lists = marbspawn_lists(img, graphs)
+
+    total = sum(len(n) for _, _, n in graphs) * MARBSPAWN_NODE
+    total += sum(len(e) for _, _, e in lists) * MARBSPAWN_STRIDE
+    total += len(MARBSPAWN_LISTS) * 4
+    if check:
+        live = sum(1 for _, _, e in lists for x in e if x[0] != MARBSPAWN_END)
+        nodes = sum(len(n) - 1 for _, _, n in graphs)
+        print(
+            f"romdata: sis_marbspawn ${memmap.addr('sis_marbspawn'):05X}, "
+            f"{len(MARBSPAWN_LISTS)} lists with {live} live entries and "
+            f"{len(graphs)} graphs of {nodes} live nodes, {total} bytes, "
+            f"transcribed; every entry naming a graph the map holds and every "
+            f"exit inside its own"
+        )
+        return total
+
+    lines = [
+        "/* Generated by tools/romdata.py. Do not edit, do not commit:",
+        " * this is ROM data and atari-assets/ is gitignored.",
+        " *",
+        " * $15A12's steel-marble spawn lists, the four node graphs their",
+        " * entries name, and the directory over them. The graphs are",
+        " * struct sis_spawn_node and the entries hold a real pointer, so",
+        " * nothing here is an address into Atari's ROM.",
+        " *",
+        " * SPDX-License-Identifier: GPL-2.0-or-later",
+        " */",
+        '#include "../src/romdata.h"',
+        "",
+    ]
+    for nm, at, nodes in graphs:
+        lines.append(f"/* ${at:05X}, {len(nodes) - 1} live nodes. */")
+        lines.append(f"const struct sis_spawn_node {nm}[{len(nodes)}] = {{")
+        for cx, cy, exits in nodes:
+            ex = ", ".join(f"(int8_t)0x{v:02X}" for v in exits)
+            lines.append(
+                f"    {{ (int8_t)0x{cx:02X}, (int8_t)0x{cy:02X}, {{ {ex} }} }},"
+            )
+        lines.append("};")
+        lines.append("")
+
+    for lv, at, entries in lists:
+        lines.append(f"/* Level {lv}, from ${at:05X} in the cartridge. */")
+        nm = MARBSPAWN_LISTS[lv]
+        lines.append(f"const struct sis_marble_spawn {nm}[{len(entries)}] = {{")
+        for lo, hi, _path, region, pad, graph in entries:
+            term = lo == MARBSPAWN_END
+            tail = "  /* terminator */" if term else ","
+            ptrtxt = "NULL" if term else graph
+            lines.append(
+                f"    {{ (int8_t)0x{lo:02X}, (int8_t)0x{hi:02X}, "
+                f"{ptrtxt}, 0x{region:02X}, 0x{pad:02X} }}{tail}"
+            )
+        lines.append("};")
+        lines.append("")
+
+    lines.append("/* THE DIRECTORY IS A C ARRAY NOW, not six big-endian longs")
+    lines.append(" * at $22706. */")
+    lines.append(
+        f"const struct sis_marble_spawn *const "
+        f"sis_marbspawn[{len(MARBSPAWN_LISTS)}] = {{"
+    )
+    for nm in MARBSPAWN_LISTS:
+        lines.append(f"    {nm},")
+    lines.append("};")
+    lines.append("")
+
+    name = os.path.join(out, "romdata_marbspawn.h")
+    with open(name, "w", encoding="utf-8") as fh:
+        fh.write("\n".join(lines))
+    print(f"romdata: wrote {name}, {total} bytes of steel-marble spawn data")
+    return total
+
+
 def actspawn_chain_lines(chains):
     """The nine chains as C arrays, in the order the map holds them."""
     lines = [
@@ -6534,6 +6718,7 @@ def main():
         emit_height,
         emit_maze,
         emit_step_tables,
+        emit_marbspawn,
         emit_actspawn_lists,
         emit_drag_table,
         emit_projcue_table,
