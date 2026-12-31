@@ -755,9 +755,11 @@ def ld_assignments(path):
 # The exemption is per cell, so any OTHER cell with a long past its
 # terminator still fails.
 ANIM_MULTI_SCRIPT = ("sis_driveanim1",)
+# THE MAP SAYS THESE ARE NOT FRAME LISTS, and one of them opens
+# with a frame pointer anyway, so the roots below would count it
+# as a script. Their longs come in pairs; see their cell notes.
+ANIM_NOT_A_SCRIPT = "sis_animpairs_"
 
-ANIM_FRAME_LO = 0x211CE
-ANIM_FRAME_HI = 0x224CA
 ANIM_END = 0xFFFFFFFF
 ANIM_FRAME_SIZE = 0x0C
 ANIM_MAX_FRAMES = 512
@@ -897,23 +899,30 @@ def anim_walk(img, at):
     return None
 
 
-def anim_script_roots(img):
-    """Every ROM cell that opens with a frame pointer."""
+def anim_script_roots(img, bysig):
+    """Every ROM cell that opens with a frame pointer.
+
+    A FRAME IS WHAT THE SIGNATURE SAYS, not what lands in a
+    range. This asked for $211CE..$224CA once, which is how
+    sis_anim_210ca went unseen: its frames sit below that.
+    """
     roots = set()
     for _name, a, n, kind, *_ in memmap.CELLS:
         if kind != memmap.ROM or n < ANIM_LONG:
+            continue
+        if _name.startswith(ANIM_NOT_A_SCRIPT):
             continue
         # A MULTIPLE OF FOUR OR IT IS NOT AN ARRAY OF LONGS.
         # sis_spawnrgn3b is fourteen bytes of region indices whose first
         # four happen to read as a frame address, and without this it
         # was walked as a script and ran 512 longs without an end.
         head = int.from_bytes(img[a : a + 4], "big")
-        if n % ANIM_LONG == 0 and ANIM_FRAME_LO <= head < ANIM_FRAME_HI:
+        if n % ANIM_LONG == 0 and head in bysig:
             roots.add(a)
     return roots
 
 
-def anim_walk_scripts(img, roots):
+def anim_walk_scripts(img, roots, bysig):
     """Check each script's terminator and collect the frames it names."""
     bad = 0
     frames = set()
@@ -934,7 +943,7 @@ def anim_walk_scripts(img, roots):
             bad += 1
         for i in range(min(longs or here, here)):
             v = int.from_bytes(img[at + i * 4 : at + i * 4 + 4], "big")
-            if ANIM_FRAME_LO <= v < ANIM_FRAME_HI:
+            if v in bysig:
                 frames.add(v)
     return bad, frames
 
@@ -975,13 +984,13 @@ def check_animgraph(img):
     cell it must be that cell's LAST long, which a cell one long short
     or one long long both break.
     """
-    roots = anim_script_roots(img)
-    bad, frames = anim_walk_scripts(img, roots)
+    bysig = anim_frames_by_signature(img)
+    roots = anim_script_roots(img, bysig)
+    bad, frames = anim_walk_scripts(img, roots, bysig)
 
     # AND EVERY FRAME THE SIGNATURE FINDS, not only the ones a named
     # script reached: a frame block whose scripts are all still unnamed
     # is invisible to the walk above and not to this.
-    bysig = anim_frames_by_signature(img)
     bad += anim_check_frames(frames | bysig)
 
     if bad == 0:

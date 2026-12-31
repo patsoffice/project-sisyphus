@@ -25,6 +25,13 @@ import re
 import sys
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(REPO, "tools"))
+
+# THE MAP IS THE AUTHORITY for what a frame-list operand may point at,
+# for the reason below frames_cell. Imported, never parsed.
+import memmap  # noqa: E402
+
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # The script region, and the two tables that name its entry points.
 # $12E0E and $12E5E read these; $1DEC0 is also where the region ends.
@@ -142,6 +149,30 @@ SHAPES = {
         0x05,
     ): "SCR_SHAPE_SPAWN_SLEEP_WAIT_CYCLE",
 }
+
+
+def frames_cell(v, at):
+    """The cell a SCR_FRAMES operand lands in, or a failure.
+
+    WHY THE GENERATOR REFUSES AN UNNAMED ONE. This operand is a
+    cartridge address written into data we carry, so an address with no
+    cell is an Atari address hiding inside our own ROM: the stream links
+    and runs and reads Atari's frames forever, and no gate says a word,
+    because the bytes are right. Eighteen of these went in that way.
+
+    The map is the authority rather than a range check, so naming the
+    cell is what clears the operand, and a cell that moves or shrinks
+    under it fails here rather than silently reading the old place.
+    """
+    for name, a, n, kind, *_ in memmap.CELLS:
+        if kind == memmap.ROM and a <= v < a + n:
+            return name
+    fail(
+        f"the frame list at ${at:05X} points at ${v:05X}, which is in no "
+        f"cell. Name it in tools/memmap.py: an operand with no cell is an "
+        f"Atari address carried inside our own data"
+    )
+    return None
 
 
 def fail(msg):
@@ -299,6 +330,7 @@ def insn_args(img, a, op, w):
         v = (w[i] << 16) | w[i + 1]
         pre = [str(x) for x in w[:i]]
         if kind == "frames":
+            frames_cell(v, a)
             return pre + [f"0x{v:05X}U"], [op] + w
         # a script long is a pointer; the caller places it
         return pre, [op] + w[:i]

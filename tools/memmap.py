@@ -6899,6 +6899,80 @@ CELLS = [
         "byte's, and the region tiles with no slack.",
     ),
     (
+        "sis_anim_210ca",
+        0x210CA,
+        84,
+        ROM,
+        "AN ANIMATION SCRIPT. Twenty frames and the $FFFFFFFF that ends it, every one in sis_frames_21082, and $210B2 held for ten ticks running. "
+        "NAMED FROM THE SCRIPT STREAM, not from a sweep: $1D7xx's "
+        "SCR_FRAMES hands this address to a record's +$5A cursor, "
+        "and until it was named that operand was a bare cartridge "
+        "address sitting inside data we already carry.",
+    ),
+    (
+        "sis_anim_2111e",
+        0x2111E,
+        8,
+        ROM,
+        "AN ANIMATION SCRIPT. One frame, $2108E, and the $FFFFFFFF that ends it. "
+        "NAMED FROM THE SCRIPT STREAM, not from a sweep: $1D7xx's "
+        "SCR_FRAMES hands this address to a record's +$5A cursor, "
+        "and until it was named that operand was a bare cartridge "
+        "address sitting inside data we already carry.",
+    ),
+    (
+        "sis_animpairs_16658",
+        0x16658,
+        52,
+        ROM,
+        "THE LONG LIST THE $0C OPCODE HANDS FOR FLAVOR $27, $FFFFFFFF-ended. "
+        "NOT A FRAME LIST, whatever the opcode is called: its longs "
+        "come in pairs and sis_anim_step advances by four, so a "
+        "reader that steps this as frames takes the second of each "
+        "pair for a frame and emits from a count. Six pairs. The first of each is a $166xx block opening $0A $06 and then sixty words, on a $7A stride; the second a $169xx block of a long count, nine, and nine words, on a $16 stride. "
+        "Its targets are the layer below this one and have no cells "
+        "yet.",
+    ),
+    (
+        "sis_animpairs_1668c",
+        0x1668C,
+        52,
+        ROM,
+        "THE LONG LIST THE $0C OPCODE HANDS FOR FLAVOR $27, $FFFFFFFF-ended. "
+        "NOT A FRAME LIST, whatever the opcode is called: its longs "
+        "come in pairs and sis_anim_step advances by four, so a "
+        "reader that steps this as frames takes the second of each "
+        "pair for a frame and emits from a count. THE SAME TWELVE TARGETS AS sis_animpairs_16658 IN REVERSE, which is what makes it a second list rather than a continuation: $1DE7C runs this one after that one at a slower rate. "
+        "Its targets are the layer below this one and have no cells "
+        "yet.",
+    ),
+    (
+        "sis_animpairs_21156",
+        0x21156,
+        60,
+        ROM,
+        "THE LONG LIST THE $0C OPCODE HANDS FOR FLAVOR $03, $FFFFFFFF-ended. "
+        "NOT A FRAME LIST, whatever the opcode is called: its longs "
+        "come in pairs and sis_anim_step advances by four, so a "
+        "reader that steps this as frames takes the second of each "
+        "pair for a frame and emits from a count. Seven pairs. The first of each IS a frame, in sis_frames_21126; the second a $1B9xx block of a long count, twelve, and twelve words, on a $1C stride. "
+        "Its targets are the layer below this one and have no cells "
+        "yet.",
+    ),
+    (
+        "sis_animpairs_24e2a",
+        0x24E2A,
+        36,
+        ROM,
+        "THE LONG LIST THE $0C OPCODE HANDS FOR FLAVOR $19, $FFFFFFFF-ended. "
+        "NOT A FRAME LIST, whatever the opcode is called: its longs "
+        "come in pairs and sis_anim_step advances by four, so a "
+        "reader that steps this as frames takes the second of each "
+        "pair for a frame and emits from a count. Four pairs, and $1DB4A hands this same address to the SPAWN before SCR_FRAMES. The first of each is a small value, $4E to $A8 on an $1E stride, not a pointer; the second a $24Exx block of a long count, 112, and 112 words, on an $E4 stride. "
+        "Its targets are the layer below this one and have no cells "
+        "yet.",
+    ),
+    (
         "sis_acidsolo",
         0x23D62,
         8,
@@ -11082,6 +11156,42 @@ ROMDATA = [
         "1 animation frames. uint8_t BECAUSE TWELVE IS NOT A SCALAR "
         "WIDTH and a row has to claim one; the SHAPE is struct "
         "sis_frame, in src/mobrec.h, which asserts the $0C itself.",
+    ),
+    (
+        "sis_anim_210ca",
+        "uint32_t",
+        21,
+        "20 frame pointers and the terminator, which is what $26070 tests.",
+    ),
+    (
+        "sis_anim_2111e",
+        "uint32_t",
+        2,
+        "1 frame pointer and the terminator, which is what $26070 tests.",
+    ),
+    (
+        "sis_animpairs_16658",
+        "uint32_t",
+        13,
+        "6 pairs and the terminator.",
+    ),
+    (
+        "sis_animpairs_1668c",
+        "uint32_t",
+        13,
+        "6 pairs and the terminator.",
+    ),
+    (
+        "sis_animpairs_21156",
+        "uint32_t",
+        15,
+        "7 pairs and the terminator.",
+    ),
+    (
+        "sis_animpairs_24e2a",
+        "uint32_t",
+        9,
+        "4 pairs and the terminator.",
     ),
     (
         "sis_acidspawn",
