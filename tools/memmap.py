@@ -6807,6 +6807,78 @@ ROMDATA = [
         8,
         "Eight bytes, named as such by the cell's own SHAPE line.",
     ),
+    # THE SIX RESPAWN LISTS, which romdata.py has carried since before the
+    # map had a cell for any of them. No PORTED_ROMDATA row for any of the
+    # six: that table emits `extern const <row type> <array>[...]`, and the
+    # row type here is uint32_t while the array is struct sis_respawn_pt.
+    # The declaration is src/romdata.h's instead, which is the sis_oritab
+    # pattern and the same one sis_gridstep uses.
+    (
+        "sis_respawnpts1",
+        "uint32_t",
+        60,
+        "Level 1's 59 respawn points and the $FF that ends them. "
+        "uint32_t BECAUSE A ROW CLAIMS A WIDTH THIS SCRIPT KNOWS, and four "
+        "bytes is the record: the SHAPE is struct sis_respawn_pt, declared "
+        "in src/romdata.h and asserted back against this row's length, the "
+        "way sis_oritab's is. tools/romdata.py writes the definition with "
+        "its own count.",
+    ),
+    (
+        "sis_respawnpts2",
+        "uint32_t",
+        80,
+        "Level 2's 79 respawn points and the $FF that ends them. "
+        "uint32_t BECAUSE A ROW CLAIMS A WIDTH THIS SCRIPT KNOWS, and four "
+        "bytes is the record: the SHAPE is struct sis_respawn_pt, declared "
+        "in src/romdata.h and asserted back against this row's length, the "
+        "way sis_oritab's is. tools/romdata.py writes the definition with "
+        "its own count.",
+    ),
+    (
+        "sis_respawnpts3",
+        "uint32_t",
+        88,
+        "Level 3's 87 respawn points and the $FF that ends them. "
+        "uint32_t BECAUSE A ROW CLAIMS A WIDTH THIS SCRIPT KNOWS, and four "
+        "bytes is the record: the SHAPE is struct sis_respawn_pt, declared "
+        "in src/romdata.h and asserted back against this row's length, the "
+        "way sis_oritab's is. tools/romdata.py writes the definition with "
+        "its own count.",
+    ),
+    (
+        "sis_respawnpts4",
+        "uint32_t",
+        160,
+        "Level 4's 159 respawn points and the $FF that ends them. "
+        "uint32_t BECAUSE A ROW CLAIMS A WIDTH THIS SCRIPT KNOWS, and four "
+        "bytes is the record: the SHAPE is struct sis_respawn_pt, declared "
+        "in src/romdata.h and asserted back against this row's length, the "
+        "way sis_oritab's is. tools/romdata.py writes the definition with "
+        "its own count.",
+    ),
+    (
+        "sis_respawnpts5",
+        "uint32_t",
+        105,
+        "Level 5's 104 respawn points and the $FF that ends them. "
+        "uint32_t BECAUSE A ROW CLAIMS A WIDTH THIS SCRIPT KNOWS, and four "
+        "bytes is the record: the SHAPE is struct sis_respawn_pt, declared "
+        "in src/romdata.h and asserted back against this row's length, the "
+        "way sis_oritab's is. tools/romdata.py writes the definition with "
+        "its own count.",
+    ),
+    (
+        "sis_respawnpts6",
+        "uint32_t",
+        145,
+        "Level 6's 144 respawn points and the $FF that ends them. "
+        "uint32_t BECAUSE A ROW CLAIMS A WIDTH THIS SCRIPT KNOWS, and four "
+        "bytes is the record: the SHAPE is struct sis_respawn_pt, declared "
+        "in src/romdata.h and asserted back against this row's length, the "
+        "way sis_oritab's is. tools/romdata.py writes the definition with "
+        "its own count.",
+    ),
 ]
 
 # The widths a ROMDATA row may claim. Spelled out rather than taken from

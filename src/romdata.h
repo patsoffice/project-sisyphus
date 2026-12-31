@@ -657,6 +657,40 @@ struct sis_respawn_pt {
 
 SIS_CT_ASSERT(sizeof(struct sis_respawn_pt) == 4);
 
+/* THE SIX LISTS THEMSELVES, which tools/romdata.py has transcribed since
+ * before the map had a cell for any of them. DECLARING THEM IS WHAT TOOK
+ * THEM OUT OF THE IMAGE TWICE OVER: being transcribed and being declared
+ * are different facts, and tools/extents.py drops a cell only on the
+ * second. Until these lines existed the cartridge carried our array AND
+ * Atari's copy of all 2552 bytes, and searching the linked image for a
+ * list's bytes found them at $1F2C8 - the address they came from.
+ *
+ * THE MAP TYPES THE ROWS uint32_t, because a ROMDATA row may only claim a
+ * width the script knows and it will not guess at a struct's. Four bytes
+ * is the record either way, so the count is the number of points and the
+ * shape is here, asserted back against the cell's length. That is the
+ * sis_oritab pattern.
+ *
+ * The bound is the map's _COUNT and the generated definition carries
+ * tools/romdata.py's own count, so the two are independent authorings of
+ * one fact and the compiler compares them. NAME THE EDIT THAT MAKES IT
+ * FAIL: change a count in either place and the build stops at
+ * `conflicting types`, and change a cell's length and the assert goes
+ * with it. */
+extern const struct sis_respawn_pt sis_respawnpts1[SIS_RESPAWNPTS1_COUNT];
+extern const struct sis_respawn_pt sis_respawnpts2[SIS_RESPAWNPTS2_COUNT];
+extern const struct sis_respawn_pt sis_respawnpts3[SIS_RESPAWNPTS3_COUNT];
+extern const struct sis_respawn_pt sis_respawnpts4[SIS_RESPAWNPTS4_COUNT];
+extern const struct sis_respawn_pt sis_respawnpts5[SIS_RESPAWNPTS5_COUNT];
+extern const struct sis_respawn_pt sis_respawnpts6[SIS_RESPAWNPTS6_COUNT];
+
+SIS_CT_ASSERT(sizeof(sis_respawnpts1) == SIS_RESPAWNPTS1_LEN);
+SIS_CT_ASSERT(sizeof(sis_respawnpts2) == SIS_RESPAWNPTS2_LEN);
+SIS_CT_ASSERT(sizeof(sis_respawnpts3) == SIS_RESPAWNPTS3_LEN);
+SIS_CT_ASSERT(sizeof(sis_respawnpts4) == SIS_RESPAWNPTS4_LEN);
+SIS_CT_ASSERT(sizeof(sis_respawnpts5) == SIS_RESPAWNPTS5_LEN);
+SIS_CT_ASSERT(sizeof(sis_respawnpts6) == SIS_RESPAWNPTS6_LEN);
+
 /* ONE ENTRY OF A LEVEL'S ACTOR-SPAWN LIST, eight bytes in the cartridge,
  * a C struct here. $14C46 walks one from the level's own list and stops
  * at an entry whose first byte is -1.

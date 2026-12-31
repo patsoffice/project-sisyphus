@@ -785,8 +785,19 @@ def emit(img, out, check):
         "",
     ]
     for lv, ptr, entries in lists:
-        lines.append(f"/* Level {lv}, from ${ptr:05X} in the cartridge. */")
-        lines.append(f"static const struct sis_respawn_pt respawn_lvl{lv}[] = {{")
+        lines.append(
+            f"/* Level {lv + 1}, from ${ptr:05X} in the cartridge: "
+            f"{len(entries) - 1} points and the terminator. */"
+        )
+        # NOT static, AND NAMED FOR THE CELL. src/romdata.h declares
+        # these now, which is what stopped the image carrying both our
+        # copy and Atari's: a cell nothing declares is not a cell
+        # tools/extents.py can drop. The count here is this script's own
+        # and the bound in the declaration is the map's, so the compiler
+        # compares the two.
+        lines.append(
+            f"const struct sis_respawn_pt sis_respawnpts{lv + 1}[{len(entries)}] = {{"
+        )
         for quad in entries:
             x, y, attr, pad = quad
             if quad[0] == RESPAWN_TERMINATOR:
@@ -808,7 +819,7 @@ def emit(img, out, check):
         f"const struct sis_respawn_pt *const sis_respawntab[{RESPAWN_LEVELS}] = {{"
     )
     for lv, _, _ in lists:
-        lines.append(f"    respawn_lvl{lv},")
+        lines.append(f"    sis_respawnpts{lv + 1},")
     lines.append("};")
     lines.append("")
 
