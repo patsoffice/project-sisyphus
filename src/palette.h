@@ -83,6 +83,12 @@ extern const uint16_t sis_paltab[32];
  * lists are runs of this one table. */
 extern const uint32_t sis_dsttab[67];
 
+/* $20AE4, the 20 records $26B88 dispatches to on the byte it pops.
+ * The records are the run just below the table and ENTRIES REPEAT,
+ * so it is a dispatch table with a default. Its length rests on the
+ * same two-ends-meeting evidence as sis_dsttab's. */
+extern const uint32_t sis_rectab[20];
+
 /* $26B2A. One argument, the level, read as a word. Copies that level's
  * $C3 color words through sis_lvltab's scatter table and then calls
  * sis_paltab_load for the base block. */

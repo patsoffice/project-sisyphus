@@ -204,7 +204,7 @@ void sis_palette_drain(void)
             const int16_t set = (int16_t)(int8_t)at_b(cur);
             const int16_t off = (int16_t)((uint16_t)set << 2);
 
-            rec = at_u32(SIS_RECTAB_ADDR + (uint32_t)(int32_t)off);
+            rec = sis_rectab[off / 4];
         }
 
         count = (int16_t)(int8_t)at_b(rec);

@@ -196,23 +196,27 @@ int main(void)
      * a bus address, that overrun read whatever ROM followed the table
      * and said nothing.
      *
-     * STAGING THE RECORD AT ITS REAL ADDRESS, which is what the group
-     * above already does for the cursor: sis_rectab is still Atari's
-     * and still staged here. THE DESTINATION IS NOT STAGED ANY MORE.
-     * It comes from the carried sis_dsttab, so this case reads entry 0
-     * rather than writing one, and what it asserts on is the real
-     * color RAM word that entry names. */
+     * NEITHER TABLE IS STAGED ANY MORE. The destination comes from the
+     * carried sis_dsttab and the record address from the carried
+     * sis_rectab, so this case READS entry 0 of each rather than
+     * writing one, and the record goes at the address entry 0 already
+     * names. What it asserts on is the real color RAM word.
+     *
+     * THE RECORD'S ADDRESS IS NOW AN ANSWER AND NOT A CHOICE, which is
+     * what lets the last case below pop a set OTHER than zero. While
+     * the fixture wrote entry 0 it could only ever stage one record,
+     * so nothing here could tell the index from a constant. */
     {
         const uint32_t dst = sis_dsttab[0];
+        const uint32_t rec = sis_rectab[0];
 
         memset(&image[SIS_DISPQ_ADDR], 0, 24);
 
         /* One record: a count of -1, list 0, and a word that must not
          * be copied. */
-        at_putb(0x00021000u, 0xFFu);     /* count: -1 */
-        at_putb(0x00021001u, 0x00);      /* list 0 */
-        at_put32(SIS_RECTAB_ADDR, 0x00021000u);
-        at_put16(0x00021002u, 0xBEEFu);  /* the word it would copy */
+        at_putb(rec, 0xFFu);             /* count: -1 */
+        at_putb(rec + 1u, 0x00);         /* list 0 */
+        at_put16(rec + 2u, 0xBEEFu);     /* the word it would copy */
         at_put16(dst, 0x0000u);
 
         /* TWO ENTRIES, AND NOT ONE, so the second assertion can fail.
@@ -236,11 +240,37 @@ int main(void)
 
         /* And the same record with a count of 1 DOES copy, which is
          * what says the staging above was reached at all. */
-        at_putb(0x00021000u, 0x01);
+        at_putb(rec, 0x01);
         at_putb(SIS_DISPQ_ADDR + 4u, 0x00);
         at_put32(SIS_DISPQ_ADDR, SIS_DISPQ_ADDR + 5u);
         sis_palette_drain();
         assert(at_u16(dst) == 0xBEEFu);
+
+        /* AND A SET THAT IS NOT ZERO, which is what says the popped
+         * byte picks the entry at all. Every case above pops set 0, so
+         * a port that ignored the byte and always took sis_rectab[0]
+         * agreed with all of them; this one stages its record at entry
+         * 1 and writes through a different destination, so taking the
+         * wrong entry reads a count of zero and copies nothing.
+         *
+         * ENTRY 1 IS A DIFFERENT RECORD. Several entries in the table
+         * repeat - four of them name the first record - so this would
+         * prove nothing at an index that happened to be one of those. */
+        {
+            const uint32_t rec1 = sis_rectab[1];
+            const uint32_t dst1 = sis_dsttab[1];
+
+            assert(rec1 != rec);
+            at_putb(rec1, 0x01);             /* count: 1 */
+            at_putb(rec1 + 1u, 0x01);        /* list 1 */
+            at_put16(rec1 + 2u, 0xCAFEu);
+            at_put16(dst1, 0x0000u);
+
+            at_putb(SIS_DISPQ_ADDR + 4u, 0x01);   /* set 1 */
+            at_put32(SIS_DISPQ_ADDR, SIS_DISPQ_ADDR + 5u);
+            sis_palette_drain();
+            assert(at_u16(dst1) == 0xCAFEu);
+        }
     }
 
     printf("test_palette: ok\n");
