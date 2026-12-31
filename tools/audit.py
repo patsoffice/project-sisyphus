@@ -41,6 +41,35 @@ CART_LO = 0x10000
 CART_HI = 0x88000
 SIS_AT_LITERAL = r"SIS_AT\(\s*0[xX]([0-9A-Fa-f]+)"
 
+# A BARE CARTRIDGE ADDRESS, which the scan above cannot see at all.
+# TWENTY-FOUR of these sat in src/ behind a #define or a plain
+# assignment while that scan reported clean, which is how fourteen
+# animation scripts in mini.c, four in birds.c and mode 8's and mode
+# 9's stayed undeclared: nothing counted them, so nothing missed them.
+#
+# ONLY THE TWO FORMS THAT CARRY AN ADDRESS: a #define of a single
+# literal, and an assignment whose whole right-hand side is one. A
+# cartridge-range literal inside arithmetic is a fixed point constant
+# every time, so flagging those is the noise the note above is right
+# about. A SIS_CT_ASSERT is skipped because it pins a cell macro TO
+# its address, which is the opposite of reaching ROM by address.
+# THE CARTRIDGE PROPER, not CART_HI. The four holes all end at
+# $2FFFD, so cartridge data cannot sit above $30000, and every
+# five-digit literal that does is a 16.16 fixed point constant - the
+# velocity and height words are full of $40000 and $80000. Checking
+# to CART_HI reported eight of those as addresses on the first run.
+BARE_HI = 0x30000
+BARE_DEFINE = re.compile(r"^\s*#define\s+\w+\s+0[xX]([0-9A-Fa-f]+)[uU]?\s*$")
+# NOT a compound assignment: "+=" ends in "=", so a plain "=\s*0x"
+# matched `rec->ground.all += 0x20000u;` and called it an address.
+BARE_ASSIGN = re.compile(r"(?<![-+*/|&^%<>=!])=\s*0[xX]([0-9A-Fa-f]+)[uU]?\s*;")
+
+# The one arithmetic constant whose line is shaped exactly like an
+# assignment of an address: 0x10000 is 1.0 in the 16.16 the speed
+# words use. Listed rather than pattern-matched, because "round
+# values are not addresses" would wave a real $20000 through.
+ARITH_OK = {("speed.c", 0x10000)}
+
 # Routines with pinned oracle comparison data, one inputs/vectors
 # pair each. Both halves clear the policy in the README:
 #
@@ -166,6 +195,22 @@ def scan_rom_literals(errors):
                             "cartridge data by address; emit the table with "
                             "tools/romdata.py"
                         )
+                if path.name == "romcall.h" or "SIS_CT_ASSERT" in line:
+                    continue
+                for rx in (BARE_DEFINE, BARE_ASSIGN):
+                    m = rx.search(line)
+                    if m is None:
+                        continue
+                    value = int(m.group(1), 16)
+                    if not CART_LO <= value < BARE_HI:
+                        continue
+                    if (path.name, value) in ARITH_OK:
+                        continue
+                    errors.append(
+                        f"{path}:{lineno}: bare cartridge address "
+                        f"${value:05X}; give it a cell in tools/memmap.py "
+                        "and use the generated SIS_<NAME>_ADDR"
+                    )
     return errors
 
 
