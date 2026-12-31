@@ -365,7 +365,7 @@ uint32_t bios_hiscore(uint32_t ctl, uint32_t rec, int32_t index)
     return rec;
 }
 
-void sis_print_string(uint32_t table, int32_t col, int32_t row,
+void sis_print_string(const char *const *table, int32_t col, int32_t row,
                       int32_t mode)
 {
     (void)table;

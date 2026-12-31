@@ -279,6 +279,31 @@ DESC_SIZE = 12
 DESC_TEXT = 2
 DESC_LINK = 8
 
+# A 68010 pointer, for the tables that are pointers and nothing else.
+PTR_SIZE = 4
+
+# THE POINTER-TO-STRING TABLES, and HOW MANY POINTERS EACH ENTRY IS
+# before the text. sis_print_string is handed the ADDRESS of an entry
+# and dereferences it, so one hop reaches the string for most of the
+# family; sis_sidelabel's entries point at sis_overstr's entries, which
+# is two.
+#
+# THE HOP COUNT IS WHY THIS IS A SECOND REGISTRY. CELLS carries the
+# address and the length, which is everything a 12-byte descriptor
+# needs, and nothing in it says how deep a long goes before it is text.
+#
+# WITHOUT THIS CHECK THESE TABLES HAVE NONE. check_descs only walks
+# $22852-$22E8D and only understands twelve-byte records, so the five
+# below sat outside it: the compile proves the arrays exist and the
+# linker proves they are reachable, and neither looks at a character.
+STRTAB_HOPS = {
+    "sis_contstr": 1,
+    "sis_hiroller": 1,
+    "sis_overstr": 1,
+    "sis_readystr": 1,
+    "sis_sidelabel": 2,
+}
+
 
 def elf_symbols(path):
     """name -> address, from the linked image."""
@@ -469,6 +494,96 @@ def check_descs(img, elf):
         print(f"romcells: {bad} descriptor problems")
     else:
         print(f"romcells: {seen} descriptors agree with Atari")
+    return bad
+
+
+def ptr_at(buf, off):
+    """The big-endian long at an offset, or None past either end."""
+    if off < 0:
+        return None
+    b = buf[off : off + PTR_SIZE]
+    if len(b) != PTR_SIZE:
+        return None
+    return int.from_bytes(b, "big")
+
+
+def chase(buf, value, hops, vma):
+    """Follow a table entry to its text.
+
+    `value` is what the entry holds. One more hop per level of
+    indirection past the first, then the string. `vma` turns an address
+    into an offset into our .rodata and is 0 for Atari's image, where
+    the two are already the same.
+    """
+    for _ in range(hops - 1):
+        value = ptr_at(buf, value - vma)
+        if value is None:
+            return None
+    return cstr(buf, value - vma)
+
+
+def check_strtabs(img, elf):
+    """Every pointer-to-string table we declare, against Atari's.
+
+    THE POINTERS ARE FOLLOWED AND THE STRINGS COMPARED, for
+    check_one_desc's reason: ours names our own copy, so the addresses
+    can never match and the text is the only thing that can.
+
+    A DECLARED TABLE THE LINKER DROPPED IS A FAILURE, not a skip. These
+    are reached only through an & at a call site, so losing the last
+    reference would leave the array out of the image and a check that
+    iterated whatever survived would say nothing about the rest.
+    """
+    syms = elf_symbols(elf)
+    vma = rodata_vma(elf)
+    if not syms or vma is None:
+        print(f"romcells: no symbols in {elf}, skipping the string table check")
+        return 0
+    rodata = load_rodata(elf)
+    if rodata is None:
+        print("romcells: no .rodata, skipping the string table check")
+        return 0
+
+    by_name = {e[0]: e for e in memmap.CELLS}
+    bad = 0
+    seen = 0
+    for name, hops in sorted(STRTAB_HOPS.items()):
+        row = by_name.get(name)
+        if row is None:
+            print(f"romcells: STRTAB_HOPS names {name}, which is not a cell")
+            bad += 1
+            continue
+        addr, length = row[1], row[2]
+        if length % PTR_SIZE:
+            print(f"romcells: {name} is {length} bytes, not whole pointers")
+            bad += 1
+            continue
+        if name not in syms:
+            print(
+                f"romcells: {name} is declared but not in the image, "
+                "so nothing checked it"
+            )
+            bad += 1
+            continue
+        base = syms[name] - vma
+        for i in range(length // PTR_SIZE):
+            theirs = ptr_at(img, addr + i * PTR_SIZE)
+            ours = ptr_at(rodata, base + i * PTR_SIZE)
+            where = f"{name}[{i}] (${addr + i * PTR_SIZE:05X})"
+            if theirs is None or ours is None:
+                print(f"romcells: {where} is not readable on both sides")
+                bad += 1
+                continue
+            seen += 1
+            want = chase(img, theirs, hops, 0)
+            got = chase(rodata, ours, hops, vma)
+            if want is None or got is None or want != got:
+                print(f"romcells: {where} reaches {got!r}, Atari's reaches {want!r}")
+                bad += 1
+    if bad:
+        print(f"romcells: {bad} string table problems")
+    else:
+        print(f"romcells: {seen} string pointers agree with Atari")
     return bad
 
 
@@ -668,7 +783,11 @@ def main():
         fail(f"{args.image} is {len(img)} bytes, short of ${top:05X}")
 
     if args.desc:
-        sys.exit(1 if check_descs(img, args.elf) else 0)
+        # BOTH FACES OF THE SAME DATA, and one exit for the pair: the
+        # descriptors carry their position in a record, the string
+        # tables carry it in the call. A table that is only one of the
+        # two would be checked by neither if this ran one of them.
+        sys.exit(1 if check_descs(img, args.elf) + check_strtabs(img, args.elf) else 0)
 
     rodata = load_rodata(args.elf)
     refs = scan_refs()

@@ -1004,11 +1004,15 @@ __attribute__((section(".rom3_shim"))) int32_t rom3_13ade(
     return sis_ring_step(rec);
 }
 
-/* $286B0, the string printer. */
-void rom3_286b0(uint32_t table, int32_t col, int32_t row, int32_t mode);
+/* $286B0, the string printer. The long Atari's code pushes IS a
+ * pointer to a pointer, so the shim names it as one rather than taking
+ * an address and casting: four bytes either way on the 68010. */
+void rom3_286b0(const char *const *table, int32_t col, int32_t row,
+                int32_t mode);
 
 __attribute__((section(".rom3_shim")))
-void rom3_286b0(uint32_t table, int32_t col, int32_t row, int32_t mode)
+void rom3_286b0(const char *const *table, int32_t col, int32_t row,
+                int32_t mode)
 {
     sis_print_string(table, col, row, mode);
 }

@@ -17,6 +17,7 @@
 #include "setup.h"    /* sis_rspawn, $25BAE */
 #include "sndcue.h"   /* sis_sound_request, $158AC; sis_15884 */
 #include "text.h"     /* sis_print_string, $286B0 */
+#include "textdesc.h" /* sis_overstr, sis_readystr, sis_sidelabel */
 
 /* The five rows a panel occupies, and the two more a two-player game
  * adds above them. Row $1B is the one that changes three times during
@@ -34,12 +35,6 @@
  * playing. */
 #define ATTR_SLOT0 0x2000
 #define ATTR_SLOT1 0x2400
-
-/* sis_overstr's five entries by what they say. The blank is the
- * spacing line and is pushed three times in every panel. */
-#define STR_OUT_OF_TIME (SIS_OVERSTR_ADDR + 0x00u)
-#define STR_GAME_OVER   (SIS_OVERSTR_ADDR + 0x04u)
-#define STR_BLANK       (SIS_OVERSTR_ADDR + 0x08u)
 
 /* $16B5E: `nslots + slot - 1`, computed as a long and then narrowed to
  * a word for the index. One player reaches entry 0, two reach 1 and 2,
@@ -62,30 +57,20 @@ static int32_t slot_attr(uint8_t slot)
     return ATTR_SLOT0;
 }
 
-/* The side label, through one more indirection than it looks: $16BCC
- * reads sis_sidelabel[slot], and that long is a POINTER TO the
- * descriptor at sis_overstr + $0C or + $10 rather than the descriptor
- * itself. $286B0 then dereferences what it is handed, so what goes on
- * the stack is the long's value. */
-static uint32_t side_label(uint8_t slot)
-{
-    return at_u32(SIS_SIDELABEL_ADDR + ((uint32_t)slot * 4u));
-}
-
 /* The panel shown for a player who is out: five lines, with two more
  * above them when there is another player to tell this one apart
  * from. */
 static void paint_over(uint8_t slot, int32_t col, int32_t attr)
 {
     if (sis_nslots == 2u) {
-        sis_print_string(STR_BLANK, col, ROW_PAIR_BLANK, attr);
-        sis_print_string(side_label(slot), col, ROW_PAIR_LABEL, attr);
+        sis_print_string(&sis_overstr[2], col, ROW_PAIR_BLANK, attr);
+        sis_print_string(sis_sidelabel[slot], col, ROW_PAIR_LABEL, attr);
     }
-    sis_print_string(STR_BLANK, col, ROW_TOP, attr);
-    sis_print_string(STR_OUT_OF_TIME, col, ROW_UPPER, attr);
-    sis_print_string(STR_BLANK, col, ROW_MID, attr);
-    sis_print_string(STR_GAME_OVER, col, ROW_LOWER, attr);
-    sis_print_string(STR_BLANK, col, ROW_BOTTOM, attr);
+    sis_print_string(&sis_overstr[2], col, ROW_TOP, attr);
+    sis_print_string(&sis_overstr[0], col, ROW_UPPER, attr);
+    sis_print_string(&sis_overstr[2], col, ROW_MID, attr);
+    sis_print_string(&sis_overstr[1], col, ROW_LOWER, attr);
+    sis_print_string(&sis_overstr[2], col, ROW_BOTTOM, attr);
 }
 
 /* And the countdown that starts the next round for the one who is
@@ -94,15 +79,15 @@ static void paint_over(uint8_t slot, int32_t col, int32_t attr)
 static void paint_ready(struct sis_player_rec *rec, uint8_t slot,
                         int32_t col, int32_t attr)
 {
-    sis_print_string(STR_BLANK, col, ROW_TOP, attr);
-    sis_print_string(side_label(slot), col, ROW_UPPER, attr);
-    sis_print_string(STR_BLANK, col, ROW_MID, attr);
-    sis_print_string(SIS_READYSTR_ADDR + 0x00u, col, ROW_LOWER, attr);
-    sis_print_string(STR_BLANK, col, ROW_BOTTOM, attr);
+    sis_print_string(&sis_overstr[2], col, ROW_TOP, attr);
+    sis_print_string(sis_sidelabel[slot], col, ROW_UPPER, attr);
+    sis_print_string(&sis_overstr[2], col, ROW_MID, attr);
+    sis_print_string(&sis_readystr[0], col, ROW_LOWER, attr);
+    sis_print_string(&sis_overstr[2], col, ROW_BOTTOM, attr);
     sis_frame_hold(0x3C);
-    sis_print_string(SIS_READYSTR_ADDR + 0x04u, col, ROW_LOWER, attr);
+    sis_print_string(&sis_readystr[1], col, ROW_LOWER, attr);
     sis_frame_hold(0x3C);
-    sis_print_string(SIS_READYSTR_ADDR + 0x08u, col, ROW_LOWER, attr);
+    sis_print_string(&sis_readystr[2], col, ROW_LOWER, attr);
     sis_frame_hold(0x3C);
     /* THE CLOCK COMES BACK HERE AND ONLY HERE. +$6D held it across the
      * whole interval; this is the one path that restores it, so a

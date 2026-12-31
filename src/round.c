@@ -439,21 +439,21 @@ void sis_round_start(void)
                 many = SIS_OFF(&sis_contmsg[8]);
             }
 
-            /* $10BA8. The box is drawn a line at a time, the blank
-             * string standing in for the lines that carry nothing.
-             * $286B0 takes the ADDRESS OF THE POINTER, which is why
-             * these are offsets into sis_contstr. */
-            sis_print_string(SIS_CONTSTR_ADDR, col, 0x0B, 0x3400);
+            /* $10BA8. The box is drawn a line at a time, sis_contstr[0]
+             * standing in for the lines that carry nothing. $286B0
+             * takes the ADDRESS OF THE POINTER, which is why every
+             * argument here is an & and not an entry. */
+            sis_print_string(&sis_contstr[0], col, 0x0B, 0x3400);
             reg(head, 0x3400u);
-            sis_print_string(SIS_CONTSTR_ADDR, col, 0x0D, 0x3400);
-            sis_print_string(SIS_CONTSTR_ADDR + 0x04u, col, 0x0F, 0x3400);
-            sis_print_string(SIS_CONTSTR_ADDR + 0x08u, col, 0x10, 0x3400);
-            sis_print_string(SIS_CONTSTR_ADDR + 0x0Cu, col, 0x11, 0x3400);
-            sis_print_string(SIS_CONTSTR_ADDR, col, 0x12, 0x3400);
-            sis_print_string(SIS_CONTSTR_ADDR, col, 0x13, 0x3400);
-            sis_print_string(SIS_CONTSTR_ADDR + 0x10u, col, 0x14, 0x3400);
+            sis_print_string(&sis_contstr[0], col, 0x0D, 0x3400);
+            sis_print_string(&sis_contstr[1], col, 0x0F, 0x3400);
+            sis_print_string(&sis_contstr[2], col, 0x10, 0x3400);
+            sis_print_string(&sis_contstr[3], col, 0x11, 0x3400);
+            sis_print_string(&sis_contstr[0], col, 0x12, 0x3400);
+            sis_print_string(&sis_contstr[0], col, 0x13, 0x3400);
+            sis_print_string(&sis_contstr[4], col, 0x14, 0x3400);
             sis_glyph_print((int32_t)secs, 1, col + 7, 0x13, 2, 0x3000);
-            sis_print_string(SIS_CONTSTR_ADDR, col, 0x15, 0x3400);
+            sis_print_string(&sis_contstr[0], col, 0x15, 0x3400);
 
             /* $10CD4: fifteen seconds on the global clock. */
             sis_countdown.secs = 0x0F;

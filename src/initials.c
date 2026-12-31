@@ -139,9 +139,7 @@ int32_t sis_initials_enter(struct sis_player_rec *rec)
         } else {
             attr = 0x2000;
         }
-        sis_print_string(at_u32(SIS_SIDELABEL_ADDR
-                                + ((uint32_t)rec->index * 4u)),
-                         0x0C, 4, attr);
+        sis_print_string(sis_sidelabel[rec->index], 0x0C, 4, attr);
     }
 
     /* Clear the table row this entry is about to occupy. */

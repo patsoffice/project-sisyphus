@@ -148,9 +148,8 @@ void sis_final_tally(void)
                         SIS_OFF(&sis_gameover_desc[0]), attr_b);
 
         if (count == 2) {
-            sis_print_string(at_u32(SIS_SIDELABEL_ADDR
-                                    + (uint32_t)((int16_t)i * 4)),
-                             0x0C, 5, (i == 0) ? 0x2000 : 0x2400);
+            sis_print_string(sis_sidelabel[(uint8_t)i], 0x0C, 5,
+                             (i == 0) ? 0x2000 : 0x2400);
         }
 
         secs = p->timer.secs;

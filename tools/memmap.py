@@ -6236,12 +6236,17 @@ CONVERTED = {
     "sis_coinline",
     "sis_coinrule",
     "sis_cointext",
+    "sis_contstr",
     "sis_creditdesc",
+    "sis_hiroller",
+    "sis_overstr",
     "sis_pressstart_desc",
     "sis_ranksdesc",
+    "sis_readystr",
     "sis_roundbonus",
     "sis_rounddesc",
     "sis_roundhud",
+    "sis_sidelabel",
     "sis_troublemakers",
 }
 
@@ -8169,6 +8174,15 @@ RHAI_CONVERTED_OK: dict[tuple[str, str], str] = {
         "the ELF beside it"
     ),
     ("diff_11b18.rhai", "sis_ranksdesc"): "the other half of that pair",
+    ("cycles_planted.rhai", "sis_hiroller"): (
+        "a COST row, not a comparison of content: it hands ONE argument "
+        "to Atari's $286B0 and to our shim and compares cycles, and the "
+        "only argument-dependent cost is the string's length. Atari's "
+        "leg can only dereference Atari's cell, and what holds the two "
+        "strings the same length is romcells.py's check_strtabs, which "
+        "compares the characters our pointer reaches against the ones "
+        "Atari's reaches"
+    ),
 }
 
 

@@ -164,10 +164,10 @@ uint32_t bios_hiscore(uint32_t ctl, uint32_t rec, int32_t index)
 static int32_t p286_col;
 static int32_t p286_row;
 static int32_t p286_mode;
-static uint32_t p286_table;
+static const char *const *p286_table;
 static int n_286;
 
-void sis_print_string(uint32_t table, int32_t col, int32_t row,
+void sis_print_string(const char *const *table, int32_t col, int32_t row,
                       int32_t mode)
 {
     p286_table = table;
@@ -956,7 +956,7 @@ int main(void)
         sis_scores_show(-1);
         assert(n_hi == 20);
         assert(n_286 == 1);
-        assert(p286_table == SIS_HIROLLER_ADDR);
+        assert(p286_table == &sis_hiroller);
         assert(p286_col == 0x0F);
         assert(p286_row == 9);
         assert(p286_mode == 0x1400);

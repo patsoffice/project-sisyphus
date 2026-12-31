@@ -521,10 +521,18 @@ let rows = [
     #{
         // $286B0, the string printer. Its one call site is a port, so
         // the shim is entered by nothing and ab_cycles has no pair to
-        // make. The arguments are score.c's own: the "HIGH ROLLER"
-        // pointer cell in ROM, column $F, row 9, mode $1400. The
-        // descriptor's buffer pointer is whatever $28580 wrote at
-        // init, which is what the live routine reads too.
+        // make. The arguments are score.c's own: the "HIGH ROLLERS"
+        // pointer cell, column $F, row 9, mode $1400. The descriptor's
+        // buffer pointer is whatever $28580 wrote at init, which is
+        // what the live routine reads too.
+        //
+        // ATARI'S CELL AND NOT OUR sis_hiroller, THOUGH score.c NOW
+        // PASSES OURS. Both legs are handed the one argument, and
+        // Atari's $286B0 can only dereference a pointer Atari laid
+        // down; swapping in our symbol would cost its leg on our data.
+        // That is safe only because the strings are the same LENGTH,
+        // which is the whole of what this row's cost depends on, and
+        // romcells.py's check_strtabs is what holds them equal.
         "name": "286B0", "at": 0x286B0, "shim": "rom3_286b0",
         "from": 370, "args": [0x22EA2, 0x0F, 9, 0x1400],
     },

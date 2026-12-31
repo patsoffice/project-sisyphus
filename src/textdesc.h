@@ -14,6 +14,12 @@
  * the four bytes the BIOS reads, laid down by the linker. That is what
  * moves a string out of Atari's bytes and into our image: the pointer
  * names our object, so our object is what has to be there.
+ *
+ * THE LOOSE STRING TABLES AT THE BOTTOM ARE THE SAME DATA WITHOUT THE
+ * RECORD. $22E8E onward is not descriptors but bare `char *`, because
+ * sis_print_string takes the ADDRESS OF A POINTER and reads the string
+ * through it: the position goes in its arguments rather than in a
+ * record. Same family, same strings in our image, one less field.
  */
 #ifndef SIS_TEXTDESC_H
 #define SIS_TEXTDESC_H
@@ -73,5 +79,16 @@ extern const struct sis_text_desc sis_chasetext[31];
 extern const struct sis_text_desc *const sis_chasetextdir[7];
 extern const struct sis_text_desc sis_contframe[3];
 extern const struct sis_text_desc sis_contmsg[10];
+
+/* The tables sis_print_string is handed, which hold strings and not
+ * descriptors. A caller passes &sis_overstr[n], never sis_overstr[n]:
+ * the routine dereferences what it is given. sis_hiroller is one
+ * pointer and not a table of one, and sis_sidelabel's entries are
+ * pointers to sis_overstr's entries rather than to text. */
+extern const char *const sis_overstr[5];
+extern const char *const sis_hiroller;
+extern const char *const sis_readystr[3];
+extern const char *const sis_contstr[5];
+extern const char *const *const sis_sidelabel[2];
 
 #endif

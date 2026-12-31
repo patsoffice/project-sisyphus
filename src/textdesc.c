@@ -499,3 +499,74 @@ const struct sis_text_desc sis_contmsg[10] = {
     /* $22E82  '   INSERT COINS   ' */
     { 18, 14, "   INSERT COINS   ", 0, 0, 0 },
 };
+
+/* $22E8E. THE BETWEEN-ROUNDS LINES, five pointers at eighteen-byte
+ * strings from $2370A. $16A20 hands the ADDRESS of an entry to
+ * sis_print_string, which dereferences it, so these are pointers and a
+ * caller passes &sis_overstr[n].
+ *
+ * THE FIRST THREE AND THE LAST TWO HAVE DIFFERENT READERS, which is
+ * why one table covers both: $16A20 takes [0], [1] and [2] for the
+ * game-over panel, and $18A88 reaches [3] and [4] only through
+ * sis_sidelabel, which holds pointers to THEM. [2] is the spacing line
+ * between the rows and is printed three times a panel.
+ *
+ * Atari padded each to sixteen characters with two NULs, which put the
+ * run on an eighteen-byte stride. The second NUL is padding and no
+ * reader reaches it: sis_print_string stops at the first. */
+const char *const sis_overstr[5] = {
+    /* $2370A */ "   OUT OF TIME  ",
+    /* $2371C */ "    GAME OVER   ",
+    /* $2372E */ "                ",
+    /* $23740 */ "   LEFT PLAYER  ",
+    /* $23752 */ "  RIGHT PLAYER  ",
+};
+
+/* $22EA2. THE HIGH SCORE TABLE'S HEADING, and A SINGLE POINTER rather
+ * than a table of one: $1209A passes this object's address to
+ * sis_print_string, which is what every reader of the family does, so
+ * the declaration Atari dereferenced is one `char *`.
+ *
+ * ITS TARGET IS THE ODD ONE OUT. $2379A is twelve characters and two
+ * NULs where the eight around it are sixteen and two, so it sits past
+ * the end of that stride rather than inside it, and the pointer order
+ * of the family is not the order of the strings. */
+const char *const sis_hiroller = "HIGH ROLLERS";
+
+/* $22EA6. THE COUNTDOWN THAT STARTS A ROUND, three pointers continuing
+ * sis_overstr's eighteen-byte run at $23764. $16A20 prints each at row
+ * $1B with sixty frames of hold between them, and nothing else reads
+ * them. ONLY ON THE ARM WHERE ONE PLAYER SURVIVES, so a two-player
+ * game that loses both never shows it. */
+const char *const sis_readystr[3] = {
+    /* $23764 */ "     READY      ",
+    /* $23776 */ "      SET       ",
+    /* $23788 */ "      GO!       ",
+};
+
+/* $22EB2. THE CONTINUE SCREEN'S LINES, five pointers at twenty-byte
+ * strings from $23928: eighteen characters and two NULs, a wider pad
+ * than sis_overstr's. $10BB8 passes &sis_contstr[n] for the same
+ * reason the rest of the family does. [0] is the blank it prints
+ * between the others, five times out of nine calls. */
+const char *const sis_contstr[5] = {
+    /* $23928 */ "                  ",
+    /* $2393C */ "        TO        ",
+    /* $23950 */ "  CONTINUE RACE   ",
+    /* $23964 */ "       WITH       ",
+    /* $23978 */ "            sec   ",
+};
+
+/* $1EEF0. WHICH END OF THE CABINET A FINISHED PLAYER WAS ON, and ONE
+ * MORE INDIRECTION than the rest of the family: the entries are
+ * pointers to sis_overstr's entries, not to the strings. $18A88 and
+ * $11B18 index this by the slot's own loop counter and pass the entry
+ * straight on, because what sis_print_string wants is already a
+ * `char **`.
+ *
+ * READ ONLY WHEN sis_nslots IS 2, since a lone player has no other end
+ * to be told apart from. */
+const char *const *const sis_sidelabel[2] = {
+    /* $22E9A */ &sis_overstr[3],
+    /* $22E9E */ &sis_overstr[4],
+};

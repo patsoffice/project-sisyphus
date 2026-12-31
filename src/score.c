@@ -444,7 +444,7 @@ void sis_scores_show(int32_t inserted)
         bios_stage_blit(&sis_score_blit, BIOS_BLIT_WORDS,
                         SIS_OFF(sis_troublemakers), 0x1400u);
     } else {
-        sis_print_string(SIS_HIROLLER_ADDR, 0x0F,
+        sis_print_string(&sis_hiroller, 0x0F,
                          (sis_master == 2) ? 3 : 9, 0x1400);
     }
 

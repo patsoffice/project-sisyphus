@@ -112,7 +112,7 @@ static int32_t holds[HOLD_MAX];
 static int n_hold;
 
 #define STR_MAX 32
-static uint32_t strs[STR_MAX];
+static const char *const *strs[STR_MAX];
 static int32_t str_rows[STR_MAX];
 static int n_str;
 
@@ -348,7 +348,8 @@ void sis_glyph_print(int32_t value, int32_t flags, int32_t col, int32_t row,
     n_glyph++;
 }
 
-void sis_print_string(uint32_t table, int32_t col, int32_t row, int32_t mode)
+void sis_print_string(const char *const *table, int32_t col, int32_t row,
+                      int32_t mode)
 {
     tr('P');
     assert(mode == 0x3400);
@@ -1109,15 +1110,15 @@ int main(void)
          * descriptor rather than a string, and less row $0E, which
          * carries nothing at all. */
         assert(n_str == 9);
-        assert(strs[0] == SIS_CONTSTR_ADDR && str_rows[0] == 0x0B);
-        assert(strs[1] == SIS_CONTSTR_ADDR && str_rows[1] == 0x0D);
-        assert(strs[2] == SIS_CONTSTR_ADDR + 0x04u && str_rows[2] == 0x0F);
-        assert(strs[3] == SIS_CONTSTR_ADDR + 0x08u && str_rows[3] == 0x10);
-        assert(strs[4] == SIS_CONTSTR_ADDR + 0x0Cu && str_rows[4] == 0x11);
-        assert(strs[5] == SIS_CONTSTR_ADDR && str_rows[5] == 0x12);
-        assert(strs[6] == SIS_CONTSTR_ADDR && str_rows[6] == 0x13);
-        assert(strs[7] == SIS_CONTSTR_ADDR + 0x10u && str_rows[7] == 0x14);
-        assert(strs[8] == SIS_CONTSTR_ADDR && str_rows[8] == 0x15);
+        assert(strs[0] == &sis_contstr[0] && str_rows[0] == 0x0B);
+        assert(strs[1] == &sis_contstr[0] && str_rows[1] == 0x0D);
+        assert(strs[2] == &sis_contstr[1] && str_rows[2] == 0x0F);
+        assert(strs[3] == &sis_contstr[2] && str_rows[3] == 0x10);
+        assert(strs[4] == &sis_contstr[3] && str_rows[4] == 0x11);
+        assert(strs[5] == &sis_contstr[0] && str_rows[5] == 0x12);
+        assert(strs[6] == &sis_contstr[0] && str_rows[6] == 0x13);
+        assert(strs[7] == &sis_contstr[4] && str_rows[7] == 0x14);
+        assert(strs[8] == &sis_contstr[0] && str_rows[8] == 0x15);
     }
 
     /* S: THE INDEX BYTE AND NOT THE SLOT NUMBER picks the mate. A

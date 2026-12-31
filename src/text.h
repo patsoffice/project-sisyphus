@@ -24,8 +24,15 @@
 void sis_text_init(void);
 
 /* $286B0: copy the string `table` points at into sis_printdesc's
- * buffer, stage the position pair, and ask the word blitter. */
-void sis_print_string(uint32_t table, int32_t col, int32_t row, int32_t mode);
+ * buffer, stage the position pair, and ask the word blitter.
+ *
+ * THE ARGUMENT IS A POINTER TO A POINTER, which is Atari's signature
+ * and not a convenience: every caller passes the address of an entry
+ * in one of textdesc.h's string tables and this routine dereferences
+ * it. Passing the string itself would print the first four bytes of
+ * its address. */
+void sis_print_string(const char *const *table, int32_t col, int32_t row,
+                      int32_t mode);
 
 /* $283C2: blank three words at each margin of all thirty rows, then
  * draw one score box, or two when sis_nslots is not 1. */

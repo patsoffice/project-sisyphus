@@ -106,7 +106,8 @@ static struct bios_blit print_blit;
  * That price is paid by every BIOS caller in the port and is not this
  * routine's to pay down; the 172 that IS ours is the prologue and the
  * narrowing of the position pair. */
-void sis_print_string(uint32_t table, int32_t col, int32_t row, int32_t mode)
+void sis_print_string(const char *const *table, int32_t col, int32_t row,
+                      int32_t mode)
 {
     /* PINNED, BECAUSE THE LOOP SHAPE DEPENDS ON IT. Left to itself GCC
      * keeps one pointer and the difference between the two, spills that
@@ -118,7 +119,7 @@ void sis_print_string(uint32_t table, int32_t col, int32_t row, int32_t mode)
     SIS_REG(uint8_t *, dst, "a1");
     uint8_t ch;
 
-    src = SIS_AT(at_u32(table));
+    src = (const uint8_t *)*table;
     dst = SIS_AT(at_u32(SIS_PRINTDESC_ADDR
                         + offsetof(struct bios_desc_rec, text)));
 
