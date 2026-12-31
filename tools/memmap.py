@@ -914,24 +914,31 @@ CELLS = [
         "longs after it are a script of their own.",
     ),
     (
-        "sis_anim_215c6",
+        "sis_frame_squash",
         0x215C6,
-        4,
+        0x0C,
         ROM,
-        "One of two scripts $26F3E's kind 1 arm recognizes BY ADDRESS in "
-        "a slot's +$CC: $27440 compares against it and emits sprite code "
+        "THE SQUASH FRAME, and TWO readers agree it is a frame and not a "
+        "script, because both dereference the cursor before comparing: "
+        "$1C478 tests a slot's frame against it, which src/orient.c names "
+        "SQUASH, and $27440 tests the same value and emits sprite code "
         "$104 instead of 5 when it matches.\n"
-        "NAMED FOR ITS ADDRESS, because an identity test says nothing "
-        "about what the script animates. FOUR BYTES for the same reason "
-        "sis_identity is four: the cell is what the comparison reads.",
+        "TWELVE BYTES, one struct sis_frame. It was declared as four on "
+        "the reasoning that the cell is what the comparison reads, but an "
+        "identity test never reads the object at all: the four bytes are "
+        "the VALUE compared and the object at that address is a frame. "
+        "Player slot 49 of the run at $2137A.",
     ),
     (
-        "sis_anim_215ea",
+        "sis_frame_stretch",
         0x215EA,
-        4,
+        0x0C,
         ROM,
-        "The other script kind 1 recognizes by address, giving code $108 "
-        "and moving the column rather than the row. Compared at $2745C.",
+        "THE STRETCH FRAME, the other value both readers test: $1C48A in "
+        "src/orient.c and $2745C, which gives code $108 and moves the "
+        "column rather than the row. One struct sis_frame, player slot "
+        "52, and it ENDS at $215F6, where sis_anim_aux begins - which is "
+        "what bounds the player frame run at 53 frames.",
     ),
     (
         "sis_enemy_seq",
@@ -1202,7 +1209,7 @@ CELLS = [
         "the arm unless they match, so the whole steering wall is gated "
         "on the record showing THIS animation. An identity test on an "
         "address, so the cell is the four bytes compared, on "
-        "sis_anim_220ee's shape below.",
+        "sis_frame_220ee's shape below.",
     ),
     (
         "sis_anim_220a6",
@@ -1214,14 +1221,15 @@ CELLS = [
         "mirror images across the axes and so are their gates.",
     ),
     (
-        "sis_anim_220ee",
+        "sis_frame_220ee",
         0x220EE,
-        4,
+        0x0C,
         ROM,
         "The threshold kind 6 sorts its own sprite by: $27AC4 compares "
         "the frame the record is showing against this address and picks "
-        "attribute $2800 below it, $3800 at or above. An ORDER test on "
-        "an address, so the cell is the four bytes compared.",
+        "attribute $2800 below it, $3800 at or above. An ORDER test on a "
+        "frame address, so what sits there is one struct sis_frame and "
+        "not the four bytes this cell used to claim.",
     ),
     (
         "sis_anim_2227a",

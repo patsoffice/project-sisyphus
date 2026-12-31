@@ -146,11 +146,11 @@ static void dl_kind01(int8_t index)
         if (mode == 0x08) {
             const sis_ptr frame = at_u32(r->anim);
 
-            if (frame == SIS_ANIM_215C6_ADDR) {
+            if (frame == SIS_FRAME_SQUASH_ADDR) {
                 code = 0x104;
                 special = 1;
                 py = (uint16_t)(row + 0x0B);
-            } else if (frame == SIS_ANIM_215EA_ADDR) {
+            } else if (frame == SIS_FRAME_STRETCH_ADDR) {
                 code = 0x108;
                 px = (uint16_t)(col + 0x1A);
                 special = 2;
@@ -439,7 +439,7 @@ static void dl_kind06(const struct sis_drive_rec *r)
         return;
     }
 
-    attr = at_u32(r->anim_shown) < SIS_ANIM_220EE_ADDR ? 0x2800 : 0x3800;
+    attr = at_u32(r->anim_shown) < SIS_FRAME_220EE_ADDR ? 0x2800 : 0x3800;
     sis_mob_emit(at_u32(r->anim_shown), (int16_t)(col + 0x18), dy, attr);
 
     /* THE FOUR-OBJECT TAIL, and only for one script. Its codes and row

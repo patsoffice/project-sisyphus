@@ -149,13 +149,10 @@ SIS_CT_ASSERT(SIS_INTERPTAB_ADDR == 0x1EE6Eu);
 #define SIS_ROSE_LEN2 0x2000000
 #define SIS_ROSE_SLOP 0x80000
 
-/* The two animations $1C014 recognizes, and what each does to the
- * marble's height. Addresses and not table offsets: $1C478 and $1C48A
- * load them as long immediates to compare against, so they are values
- * this routine tests rather than data it reads. See the note on
- * sis_player_rec's `anim` for what holds them. */
-#define SIS_ANIM_SQUASH 0x215C6u
-#define SIS_ANIM_STRETCH 0x215EAu
+/* The two frames $1C014 recognizes, and what each does to the
+ * marble's height. $1C478 and $1C48A load them as long immediates to
+ * compare the dereferenced cursor against, so they are values this
+ * routine tests rather than data it reads. */
 
 /* The clamps on a projected pair, which are also sis_oritab's shape.
  * $1C5A0 caps the run at 2 and $1C5BA the rise at $0C. The run needs no
@@ -461,9 +458,9 @@ project:
     if (rec->mode == 8) {
         uint32_t cur = rd_be32(SIS_AT(rec->anim));
 
-        if (cur == SIS_ANIM_SQUASH)
+        if (cur == SIS_FRAME_SQUASH_ADDR)
             zmode = 1;
-        else if (cur == SIS_ANIM_STRETCH)
+        else if (cur == SIS_FRAME_STRETCH_ADDR)
             zmode = 2;
     }
 
