@@ -9,7 +9,8 @@
 #include <string.h>
 
 #include "acid.h"
-#include "heightfield.h" /* prototypes for the two stubs below */
+#include "heightfield.h"
+#include "romdata.h" /* prototypes for the two stubs below */
 #include "rng.h"         /* and for sis_rand */
 #include "memmap.h"
 #include "mobrec.h"
@@ -540,15 +541,16 @@ int main(void)
      * table it stages makes the ground answer zero either way. Both are
      * stubs here, so the order is simply observable.
      *
-     * The tables are staged into the image at the addresses the ROM
-     * reads them from: one entry plus a terminator, and a two-node
-     * chain for it to spawn onto. */
+     * THE SHIPPED LEVEL 6 LIST IS THE FIXTURE. It used to stage an
+     * entry and a chain into the image at the addresses the ROM reads
+     * them from; sis_acidspawn is a C array now and this binary links
+     * src/romdata.c, so the data it would have staged over is the data
+     * under test. Level 6's four entries are the only ones in the
+     * cartridge that name a route of their own, which is what this case
+     * is about: the two spanning $06..$20 both fire on a crossing into
+     * $06 and neither draws from the random tables. */
     {
-        const uint32_t ENTS = 0x23F00u;
-        const uint32_t CHAIN = 0x23F40u;
-
         reset();
-        memset(&image[ENTS], 0, 0x80);
         n_publish = 0;
         n_ground = 0;
         n_rand = 0;
@@ -558,55 +560,50 @@ int main(void)
         pub_at = 0;
         gnd_at = 0;
         ans_ground = 0x1234u;
-        sis_level = 0;
+        sis_level = 5;
 
-        /* The level word is zero, so the walk starts at the first of
-         * the six pointers. */
-        at_put32(SIS_ACIDLEVTAB_ADDR, ENTS);
+        /* Arriving at $06 from below. Entries 0 and 1 span $00..$19, so
+         * $06 is neither of their bounds and they are passed over. */
+        sis_acid_cross(0x05, 0x06);
 
-        /* One fixed entry spanning $10..$20, region 3, pointing at the
-         * chain; then the $FF that ends the list. */
-        image[ENTS + 0] = 0x10u;
-        image[ENTS + 1] = 0x20u;
-        at_put32(ENTS + 2u, CHAIN);
-        image[ENTS + 6] = 0x03u;
-        image[ENTS + 8] = 0xFFu;
-
-        /* Node 0 at tile (9, 11) pointing at node 1. */
-        image[CHAIN + 0] = 9u;
-        image[CHAIN + 1] = 11u;
-        image[CHAIN + 2] = 1u;
-        image[CHAIN + 4] = 10u;
-        image[CHAIN + 5] = 11u;
-        image[CHAIN + 6] = 0u;
-
-        /* Arriving at the lower bound from below spawns one pool. */
-        sis_acid_cross(0x0F, 0x10);
-
-        assert(n_publish == 1);
-        assert(n_ground == 1);
-        assert(pub_at == 1 && gnd_at == 2);  /* publish, THEN ground */
-        assert(n_rand == 0);                 /* a fixed entry draws none */
-        assert(n_add == 1);
+        assert(n_publish == 2);
+        assert(n_ground == 2);
+        assert(pub_at < gnd_at);  /* publish, THEN ground, on each */
+        assert(n_rand == 0);      /* an entry with a route draws none */
+        assert(n_add == 2);
         assert(add_type[0] == 0x0E);
+        assert(add_type[1] == 0x0E);
 
-        /* sis_acidfree answers the LAST free slot, so an empty array
-         * puts the pool in record 6 and the index it registers is that
-         * record's own. */
+        /* sis_acidfree answers the LAST free slot, so the first pool
+         * goes in record 6 and the second in record 5, and the index
+         * each registers is its own record's. */
         assert(sis_acidrec[6].status == 1u);
+        assert(sis_acidrec[5].status == 1u);
         assert(add_index[0] == (int32_t)sis_acidrec[6].index);
-        assert(sis_acidrec[6].region == 3u);
-        assert(sis_acidrec[6].band_lo == 0x10);
+        assert(add_index[1] == (int32_t)sis_acidrec[5].index);
+        assert(sis_acidrec[6].region == 0x1Eu);
+        assert(sis_acidrec[6].band_lo == 0x06);
         assert(sis_acidrec[6].band_hi == 0x20);
-        assert(sis_acidrec[6].path_start == CHAIN);
+        assert(sis_acidrec[6].path_start == sis_acidpath2);
+        assert(sis_acidrec[5].path_start == sis_acidpath3);
         assert(sis_acidrec[6].ground.all == 0x1234u);
 
-        /* And the sweep takes it away again when the crossing leaves
-         * the span it was spawned for, telling the mob list as it goes. */
+        /* THE ROUTE IS WHERE THE POOL STARTS: node 0 of each is the
+         * spawn tile, so a port that planted the cursor one route over
+         * would place the pool in the wrong corner. */
+        assert(sis_acidrec[6].pos_x.all
+               == (uint32_t)((int32_t)sis_acidpath2[0].x << 19));
+        assert(sis_acidrec[5].pos_x.all
+               == (uint32_t)((int32_t)sis_acidpath3[0].x << 19));
+
+        /* And the sweep takes them away again when the crossing leaves
+         * the span they were spawned for, telling the mob list as it
+         * goes. */
         n_remove = 0;
         sis_acid_cross(0x20, 0x21);
         assert(sis_acidrec[6].status == 0u);
-        assert(n_remove == 1);
+        assert(sis_acidrec[5].status == 0u);
+        assert(n_remove == 2);
         assert(rm_type[0] == 0x0E);
     }
 

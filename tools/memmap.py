@@ -4451,7 +4451,7 @@ CELLS = [
         "sis_dsttab and sis_rectab give each other.",
     ),
     (
-        "sis_acidlevtab",
+        "sis_acidspawn",
         0x23D4A,
         24,
         ROM,
@@ -4467,22 +4467,213 @@ CELLS = [
         "four walkers are still Atari's.",
     ),
     (
-        "sis_acidchains",
+        "sis_acidsolo",
         0x23D62,
-        56,
+        8,
         ROM,
-        "The chains $17346's RANDOM ARM picks from, when a spawn "
-        "entry's own +$2 is zero. FOUR SUB-TABLES IN ONE BLOCK, chosen "
-        "by the entry's region byte and one call to sis_rand(2): "
-        "region $05 takes a SINGLE long, $23D62 or $23D66, and any "
-        "other region takes SIX, $23D6A or $23D82. The counts are the "
-        "routine's own loop bound, 1 against 6, so the block is 4 + 4 "
-        "+ 24 + 24. MEASURED: the twelve six-long entries run $23E36 "
-        "to $240C2 without a gap, and $23D66 holds $23FFE, which is "
-        "the chain tests/phosphor/diff_17346.rhai names in its header. "
+        "THE PAIR $17346 PICKS FROM FOR REGION $05, one long per "
+        "sis_rand(2) outcome, and the loop bound beside it is 1: the "
+        "arm plants a SINGLE pool. sis_acidgroup holds the six-long "
+        "sets the other regions take, and the two were one 56-byte "
+        "cell until the chains they name got cells of their own. "
         "ADJACENT TO sis_acidlevtab AND NOT PART OF IT: the walker "
         "reaches this base from an immediate, never by running off the "
         "end of the pointers.",
+    ),
+    (
+        "sis_acidgroup",
+        0x23D6A,
+        48,
+        ROM,
+        "TWO SETS OF SIX CHAINS, $23D6A and $23D82, one picked by "
+        "sis_rand(2) for any region but $05, with the loop bound 6: "
+        "the arm plants ALL SIX at once. Set 0's chains are eighteen "
+        "stops each and set 1's are eight, which is the only thing "
+        "that tells them apart; both cover the same corner of level "
+        "6. $23D66 holds $23FFE, the chain "
+        "tests/phosphor/diff_17346.rhai names in its header.",
+    ),
+    (
+        "sis_acidchain0",
+        0x23E22,
+        20,
+        ROM,
+        "ONE ACID POOL'S ROUTE, region $05's first chain, four tiles around (60,58). A chain of "
+        "struct sis_acid_node: an x and y tile, the index of the next "
+        "stop scaled by four, and a zero. The live stops close into a "
+        "cycle - the last one's next is 0 - and a stop whose x and y "
+        "are both -1 ends the walk. REACHED ONLY THROUGH "
+        "sis_acidsolo, entry 0 "
+        "of the pair.",
+    ),
+    (
+        "sis_acidchain1",
+        0x23FFE,
+        16,
+        ROM,
+        "ONE ACID POOL'S ROUTE, region $05's second chain, three tiles around (59,57). A chain of "
+        "struct sis_acid_node: an x and y tile, the index of the next "
+        "stop scaled by four, and a zero. The live stops close into a "
+        "cycle - the last one's next is 0 - and a stop whose x and y "
+        "are both -1 ends the walk. REACHED ONLY THROUGH "
+        "sis_acidsolo, entry 1 "
+        "of the pair.",
+    ),
+    (
+        "sis_acidchain2",
+        0x23E36,
+        76,
+        ROM,
+        "ONE ACID POOL'S ROUTE, set 0's first, eighteen tiles. A chain of "
+        "struct sis_acid_node: an x and y tile, the index of the next "
+        "stop scaled by four, and a zero. The live stops close into a "
+        "cycle - the last one's next is 0 - and a stop whose x and y "
+        "are both -1 ends the walk. REACHED ONLY THROUGH "
+        "sis_acidgroup, entry 0 "
+        "of set 0.",
+    ),
+    (
+        "sis_acidchain3",
+        0x23E82,
+        76,
+        ROM,
+        "ONE ACID POOL'S ROUTE, set 0's second, eighteen tiles. A chain of "
+        "struct sis_acid_node: an x and y tile, the index of the next "
+        "stop scaled by four, and a zero. The live stops close into a "
+        "cycle - the last one's next is 0 - and a stop whose x and y "
+        "are both -1 ends the walk. REACHED ONLY THROUGH "
+        "sis_acidgroup, entry 1 "
+        "of set 0.",
+    ),
+    (
+        "sis_acidchain4",
+        0x23ECE,
+        76,
+        ROM,
+        "ONE ACID POOL'S ROUTE, set 0's third, eighteen tiles. A chain of "
+        "struct sis_acid_node: an x and y tile, the index of the next "
+        "stop scaled by four, and a zero. The live stops close into a "
+        "cycle - the last one's next is 0 - and a stop whose x and y "
+        "are both -1 ends the walk. REACHED ONLY THROUGH "
+        "sis_acidgroup, entry 2 "
+        "of set 0.",
+    ),
+    (
+        "sis_acidchain5",
+        0x23F1A,
+        76,
+        ROM,
+        "ONE ACID POOL'S ROUTE, set 0's fourth, eighteen tiles. A chain of "
+        "struct sis_acid_node: an x and y tile, the index of the next "
+        "stop scaled by four, and a zero. The live stops close into a "
+        "cycle - the last one's next is 0 - and a stop whose x and y "
+        "are both -1 ends the walk. REACHED ONLY THROUGH "
+        "sis_acidgroup, entry 3 "
+        "of set 0.",
+    ),
+    (
+        "sis_acidchain6",
+        0x23F66,
+        76,
+        ROM,
+        "ONE ACID POOL'S ROUTE, set 0's fifth, eighteen tiles. A chain of "
+        "struct sis_acid_node: an x and y tile, the index of the next "
+        "stop scaled by four, and a zero. The live stops close into a "
+        "cycle - the last one's next is 0 - and a stop whose x and y "
+        "are both -1 ends the walk. REACHED ONLY THROUGH "
+        "sis_acidgroup, entry 4 "
+        "of set 0.",
+    ),
+    (
+        "sis_acidchain7",
+        0x23FB2,
+        76,
+        ROM,
+        "ONE ACID POOL'S ROUTE, set 0's sixth, eighteen tiles. A chain of "
+        "struct sis_acid_node: an x and y tile, the index of the next "
+        "stop scaled by four, and a zero. The live stops close into a "
+        "cycle - the last one's next is 0 - and a stop whose x and y "
+        "are both -1 ends the walk. REACHED ONLY THROUGH "
+        "sis_acidgroup, entry 5 "
+        "of set 0.",
+    ),
+    (
+        "sis_acidchain8",
+        0x2400E,
+        36,
+        ROM,
+        "ONE ACID POOL'S ROUTE, set 1's first, eight tiles. A chain of "
+        "struct sis_acid_node: an x and y tile, the index of the next "
+        "stop scaled by four, and a zero. The live stops close into a "
+        "cycle - the last one's next is 0 - and a stop whose x and y "
+        "are both -1 ends the walk. REACHED ONLY THROUGH "
+        "sis_acidgroup, entry 0 "
+        "of set 1.",
+    ),
+    (
+        "sis_acidchain9",
+        0x24032,
+        36,
+        ROM,
+        "ONE ACID POOL'S ROUTE, set 1's second, eight tiles. A chain of "
+        "struct sis_acid_node: an x and y tile, the index of the next "
+        "stop scaled by four, and a zero. The live stops close into a "
+        "cycle - the last one's next is 0 - and a stop whose x and y "
+        "are both -1 ends the walk. REACHED ONLY THROUGH "
+        "sis_acidgroup, entry 1 "
+        "of set 1.",
+    ),
+    (
+        "sis_acidchain10",
+        0x24056,
+        36,
+        ROM,
+        "ONE ACID POOL'S ROUTE, set 1's third, eight tiles. A chain of "
+        "struct sis_acid_node: an x and y tile, the index of the next "
+        "stop scaled by four, and a zero. The live stops close into a "
+        "cycle - the last one's next is 0 - and a stop whose x and y "
+        "are both -1 ends the walk. REACHED ONLY THROUGH "
+        "sis_acidgroup, entry 2 "
+        "of set 1.",
+    ),
+    (
+        "sis_acidchain11",
+        0x2407A,
+        36,
+        ROM,
+        "ONE ACID POOL'S ROUTE, set 1's fourth, eight tiles. A chain of "
+        "struct sis_acid_node: an x and y tile, the index of the next "
+        "stop scaled by four, and a zero. The live stops close into a "
+        "cycle - the last one's next is 0 - and a stop whose x and y "
+        "are both -1 ends the walk. REACHED ONLY THROUGH "
+        "sis_acidgroup, entry 3 "
+        "of set 1.",
+    ),
+    (
+        "sis_acidchain12",
+        0x2409E,
+        36,
+        ROM,
+        "ONE ACID POOL'S ROUTE, set 1's fifth, eight tiles. A chain of "
+        "struct sis_acid_node: an x and y tile, the index of the next "
+        "stop scaled by four, and a zero. The live stops close into a "
+        "cycle - the last one's next is 0 - and a stop whose x and y "
+        "are both -1 ends the walk. REACHED ONLY THROUGH "
+        "sis_acidgroup, entry 4 "
+        "of set 1.",
+    ),
+    (
+        "sis_acidchain13",
+        0x240C2,
+        36,
+        ROM,
+        "ONE ACID POOL'S ROUTE, set 1's sixth, eight tiles. A chain of "
+        "struct sis_acid_node: an x and y tile, the index of the next "
+        "stop scaled by four, and a zero. The live stops close into a "
+        "cycle - the last one's next is 0 - and a stop whose x and y "
+        "are both -1 ends the walk. REACHED ONLY THROUGH "
+        "sis_acidgroup, entry 5 "
+        "of set 1.",
     ),
     (
         "sis_ringoffs",
@@ -7454,7 +7645,11 @@ def emit_cell_vars(lines):
 # not listed here fails the HOST build on the assert, which is the
 # direction that failure should go: the guard is granted deliberately
 # and never by default.
-POINTER_BEARING_RECORDS = ("sis_actor_rec", "sis_marble_rec")
+POINTER_BEARING_RECORDS = (
+    "sis_actor_rec",
+    "sis_marble_rec",
+    "sis_acid_rec",
+)
 
 
 def pointer_width_guard(struct, body):
@@ -8128,6 +8323,238 @@ ROMDATA = [
     ("sis_spawnrgn5", "uint8_t", 14, "One region per byte and the $FF."),
     ("sis_spawnrgn2b", "uint8_t", 9, "One region per byte and the $FF."),
     ("sis_spawnrgn3b", "uint8_t", 14, "One region per byte and the $FF."),
+    (
+        "sis_acidspawn",
+        "uint32_t",
+        6,
+        "One per level: the acid spawn list $17346 walks. The C type is "
+        "const struct sis_spawn_entry *const [6].",
+    ),
+    (
+        "sis_acidlist0",
+        "uint8_t",
+        8,
+        "Level 1 has no acid pools, so its list is the terminator alone. "
+        "uint8_t BECAUSE A ROW CLAIMS A SCALAR WIDTH; the SHAPE is "
+        "struct sis_spawn_entry, in src/scriptdata.h.",
+    ),
+    (
+        "sis_acidlist1",
+        "uint8_t",
+        8,
+        "Level 2 has no acid pools, so its list is the terminator alone. "
+        "uint8_t BECAUSE A ROW CLAIMS A SCALAR WIDTH; the SHAPE is "
+        "struct sis_spawn_entry, in src/scriptdata.h.",
+    ),
+    (
+        "sis_acidlist2",
+        "uint8_t",
+        64,
+        "Level 3's seven entries and the terminator, all taking the "
+        "random arm. uint8_t BECAUSE A ROW CLAIMS A SCALAR WIDTH; the "
+        "SHAPE is struct sis_spawn_entry, in src/scriptdata.h.",
+    ),
+    (
+        "sis_acidlist3",
+        "uint8_t",
+        8,
+        "Level 4 has no acid pools, so its list is the terminator alone. "
+        "uint8_t BECAUSE A ROW CLAIMS A SCALAR WIDTH; the SHAPE is "
+        "struct sis_spawn_entry, in src/scriptdata.h.",
+    ),
+    (
+        "sis_acidlist4",
+        "uint8_t",
+        8,
+        "Level 5 has no acid pools, so its list is the terminator alone. "
+        "uint8_t BECAUSE A ROW CLAIMS A SCALAR WIDTH; the SHAPE is "
+        "struct sis_spawn_entry, in src/scriptdata.h.",
+    ),
+    (
+        "sis_acidlist5",
+        "uint8_t",
+        40,
+        "Level 6's four entries and the terminator, the only four in the "
+        "cartridge that name a route of their own. uint8_t BECAUSE A ROW "
+        "CLAIMS A SCALAR WIDTH; the SHAPE is struct sis_spawn_entry, in "
+        "src/scriptdata.h.",
+    ),
+    (
+        "sis_acidpath0",
+        "uint8_t",
+        36,
+        "One of the four routes a level 6 entry names, 8 live stops and "
+        "the -1 stop. uint8_t BECAUSE A ROW CLAIMS A SCALAR WIDTH; the "
+        "SHAPE is struct sis_acid_node, in src/mobrec.h.",
+    ),
+    (
+        "sis_acidpath1",
+        "uint8_t",
+        36,
+        "One of the four routes a level 6 entry names, 8 live stops and "
+        "the -1 stop. uint8_t BECAUSE A ROW CLAIMS A SCALAR WIDTH; the "
+        "SHAPE is struct sis_acid_node, in src/mobrec.h.",
+    ),
+    (
+        "sis_acidpath2",
+        "uint8_t",
+        36,
+        "One of the four routes a level 6 entry names, 8 live stops and "
+        "the -1 stop. uint8_t BECAUSE A ROW CLAIMS A SCALAR WIDTH; the "
+        "SHAPE is struct sis_acid_node, in src/mobrec.h.",
+    ),
+    (
+        "sis_acidpath3",
+        "uint8_t",
+        36,
+        "One of the four routes a level 6 entry names, 8 live stops and "
+        "the -1 stop. uint8_t BECAUSE A ROW CLAIMS A SCALAR WIDTH; the "
+        "SHAPE is struct sis_acid_node, in src/mobrec.h.",
+    ),
+    (
+        "sis_acidsolo",
+        "uint32_t",
+        2,
+        "One chain per sis_rand(2) outcome for region $05. The C type "
+        "is const struct sis_acid_node *const [2].",
+    ),
+    (
+        "sis_acidgroup",
+        "uint32_t",
+        12,
+        "Two sets of six chains, one set per sis_rand(2) outcome for "
+        "any region but $05. The C type is "
+        "const struct sis_acid_node *const [2][6], and the reader picks "
+        "an arm by a ternary between two constant addresses rather than "
+        "indexing: a computed row costs a multiply the ROM's select "
+        "does not pay.",
+    ),
+    (
+        "sis_acidchain0",
+        "uint8_t",
+        20,
+        "One acid pool's route, 4 live stops and the -1 stop "
+        "that ends them. uint8_t BECAUSE A ROW CLAIMS A SCALAR WIDTH; "
+        "the SHAPE is struct sis_acid_node, in src/mobrec.h, which the "
+        "extern spells with sizeof rather than a literal 4.",
+    ),
+    (
+        "sis_acidchain1",
+        "uint8_t",
+        16,
+        "One acid pool's route, 3 live stops and the -1 stop "
+        "that ends them. uint8_t BECAUSE A ROW CLAIMS A SCALAR WIDTH; "
+        "the SHAPE is struct sis_acid_node, in src/mobrec.h, which the "
+        "extern spells with sizeof rather than a literal 4.",
+    ),
+    (
+        "sis_acidchain2",
+        "uint8_t",
+        76,
+        "One acid pool's route, 18 live stops and the -1 stop "
+        "that ends them. uint8_t BECAUSE A ROW CLAIMS A SCALAR WIDTH; "
+        "the SHAPE is struct sis_acid_node, in src/mobrec.h, which the "
+        "extern spells with sizeof rather than a literal 4.",
+    ),
+    (
+        "sis_acidchain3",
+        "uint8_t",
+        76,
+        "One acid pool's route, 18 live stops and the -1 stop "
+        "that ends them. uint8_t BECAUSE A ROW CLAIMS A SCALAR WIDTH; "
+        "the SHAPE is struct sis_acid_node, in src/mobrec.h, which the "
+        "extern spells with sizeof rather than a literal 4.",
+    ),
+    (
+        "sis_acidchain4",
+        "uint8_t",
+        76,
+        "One acid pool's route, 18 live stops and the -1 stop "
+        "that ends them. uint8_t BECAUSE A ROW CLAIMS A SCALAR WIDTH; "
+        "the SHAPE is struct sis_acid_node, in src/mobrec.h, which the "
+        "extern spells with sizeof rather than a literal 4.",
+    ),
+    (
+        "sis_acidchain5",
+        "uint8_t",
+        76,
+        "One acid pool's route, 18 live stops and the -1 stop "
+        "that ends them. uint8_t BECAUSE A ROW CLAIMS A SCALAR WIDTH; "
+        "the SHAPE is struct sis_acid_node, in src/mobrec.h, which the "
+        "extern spells with sizeof rather than a literal 4.",
+    ),
+    (
+        "sis_acidchain6",
+        "uint8_t",
+        76,
+        "One acid pool's route, 18 live stops and the -1 stop "
+        "that ends them. uint8_t BECAUSE A ROW CLAIMS A SCALAR WIDTH; "
+        "the SHAPE is struct sis_acid_node, in src/mobrec.h, which the "
+        "extern spells with sizeof rather than a literal 4.",
+    ),
+    (
+        "sis_acidchain7",
+        "uint8_t",
+        76,
+        "One acid pool's route, 18 live stops and the -1 stop "
+        "that ends them. uint8_t BECAUSE A ROW CLAIMS A SCALAR WIDTH; "
+        "the SHAPE is struct sis_acid_node, in src/mobrec.h, which the "
+        "extern spells with sizeof rather than a literal 4.",
+    ),
+    (
+        "sis_acidchain8",
+        "uint8_t",
+        36,
+        "One acid pool's route, 8 live stops and the -1 stop "
+        "that ends them. uint8_t BECAUSE A ROW CLAIMS A SCALAR WIDTH; "
+        "the SHAPE is struct sis_acid_node, in src/mobrec.h, which the "
+        "extern spells with sizeof rather than a literal 4.",
+    ),
+    (
+        "sis_acidchain9",
+        "uint8_t",
+        36,
+        "One acid pool's route, 8 live stops and the -1 stop "
+        "that ends them. uint8_t BECAUSE A ROW CLAIMS A SCALAR WIDTH; "
+        "the SHAPE is struct sis_acid_node, in src/mobrec.h, which the "
+        "extern spells with sizeof rather than a literal 4.",
+    ),
+    (
+        "sis_acidchain10",
+        "uint8_t",
+        36,
+        "One acid pool's route, 8 live stops and the -1 stop "
+        "that ends them. uint8_t BECAUSE A ROW CLAIMS A SCALAR WIDTH; "
+        "the SHAPE is struct sis_acid_node, in src/mobrec.h, which the "
+        "extern spells with sizeof rather than a literal 4.",
+    ),
+    (
+        "sis_acidchain11",
+        "uint8_t",
+        36,
+        "One acid pool's route, 8 live stops and the -1 stop "
+        "that ends them. uint8_t BECAUSE A ROW CLAIMS A SCALAR WIDTH; "
+        "the SHAPE is struct sis_acid_node, in src/mobrec.h, which the "
+        "extern spells with sizeof rather than a literal 4.",
+    ),
+    (
+        "sis_acidchain12",
+        "uint8_t",
+        36,
+        "One acid pool's route, 8 live stops and the -1 stop "
+        "that ends them. uint8_t BECAUSE A ROW CLAIMS A SCALAR WIDTH; "
+        "the SHAPE is struct sis_acid_node, in src/mobrec.h, which the "
+        "extern spells with sizeof rather than a literal 4.",
+    ),
+    (
+        "sis_acidchain13",
+        "uint8_t",
+        36,
+        "One acid pool's route, 8 live stops and the -1 stop "
+        "that ends them. uint8_t BECAUSE A ROW CLAIMS A SCALAR WIDTH; "
+        "the SHAPE is struct sis_acid_node, in src/mobrec.h, which the "
+        "extern spells with sizeof rather than a literal 4.",
+    ),
     (
         "sis_marbpath0",
         "uint8_t",

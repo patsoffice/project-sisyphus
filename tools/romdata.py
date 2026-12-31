@@ -5060,6 +5060,236 @@ def marbspawn_lists(img, graphs):
     return out
 
 
+ACIDCHAIN_CELLS = tuple(f"sis_acidchain{n}" for n in range(14))
+ACIDPATH_CELLS = tuple(f"sis_acidpath{n}" for n in range(4))
+ACIDLIST_CELLS = tuple(f"sis_acidlist{n}" for n in range(6))
+ACIDLIST_STRIDE = 8
+ACIDLIST_END = 0xFF
+ACIDCHAIN_NODE = 4
+ACIDCHAIN_SOLO = 2
+ACIDCHAIN_SET = 6
+ACIDCHAIN_END = -1
+
+
+def acidchains(img):
+    """The fourteen acid routes, each a cycle of stops and a -1 stop.
+
+    Checked here rather than trusted: a chain whose last stop is not the
+    terminator, or whose next index steps outside its own stops, would
+    walk into the chain after it, and the walk is a `for (;;)` with no
+    bound but that terminator.
+    """
+    out = []
+    for nm in ACIDCHAIN_CELLS + ACIDPATH_CELLS:
+        at = memmap.addr(nm)
+        n = memmap.length(nm) // ACIDCHAIN_NODE
+        stops = []
+        for i in range(n):
+            b = img[at + i * ACIDCHAIN_NODE : at + (i + 1) * ACIDCHAIN_NODE]
+            stops.append(
+                (signed_byte(b[0]), signed_byte(b[1]), signed_byte(b[2]), b[3])
+            )
+        last = stops[-1]
+        if last[0] != ACIDCHAIN_END or last[1] != ACIDCHAIN_END:
+            fail(
+                f"{nm}'s last stop is ({last[0]},{last[1]}) and a chain ends "
+                f"on (-1,-1): the walker would run into the chain after it"
+            )
+        for i, (_x, _y, nxt, pad) in enumerate(stops[:-1]):
+            if not 0 <= nxt < n - 1:
+                fail(
+                    f"{nm} stop {i} steps to {nxt}, outside its own {n - 1} live stops"
+                )
+            if pad != 0:
+                fail(f"{nm} stop {i} has +$3 = {pad} and every stop's is zero")
+        out.append((nm, at, stops))
+    return out
+
+
+def acidchain_of(chains, addr):
+    """The cell a chain pointer names, or a failure naming all fourteen."""
+    for nm, at, _stops in chains:
+        if addr == at:
+            return nm
+    bases = ", ".join(f"${at:05X}" for _nm, at, _s in chains)
+    fail(
+        f"an acid table names chain ${addr:05X} and no cell begins there: "
+        f"the map's chains are {bases}"
+    )
+    return None
+
+
+def acid_tables(img, chains):
+    """sis_acidsolo's pair and sis_acidgroup's two sets of six."""
+    solo = []
+    for i in range(ACIDCHAIN_SOLO):
+        at = memmap.addr("sis_acidsolo") + i * 4
+        solo.append(acidchain_of(chains, be32(img, at)))
+    sets = []
+    for s in range(2):
+        row = []
+        for i in range(ACIDCHAIN_SET):
+            at = memmap.addr("sis_acidgroup") + (s * ACIDCHAIN_SET + i) * 4
+            row.append(acidchain_of(chains, be32(img, at)))
+        sets.append(row)
+    # EVERY CHAIN NAMED EXACTLY ONCE, which is what says the 4+4+24+24
+    # split is the whole table and not a reading of it: a chain named
+    # twice, or none, would mean the sub-table bounds are wrong. The
+    # four sis_acidpath cells are deliberately NOT here: a list entry's
+    # own +$2 names those, never the random arm's tables.
+    named = sorted(solo + sets[0] + sets[1])
+    if named != sorted(ACIDCHAIN_CELLS):
+        fail(
+            f"sis_acidsolo and sis_acidgroup name {named}, which is not the "
+            f"{len(ACIDCHAIN_CELLS)} chains the map holds exactly once each"
+        )
+    return solo, sets
+
+
+def acidlists(img, chains):
+    """The six per-level entry lists, and the chain each entry names."""
+    out = []
+    for lv, nm in enumerate(ACIDLIST_CELLS):
+        at = memmap.addr(nm)
+        entries = []
+        for i in range(memmap.length(nm) // ACIDLIST_STRIDE):
+            e = at + i * ACIDLIST_STRIDE
+            lo, hi = img[e], img[e + 1]
+            default, attr, pad = be32(img, e + 2), img[e + 6], img[e + 7]
+            named = None
+            if lo == ACIDLIST_END:
+                if i != memmap.length(nm) // ACIDLIST_STRIDE - 1:
+                    fail(f"{nm} entry {i} terminates and is not last")
+            elif default != 0:
+                named = acidchain_of(chains, default)
+            if pad != 0:
+                fail(f"{nm} entry {i} has +$7 = {pad} and every entry's is zero")
+            entries.append((lo, hi, attr, pad, named))
+        if entries[-1][0] != ACIDLIST_END:
+            fail(
+                f"{nm}'s last entry has lo = ${entries[-1][0]:02X} and a list "
+                f"ends on $FF: the walker would run into the list after it"
+            )
+        out.append((lv, at, entries))
+    return out
+
+
+def acid_directory(img, lists):
+    """sis_acidlevtab's six longs, each naming one of the six lists."""
+    bases = {at: nm for nm, at in ((ACIDLIST_CELLS[lv], a) for lv, a, _e in lists)}
+    out = []
+    for lv in range(len(ACIDLIST_CELLS)):
+        p = be32(img, memmap.addr("sis_acidspawn") + lv * 4)
+        if p not in bases:
+            named = ", ".join(f"${a:05X}" for a in sorted(bases))
+            fail(
+                f"sis_acidspawn's level {lv} names ${p:05X} and no list "
+                f"begins there: the map's lists are {named}"
+            )
+        out.append(bases[p])
+    return out
+
+
+def emit_acidchains(img, out, check):
+    """$17346's fourteen acid routes and the two tables that pick them."""
+    chains = acidchains(img)
+    solo, sets = acid_tables(img, chains)
+    lists = acidlists(img, chains)
+    directory = acid_directory(img, lists)
+
+    total = sum(len(s) for _n, _a, s in chains) * ACIDCHAIN_NODE
+    total += memmap.length("sis_acidsolo") + memmap.length("sis_acidgroup")
+    total += sum(len(e) for _l, _a, e in lists) * ACIDLIST_STRIDE
+    total += memmap.length("sis_acidspawn")
+    if check:
+        live = sum(len(s) - 1 for _n, _a, s in chains)
+        ents = sum(1 for _l, _a, e in lists for x in e if x[0] != ACIDLIST_END)
+        print(
+            f"romdata: sis_acidspawn ${memmap.addr('sis_acidlevtab'):05X}, "
+            f"{len(lists)} lists with {ents} live entries over "
+            f"{len(chains)} chains of {live} live stops, {total} bytes, "
+            f"transcribed; every chain closing into a cycle, named by the "
+            f"tables exactly once, and every list named by the directory"
+        )
+        return total
+
+    lines = [
+        "/* Generated by tools/romdata.py. Do not edit, do not commit:",
+        " * this is ROM data and atari-assets/ is gitignored.",
+        " *",
+        " * $17346's acid-pool routes, the six per-level entry lists",
+        " * that name them, the two tables its random arm picks from,",
+        " * and the directory over the lists. The routes are struct",
+        " * sis_acid_node, the entries struct sis_spawn_entry, and every",
+        " * pointer is real, so nothing here is an address into Atari's",
+        " * ROM.",
+        " *",
+        " * SPDX-License-Identifier: GPL-2.0-or-later",
+        " */",
+        '#include "../src/romdata.h"',
+        "",
+    ]
+    for nm, at, stops in chains:
+        lines.append(f"/* ${at:05X}, {len(stops) - 1} live stops. */")
+        lines.append(f"const struct sis_acid_node {nm}[{len(stops)}] = {{")
+        for x, y, nxt, pad in stops:
+            lines.append(
+                f"    {{ (int8_t)0x{x & 0xFF:02X}, (int8_t)0x{y & 0xFF:02X}, "
+                f"(int8_t)0x{nxt & 0xFF:02X}, 0x{pad:02X} }},"
+            )
+        lines.append("};")
+        lines.append("")
+
+    lines.append("/* THE TABLES ARE C ARRAYS NOW, not fourteen big-endian")
+    lines.append(" * longs at $23D62. */")
+    lines.append(
+        f"const struct sis_acid_node *const sis_acidsolo[{ACIDCHAIN_SOLO}] = {{"
+    )
+    for nm in solo:
+        lines.append(f"    {nm},")
+    lines.append("};")
+    lines.append("")
+    lines.append(
+        f"const struct sis_acid_node *const sis_acidgroup[2][{ACIDCHAIN_SET}] = {{"
+    )
+    for row in sets:
+        lines.append("    { " + ", ".join(row) + " },")
+    lines.append("};")
+    lines.append("")
+
+    for lv, at, entries in lists:
+        lines.append(f"/* Level {lv}, from ${at:05X} in the cartridge. */")
+        lines.append(
+            f"const struct sis_spawn_entry {ACIDLIST_CELLS[lv]}[{len(entries)}] = {{"
+        )
+        for lo, hi, attr, pad, named in entries:
+            term = lo == ACIDLIST_END
+            tail = "  /* terminator */" if term else ","
+            ptrtxt = named if named else "NULL"
+            lines.append(
+                f"    {{ 0x{lo:02X}, 0x{hi:02X}, {ptrtxt}, "
+                f"0x{attr:02X}, 0x{pad:02X} }}{tail}"
+            )
+        lines.append("};")
+        lines.append("")
+
+    lines.append("/* THE DIRECTORY IS A C ARRAY NOW, not six big-endian longs")
+    lines.append(" * at $23D4A. */")
+    lines.append(
+        f"const struct sis_spawn_entry *const sis_acidspawn[{len(ACIDLIST_CELLS)}] = {{"
+    )
+    for nm in directory:
+        lines.append(f"    {nm},")
+    lines.append("};")
+    lines.append("")
+
+    name = os.path.join(out, "romdata_acidchains.h")
+    with open(name, "w", encoding="utf-8") as fh:
+        fh.write("\n".join(lines))
+    print(f"romdata: wrote {name}, {total} bytes of acid spawn data")
+    return total
+
+
 def emit_marbspawn(img, out, check):
     """$15A12's six steel-marble spawn lists and their four graphs."""
     graphs = marbspawn_graphs(img)
@@ -6718,6 +6948,7 @@ def main():
         emit_height,
         emit_maze,
         emit_step_tables,
+        emit_acidchains,
         emit_marbspawn,
         emit_actspawn_lists,
         emit_drag_table,

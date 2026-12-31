@@ -14,6 +14,7 @@
 #include "recmap.h"
 #include "rng.h"       /* sis_rand */
 #include "romcall.h"
+#include "romdata.h"   /* the acid routes, lists and tables */
 #include "scriptdata.h" /* struct sis_spawn_entry */
 #include "screenpos.h"
 #include "sndcue.h"
@@ -280,13 +281,10 @@ void sis_acid_walk(struct sis_acid_rec *rec)
 {
     const int16_t tx = (int16_t)((int32_t)rec->pos_x.all >> 19);
     const int16_t ty = (int16_t)((int32_t)rec->pos_y.all >> 19);
-    const struct sis_acid_node *const at =
-        SIS_AS_CONST(struct sis_acid_node, rec->path);
+    const struct sis_acid_node *const at = rec->path;
 
     if (at->x == tx && at->y == ty) {
-        rec->path = (sis_ptr)(rec->path_start
-                              + (sis_ptr)((int32_t)at->next
-                                          * (int32_t)sizeof(*at)));
+        rec->path = rec->path_start + at->next;
     }
 
     sis_acid_move(rec);
@@ -323,8 +321,7 @@ void sis_acid_move(struct sis_acid_rec *rec)
 {
     const int16_t tx = (int16_t)((int32_t)rec->pos_x.all >> 19);
     const int16_t ty = (int16_t)((int32_t)rec->pos_y.all >> 19);
-    const struct sis_acid_node *const at =
-        SIS_AS_CONST(struct sis_acid_node, rec->path);
+    const struct sis_acid_node *const at = rec->path;
     const int8_t nx = at->x;
     const int8_t ny = at->y;
     int8_t sx = 0;
@@ -407,7 +404,7 @@ void sis_acid_move(struct sis_acid_rec *rec)
  * and never a leftover high half. */
 int32_t sis_acidheld(const struct sis_spawn_entry *ent)
 {
-    const sis_ptr want = (sis_ptr)rd_be32(ent->def);
+    const struct sis_acid_node *const want = ent->def;
     uint8_t i;
 
     for (i = 0; i != (uint8_t)SIS_ACIDREC_COUNT; i++) {
@@ -468,7 +465,8 @@ int32_t sis_acidfree(void)
  * AFTER it, so the answer it stores describes the new position. Moving
  * either call past the clears below changes what both of them see.
  */
-static int sis_acid_plant(const struct sis_spawn_entry *ent, sis_ptr chain)
+static int sis_acid_plant(const struct sis_spawn_entry *ent,
+                          const struct sis_acid_node *chain)
 {
     const int32_t free = sis_acidfree();
     struct sis_acid_rec *rec;
@@ -479,7 +477,7 @@ static int sis_acid_plant(const struct sis_spawn_entry *ent, sis_ptr chain)
     }
 
     rec = SIS_AS(struct sis_acid_rec, (uint32_t)free);
-    node = SIS_AS_CONST(struct sis_acid_node, chain);
+    node = chain;
 
     /* The cursor and the head start equal, as mobrec.h's note says. */
     rec->path = chain;
@@ -542,16 +540,14 @@ void sis_acid_cross(int32_t from, int32_t to)
 {
     const int8_t was = (int8_t)from;
     const int8_t now = (int8_t)to;
-    const struct sis_spawn_entry *ent = SIS_AS_CONST(
-        struct sis_spawn_entry,
-        rd_be32(SIS_AT(SIS_ACIDLEVTAB_ADDR + (uint32_t)sis_level * 4u)));
+    const struct sis_spawn_entry *ent = sis_acidspawn[sis_level];
     uint8_t k;
     int full = 0;
 
     for (; !full && (int8_t)ent->lo != -1; ent++) {
         const int8_t lo = (int8_t)ent->lo;
         const int8_t hi = (int8_t)ent->hi;
-        const sis_ptr def = (sis_ptr)rd_be32(ent->def);
+        const struct sis_acid_node *const def = ent->def;
 
         if (sis_acidheld(ent) != 0) {
             continue;
@@ -563,22 +559,25 @@ void sis_acid_cross(int32_t from, int32_t to)
             continue;
         }
 
-        if (def != 0u) {
+        if (def != NULL) {
             if (sis_acid_plant(ent, def) == 0) {
                 break;
             }
         } else {
             const int one = ent->attr == 5u;
             const int16_t draw = sis_rand(2);
-            const uint32_t tab = one
-                ? (SIS_ACIDCHAINS_ADDR + (draw != 0 ? 4u : 0u))
-                : (SIS_ACIDCHAINS_ADDR + (draw != 0 ? 32u : 8u));
+            /* A TERNARY BETWEEN TWO CONSTANT ARRAYS, which is what the
+             * ROM's select between two immediates compiles back to.
+             * Indexing sis_acidgroup by the draw would cost a multiply
+             * by 24 that $17346 never pays. */
+            const struct sis_acid_node *const *const tab = one
+                ? &sis_acidsolo[draw != 0]
+                : (draw != 0 ? sis_acidgroup[1] : sis_acidgroup[0]);
             const uint8_t n = one ? 1u : 6u;
             uint8_t i;
 
             for (i = 0; i != n; i++) {
-                const sis_ptr chain =
-                    (sis_ptr)rd_be32(SIS_AT(tab + (uint32_t)i * 4u));
+                const struct sis_acid_node *const chain = tab[i];
 
                 /* THE SWEEP STILL RUNS. $173FE branches to $17562 and
                  * not past it, so a full array abandons the walk and

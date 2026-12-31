@@ -375,10 +375,15 @@ extern const uint16_t *const sis_script_goal;   /* $1DB80, the goal */
  * here, the acid pools and the players. Only the drive records use a
  * 6-byte entry; the rest use this one. docs/record-format.md tables
  * the five. */
+struct sis_acid_node;
+
 struct sis_spawn_entry {
     uint8_t lo;              /* +$0  trigger span, -> +$76 */
     uint8_t hi;              /* +$1  trigger span, -> +$78 */
-    uint8_t def[4];          /* +$2  the graph, -> +$6E and +$72 */
+    /* +$2  the route, -> +$6E and +$72. A REAL POINTER: on the 68010 it
+     * is the four big-endian bytes it always was, and NULL is the zero
+     * that sends the entry down the random arm. */
+    const struct sis_acid_node *def;
     uint8_t attr;            /* +$6  -> +$1B region */
     uint8_t pad;             /* +$7  always zero in every list */
 };
@@ -408,8 +413,15 @@ struct sis_spawn_entry {
  * duplicate of something that is not here. The warning still holds for
  * the records.h types, which are live and asserted. */
 
+/* THE EXACT CONDITION, not __m68k__: TIDY_DEFS passes -D__m68k__ but
+ * clang-tidy still parses with the host's 64-bit pointer, so the
+ * narrower test is the one that is true on the board and false
+ * everywhere else. `def` is a real pointer and these are the layout
+ * the cartridge has. */
+#if __SIZEOF_POINTER__ == 4
 SIS_CT_ASSERT(offsetof(struct sis_spawn_entry, def) == 0x2);
 SIS_CT_ASSERT(offsetof(struct sis_spawn_entry, attr) == 0x6);
 SIS_CT_ASSERT(sizeof(struct sis_spawn_entry) == 0x8);
+#endif
 
 #endif /* SIS_SCRIPTDATA_H */

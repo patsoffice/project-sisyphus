@@ -48,6 +48,21 @@
 import "mach" as h;
 
 let m = open_lenient("marblemadness", "build/romset-mod");
+// THE ROUTES ARE OURS NOW, so a planted cursor holds the address of a
+// sis_acidchain or sis_acidpath in ROM3 and not Atari's $23Exx. Asking
+// the ELF is the row's own claim; a literal would be asserting where
+// Atari put the stops, which is tools/romdata.py's.
+m.load_elf("build/rom3.elf");
+let SYM = #{};
+for nm in ["sis_acidpath0", "sis_acidpath1", "sis_acidchain1",
+           "sis_acidchain8", "sis_acidchain12"] {
+    let a = m.address(0, nm);
+    if a == () {
+        throw nm + " is not in build/rom3.elf, so --gc-sections dropped " +
+              "it and this row would compare against nothing";
+    }
+    SYM[nm] = a;
+}
 
 // Stage the seven acid records: all dead with id 7,
 // record 0 live with the given sweep words and id,
@@ -142,7 +157,7 @@ if h::rd32(m, 0x401482 + 6 * 0x42) != 0xFFF80000 {
 if h::rd32(m, 0x401482 + 6 * 0x42 + 0x28) != 0x0048FF34 {
     throw "f0: want rec6 pack";
 }
-if h::rd32(m, 0x401482 + 6 * 0x42 + 0x2C) != 0x000240EA {
+if h::rd32(m, 0x401482 + 6 * 0x42 + 0x2C) != SYM.sis_acidpath0 + 4 {
     throw "f0: want rec6 target";
 }
 if h::rd16(m, 0x401482 + 5 * 0x42 + 0x0C) != 0x0190 {
@@ -151,7 +166,7 @@ if h::rd16(m, 0x401482 + 5 * 0x42 + 0x0C) != 0x0190 {
 if h::rd32(m, 0x401482 + 5 * 0x42 + 0x28) != 0x0050FF20 {
     throw "f0: want rec5 pack";
 }
-if h::rd32(m, 0x401482 + 5 * 0x42 + 0x2C) != 0x0002410E {
+if h::rd32(m, 0x401482 + 5 * 0x42 + 0x2C) != SYM.sis_acidpath1 + 4 {
     throw "f0: want rec5 target";
 }
 if h::rd32(m, 0x401482 + 6 * 0x42 + 0x14) != 0 {
@@ -212,7 +227,7 @@ if h::rd32(m, 0x401482 + 6 * 0x42) != 0xFFF80000 {
 if h::rd32(m, 0x401482 + 6 * 0x42 + 0x28) != 0x0078FEB4 {
     throw "f1: want rec6 pack";
 }
-if h::rd32(m, 0x401482 + 6 * 0x42 + 0x2C) != 0x00024002 {
+if h::rd32(m, 0x401482 + 6 * 0x42 + 0x2C) != SYM.sis_acidchain1 + 4 {
     throw "f1: want rec6 target";
 }
 if h::rd32(m, 0x401482 + 6 * 0x42 + 0x14) != 0 {
@@ -257,10 +272,10 @@ for k in 2..7 {
 }
 // sis_acidfree answers the LAST free slot, so the chains land
 // in descending record order: $2400E into 6, then 5, 4, 3, 2.
-if h::rd32(m, 0x401482 + 6 * 0x42 + 0x30) != 0x0002400E {
+if h::rd32(m, 0x401482 + 6 * 0x42 + 0x30) != SYM.sis_acidchain8 {
     throw "f2: want rec6 on the first chain of the +$20 table";
 }
-if h::rd32(m, 0x401482 + 2 * 0x42 + 0x30) != 0x0002409E {
+if h::rd32(m, 0x401482 + 2 * 0x42 + 0x30) != SYM.sis_acidchain12 {
     throw "f2: want rec2 on the fifth";
 }
 if m.read(0, 0x401482 + 6 * 0x42 + 0x1B) != 6 {
@@ -358,12 +373,12 @@ h::poke16(m, 0x400394, 5);
 stage_recs(m, 0x25, 0x20, 0x41, 0x42);
 stage_env(m, 0x1234);
 h::poke8(m, 0x401482 + 2 * 0x42 + 0x18, 1);
-h::poke32(m, 0x401482 + 2 * 0x42 + 0x30, 0x000240E6);
+h::poke32(m, 0x401482 + 2 * 0x42 + 0x30, SYM.sis_acidpath0);
 call_17346(m, 0x1A, 0x00);
 if m.read(0, 0x401482 + 5 * 0x42 + 0x18) != 0 {
     throw "f7: want only ONE spawn, entry 1 being held";
 }
-if h::rd32(m, 0x401482 + 6 * 0x42 + 0x30) != 0x0002410A {
+if h::rd32(m, 0x401482 + 6 * 0x42 + 0x30) != SYM.sis_acidpath1 {
     throw "f7: want the unheld entry's chain";
 }
 print("f7 ok (held entry skipped)");

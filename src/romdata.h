@@ -29,6 +29,7 @@
 #include "romabi.h"
 #include "speed.h"    /* struct sis_chase_step, for the two scripts */
 #include "mobrec.h"   /* struct sis_waypoint, for the nine chains */
+#include "scriptdata.h" /* struct sis_spawn_entry, for the acid lists */
 
 /* One array of respawn points per level, terminated by a tile_x of
  * $FF. 632 points across six lists, 2552 bytes, whose extents check
@@ -920,5 +921,87 @@ extern const struct sis_actor_spawn sis_munchlist3[1];
 extern const struct sis_actor_spawn sis_munchlist4[1];
 
 extern const struct sis_actor_spawn sis_munchlist5[5];
+
+/* $17346'S ACID POOLS: the per-level entry lists, the routes they name,
+ * and the two tables the random arm picks a route from.
+ *
+ * A ROUTE IS A CYCLE. The live stops close back to stop 0 and a stop
+ * whose x and y are both -1 ends the walk, which is a `for (;;)` with
+ * no other bound. tools/romdata.py holds that check, along with the one
+ * that says sis_acidsolo and sis_acidgroup name all fourteen chains
+ * exactly once - the 4 + 4 + 24 + 24 split of what was one 56-byte cell
+ * is a reading of the walker, and a chain named twice would mean the
+ * sub-table bounds are wrong.
+ */
+extern const struct sis_acid_node
+    sis_acidchain0[SIS_ACIDCHAIN0_LEN / sizeof(struct sis_acid_node)];
+SIS_CT_ASSERT(sizeof(sis_acidchain0) == SIS_ACIDCHAIN0_LEN);
+extern const struct sis_acid_node
+    sis_acidchain1[SIS_ACIDCHAIN1_LEN / sizeof(struct sis_acid_node)];
+SIS_CT_ASSERT(sizeof(sis_acidchain1) == SIS_ACIDCHAIN1_LEN);
+extern const struct sis_acid_node
+    sis_acidchain2[SIS_ACIDCHAIN2_LEN / sizeof(struct sis_acid_node)];
+SIS_CT_ASSERT(sizeof(sis_acidchain2) == SIS_ACIDCHAIN2_LEN);
+extern const struct sis_acid_node
+    sis_acidchain3[SIS_ACIDCHAIN3_LEN / sizeof(struct sis_acid_node)];
+SIS_CT_ASSERT(sizeof(sis_acidchain3) == SIS_ACIDCHAIN3_LEN);
+extern const struct sis_acid_node
+    sis_acidchain4[SIS_ACIDCHAIN4_LEN / sizeof(struct sis_acid_node)];
+SIS_CT_ASSERT(sizeof(sis_acidchain4) == SIS_ACIDCHAIN4_LEN);
+extern const struct sis_acid_node
+    sis_acidchain5[SIS_ACIDCHAIN5_LEN / sizeof(struct sis_acid_node)];
+SIS_CT_ASSERT(sizeof(sis_acidchain5) == SIS_ACIDCHAIN5_LEN);
+extern const struct sis_acid_node
+    sis_acidchain6[SIS_ACIDCHAIN6_LEN / sizeof(struct sis_acid_node)];
+SIS_CT_ASSERT(sizeof(sis_acidchain6) == SIS_ACIDCHAIN6_LEN);
+extern const struct sis_acid_node
+    sis_acidchain7[SIS_ACIDCHAIN7_LEN / sizeof(struct sis_acid_node)];
+SIS_CT_ASSERT(sizeof(sis_acidchain7) == SIS_ACIDCHAIN7_LEN);
+extern const struct sis_acid_node
+    sis_acidchain8[SIS_ACIDCHAIN8_LEN / sizeof(struct sis_acid_node)];
+SIS_CT_ASSERT(sizeof(sis_acidchain8) == SIS_ACIDCHAIN8_LEN);
+extern const struct sis_acid_node
+    sis_acidchain9[SIS_ACIDCHAIN9_LEN / sizeof(struct sis_acid_node)];
+SIS_CT_ASSERT(sizeof(sis_acidchain9) == SIS_ACIDCHAIN9_LEN);
+extern const struct sis_acid_node
+    sis_acidchain10[SIS_ACIDCHAIN10_LEN / sizeof(struct sis_acid_node)];
+SIS_CT_ASSERT(sizeof(sis_acidchain10) == SIS_ACIDCHAIN10_LEN);
+extern const struct sis_acid_node
+    sis_acidchain11[SIS_ACIDCHAIN11_LEN / sizeof(struct sis_acid_node)];
+SIS_CT_ASSERT(sizeof(sis_acidchain11) == SIS_ACIDCHAIN11_LEN);
+extern const struct sis_acid_node
+    sis_acidchain12[SIS_ACIDCHAIN12_LEN / sizeof(struct sis_acid_node)];
+SIS_CT_ASSERT(sizeof(sis_acidchain12) == SIS_ACIDCHAIN12_LEN);
+extern const struct sis_acid_node
+    sis_acidchain13[SIS_ACIDCHAIN13_LEN / sizeof(struct sis_acid_node)];
+SIS_CT_ASSERT(sizeof(sis_acidchain13) == SIS_ACIDCHAIN13_LEN);
+extern const struct sis_acid_node
+    sis_acidpath0[SIS_ACIDPATH0_LEN / sizeof(struct sis_acid_node)];
+SIS_CT_ASSERT(sizeof(sis_acidpath0) == SIS_ACIDPATH0_LEN);
+extern const struct sis_acid_node
+    sis_acidpath1[SIS_ACIDPATH1_LEN / sizeof(struct sis_acid_node)];
+SIS_CT_ASSERT(sizeof(sis_acidpath1) == SIS_ACIDPATH1_LEN);
+extern const struct sis_acid_node
+    sis_acidpath2[SIS_ACIDPATH2_LEN / sizeof(struct sis_acid_node)];
+SIS_CT_ASSERT(sizeof(sis_acidpath2) == SIS_ACIDPATH2_LEN);
+extern const struct sis_acid_node
+    sis_acidpath3[SIS_ACIDPATH3_LEN / sizeof(struct sis_acid_node)];
+SIS_CT_ASSERT(sizeof(sis_acidpath3) == SIS_ACIDPATH3_LEN);
+
+/* The two tables $17346 draws from. Region $05 takes ONE chain out of
+ * the pair; every other region takes ALL SIX of one set. */
+extern const struct sis_acid_node *const sis_acidsolo[2];
+extern const struct sis_acid_node *const sis_acidgroup[2][6];
+
+/* The six per-level entry lists and the directory over them. An entry
+ * whose `def` is NULL takes the random arm; the four that are not name
+ * a sis_acidpath, and all four are on level 6. */
+extern const struct sis_spawn_entry sis_acidlist0[1];
+extern const struct sis_spawn_entry sis_acidlist1[1];
+extern const struct sis_spawn_entry sis_acidlist2[8];
+extern const struct sis_spawn_entry sis_acidlist3[1];
+extern const struct sis_spawn_entry sis_acidlist4[1];
+extern const struct sis_spawn_entry sis_acidlist5[5];
+extern const struct sis_spawn_entry *const sis_acidspawn[SIS_ACIDSPAWN_COUNT];
 
 #endif

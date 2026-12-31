@@ -88,7 +88,7 @@ void sis_tilt_apply(struct sis_player_rec *rec)
      *
      * THE ROM READS PAST THE TABLE AND THROWS THE ANSWER AWAY. A
      * sub-tile byte runs 0 to 7 and sis_tilttab holds five words, so
-     * $170A6 can read three entries beyond it, into sis_acidlevtab;
+     * $170A6 can read three entries beyond it, into sis_acidspawn;
      * every use below is gated on that same index being under 4, so
      * nothing it fetched past index 3 is ever added to a velocity.
      *

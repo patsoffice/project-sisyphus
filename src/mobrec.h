@@ -860,8 +860,8 @@ struct sis_acid_rec {
      * the cursor and on a match sets the cursor to +$30 plus the node's
      * third byte times four; $17346 writes BOTH with the list's address
      * when it spawns a pool, so they start equal. */
-    sis_ptr path SIS_BE;     /* +$2C  struct sis_acid_node * */
-    sis_ptr path_start SIS_BE; /* +$30 */
+    const struct sis_acid_node *path SIS_BE;       /* +$2C */
+    const struct sis_acid_node *path_start SIS_BE; /* +$30 */
     /* +$34 AND +$36, THE BAND THIS POOL WAS SPAWNED FOR, copied from
      * the spawn entry's two span bytes and sign extended to words.
      * $17346 writes both when it spawns the pool and its own sweep is
@@ -881,8 +881,6 @@ struct sis_acid_rec {
     sis_ptr anim_start SIS_BE; /* +$3E */
 } SIS_BE_STRUCT;
 
-SIS_CT_ASSERT(sizeof(struct sis_acid_rec) == 0x42);
-SIS_CT_ASSERT(offsetof(struct sis_acid_rec, anim_start) == 0x3E);
 SIS_CT_ASSERT(offsetof(struct sis_acid_rec, pos_x) == 0x0C);
 SIS_CT_ASSERT(offsetof(struct sis_acid_rec, status) == 0x18);
 SIS_CT_ASSERT(offsetof(struct sis_acid_rec, index) == 0x19);
@@ -891,12 +889,19 @@ SIS_CT_ASSERT(offsetof(struct sis_acid_rec, vel_y) == 0x04);
 SIS_CT_ASSERT(offsetof(struct sis_acid_rec, tick) == 0x24);
 SIS_CT_ASSERT(offsetof(struct sis_acid_rec, region) == 0x1B);
 SIS_CT_ASSERT(offsetof(struct sis_acid_rec, anim_limit) == 0x25);
+SIS_CT_ASSERT(offsetof(struct sis_acid_rec, screen) == 0x28);
+/* THE CURSOR PAIR IS TWO REAL POINTERS, so every offset at or past +$2C
+ * holds on the board and not under a 64-bit host: see the note on
+ * sis_actor_rec. */
+#if __SIZEOF_POINTER__ == 4
+SIS_CT_ASSERT(sizeof(struct sis_acid_rec) == 0x42);
+SIS_CT_ASSERT(offsetof(struct sis_acid_rec, anim_start) == 0x3E);
 SIS_CT_ASSERT(offsetof(struct sis_acid_rec, path) == 0x2C);
 SIS_CT_ASSERT(offsetof(struct sis_acid_rec, path_start) == 0x30);
 SIS_CT_ASSERT(offsetof(struct sis_acid_rec, anim) == 0x3A);
-SIS_CT_ASSERT(offsetof(struct sis_acid_rec, screen) == 0x28);
 SIS_CT_ASSERT(offsetof(struct sis_acid_rec, band_lo) == 0x34);
 SIS_CT_ASSERT(offsetof(struct sis_acid_rec, band_hi) == 0x36);
+#endif
 SIS_MOB_HEAD_AGREES(sis_acid_rec);
 
 /* Types $07, $08 and $09: nine records at $401890 on a $28 stride,

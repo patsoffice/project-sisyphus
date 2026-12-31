@@ -110,6 +110,7 @@
 /* The actor's animation sequences: frame pointers ended by a
  * sentinel, which $149A8 walks. */
 #include "../atari-assets/romdata_anim.h"
+#include "../atari-assets/romdata_acidchains.h"
 #include "../atari-assets/romdata_acidseq.h"
 
 /* $285B0's seventeen awards: what each pays and what it draws. */
