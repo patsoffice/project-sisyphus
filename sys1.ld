@@ -178,7 +178,22 @@ SECTIONS
     *mini.o(.text .text.*)
   } > CART
 
-  .rodata :
+  /* ---- .rodata, and what would not fit beside it ----
+     tools/cartpack.py names the arrays that go in the holes
+     tools/extents.py frees, and in what is left of each code hole once
+     its text is in. THE INCLUDE COMES FIRST because the linker gives an
+     input section to the first output section that matches, and the
+     wildcard below would otherwise take every array before a hole
+     could.
+
+     .rodata's address is spelled rather than flowed: the sections the
+     include places sit at absolute addresses ABOVE this one, so `.` is
+     past the end of A2 by the time we get here and a bare `.rodata :`
+     would start there. ADDR + SIZEOF puts it back where .text_a2
+     ends, which is where it has always been. */
+  INCLUDE build/cartfill.ld
+
+  .rodata ADDR(.text_a2) + SIZEOF(.text_a2) :
   {
     *(.rodata)
     *(.rodata.*)

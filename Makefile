@@ -1099,9 +1099,18 @@ $(BUILD)/cart:
 # --gc-sections measured 866 bytes WORSE than not sectioning at all,
 # because nothing in a whole-program image is unreachable and
 # per-function alignment is pure cost.
+#
+# -fdata-sections IS DIFFERENT AND IS FREE. Without it romdata.o hands
+# the linker 16718 bytes of .rodata as ONE input section, which no hole
+# in the image can take; with it the same arrays arrive as 100, and
+# tools/cartpack.py can place them in the holes the data extent frees.
+# Measured on romdata.c: 16713 bytes against 16718, five bytes SMALLER,
+# because an array that was being padded to the next alignment inside
+# one section no longer is. --gc-sections is still off, so nothing is
+# dropped: this only changes how the bytes are grouped.
 $(BUILD)/cart/%.o: src/%.c $(MEMMAP_H) $(MEMMAP_RECMAP_H) $(ROMDATA_SRC) \
 		$(MAKEDEPS) | $(BUILD)/cart
-	$(CC) $(CFLAGS) -DSIS_CART $(DEPFLAGS) -c $< -o $@
+	$(CC) $(CFLAGS) -DSIS_CART -fdata-sections $(DEPFLAGS) -c $< -o $@
 
 # cartdata.S .incbin's and .includes the extent files, so it depends
 # on the extractor having run.
@@ -1109,8 +1118,17 @@ $(BUILD)/cart/%.o: src/%.S $(MEMMAP_H) $(MEMMAP_CARTDIR) $(EXTENT_SRC) \
 		$(MAKEDEPS) | $(BUILD)/cart
 	$(CC) $(CFLAGS) -DSIS_CART $(DEPFLAGS) -c $< -o $@
 
+# WHICH ARRAY GOES IN WHICH HOLE, computed from the objects. It reads
+# their section sizes, so it runs after them and before the link; it
+# also reads sys1.ld, for the text each code hole is already holding.
+CARTFILL_LD = $(BUILD)/cartfill.ld
+
+$(CARTFILL_LD): tools/cartpack.py tools/extents.py sys1.ld $(CART_OBJS) \
+		$(MAKEDEPS) | $(BUILD)
+	python3 tools/cartpack.py --out $@
+
 $(GAME_ELF): $(CART_OBJS) sys1.ld $(MEMMAP_LD) $(MEMMAP_ASSERT_LD) \
-		$(EXTENT_LD) $(MAKEDEPS)
+		$(EXTENT_LD) $(CARTFILL_LD) $(MAKEDEPS)
 	$(CC) $(CFLAGS) -T sys1.ld -nostdlib -nostartfiles \
 		-o $@ $(CART_OBJS) -lgcc -Wl,-Map,$(BUILD)/game.map
 
@@ -1121,6 +1139,7 @@ $(GAME_BIN): $(GAME_ELF)
 game: $(GAME_BIN)
 	@m68k-none-elf-size $(GAME_ELF)
 	@python3 tools/holes.py $(BUILD)/game.map
+	@python3 tools/extents.py --verify $(GAME_BIN)
 
 # WHICH ROM CELLS ARE STILL AN ADDRESS and not a C declaration, with
 # every site that reads each one. The worklist for recovering the

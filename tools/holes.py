@@ -22,24 +22,49 @@ import re
 import sys
 
 # The four holes Atari's data runs leave in the cartridge, as sys1.ld
-# places them. Each entry is the hole, its last usable address, and
-# the sections that land in it.
+# places them: the hole and its last usable address.
+#
+# WHAT LANDS IN EACH IS NOT LISTED, and used to be. A name list went
+# stale twice over: it said "level_data" where the section is
+# ".leveldata", so A1 was reported with 17250 bytes spare when
+# .leveldata was holding 16410 of them, and it could not see the
+# .cartfill_* sections tools/cartpack.py names, which are created per
+# build. Every section whose address falls inside a hole is counted
+# instead, which needs no list to keep up to date.
 HOLES = [
-    ("A1", 0x100C0, 0x17FFD, ["text_a1", "level_data"]),
-    ("A2", 0x18000, 0x1D35B, ["text_a2", "rodata"]),
-    ("B1", 0x251DE, 0x27FFD, ["text_b1"]),
-    ("B2", 0x28000, 0x2FFFD, ["text_b2", "slapswitch"]),
+    ("A1", 0x100C0, 0x17FFD),
+    ("A2", 0x18000, 0x1D35B),
+    ("B1", 0x251DE, 0x27FFD),
+    ("B2", 0x28000, 0x2FFFD),
 ]
 
 
 def read_sections(path):
-    """Address and size of each output section in a linker map."""
+    """Address and size of each output section in a linker map.
+
+    A NAME OVER FOURTEEN CHARACTERS WRAPS, and the address and size
+    land on the line after it. Reading only the one-line form missed
+    every .cartfill_* section, which is how A1 came to report 840
+    bytes free while 704 of them held an array.
+    """
     out = {}
+    pending = None
     with open(path, encoding="utf-8", errors="replace") as fh:
         for line in fh:
-            m = re.match(r"^\.(\w+)\s+0x([0-9a-f]+)\s+0x([0-9a-f]+)", line)
+            m = re.match(r"^\.(\S+)\s+0x([0-9a-f]+)\s+0x([0-9a-f]+)", line)
             if m:
                 out[m.group(1)] = (int(m.group(2), 16), int(m.group(3), 16))
+                pending = None
+                continue
+            m = re.match(r"^\.(\S+)\s*$", line)
+            if m:
+                pending = m.group(1)
+                continue
+            if pending:
+                m = re.match(r"^\s+0x([0-9a-f]+)\s+0x([0-9a-f]+)", line)
+                if m:
+                    out[pending] = (int(m.group(1), 16), int(m.group(2), 16))
+                pending = None
     return out
 
 
@@ -66,13 +91,16 @@ def main():
     bad = 0
     total = 0
     print("holes: room left in the cartridge's four code holes")
-    for name, lo, hi, want in HOLES:
-        here = [s for s in want if s in secs]
+    for name, lo, hi in HOLES:
+        here = [(at, size) for at, size in secs.values() if size and lo <= at <= hi]
         if not here:
             print(f"   {name}  no sections placed")
             continue
-        end = max(secs[s][0] + secs[s][1] for s in here) - 1
-        spare = hi - end
+        # FREE IS THE HOLE LESS WHAT IS IN IT, not the gap above the
+        # last section. A tail placed at the top of a hole leaves its
+        # room in the middle, so measuring down from `hi` would call a
+        # hole with 700 bytes free full.
+        spare = (hi - lo + 1) - sum(size for _, size in here)
         total += spare
         flag = ""
         if spare < 0:
@@ -81,10 +109,11 @@ def main():
         elif spare < TIGHT:
             flag = "   tight"
         print(
-            f"   {name}  ${lo:05X}-${hi:05X}  ends ${end:05X}  {spare:6d} spare{flag}"
+            f"   {name}  ${lo:05X}-${hi:05X}  {len(here):2d} section(s)  "
+            f"{spare:6d} free{flag}"
         )
     used = 100.0 * (CART_SIZE - total) / CART_SIZE
-    print(f"   {total} bytes spare in {CART_SIZE}, {used:.1f}% used")
+    print(f"   {total} bytes free in {CART_SIZE}, {used:.1f}% used")
     if bad:
         print(
             f"holes: {bad} hole(s) over; move an object between the groups in sys1.ld",

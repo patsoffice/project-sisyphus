@@ -555,6 +555,56 @@ def emit_ld(runs, path):
         fh.write("\n".join(lines))
 
 
+# Where the flat cartridge image starts, for --verify.
+CART_BASE = 0x10000
+
+
+def verify_image(img, path):
+    """The linked image must carry each run at Atari's own address.
+
+    THIS IS WHAT THE WHOLE DERIVATION CLAIMS, checked against the
+    bytes rather than argued: a surviving run is byte-identical to the
+    staged image at the address it came from, and a hole is not.
+    Placing the runs absolutely is what makes that true, so an error in
+    the cut, in the generated sections or in sys1.ld shows up here as a
+    run that moved.
+
+    NAME THE EDIT THAT MAKES THIS FAIL: give any .cartdata_* section in
+    build/extents.ld an address one byte off, or add an .align to the
+    generated assembler. Either shifts the run, which is what was
+    verified on 2026-12-30: shifting the bytes of the $1D404 run up by
+    one in a copy of game.bin reported "$1D404 at +1".
+    """
+    with open(path, "rb") as fh:
+        game = fh.read()
+    runs, dead = derive_runs()
+    moved = []
+    for lo, hi in runs:
+        ours = game[lo - CART_BASE : hi + 1 - CART_BASE]
+        theirs = img[lo : hi + 1]
+        if ours != theirs:
+            off = next(
+                i for i in range(len(theirs)) if ours[i : i + 1] != theirs[i : i + 1]
+            )
+            moved.append((lo, hi, off))
+    if moved:
+        where = ", ".join(f"${lo:05X} at +{off}" for lo, _, off in moved[:4])
+        fail(
+            f"{len(moved)} of {len(runs)} run(s) are not at Atari's "
+            f"address in {os.path.basename(path)}: {where}"
+        )
+    kept = sum(
+        1
+        for lo, hi, _ in dead
+        if game[lo - CART_BASE : hi + 1 - CART_BASE] == img[lo : hi + 1]
+    )
+    print(
+        f"extents: {os.path.basename(path)} carries all {len(runs)} run(s) "
+        f"at Atari's address; {len(dead) - kept} of {len(dead)} hole(s) "
+        f"hold our data instead"
+    )
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument(
@@ -572,6 +622,11 @@ def main():
         default=os.path.join(REPO, "build", "extents.ld"),
         help="linker fragment sys1.ld includes",
     )
+    ap.add_argument(
+        "--verify",
+        metavar="GAME_BIN",
+        help="check a linked flat image carries each run at its address",
+    )
     args = ap.parse_args()
 
     if not os.path.exists(args.image):
@@ -580,6 +635,10 @@ def main():
         img = fh.read()
     if len(img) != IMAGE_SIZE:
         fail(f"{args.image} is {len(img)} bytes, want {IMAGE_SIZE}")
+
+    if args.verify:
+        verify_image(img, args.verify)
+        return
 
     os.makedirs(args.out, exist_ok=True)
     runs, dead = derive_runs()
