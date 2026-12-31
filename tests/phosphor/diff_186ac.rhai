@@ -78,12 +78,10 @@ const GO = 0x400760;
 // address, so a poke at $400764 would prove nothing here.
 const REC = 0x401650;
 const RNG = 0x4003A6;
-const T6 = 0x243E6;
-const T7 = 0x242C6;
-const T8 = 0x24406;
-const T9 = 0x2442A;
-const T11 = 0x2444E;
-const T9B = 0x243F6;
+// THE SIX TABLE ADDRESSES THAT USED TO SIT HERE ARE GONE. Every one of
+// them was declared and never read: once the halves came from the ELF
+// nothing needed Atari's addresses, and T6 was sis_enemy_delaysel's
+// base, which a carried table of POINTERS makes unusable anyway.
 
 fn s8(v) {
     let b = v & 0xFF;

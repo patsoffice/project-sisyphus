@@ -48,7 +48,6 @@ import "mach" as h;
 const SLOT = 0x400900;
 const STATE = 0x400394;
 const COUNT = 0x400396;
-const PTAB = 0x1EF1A;
 const OUTX = 0x400462;
 const OUTY = 0x400466;
 const OUTC = 0x400472;

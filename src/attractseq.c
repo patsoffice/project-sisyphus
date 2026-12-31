@@ -193,9 +193,12 @@ void sis_attract_step(void)
 
         at_put16(SIS_CHASETIMER_ADDR, 0u);
         at_put16(SIS_LEVEL_ADDR, (uint16_t)(at_u16(SIS_LEVEL_ADDR) ^ 1u));
-        at_put32(SIS_CHASECUR_ADDR,
-                 at_u32(SIS_CHASETAB_ADDR
-                        + (uint32_t)(at_s16(SIS_LEVEL_ADDR) * 4)));
+        /* THE CURSOR IS A TYPED VARIABLE and the table is a C array,
+         * so this is one assignment. The cast drops const the way
+         * sis_roll_chase's own advance does: sis_chasecur is declared
+         * non-const by the record map and the scripts are in ROM. */
+        sis_chasecur = (struct sis_chase_step *)
+            sis_chasetab[at_s16(SIS_LEVEL_ADDR)];
         at_put16(SIS_NSLOTS_ADDR, 1u);
 
         sis_game_start();

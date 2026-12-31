@@ -124,6 +124,18 @@ const E2 = 0x4003E2;
 const F460 = 0x400460;
 const TOGGLE = 0x400394;
 const PTRCELL = 0x400446;
+
+// THE SCRIPTS ARE OURS NOW, so the two vectors below cannot derive the
+// expected cursor from Atari's $1D364 any more: that table holds
+// $2419E and $241F2 and the port stores the address of its own copy.
+// WHICH SCRIPT THE TOGGLE PICKS is the claim either way, and the two
+// symbols are as distinct as the two longs were.
+let SYM_CHASE0 = m.address(0, "sis_chasescript0");
+let SYM_CHASE1 = m.address(0, "sis_chasescript1");
+if SYM_CHASE0 == () || SYM_CHASE1 == () {
+    throw "11452: the chase scripts did not resolve, so the two " +
+        "cursor vectors would compare nothing";
+}
 const F396 = 0x400396;
 const MASTER = 0x400390;
 const OPT = 0x4003DC;
@@ -402,7 +414,7 @@ want(m.read(0, E2), 0, "11452 state 0 clears 4003E2");
 want(h::rd16(m, TIMER), 0, "11452 the under path clears the timer");
 want(h::rd16(m, TOGGLE), 1, "11452 the under path toggles 400394");
 want(h::rd16(m, F396), 1, "11452 the under path sets 400396 to 1");
-want(h::rd32(m, PTRCELL), h::rd32(m, 0x1D364 + 4),
+want(h::rd32(m, PTRCELL), SYM_CHASE1,
      "11452 the under path pulls the toggled pointer");
 vectors += 18;
 
@@ -417,7 +429,7 @@ through(m, SYM_START, "11452 other slot reset");
 through(m, SYM_LEVEL, "11452 other level setup");
 tail(m, "11452 other");
 want(h::rd16(m, TOGGLE), 0, "11452 the toggle flips back to 0");
-want(h::rd32(m, PTRCELL), h::rd32(m, 0x1D364),
+want(h::rd32(m, PTRCELL), SYM_CHASE0,
      "11452 a toggle of 0 pulls the first pointer");
 want(m.read(0, COUNT), 1, "11452 the pass count still bumped");
 vectors += 15;

@@ -3882,6 +3882,26 @@ CELLS = [
         "three settings above 4 all take the middle one.",
     ),
     (
+        "sis_chasescript0",
+        0x2419E,
+        84,
+        ROM,
+        "LEVEL 0'S ATTRACT CHASE SCRIPT: 21 struct sis_chase_step, the "
+        "last of them the (0, 0, -1, -1) terminator sis_roll_chase stops "
+        "on. sis_chasetab[0] names it and nothing else reaches it, which "
+        "is why no cell did until the table was carried. It runs from "
+        "tile (18, 18) down to (73, 66) and asks for four sounds.",
+    ),
+    (
+        "sis_chasescript1",
+        0x241F2,
+        52,
+        ROM,
+        "LEVEL 1'S, 13 steps and the same terminator. sis_chasetab[1]. "
+        "It abuts level 0's script and sis_spawnrgn0 follows it, so the "
+        "run from $2419E to $242A9 is one unbroken stretch of data.",
+    ),
+    (
         "sis_bonusfig0",
         0x1F18E,
         6,
@@ -5670,7 +5690,8 @@ CELLS = [
         0x1D364,
         8,
         ROM,
-        "The two chase scripts $11452 picks between, $2419E and $241F2, "
+        "The two chase scripts $11452 picks between, sis_chasescript0 "
+        "and sis_chasescript1, which have cells of their own now, "
         "indexed by sis_level's low bit after $1151C has flipped it and "
         "stored into sis_chasecur. TWO ENTRIES, not more: $11534 scales "
         "a word that $1151C has just reduced to 0 or 1, and the eight "
@@ -7657,6 +7678,23 @@ ROMDATA = [
         "its own count.",
     ),
     (
+        "sis_chasescript0",
+        "uint32_t",
+        21,
+        "Level 0's chase script. uint32_t BECAUSE A ROW CLAIMS A WIDTH "
+        "THIS SCRIPT KNOWS and four bytes is the record; the SHAPE is "
+        "struct sis_chase_step, declared in src/speed.h and asserted "
+        "back against this row's length, the way sis_respawnpts1's is.",
+    ),
+    ("sis_chasescript1", "uint32_t", 13, "Level 1's, the same way."),
+    (
+        "sis_chasetab",
+        "uint32_t",
+        2,
+        "The two per-level pointers. The C type is "
+        "const struct sis_chase_step *const [2].",
+    ),
+    (
         "sis_bonusfig0",
         "int8_t",
         6,
@@ -8459,6 +8497,124 @@ def converted_spellings(path, spans):
                     if lo <= val < hi:
                         out.append((lineno, m.group(1), name, val))
     return out
+
+
+# Where a script may read a carried POINTER table anyway, and why.
+#
+# THE ONE LEGITIMATE READ IS A REBASING. Atari's table holds an address
+# in Atari's image; subtract the object's base and what is left is an
+# OFFSET, which is the same number in both images and can be added to
+# our array's address. diff_186ac does exactly that and says so. A
+# value compared DIRECTLY against what the port stores is the mistake
+# this guard exists for.
+#
+# AN ENTRY COVERS THE WHOLE FILE for that cell, which is weaker than
+# the base-only rule check_converted_rhai uses: a rebasing reads
+# base + i * 4 and so cannot be pinned to one address. The reason has
+# to say why every spelling in that file is a rebasing.
+RHAI_POINTER_TABLE_OK: dict[tuple[str, str], str] = {
+    ("diff_2637a.rhai", "sis_respawntab"): (
+        "the model walks ATARI'S OWN LIST through Atari's pointer to "
+        "build the expected x, y and class, which is reading content "
+        "and not an address: our sis_respawnpts<n> carry the same bytes "
+        "transcribed, so the same walk gives the same answer and no "
+        "address is ever compared"
+    ),
+    ("diff_186ac.rhai", "sis_enemy_delaysel"): (
+        "both arms are read to recover an offset into "
+        "sis_enemy_delaypick, which $243F6 and $243E6 name relative to "
+        "$24326; the fixture subtracts that base and adds ours, so the "
+        "offset is the shared fact and neither address is compared"
+    ),
+}
+
+
+def pointer_table_cells():
+    """Carried cells whose C declaration is an array of POINTERS.
+
+    DERIVED FROM src/romdata.h AND NOT LISTED HERE, so a table carried
+    tomorrow is covered without anyone remembering to add it. The
+    pattern is the declaration's own shape: `*const <name>[`.
+    """
+    import re
+
+    path = os.path.join(
+        os.path.dirname(os.path.abspath(__file__)),
+        "..",
+        "src",
+        "romdata.h",
+    )
+    with open(path, encoding="utf-8") as fh:
+        body = " ".join(fh.read().split())
+    return {m.group(1) for m in re.finditer(r"\*const (\w+)\[", body)}
+
+
+def check_pointer_table_rhai():
+    """That no phosphor script reads a carried table OF POINTERS.
+
+    THE THIRD TIME THIS CLASS HAS COST A ROW. A content table is
+    different: a fixture reading Atari's sine bytes to derive an
+    expected value is doing the right thing, and 64 reads across the
+    scripts do exactly that. A POINTER table holds nothing but Atari
+    addresses, and our code never produces one, so a value read out of
+    it can only be compared with something that cannot equal it.
+    diff_11452 derived the expected chase cursor from $1D364 and broke
+    the moment the scripts were carried.
+
+    WHICH CELLS THOSE ARE IS DERIVED, from the `*const <name>[` in
+    src/romdata.h. A table carried later is covered on the day it is
+    declared, which is the point: a list here would need remembering.
+
+    NAME THE EDIT THAT MAKES IT FAIL: put
+    `h::rd32(m, 0x1D364 + 4)` back into diff_11452.rhai in place of
+    SYM_CHASE1, or read 0x1F1B4 anywhere.
+    """
+    import re
+
+    names = pointer_table_cells()
+    spans = []
+    for nm, lo, ln, _, _ in CELLS:
+        if nm in names:
+            spans.append((nm, lo, lo + (ln if ln else 1)))
+    if not spans:
+        fail(
+            "memmap found no carried pointer tables in src/romdata.h, so "
+            "this check is watching nothing; the declaration pattern "
+            "`*const <name>[` must have changed"
+        )
+    seen = set()
+    for path in sorted(os.listdir(SCRIPT_DIR)):
+        if not path.endswith(".rhai"):
+            continue
+        with open(os.path.join(SCRIPT_DIR, path), encoding="utf-8") as fh:
+            body = fh.read()
+        for lineno, raw in enumerate(body.splitlines(), 1):
+            code = raw.split("//", 1)[0]
+            for m in re.finditer(r"\b0[xX]([0-9A-Fa-f]+)\b", code):
+                val = int(m.group(1), 16)
+                for name, lo, hi in spans:
+                    if lo <= val < hi:
+                        if (path, name) in RHAI_POINTER_TABLE_OK:
+                            seen.add((path, name))
+                            continue
+                        fail(
+                            f"tests/phosphor/{path}:{lineno} spells "
+                            f"0x{val:X}, which is inside {name}, a carried "
+                            f"table OF POINTERS. Every long in it is an "
+                            f"Atari address our code does not produce, so "
+                            f"nothing read from it can be compared with "
+                            f"what the port stores. Resolve the target's "
+                            f"symbol from the ELF instead"
+                        )
+    # A STALE ENTRY IS A HOLE, the same as in check_converted_rhai: it
+    # permits a spelling nobody writes any more, so the next one to
+    # appear in that file passes unremarked.
+    for key in RHAI_POINTER_TABLE_OK:
+        if key not in seen:
+            fail(
+                f"RHAI_POINTER_TABLE_OK permits {key[1]} in {key[0]} and "
+                f"that file does not spell it any more; drop the entry"
+            )
 
 
 def check_carried_rhai_pokes():
@@ -9381,6 +9537,7 @@ def main():
     check_converted()
     check_converted_rhai()
     check_carried_rhai_pokes()
+    check_pointer_table_rhai()
     check_legacy_counts()
     os.makedirs(args.outdir, exist_ok=True)
     emit_header(os.path.join(args.outdir, "memmap.h"))

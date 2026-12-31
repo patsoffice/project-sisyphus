@@ -27,6 +27,7 @@
 
 #include "memmap.h"   /* the SIS_*_LEN extents the asserts below use */
 #include "romabi.h"
+#include "speed.h"    /* struct sis_chase_step, for the two scripts */
 
 /* One array of respawn points per level, terminated by a tile_x of
  * $FF. 632 points across six lists, 2552 bytes, whose extents check
@@ -37,6 +38,23 @@
 
 extern const struct sis_respawn_pt *const
     sis_respawntab[SIS_RESPAWN_LEVELS];
+
+/* THE TWO ATTRACT CHASE SCRIPTS AND THE TABLE OVER THEM. $11452 picks
+ * one with sis_level's low bit and stores it into sis_chasecur, which
+ * sis_roll_chase then walks; the script ends on a step whose tile_x is
+ * zero and that terminator is carried with the rest, because the walker
+ * dereferences it. */
+extern const struct sis_chase_step
+    sis_chasescript0[SIS_CHASESCRIPT0_COUNT];
+extern const struct sis_chase_step
+    sis_chasescript1[SIS_CHASESCRIPT1_COUNT];
+extern const struct sis_chase_step *const
+    sis_chasetab[SIS_CHASETAB_COUNT];
+
+SIS_CT_ASSERT(sizeof(sis_chasescript0) == SIS_CHASESCRIPT0_LEN);
+SIS_CT_ASSERT(sizeof(sis_chasescript1) == SIS_CHASESCRIPT1_LEN);
+SIS_CT_ASSERT(sizeof(sis_chasetab) / sizeof(sis_chasetab[0])
+              == SIS_CHASETAB_COUNT);
 
 /* THE FIVE BONUS ROWS AND THE TABLE OVER THEM. $1099C picks a row with
  * sis_bonusrow and $109B4 indexes it with the level, so the figure is
