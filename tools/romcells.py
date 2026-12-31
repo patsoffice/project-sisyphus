@@ -758,7 +758,7 @@ ANIM_MULTI_SCRIPT = ("sis_driveanim1",)
 # THE MAP SAYS THESE ARE NOT FRAME LISTS, and one of them opens
 # with a frame pointer anyway, so the roots below would count it
 # as a script. Their longs come in pairs; see their cell notes.
-ANIM_NOT_A_SCRIPT = "sis_animpairs_"
+ANIM_NOT_A_SCRIPT = "sis_drawreq_"
 
 ANIM_END = 0xFFFFFFFF
 ANIM_FRAME_SIZE = 0x0C
@@ -789,6 +789,67 @@ def anim_part_len(img, at):
     if img[at] != ANIM_PART_B:
         return ANIM_PART_HEADER + ANIM_PART_CELL_A * img[at]
     return ANIM_PART_HEADER + ANIM_PART_CELL_B * img[at + 2]
+
+
+STRIP_HEADER = 2
+TAIL_HEADER = 4
+DRAW_WORD = 2
+
+
+def check_drawparts(img):
+    """Each strip and tail is as long as its own header says.
+
+    THE HEADERS ARE READ THE WAY THE ROM READS THEM, which is the only
+    thing this check is really for. A strip's width and span are two
+    BYTES ($13490: move.b (A2),D3b then move.b (A5),D4b), and a tail's
+    index and count are two WORDS ($13620 doubles the index, $13630
+    takes the count). Read a strip's pair as one word and you see $0A06
+    for 10 and 6; read a tail's pair as one long and you get the right
+    length from the wrong shape, because EVERY INDEX IN THE IMAGE IS
+    ZERO. That second mistake is the one that went in first.
+
+    WHAT THIS CHECK CANNOT DO, said plainly. For a strip the two
+    readings give different lengths, so the byte pair is pinned here. For
+    a tail they give the SAME length while every index is zero, so
+    reading the pair as one long passes this check and will keep
+    passing. The tail's shape rests on the disassembly at $13620 and
+    $13630, not on anything here. What is pinned is that the index is
+    zero in every tail the map names, so the day one is not, this fails
+    and the arithmetic gets looked at again.
+    """
+    bad = 0
+    n_s = n_t = 0
+    for name, a, length, kind, *_ in memmap.CELLS:
+        if kind != memmap.ROM:
+            continue
+        if name.startswith("sis_strip_"):
+            want = STRIP_HEADER + DRAW_WORD * img[a] * img[a + 1]
+            n_s += 1
+        elif name.startswith("sis_tail_"):
+            idx = int.from_bytes(img[a : a + 2], "big")
+            cnt = int.from_bytes(img[a + 2 : a + 4], "big")
+            want = TAIL_HEADER + DRAW_WORD * cnt
+            n_t += 1
+            if idx != 0:
+                print(
+                    f"romcells: {name}'s index word is {idx}, not zero. The "
+                    f"length arithmetic and the two-word reading both need "
+                    f"checking again: see $13620"
+                )
+                bad += 1
+        else:
+            continue
+        if want != length:
+            print(
+                f"romcells: {name} is {length} bytes and its own header makes it {want}"
+            )
+            bad += 1
+    if bad == 0:
+        print(
+            f"romcells: draw parts ok, {n_s} strips and {n_t} tails, each "
+            f"as long as its own header says, every tail index zero"
+        )
+    return bad
 
 
 def check_animparts(img):
@@ -1181,6 +1242,7 @@ def main():
             + check_coverage()
             + check_animgraph(img)
             + check_animparts(img)
+            + check_drawparts(img)
             else 0
         )
 

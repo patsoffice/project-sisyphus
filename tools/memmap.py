@@ -6921,7 +6921,7 @@ CELLS = [
         "address sitting inside data we already carry.",
     ),
     (
-        "sis_animpairs_16658",
+        "sis_drawreq_16658",
         0x16658,
         52,
         ROM,
@@ -6934,7 +6934,7 @@ CELLS = [
         "yet.",
     ),
     (
-        "sis_animpairs_1668c",
+        "sis_drawreq_1668c",
         0x1668C,
         52,
         ROM,
@@ -6942,12 +6942,12 @@ CELLS = [
         "NOT A FRAME LIST, whatever the opcode is called: its longs "
         "come in pairs and sis_anim_step advances by four, so a "
         "reader that steps this as frames takes the second of each "
-        "pair for a frame and emits from a count. THE SAME TWELVE TARGETS AS sis_animpairs_16658 IN REVERSE, which is what makes it a second list rather than a continuation: $1DE7C runs this one after that one at a slower rate. "
+        "pair for a frame and emits from a count. THE SAME TWELVE TARGETS AS sis_drawreq_16658 IN REVERSE, which is what makes it a second list rather than a continuation: $1DE7C runs this one after that one at a slower rate. "
         "Its targets are the layer below this one and have no cells "
         "yet.",
     ),
     (
-        "sis_animpairs_21156",
+        "sis_drawreq_21156",
         0x21156,
         60,
         ROM,
@@ -6960,7 +6960,7 @@ CELLS = [
         "yet.",
     ),
     (
-        "sis_animpairs_24e2a",
+        "sis_drawreq_24e2a",
         0x24E2A,
         36,
         ROM,
@@ -6971,6 +6971,322 @@ CELLS = [
         "pair for a frame and emits from a count. Four pairs, and $1DB4A hands this same address to the SPAWN before SCR_FRAMES. The first of each is a small value, $4E to $A8 on an $1E stride, not a pointer; the second a $24Exx block of a long count, 112, and 112 words, on an $E4 stride. "
         "Its targets are the layer below this one and have no cells "
         "yet.",
+    ),
+    (
+        "sis_strip_166c0",
+        0x166C0,
+        122,
+        ROM,
+        "A DRAW REQUEST'S STRIP, the `block` of struct sis_drawreq. "
+        "ITS HEADER IS TWO BYTES, NOT ONE WORD, which is the whole "
+        "point: $13490 takes the width with move.b (A2),D3b and the "
+        "span with move.b (A5),D4b, 10 and 6 here, and reading the "
+        "pair as a word sees $0A06. 2 + 2*10*6 is the 122 bytes to "
+        "the next, and the six tile exactly. $135EE walks the words; "
+        "$13FC8 reads the header alone.",
+    ),
+    (
+        "sis_strip_1673a",
+        0x1673A,
+        122,
+        ROM,
+        "A DRAW REQUEST'S STRIP, the `block` of struct sis_drawreq. "
+        "ITS HEADER IS TWO BYTES, NOT ONE WORD, which is the whole "
+        "point: $13490 takes the width with move.b (A2),D3b and the "
+        "span with move.b (A5),D4b, 10 and 6 here, and reading the "
+        "pair as a word sees $0A06. 2 + 2*10*6 is the 122 bytes to "
+        "the next, and the six tile exactly. $135EE walks the words; "
+        "$13FC8 reads the header alone.",
+    ),
+    (
+        "sis_strip_167b4",
+        0x167B4,
+        122,
+        ROM,
+        "A DRAW REQUEST'S STRIP, the `block` of struct sis_drawreq. "
+        "ITS HEADER IS TWO BYTES, NOT ONE WORD, which is the whole "
+        "point: $13490 takes the width with move.b (A2),D3b and the "
+        "span with move.b (A5),D4b, 10 and 6 here, and reading the "
+        "pair as a word sees $0A06. 2 + 2*10*6 is the 122 bytes to "
+        "the next, and the six tile exactly. $135EE walks the words; "
+        "$13FC8 reads the header alone.",
+    ),
+    (
+        "sis_strip_1682e",
+        0x1682E,
+        122,
+        ROM,
+        "A DRAW REQUEST'S STRIP, the `block` of struct sis_drawreq. "
+        "ITS HEADER IS TWO BYTES, NOT ONE WORD, which is the whole "
+        "point: $13490 takes the width with move.b (A2),D3b and the "
+        "span with move.b (A5),D4b, 10 and 6 here, and reading the "
+        "pair as a word sees $0A06. 2 + 2*10*6 is the 122 bytes to "
+        "the next, and the six tile exactly. $135EE walks the words; "
+        "$13FC8 reads the header alone.",
+    ),
+    (
+        "sis_strip_168a8",
+        0x168A8,
+        122,
+        ROM,
+        "A DRAW REQUEST'S STRIP, the `block` of struct sis_drawreq. "
+        "ITS HEADER IS TWO BYTES, NOT ONE WORD, which is the whole "
+        "point: $13490 takes the width with move.b (A2),D3b and the "
+        "span with move.b (A5),D4b, 10 and 6 here, and reading the "
+        "pair as a word sees $0A06. 2 + 2*10*6 is the 122 bytes to "
+        "the next, and the six tile exactly. $135EE walks the words; "
+        "$13FC8 reads the header alone.",
+    ),
+    (
+        "sis_strip_16922",
+        0x16922,
+        122,
+        ROM,
+        "A DRAW REQUEST'S STRIP, the `block` of struct sis_drawreq. "
+        "ITS HEADER IS TWO BYTES, NOT ONE WORD, which is the whole "
+        "point: $13490 takes the width with move.b (A2),D3b and the "
+        "span with move.b (A5),D4b, 10 and 6 here, and reading the "
+        "pair as a word sees $0A06. 2 + 2*10*6 is the 122 bytes to "
+        "the next, and the six tile exactly. $135EE walks the words; "
+        "$13FC8 reads the header alone.",
+    ),
+    (
+        "sis_tail_1699c",
+        0x1699C,
+        22,
+        ROM,
+        "A DRAW REQUEST'S TAIL, the `tail` of struct sis_drawreq, "
+        "behind a pair in sis_drawreq_16658. AN INDEX WORD AND A COUNT WORD, "
+        "not one long: $13620 doubles the index, $13630 takes the "
+        "count, 9 here, and $13636 copies that many into "
+        "sis_rlinks with move.w (A2)+,(A4)+. 4 + 2*9 is the 22 "
+        "bytes to the next. EVERY INDEX IN THE IMAGE IS ZERO, which "
+        "is how reading the two words as a long gave right lengths "
+        "and the wrong shape.",
+    ),
+    (
+        "sis_tail_169b2",
+        0x169B2,
+        22,
+        ROM,
+        "A DRAW REQUEST'S TAIL, the `tail` of struct sis_drawreq, "
+        "behind a pair in sis_drawreq_16658. AN INDEX WORD AND A COUNT WORD, "
+        "not one long: $13620 doubles the index, $13630 takes the "
+        "count, 9 here, and $13636 copies that many into "
+        "sis_rlinks with move.w (A2)+,(A4)+. 4 + 2*9 is the 22 "
+        "bytes to the next. EVERY INDEX IN THE IMAGE IS ZERO, which "
+        "is how reading the two words as a long gave right lengths "
+        "and the wrong shape.",
+    ),
+    (
+        "sis_tail_169c8",
+        0x169C8,
+        22,
+        ROM,
+        "A DRAW REQUEST'S TAIL, the `tail` of struct sis_drawreq, "
+        "behind a pair in sis_drawreq_16658. AN INDEX WORD AND A COUNT WORD, "
+        "not one long: $13620 doubles the index, $13630 takes the "
+        "count, 9 here, and $13636 copies that many into "
+        "sis_rlinks with move.w (A2)+,(A4)+. 4 + 2*9 is the 22 "
+        "bytes to the next. EVERY INDEX IN THE IMAGE IS ZERO, which "
+        "is how reading the two words as a long gave right lengths "
+        "and the wrong shape.",
+    ),
+    (
+        "sis_tail_169de",
+        0x169DE,
+        22,
+        ROM,
+        "A DRAW REQUEST'S TAIL, the `tail` of struct sis_drawreq, "
+        "behind a pair in sis_drawreq_16658. AN INDEX WORD AND A COUNT WORD, "
+        "not one long: $13620 doubles the index, $13630 takes the "
+        "count, 9 here, and $13636 copies that many into "
+        "sis_rlinks with move.w (A2)+,(A4)+. 4 + 2*9 is the 22 "
+        "bytes to the next. EVERY INDEX IN THE IMAGE IS ZERO, which "
+        "is how reading the two words as a long gave right lengths "
+        "and the wrong shape.",
+    ),
+    (
+        "sis_tail_169f4",
+        0x169F4,
+        22,
+        ROM,
+        "A DRAW REQUEST'S TAIL, the `tail` of struct sis_drawreq, "
+        "behind a pair in sis_drawreq_16658. AN INDEX WORD AND A COUNT WORD, "
+        "not one long: $13620 doubles the index, $13630 takes the "
+        "count, 9 here, and $13636 copies that many into "
+        "sis_rlinks with move.w (A2)+,(A4)+. 4 + 2*9 is the 22 "
+        "bytes to the next. EVERY INDEX IN THE IMAGE IS ZERO, which "
+        "is how reading the two words as a long gave right lengths "
+        "and the wrong shape.",
+    ),
+    (
+        "sis_tail_16a0a",
+        0x16A0A,
+        22,
+        ROM,
+        "A DRAW REQUEST'S TAIL, the `tail` of struct sis_drawreq, "
+        "behind a pair in sis_drawreq_16658. AN INDEX WORD AND A COUNT WORD, "
+        "not one long: $13620 doubles the index, $13630 takes the "
+        "count, 9 here, and $13636 copies that many into "
+        "sis_rlinks with move.w (A2)+,(A4)+. 4 + 2*9 is the 22 "
+        "bytes to the next. EVERY INDEX IN THE IMAGE IS ZERO, which "
+        "is how reading the two words as a long gave right lengths "
+        "and the wrong shape.",
+    ),
+    (
+        "sis_tail_1b908",
+        0x1B908,
+        28,
+        ROM,
+        "A DRAW REQUEST'S TAIL, the `tail` of struct sis_drawreq, "
+        "behind a pair in sis_drawreq_21156. AN INDEX WORD AND A COUNT WORD, "
+        "not one long: $13620 doubles the index, $13630 takes the "
+        "count, 12 here, and $13636 copies that many into "
+        "sis_rlinks with move.w (A2)+,(A4)+. 4 + 2*12 is the 28 "
+        "bytes to the next. EVERY INDEX IN THE IMAGE IS ZERO, which "
+        "is how reading the two words as a long gave right lengths "
+        "and the wrong shape.",
+    ),
+    (
+        "sis_tail_1b924",
+        0x1B924,
+        28,
+        ROM,
+        "A DRAW REQUEST'S TAIL, the `tail` of struct sis_drawreq, "
+        "behind a pair in sis_drawreq_21156. AN INDEX WORD AND A COUNT WORD, "
+        "not one long: $13620 doubles the index, $13630 takes the "
+        "count, 12 here, and $13636 copies that many into "
+        "sis_rlinks with move.w (A2)+,(A4)+. 4 + 2*12 is the 28 "
+        "bytes to the next. EVERY INDEX IN THE IMAGE IS ZERO, which "
+        "is how reading the two words as a long gave right lengths "
+        "and the wrong shape.",
+    ),
+    (
+        "sis_tail_1b940",
+        0x1B940,
+        28,
+        ROM,
+        "A DRAW REQUEST'S TAIL, the `tail` of struct sis_drawreq, "
+        "behind a pair in sis_drawreq_21156. AN INDEX WORD AND A COUNT WORD, "
+        "not one long: $13620 doubles the index, $13630 takes the "
+        "count, 12 here, and $13636 copies that many into "
+        "sis_rlinks with move.w (A2)+,(A4)+. 4 + 2*12 is the 28 "
+        "bytes to the next. EVERY INDEX IN THE IMAGE IS ZERO, which "
+        "is how reading the two words as a long gave right lengths "
+        "and the wrong shape.",
+    ),
+    (
+        "sis_tail_1b95c",
+        0x1B95C,
+        28,
+        ROM,
+        "A DRAW REQUEST'S TAIL, the `tail` of struct sis_drawreq, "
+        "behind a pair in sis_drawreq_21156. AN INDEX WORD AND A COUNT WORD, "
+        "not one long: $13620 doubles the index, $13630 takes the "
+        "count, 12 here, and $13636 copies that many into "
+        "sis_rlinks with move.w (A2)+,(A4)+. 4 + 2*12 is the 28 "
+        "bytes to the next. EVERY INDEX IN THE IMAGE IS ZERO, which "
+        "is how reading the two words as a long gave right lengths "
+        "and the wrong shape.",
+    ),
+    (
+        "sis_tail_1b978",
+        0x1B978,
+        28,
+        ROM,
+        "A DRAW REQUEST'S TAIL, the `tail` of struct sis_drawreq, "
+        "behind a pair in sis_drawreq_21156. AN INDEX WORD AND A COUNT WORD, "
+        "not one long: $13620 doubles the index, $13630 takes the "
+        "count, 12 here, and $13636 copies that many into "
+        "sis_rlinks with move.w (A2)+,(A4)+. 4 + 2*12 is the 28 "
+        "bytes to the next. EVERY INDEX IN THE IMAGE IS ZERO, which "
+        "is how reading the two words as a long gave right lengths "
+        "and the wrong shape.",
+    ),
+    (
+        "sis_tail_1b994",
+        0x1B994,
+        28,
+        ROM,
+        "A DRAW REQUEST'S TAIL, the `tail` of struct sis_drawreq, "
+        "behind a pair in sis_drawreq_21156. AN INDEX WORD AND A COUNT WORD, "
+        "not one long: $13620 doubles the index, $13630 takes the "
+        "count, 12 here, and $13636 copies that many into "
+        "sis_rlinks with move.w (A2)+,(A4)+. 4 + 2*12 is the 28 "
+        "bytes to the next. EVERY INDEX IN THE IMAGE IS ZERO, which "
+        "is how reading the two words as a long gave right lengths "
+        "and the wrong shape.",
+    ),
+    (
+        "sis_tail_1b9b0",
+        0x1B9B0,
+        28,
+        ROM,
+        "A DRAW REQUEST'S TAIL, the `tail` of struct sis_drawreq, "
+        "behind a pair in sis_drawreq_21156. AN INDEX WORD AND A COUNT WORD, "
+        "not one long: $13620 doubles the index, $13630 takes the "
+        "count, 12 here, and $13636 copies that many into "
+        "sis_rlinks with move.w (A2)+,(A4)+. 4 + 2*12 is the 28 "
+        "bytes to the next. EVERY INDEX IN THE IMAGE IS ZERO, which "
+        "is how reading the two words as a long gave right lengths "
+        "and the wrong shape.",
+    ),
+    (
+        "sis_tail_24e4e",
+        0x24E4E,
+        228,
+        ROM,
+        "A DRAW REQUEST'S TAIL, the `tail` of struct sis_drawreq, "
+        "behind a pair in sis_drawreq_24e2a. AN INDEX WORD AND A COUNT WORD, "
+        "not one long: $13620 doubles the index, $13630 takes the "
+        "count, 112 here, and $13636 copies that many into "
+        "sis_rlinks with move.w (A2)+,(A4)+. 4 + 2*112 is the 228 "
+        "bytes to the next. EVERY INDEX IN THE IMAGE IS ZERO, which "
+        "is how reading the two words as a long gave right lengths "
+        "and the wrong shape.",
+    ),
+    (
+        "sis_tail_24f32",
+        0x24F32,
+        228,
+        ROM,
+        "A DRAW REQUEST'S TAIL, the `tail` of struct sis_drawreq, "
+        "behind a pair in sis_drawreq_24e2a. AN INDEX WORD AND A COUNT WORD, "
+        "not one long: $13620 doubles the index, $13630 takes the "
+        "count, 112 here, and $13636 copies that many into "
+        "sis_rlinks with move.w (A2)+,(A4)+. 4 + 2*112 is the 228 "
+        "bytes to the next. EVERY INDEX IN THE IMAGE IS ZERO, which "
+        "is how reading the two words as a long gave right lengths "
+        "and the wrong shape.",
+    ),
+    (
+        "sis_tail_25016",
+        0x25016,
+        228,
+        ROM,
+        "A DRAW REQUEST'S TAIL, the `tail` of struct sis_drawreq, "
+        "behind a pair in sis_drawreq_24e2a. AN INDEX WORD AND A COUNT WORD, "
+        "not one long: $13620 doubles the index, $13630 takes the "
+        "count, 112 here, and $13636 copies that many into "
+        "sis_rlinks with move.w (A2)+,(A4)+. 4 + 2*112 is the 228 "
+        "bytes to the next. EVERY INDEX IN THE IMAGE IS ZERO, which "
+        "is how reading the two words as a long gave right lengths "
+        "and the wrong shape.",
+    ),
+    (
+        "sis_tail_250fa",
+        0x250FA,
+        228,
+        ROM,
+        "A DRAW REQUEST'S TAIL, the `tail` of struct sis_drawreq, "
+        "behind a pair in sis_drawreq_24e2a. AN INDEX WORD AND A COUNT WORD, "
+        "not one long: $13620 doubles the index, $13630 takes the "
+        "count, 112 here, and $13636 copies that many into "
+        "sis_rlinks with move.w (A2)+,(A4)+. 4 + 2*112 is the 228 "
+        "bytes to the next. EVERY INDEX IN THE IMAGE IS ZERO, which "
+        "is how reading the two words as a long gave right lengths "
+        "and the wrong shape.",
     ),
     (
         "sis_acidsolo",
@@ -11170,28 +11486,166 @@ ROMDATA = [
         "1 frame pointer and the terminator, which is what $26070 tests.",
     ),
     (
-        "sis_animpairs_16658",
+        "sis_drawreq_16658",
         "uint32_t",
         13,
         "6 pairs and the terminator.",
     ),
     (
-        "sis_animpairs_1668c",
+        "sis_drawreq_1668c",
         "uint32_t",
         13,
         "6 pairs and the terminator.",
     ),
     (
-        "sis_animpairs_21156",
+        "sis_drawreq_21156",
         "uint32_t",
         15,
         "7 pairs and the terminator.",
     ),
     (
-        "sis_animpairs_24e2a",
+        "sis_drawreq_24e2a",
         "uint32_t",
         9,
         "4 pairs and the terminator.",
+    ),
+    (
+        "sis_strip_166c0",
+        "uint8_t",
+        122,
+        "A width byte, a span byte and sixty tile words.",
+    ),
+    (
+        "sis_strip_1673a",
+        "uint8_t",
+        122,
+        "A width byte, a span byte and sixty tile words.",
+    ),
+    (
+        "sis_strip_167b4",
+        "uint8_t",
+        122,
+        "A width byte, a span byte and sixty tile words.",
+    ),
+    (
+        "sis_strip_1682e",
+        "uint8_t",
+        122,
+        "A width byte, a span byte and sixty tile words.",
+    ),
+    (
+        "sis_strip_168a8",
+        "uint8_t",
+        122,
+        "A width byte, a span byte and sixty tile words.",
+    ),
+    (
+        "sis_strip_16922",
+        "uint8_t",
+        122,
+        "A width byte, a span byte and sixty tile words.",
+    ),
+    (
+        "sis_tail_1699c",
+        "uint8_t",
+        22,
+        "An index word, a count word of 9, and 9 words.",
+    ),
+    (
+        "sis_tail_169b2",
+        "uint8_t",
+        22,
+        "An index word, a count word of 9, and 9 words.",
+    ),
+    (
+        "sis_tail_169c8",
+        "uint8_t",
+        22,
+        "An index word, a count word of 9, and 9 words.",
+    ),
+    (
+        "sis_tail_169de",
+        "uint8_t",
+        22,
+        "An index word, a count word of 9, and 9 words.",
+    ),
+    (
+        "sis_tail_169f4",
+        "uint8_t",
+        22,
+        "An index word, a count word of 9, and 9 words.",
+    ),
+    (
+        "sis_tail_16a0a",
+        "uint8_t",
+        22,
+        "An index word, a count word of 9, and 9 words.",
+    ),
+    (
+        "sis_tail_1b908",
+        "uint8_t",
+        28,
+        "An index word, a count word of 12, and 12 words.",
+    ),
+    (
+        "sis_tail_1b924",
+        "uint8_t",
+        28,
+        "An index word, a count word of 12, and 12 words.",
+    ),
+    (
+        "sis_tail_1b940",
+        "uint8_t",
+        28,
+        "An index word, a count word of 12, and 12 words.",
+    ),
+    (
+        "sis_tail_1b95c",
+        "uint8_t",
+        28,
+        "An index word, a count word of 12, and 12 words.",
+    ),
+    (
+        "sis_tail_1b978",
+        "uint8_t",
+        28,
+        "An index word, a count word of 12, and 12 words.",
+    ),
+    (
+        "sis_tail_1b994",
+        "uint8_t",
+        28,
+        "An index word, a count word of 12, and 12 words.",
+    ),
+    (
+        "sis_tail_1b9b0",
+        "uint8_t",
+        28,
+        "An index word, a count word of 12, and 12 words.",
+    ),
+    (
+        "sis_tail_24e4e",
+        "uint8_t",
+        228,
+        "An index word, a count word of 112, and 112 words.",
+    ),
+    (
+        "sis_tail_24f32",
+        "uint8_t",
+        228,
+        "An index word, a count word of 112, and 112 words.",
+    ),
+    (
+        "sis_tail_25016",
+        "uint8_t",
+        228,
+        "An index word, a count word of 112, and 112 words.",
+    ),
+    (
+        "sis_tail_250fa",
+        "uint8_t",
+        228,
+        "An index word, a count word of 112, and 112 words.",
     ),
     (
         "sis_acidspawn",
