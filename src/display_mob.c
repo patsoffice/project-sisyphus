@@ -538,9 +538,7 @@ void sis_mob_box(struct sis_mob *e)
         sis_ptr frame;
 
         if (e->kind == 0x04) {
-            const struct sis_actor_rec *r = SIS_AS_CONST(
-                struct sis_actor_rec,
-                sis_mob_rec(SIS_EXTAB_T4_ADDR, index));
+            const struct sis_actor_rec *r = sis_extab_t4[index];
 
             frame = at_u32(r->anim);
             lo_x = r->pos_x.w.whole;
@@ -548,9 +546,7 @@ void sis_mob_box(struct sis_mob *e)
             lo_z = r->ground.w.whole;
             ext_z = 0x10;
         } else {
-            const struct sis_acid_rec *r = SIS_AS_CONST(
-                struct sis_acid_rec,
-                sis_mob_rec(SIS_EXTAB_T0E_ADDR, index));
+            const struct sis_acid_rec *r = sis_extab_t0e[index];
 
             frame = at_u32(r->anim);
             lo_x = r->pos_x.w.whole;
@@ -610,9 +606,7 @@ void sis_mob_box(struct sis_mob *e)
          * one mode sits eight below the ground with no height and the
          * other sits at it six tall. The cursor is followed
          * unconditionally - this arm has no -1 test. */
-        const struct sis_mini_rec *r = SIS_AS_CONST(
-            struct sis_mini_rec,
-            sis_mob_rec(SIS_EXTAB_MINI_ADDR, index));
+        const struct sis_mini_rec *r = sis_extab_mini[index];
         int16_t dx;
         int16_t dy;
 
@@ -629,9 +623,7 @@ void sis_mob_box(struct sis_mob *e)
         /* NO SPRITE AT ALL: both arms are fixed numbers, so this is the
          * one record type with a cursor offset nothing reads. Mode 2
          * collapses the box to a point at the record's position. */
-        const struct sis_bird_rec *r = SIS_AS_CONST(
-            struct sis_bird_rec,
-            sis_mob_rec(SIS_EXTAB_T0F_ADDR, index));
+        const struct sis_bird_rec *r = sis_extab_t0f[index];
 
         if (r->mode == 2) {
             lo_x = r->pos_x.w.whole;
@@ -663,9 +655,7 @@ void sis_mob_box(struct sis_mob *e)
          * it needs a kind nothing enqueues - which is an absence of
          * evidence, not a proof, and is why this says so rather than
          * claiming the arm is unreachable. */
-        const struct sis_drive_rec *r = SIS_AS_CONST(
-            struct sis_drive_rec,
-            sis_mob_rec(SIS_DRIVETAB_ADDR, index));
+        const struct sis_drive_rec *r = sis_drivetab[index];
         int16_t dx = 0;
         int16_t dy = 0;
 

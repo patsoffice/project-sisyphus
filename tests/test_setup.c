@@ -119,6 +119,25 @@ static void put_pos(uint32_t rec, int16_t x, int16_t y, int16_t z)
     }
 }
 
+/* STAGE A RECORD OF A CARRIED TABLE, in the typed array and not in the
+ * image. sis_extab_t4, _t0e, _mini, _t0f and sis_drivetab are our own
+ * .rodata now, one `&array[i]` per entry, so the arms that follow them
+ * reach memmap.c's objects. put_ptr onto one of those tables would be
+ * writing cartridge bytes nothing reads, and put_pos behind it would be
+ * staging a record at an address no arm visits: the note above, seen
+ * from the other side.
+ *
+ * THE CURSOR STAYS AN IMAGE ADDRESS. `anim` holds a board address and
+ * the arms follow it with at_u32 exactly as before, so the frame chain
+ * behind the record is staged the way it always was. Only the record
+ * itself moved. */
+#define STAGE_POS(arr, i, x, y, z)                                     \
+    do {                                                               \
+        (arr)[i].pos_x.w.whole = (int16_t)(x);                         \
+        (arr)[i].pos_y.w.whole = (int16_t)(y);                         \
+        (arr)[i].ground.w.whole = (int16_t)(z);                        \
+    } while (0)
+
 /* Stage a sprite frame: the four signed bytes at +$04 through +$07. */
 static void put_frame(uint32_t at, int8_t dx, int8_t dy, int8_t ex,
                       int8_t ey)
@@ -450,6 +469,16 @@ static void reset(uint16_t level, uint16_t nslots)
      * this routine had a table to follow. */
     memset(image, 0, sizeof image);
     sis_host_image = image;
+
+    /* AND THE RECORD ARRAYS, for the reason just given. The five tables
+     * our .rodata carries point straight at these, so a record staged in
+     * one outlives its vector exactly as a record in the image used to
+     * before the line above existed. */
+    memset(sis_actorrec, 0, sizeof sis_actorrec);
+    memset(sis_acidrec, 0, sizeof sis_acidrec);
+    memset(sis_minirec, 0, sizeof sis_minirec);
+    memset(sis_birdrec, 0, sizeof sis_birdrec);
+    memset(sis_driverec, 0, sizeof sis_driverec);
 
     n_1bab2 = n_1cc62 = n_1281c = 0;
     last_1bab2 = NULL;
@@ -1420,9 +1449,8 @@ static void group_m_mob_box(void)
      * holds the frame. The offsets and extents are all distinct and
      * none is 8, so the -1 fallback cannot pass for a frame read. */
     reset(1, 1);
-    put_ptr(SIS_EXTAB_T4_ADDR, 2, 0x400400);
-    put_pos(0x400400, 100, 200, 300);
-    put_ptr(0x400400 + 0x58, 0, 0x400500);   /* the record's cursor */
+    STAGE_POS(sis_actorrec, 2, 100, 200, 300);
+    sis_actorrec[2].anim = 0x400500;         /* the record's cursor */
     put_ptr(0x400500, 0, 0x400600);          /* the cursor's frame */
     put_frame(0x400600, 1, 2, 3, 4);
     e.kind = 0x04;
@@ -1440,9 +1468,8 @@ static void group_m_mob_box(void)
      * four off the low corner and eight across, and the HEIGHT IS STILL
      * THE KIND'S, which a fallback that overrode all six would lose. */
     reset(1, 1);
-    put_ptr(SIS_EXTAB_T4_ADDR, 0, 0x400400);
-    put_pos(0x400400, 100, 200, 300);
-    put_ptr(0x400400 + 0x58, 0, 0x400500);
+    STAGE_POS(sis_actorrec, 0, 100, 200, 300);
+    sis_actorrec[0].anim = 0x400500;
     put_ptr(0x400500, 0, 0xFFFFFFFFu);
     e.kind = 0x04;
     e.index = 0;
@@ -1458,9 +1485,8 @@ static void group_m_mob_box(void)
      * ground. A port that shared one cursor offset between the two
      * passes M5 and fails here. */
     reset(1, 1);
-    put_ptr(SIS_EXTAB_T0E_ADDR, 3, 0x400700);
-    put_pos(0x400700, 11, 22, 33);
-    put_ptr(0x400700 + 0x3A, 0, 0x400800);
+    STAGE_POS(sis_acidrec, 3, 11, 22, 33);
+    sis_acidrec[3].anim = 0x400800;
     put_ptr(0x400800, 0, 0x400900);
     put_frame(0x400900, 5, 6, 7, 9);
     e.kind = 0x0E;
@@ -1512,15 +1538,14 @@ static void group_m_mob_box(void)
      * and differ only in the mode byte at +$1A, which is the whole
      * point: $1B33E tests it against 2. */
     reset(1, 1);
-    put_ptr(SIS_EXTAB_MINI_ADDR, 8, 0x400A00);
-    put_pos(0x400A00, 70, 80, 90);
-    put_ptr(0x400A00 + 0x1C, 0, 0x400B00);
+    STAGE_POS(sis_minirec, 8, 70, 80, 90);
+    sis_minirec[8].anim = 0x400B00;
     put_ptr(0x400B00, 0, 0x400C00);
     /* OFF_Y IS 5 AND NOT 2 so that the y low and the z low come out
      * DIFFERENT: with a position of (70,80,90) an offset of 2 makes
      * both 82, and an arm that wrote the height into y would pass. */
     put_frame(0x400C00, 1, 5, 3, 4);
-    image[0x400A00 + 0x1A] = 2;
+    sis_minirec[8].mode = 2;
     e.kind = 0x08;
     e.index = 8;
     sis_mob_box(&e);
@@ -1529,12 +1554,11 @@ static void group_m_mob_box(void)
           "M10 mode 2 sits eight below with no height");
 
     reset(1, 1);
-    put_ptr(SIS_EXTAB_MINI_ADDR, 8, 0x400A00);
-    put_pos(0x400A00, 70, 80, 90);
-    put_ptr(0x400A00 + 0x1C, 0, 0x400B00);
+    STAGE_POS(sis_minirec, 8, 70, 80, 90);
+    sis_minirec[8].anim = 0x400B00;
     put_ptr(0x400B00, 0, 0x400C00);
     put_frame(0x400C00, 1, 5, 3, 4);
-    image[0x400A00 + 0x1A] = 1;
+    sis_minirec[8].mode = 1;
     e.kind = 0x08;
     e.index = 8;
     sis_mob_box(&e);
@@ -1545,9 +1569,8 @@ static void group_m_mob_box(void)
      * collapses the box to a point; anything else backs it off four and
      * makes it eight across and four tall. */
     reset(1, 1);
-    put_ptr(SIS_EXTAB_T0F_ADDR, 9, 0x400D00);
-    put_pos(0x400D00, 15, 25, 35);
-    image[0x400D00 + 0x1A] = 2;
+    STAGE_POS(sis_birdrec, 9, 15, 25, 35);
+    sis_birdrec[9].mode = 2;
     e.kind = 0x0F;
     e.index = 9;
     sis_mob_box(&e);
@@ -1556,9 +1579,8 @@ static void group_m_mob_box(void)
     check(e.hi[0] == 15 && e.hi[2] == 35, "M12 with no extent");
 
     reset(1, 1);
-    put_ptr(SIS_EXTAB_T0F_ADDR, 9, 0x400D00);
-    put_pos(0x400D00, 15, 25, 35);
-    image[0x400D00 + 0x1A] = 0;
+    STAGE_POS(sis_birdrec, 9, 15, 25, 35);
+    sis_birdrec[9].mode = 0;
     e.kind = 0x0F;
     e.index = 9;
     sis_mob_box(&e);
@@ -1589,9 +1611,8 @@ static void group_m_mob_box(void)
 
         for (k = 0; k < 4; k++) {
             reset(1, 1);
-            put_ptr(SIS_DRIVETAB_ADDR, 24, 0x400E00);
-            put_pos(0x400E00, 100, 200, 300);
-            put_ptr(0x400E00 + 0x3E, 0, 0x400F00);
+            STAGE_POS(sis_driverec, 24, 100, 200, 300);
+            sis_driverec[24].anim = 0x400F00;
             put_ptr(0x400F00, 0, 0x401000);
             put_frame(0x401000, 1, 2, 3, 4);
             e.kind = drive[k].kind;
@@ -1611,9 +1632,8 @@ static void group_m_mob_box(void)
      * bytes are all distinct so a port that read +$5 and +$7 here -
      * which is what every other arm does - fails. */
     reset(1, 1);
-    put_ptr(SIS_DRIVETAB_ADDR, 0, 0x400E00);
-    put_pos(0x400E00, 100, 200, 300);
-    put_ptr(0x400E00 + 0x3E, 0, 0x400F00);
+    STAGE_POS(sis_driverec, 0, 100, 200, 300);
+    sis_driverec[0].anim = 0x400F00;
     put_ptr(0x400F00, 0, 0x401000);
     put_frame(0x401000, 1, 2, 3, 4);
     e.kind = 0x06;
@@ -1631,9 +1651,8 @@ static void group_m_mob_box(void)
      * tall off the same base. Sharing one fallback between the two
      * shapes fails this or M6. */
     reset(1, 1);
-    put_ptr(SIS_DRIVETAB_ADDR, 1, 0x400E00);
-    put_pos(0x400E00, 100, 200, 300);
-    put_ptr(0x400E00 + 0x3E, 0, 0x400F00);
+    STAGE_POS(sis_driverec, 1, 100, 200, 300);
+    sis_driverec[1].anim = 0x400F00;
     put_ptr(0x400F00, 0, 0xFFFFFFFFu);
     e.kind = 0x0B;
     e.index = 1;

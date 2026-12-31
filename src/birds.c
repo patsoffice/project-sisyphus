@@ -115,11 +115,7 @@ void sis_bird_spawn(void)
 
             /* $19A9C-$19ACE. */
             if (here == 1) {
-                const struct sis_bird_rec *r =
-                    SIS_AS_CONST(struct sis_bird_rec,
-                                 rd_be32(SIS_AT(SIS_EXTAB_T0F_ADDR
-                                                + (uint32_t)((int32_t)first
-                                                             * 4))));
+                const struct sis_bird_rec *r = sis_extab_t0f[first];
 
                 if ((int32_t)ty - ((int32_t)r->pos_y.w.whole >> 3) < 4) {
                     continue;

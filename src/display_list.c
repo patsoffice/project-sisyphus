@@ -279,8 +279,7 @@ static void dl_kind02(int8_t index)
  * alone. */
 static void dl_kind04(int8_t index)
 {
-    const struct sis_actor_rec *r =
-        SIS_AS_CONST(struct sis_actor_rec, dl_rec(SIS_EXTAB_T4_ADDR, index));
+    const struct sis_actor_rec *r = sis_extab_t4[index];
     const int16_t dy = (int16_t)(r->screen.w.row + 0x10);
 
     if (dy <= -0x20 || dy >= 0x100) {
@@ -296,8 +295,7 @@ static void dl_kind04(int8_t index)
  * attribute they draw with. The row bound is the same for all three. */
 static void dl_kind0709(int8_t index, int32_t attr)
 {
-    const struct sis_mini_rec *r =
-        SIS_AS_CONST(struct sis_mini_rec, dl_rec(SIS_EXTAB_MINI_ADDR, index));
+    const struct sis_mini_rec *r = sis_extab_mini[index];
     const int16_t dy = (int16_t)(r->screen.w.row + 0x10);
 
     if (dy <= -0x10 || dy >= 0x100) {
@@ -312,8 +310,7 @@ static void dl_kind0709(int8_t index, int32_t attr)
  * neighbors and no parts. */
 static void dl_kind0e(int8_t index)
 {
-    const struct sis_acid_rec *r =
-        SIS_AS_CONST(struct sis_acid_rec, dl_rec(SIS_EXTAB_T0E_ADDR, index));
+    const struct sis_acid_rec *r = sis_extab_t0e[index];
     const int16_t dy = (int16_t)(r->screen.w.row + 0x10);
 
     if (dy <= -0x30 || dy >= 0x120) {
@@ -328,8 +325,7 @@ static void dl_kind0e(int8_t index)
  * is the array's own length. */
 static void dl_kind0f(int8_t index)
 {
-    const struct sis_bird_rec *r =
-        SIS_AS_CONST(struct sis_bird_rec, dl_rec(SIS_EXTAB_T0F_ADDR, index));
+    const struct sis_bird_rec *r = sis_extab_t0f[index];
     const int16_t dy = (int16_t)(r->screen.w.row + 0x10);
 
     if (dy <= -0x10 || dy >= 0x100) {
@@ -552,8 +548,7 @@ static void dl_entry(const struct sis_mob *e)
      * outside 1 through 15 have already returned above, so an unhandled
      * byte cannot reach this read. */
     if (e->kind >= 0x03 && e->kind <= 0x0D) {
-        const struct sis_drive_rec *r = SIS_AS_CONST(
-            struct sis_drive_rec, dl_rec(SIS_DRIVETAB_ADDR, index));
+        const struct sis_drive_rec *r = sis_drivetab[index];
         const int16_t dy = (int16_t)(r->screen.w.row + 0x10);
 
         switch (e->kind) {

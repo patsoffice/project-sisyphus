@@ -342,10 +342,7 @@ int32_t sis_trail_step(struct sis_player_rec *rec)
 {
     const int16_t ticks = (int16_t)(int8_t)rec->countdown;
     const int16_t phase = (int16_t)(0x20 - ticks);
-    const struct sis_drive_rec *const d = SIS_AS_CONST(
-        struct sis_drive_rec,
-        at_u32(SIS_DRIVETAB_ADDR
-               + (uint32_t)((int32_t)(int8_t)rec->cls * 4)));
+    const struct sis_drive_rec *const d = sis_drivetab[(int8_t)rec->cls];
     const int8_t *const offs = sis_partoffs;
     const int16_t sx = rec->trail[0].w.col;
     const int16_t sy = rec->trail[0].w.row;
@@ -619,10 +616,8 @@ void sis_player_step(struct sis_player_rec *rec)
         /* THE FULL LONG HERE, unlike case 4: $2564E is `tst.l D0`. */
         sis_screen_track(rec, 1);
         if (sis_trail_step(rec) != 0) {
-            struct sis_drive_rec *const d = SIS_AS(
-                struct sis_drive_rec,
-                at_u32(SIS_DRIVETAB_ADDR + (uint32_t)(
-                           (int32_t)(int8_t)rec->cls * 4)));
+            struct sis_drive_rec *const d =
+                sis_drivetab[(int8_t)rec->cls];
             int32_t ix;
 
             d->script_pc = d->flavor == PS_FLAVOR_B

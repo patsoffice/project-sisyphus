@@ -44,9 +44,7 @@ struct sis_drive_rec *sis_freescan(void)
     uint8_t i = 0;
 
     do {
-        struct sis_drive_rec *const rec = SIS_AS(
-            struct sis_drive_rec,
-            at_u32(SIS_DRIVETAB_ADDR + (uint32_t)i * 4u));
+        struct sis_drive_rec *const rec = sis_drivetab[i];
 
         if (rec->status == 0u) {
             return rec;

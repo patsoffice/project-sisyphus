@@ -49,10 +49,9 @@
 static uint8_t image[IMAGE_LEN];
 extern uint8_t *sis_host_image;
 
-/* The slot and the drive record both live in the image, at addresses
- * clear of every cell the port names. */
+/* The slot lives in the image, at an address clear of every cell the
+ * port names. The drive record does not: see drive() below. */
 #define SLOT_ADDR 0x400800u
-#define DRIVE_ADDR 0x400900u
 
 /* EVERY STUB BELOW TAKES A WRITABLE RECORD AND MOST OF THEM ONLY READ
  * IT, which cppcheck reports once per stub. The signature is not the
@@ -144,15 +143,24 @@ static struct sis_player_rec *slot(void)
     return (struct sis_player_rec *)(void *)SIS_AT(SLOT_ADDR);
 }
 
+/* THE DRIVE RECORD IS THE TYPED ARRAY'S, not an address in the image.
+ * sis_drivetab is our own .rodata, one &sis_driverec[i] per entry, so a
+ * slot's class indexes memmap.c's array directly and no staged table
+ * entry can redirect it: the `at_put32(SIS_DRIVETAB_ADDR + 3 * 4, ...)`
+ * each vector below used to open with aimed the cartridge's copy at the
+ * image, which the port no longer reads. The class still picks the
+ * entry; three is the one every vector here picks. */
+#define DRIVE_INDEX 3
+
 static struct sis_drive_rec *drive(void)
 {
-    return (struct sis_drive_rec *)(void *)SIS_AT(DRIVE_ADDR);
+    return &sis_driverec[DRIVE_INDEX];
 }
 
 static void reset(uint8_t mode)
 {
     memset(&image[SLOT_ADDR], 0, 0x100);
-    memset(&image[DRIVE_ADDR], 0, 0x100);
+    memset(sis_driverec, 0, sizeof sis_driverec);
     n_log = 0;
     ans_prox = 0;
     slot()->mode = mode;
@@ -270,9 +278,8 @@ int main(void)
     /* F: ARM $A, WHICH NO BOARD VECTOR CAN REACH. The drive record
      * arrives through $1F016 indexed by the slot's class, so staging
      * that table is what makes the arm testable at all. */
-    at_put32(SIS_DRIVETAB_ADDR + 3u * 4u, DRIVE_ADDR);
     reset(0x0A);
-    slot()->cls = 3;
+    slot()->cls = DRIVE_INDEX;
     slot()->countdown = 2;
     sis_player_step(slot());
     /* THE TRAIL ITSELF IS THE WITNESS, there being no stub to log: it
@@ -284,9 +291,8 @@ int main(void)
 
     /* G: the same arm with the eat confirmed, on the flavor that takes
      * the FIRST script. */
-    at_put32(SIS_DRIVETAB_ADDR + 3u * 4u, DRIVE_ADDR);
     reset(0x0A);
-    slot()->cls = 3;
+    slot()->cls = DRIVE_INDEX;
     slot()->losses = 2;
     slot()->countdown = 1;
     drive()->flavor = 0x0B;
@@ -303,32 +309,38 @@ int main(void)
      * plants the same two entries, and both files used to spell them
      * as cartridge addresses; what pins them against Atari's image now
      * is scriptgen's verify_port_entries, not a literal here. */
-    at_put32(SIS_DRIVETAB_ADDR + 3u * 4u, DRIVE_ADDR);
     reset(0x0A);
-    slot()->cls = 3;
+    slot()->cls = DRIVE_INDEX;
     slot()->countdown = 1;
     drive()->flavor = 0x0C;
     drive()->region = 0x1E;
     sis_player_step(slot());
     assert(drive()->script_pc == SIS_OFF(sis_script_kill0d));
 
-    /* I: THE CLASS IS SIGNED where it indexes the table. $25658 is
-     * `move.b` then `ext.w` and `ext.l`, so a class of $FF reads the
-     * entry BEFORE the table's base rather than entry 255. */
-    at_put32(SIS_DRIVETAB_ADDR - 4u, DRIVE_ADDR);
-    reset(0x0A);
-    slot()->cls = 0xFF;
-    slot()->countdown = 1;
-    drive()->flavor = 0x0B;
-    drive()->region = 0x1E;
-    sis_player_step(slot());
-    assert(drive()->script_pc == SIS_OFF(sis_script_kill0b));
+    /* I: THE SIGNED CLASS, RETIRED WITH THE TABLE IT WATCHED. $25658 is
+     * `move.b` then `ext.w` and `ext.l`, so a class of $FF indexes the
+     * entry BEFORE the table rather than entry 255, and this vector
+     * proved it by staging a record four bytes under the cartridge's
+     * base and watching the port find it.
+     *
+     * NEITHER INDEX EXISTS ANY MORE. sis_drivetab is a 25-entry array of
+     * our own now, so -1 and 255 are both outside it and reading either
+     * is undefined rather than "whatever Atari linked next door" - every
+     * value that told the signed read from the unsigned one is out of
+     * bounds BOTH ways, so there is nothing left for a vector to see.
+     * The port still casts to int8_t, so the arithmetic is unchanged;
+     * what went away is any way to watch it from here.
+     *
+     * NAME THE EDIT THAT WOULD MAKE THIS FAIL: there is none, which is
+     * why the vector is gone rather than weakened into one that passes
+     * whatever the port does. An in-range class is covered by F to J
+     * above, and tools/romdata.py is what pins the table's 25 entries
+     * onto sis_driverec. */
 
     /* J: THE CUE COMES FROM THE DRIVE RECORD'S REGION, not the slot's,
      * and the bias is what encodes the ROM's `(region - $1E) * 4`. */
-    at_put32(SIS_DRIVETAB_ADDR + 3u * 4u, DRIVE_ADDR);
     reset(0x0A);
-    slot()->cls = 3;
+    slot()->cls = DRIVE_INDEX;
     slot()->region = 0x20;
     slot()->countdown = 1;
     drive()->flavor = 0x0B;

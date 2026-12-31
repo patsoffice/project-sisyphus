@@ -5388,6 +5388,23 @@ CELLS = [
 # the length check compare the length against itself.
 #
 # (tag, ram cell, C struct, count, pointer-table cell or None, note)
+# WHICH POINTER TABLES OUR OWN C CARRIES. A RECORDS row's `tab` is the
+# cell of longs holding &array[i]; these are the ones tools/romdata.py
+# writes out as `struct X *const tab[]`, so recmap.h declares them and
+# the cells count as recovered. The rest are still read out of the
+# cartridge at SIS_<TAB>_ADDR.
+#
+# romdata.py ASSERTS THIS SET MATCHES ITS OWN, so the two cannot drift:
+# adding a table there without adding it here fails the check, and the
+# other way round leaves a declaration with no definition.
+RECORD_TABLES_CARRIED = {
+    "sis_extab_t4",
+    "sis_drivetab",
+    "sis_extab_t0e",
+    "sis_extab_mini",
+    "sis_extab_t0f",
+}
+
 RECORDS = [
     (
         0x01,
@@ -8355,6 +8372,17 @@ def emit_recmap(path):
         # variable CELL_VARS declares for this cell is what makes the
         # assert worth having, because code then depends on the type and
         # not just on the size.
+        if tab in RECORD_TABLES_CARRIED:
+            lines.append(f"/* {tab}: the longs holding &{ram}[i], carried by our own")
+            lines.append(
+                " * .rodata rather than read out of the cartridge. Dimensioned"
+            )
+            lines.append(
+                f" * by {up}_COUNT because the table has exactly one entry per"
+            )
+            lines.append(" * record - tools/romdata.py checks that against the stride.")
+            lines.append(" */")
+            lines.append(f"extern struct {struct} *const {tab}[{up}_COUNT];")
         legacy = LEGACY_COUNTS.get(ram)
         if legacy:
             lines.append(

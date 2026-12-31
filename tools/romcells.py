@@ -152,7 +152,7 @@ def scan_declared():
     their own one-line grep until 2026-12-30, and both missed every
     declaration wrapped before its name.
     """
-    return extents.src_externs()
+    return extents.declared_names()
 
 
 def load_rodata(path):

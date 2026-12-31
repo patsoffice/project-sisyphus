@@ -399,6 +399,19 @@ def src_externs():
     return names
 
 
+def declared_names():
+    """Every cell name our own C declares, wherever the declaration is.
+
+    src_externs() walks src/ and is deliberately literal about it. The
+    record tables are declared in the GENERATED recmap.h instead, beside
+    the record array each one names, because that is where the binding
+    and the count already live - so a tool asking "does our C declare
+    this?" has to ask both. Two tools asked only the first and both
+    reported five carried tables as unrecovered.
+    """
+    return src_externs() | memmap.RECORD_TABLES_CARRIED
+
+
 def recovered_cells():
     """The extent's cells a C array holds and no src/ line still reads.
 
@@ -410,7 +423,7 @@ def recovered_cells():
     reading yet would lose data we have not recovered.
     """
     macros = src_macros()
-    declared = src_externs()
+    declared = declared_names()
     lo, hi = EXTENT
     out = []
     for row in memmap.CELLS:

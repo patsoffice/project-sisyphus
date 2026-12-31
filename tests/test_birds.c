@@ -399,26 +399,35 @@ int main(void)
         assert(n_add == 0);
     }
 
-    /* ---- E: the rule reads the EXTENT TABLE, not the array ---------- */
+    /* ---- E: the extent table IS the array, and far enough passes ---- */
     {
-        /* The occupant of candidate 0's column is record 0, three
-         * tiles above, which fails the rule. Then its IMAGE copy alone
-         * is moved forty tiles above, which passes it.
+        /* THIS GROUP USED TO ASK A QUESTION THAT NO LONGER HAS AN ANSWER.
+         * sis_extab_t0f was read out of Atari's bytes, so the port could
+         * either follow it or index sis_birdrec, and the two were told
+         * apart by planting copies that disagreed - a state impossible
+         * on the board, which is why no board oracle could ask it.
          *
-         * A port that indexed sis_birdrec rather than following the
-         * table reads the unmoved copy and still refuses, so this
-         * group is the one that sees the ROM's indirection. The two
-         * copies disagreeing is impossible on the board, which is
-         * exactly why the board oracle cannot ask this question. */
+         * OUR OWN .rodata CARRIES THE TABLE NOW, one &sis_birdrec[i] per
+         * entry, checked entry by entry against the cartridge's longs by
+         * tools/romdata.py. Following it and indexing the array are the
+         * same operation, so the divergent copy the old group planted is
+         * unreachable by any correct port. What survives is the
+         * invariant that made it unreachable, and the half of the rule
+         * the D groups above do not reach: FAR ENOUGH ABOVE PASSES. D1
+         * has three tiles refusing and D3 has forty the other way
+         * refusing, so without this nothing here places a record on the
+         * strength of the distance at all. */
         int c;
+
+        for (c = 0; c < SIS_BIRDREC_COUNT; c++)
+            assert(sis_extab_t0f[c] == &sis_birdrec[c]);
 
         reset();
         for (c = 1; c < SIS_BIRDSPAWN_COUNT; c++) {
             live(c, (int8_t)sis_birdspawn[c][0], 1);
             live(c + 5, (int8_t)sis_birdspawn[c][0], 2);
         }
-        live(0, x0, (int8_t)(y0 - 3));
-        imgrec(0)->pos_y.w.whole = (int16_t)((y0 - 40) * 8);
+        live(0, x0, (int8_t)(y0 - 40));
 
         sis_bird_spawn();
         assert(n_add == 1);
