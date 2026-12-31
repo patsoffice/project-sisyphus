@@ -394,6 +394,24 @@ class Layout:
             if any(a - LO < c < self.bounds[a] - LO for c in cut_at)
         }
 
+    def frames_ctype(self, i):
+        """The member type for frames operand `i`, from its cell's row.
+
+        NOT ALWAYS A FRAME LIST. Fourteen of the nineteen targets are
+        arrays of frame pointers; the five drawreq tables are arrays of
+        plain byte pointers, read two entries at a time. The map already
+        says which by its romdata ctype, so this asks rather than
+        assuming, and a target whose cell carries no row fails here
+        instead of being declared a frame list that it is not.
+        """
+        _o, v, a, _op = self.fcuts[i]
+        cell = frames_cell(v, a)
+        for row in memmap.ROMDATA:
+            if row[0] == cell:
+                return f"const {row[1]} *"
+        fail(f"{cell} is a frames operand target with no romdata row to type it")
+        return None
+
     def entry_expr(self, off):
         """&sis_scripts.sN[k] for a byte offset into the stream."""
         for k, (s, en) in enumerate(self.runs):
@@ -564,7 +582,7 @@ def emit_stream(e, img, lay):
                     # is known here and stays under the byte comparison.
                     e.long(v)
                     e.line(
-                        f"    .f{i} = (const struct sis_frame *const *)0x{v:05X}U,"
+                        f"    .f{i} = ({lay.frames_ctype(i)})0x{v:05X}U,"
                         f"  /* ${a:05X} {OPS[op][1]} -> {name} */"
                     )
     e.line("};")
@@ -610,9 +628,7 @@ def layout_lines(lay):
             # by -1. Spelling the second one `const uint16_t *` was
             # true of its width and of nothing else, and it is what a
             # carried list has to assign to.
-            ctype = (
-                "const uint16_t *" if kind == "t" else "const struct sis_frame *const *"
-            )
+            ctype = "const uint16_t *" if kind == "t" else lay.frames_ctype(i)
             out.append(f"    {ctype}{kind}{i};")
             ptrs += 1
     out += ["};", ""]

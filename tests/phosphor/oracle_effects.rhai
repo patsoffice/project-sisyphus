@@ -252,6 +252,12 @@ const SEQ_ROM_ADDRS = [
     // divergence: without the translation $12896 reports 18 findings,
     // each three bytes of $020C14 against our $042F98.
     0x20C14, 0x210CA, 0x2111E, 0x212FE, 0x21FC2, 0x21FE6, 0x22016, 0x22052, 0x22076, 0x220A6, 0x2222E, 0x22266, 0x2227A, 0x22346,
+    // AND THE FIVE DRAWREQ TABLES, carried with their strips and
+    // tails. A record field holding one is translated for the same
+    // reason: $13424 adds 7 to the award index only when +$46 is
+    // sis_drawreq_21192, so an untranslated field takes the other
+    // arm and $13334 reads 28 findings, one byte of ramp apiece.
+    0x16658, 0x1668C, 0x21156, 0x21192, 0x24E2A,
 ];
 // THE FOUR ACTOR RECORDS, for a row that sweeps them instead of being
 // handed one: sis_actorrec is $401302 and 384 bytes, four records of
@@ -268,7 +274,8 @@ const SEQ_ACTORRECS = [0x401302, 0x401362, 0x4013C2, 0x401422];
 // and a translation that only matched starts left three bytes of every
 // $1493C probe differing while fixing +$5C beside it.
 const SEQ_LENS = [48, 36, 36, 36, 36, 140, 8, 108, 20, 20, 20, 20, 124,
-    4, 84, 8, 20, 36, 36, 12, 36, 36, 12, 56, 20, 96, 64];
+    4, 84, 8, 20, 36, 36, 12, 36, 36, 12, 56, 20, 96, 64,
+    52, 52, 60, 60, 36];
 const SEQ_SYMS = [
     "sis_anim_rest", "sis_anim_x_pos", "sis_anim_y_pos", "sis_anim_y_neg",
     "sis_anim_x_neg", "sis_anim_mode1", "sis_anim_mode2", "sis_anim_mode6",
@@ -288,6 +295,11 @@ const SEQ_SYMS = [
     "sis_anim_22266",
     "sis_anim_2227a",
     "sis_anim_22346",
+    "sis_drawreq_16658",
+    "sis_drawreq_1668c",
+    "sis_drawreq_21156",
+    "sis_drawreq_21192",
+    "sis_drawreq_24e2a",
 ];
 
 // OUR ADDRESS FOR EACH OF ATARI'S, resolved from the ELF. A symbol the
@@ -1291,6 +1303,17 @@ let rows = [
         // thing that does.
         "name": "13334",
         "at": 0x13334,
+        // sis_draw_frame, $400970: four bytes of RAM holding a pointer
+        // to a drawreq row. NOT A RECORD FIELD, which is what the first
+        // attempt here assumed: no record base B satisfies B+$3E =
+        // $400970 for the argument these probes pass, and the value
+        // tracks $21156, +8 and +$10 as the table is walked.
+        "seqcells": [0x400970],
+        // AND THE RECORD'S OWN FOUR. Without these $13424 compares an
+        // untranslated +$46 against sis_drawreq_21192, takes the other
+        // arm of the award ramp and writes one byte at $40040C: 28
+        // findings that look nothing like an address.
+        "seqptr": [0x3E, 0x42, 0x46, 0x4A],
         "port": "sis_drive_project",
         "nargs": 1,
         "movie": "all_levels",
@@ -4584,6 +4607,14 @@ for r in rows {
                 seq_in(m, rec, r.seqptr, SEQ_OURS);
             }
         }
+        // AND THE CELLS THAT HOLD ONE DIRECTLY. A sequence pointer is not
+        // always a record field: sis_draw_frame is four bytes of RAM
+        // holding a pointer to a drawreq row, which upload.c reads as
+        // one. Those have no base to be an offset from, so they are
+        // named outright and translated at offset zero.
+        if r.seqcells != () {
+            for cell in r.seqcells { seq_in(m, cell, [0], SEQ_OURS); }
+        }
         let c = m.plant_call(#{
             "entry": shim,
             "stack": CALL_SP,
@@ -4594,6 +4625,11 @@ for r in rows {
         if r.seqptr != () {
             for rec in seq_bases(r, args) {
                 our_fx = seq_out(our_fx, rec, r.seqptr, SEQ_OURS);
+            }
+        }
+        if r.seqcells != () {
+            for cell in r.seqcells {
+                our_fx = seq_out(our_fx, cell, [0], SEQ_OURS);
             }
         }
         let our_d0 = if WANT_ANSWER { m.regs(0)["D0"] } else { 0 };

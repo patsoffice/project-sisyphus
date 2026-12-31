@@ -11521,25 +11521,25 @@ ROMDATA = [
     ),
     (
         "sis_drawreq_16658",
-        "uint32_t",
+        "uint8_t *const",
         13,
         "6 pairs and the terminator.",
     ),
     (
         "sis_drawreq_1668c",
-        "uint32_t",
+        "uint8_t *const",
         13,
         "6 pairs and the terminator.",
     ),
     (
         "sis_drawreq_21156",
-        "uint32_t",
+        "uint8_t *const",
         15,
         "7 pairs and the terminator.",
     ),
     (
         "sis_drawreq_21192",
-        "uint32_t",
+        "uint8_t *const",
         15,
         "7 pairs and the terminator, as sis_drawreq_21156. Longs and "
         "not struct sis_drawreq because the terminator is not a row: "
@@ -11548,7 +11548,7 @@ ROMDATA = [
     ),
     (
         "sis_drawreq_24e2a",
-        "uint32_t",
+        "uint8_t *const",
         9,
         "4 pairs and the terminator.",
     ),
@@ -12235,6 +12235,7 @@ ROMDATA_WIDTH = {
     # *const [16]" while the declaration said otherwise, and an array of
     # addresses is not what Atari wrote.
     "struct sis_frame *const": 4,
+    "uint8_t *const": 4,
     "int8_t": 1,
     "uint8_t": 1,
     "int16_t": 2,
@@ -12286,6 +12287,34 @@ PORTED_ROMDATA = {
     "sis_anim_2227a": ("sis_anim_2227a", "transcribed"),
     "sis_anim_22346": ("sis_anim_22346", "transcribed"),
     "sis_animempty": ("sis_animempty", "transcribed"),
+    "sis_drawreq_16658": ("sis_drawreq_16658", "transcribed"),
+    "sis_drawreq_1668c": ("sis_drawreq_1668c", "transcribed"),
+    "sis_drawreq_21156": ("sis_drawreq_21156", "transcribed"),
+    "sis_drawreq_21192": ("sis_drawreq_21192", "transcribed"),
+    "sis_drawreq_24e2a": ("sis_drawreq_24e2a", "transcribed"),
+    "sis_strip_166c0": ("sis_strip_166c0", "transcribed"),
+    "sis_strip_1673a": ("sis_strip_1673a", "transcribed"),
+    "sis_strip_167b4": ("sis_strip_167b4", "transcribed"),
+    "sis_strip_1682e": ("sis_strip_1682e", "transcribed"),
+    "sis_strip_168a8": ("sis_strip_168a8", "transcribed"),
+    "sis_strip_16922": ("sis_strip_16922", "transcribed"),
+    "sis_tail_1699c": ("sis_tail_1699c", "transcribed"),
+    "sis_tail_169b2": ("sis_tail_169b2", "transcribed"),
+    "sis_tail_169c8": ("sis_tail_169c8", "transcribed"),
+    "sis_tail_169de": ("sis_tail_169de", "transcribed"),
+    "sis_tail_169f4": ("sis_tail_169f4", "transcribed"),
+    "sis_tail_16a0a": ("sis_tail_16a0a", "transcribed"),
+    "sis_tail_1b908": ("sis_tail_1b908", "transcribed"),
+    "sis_tail_1b924": ("sis_tail_1b924", "transcribed"),
+    "sis_tail_1b940": ("sis_tail_1b940", "transcribed"),
+    "sis_tail_1b95c": ("sis_tail_1b95c", "transcribed"),
+    "sis_tail_1b978": ("sis_tail_1b978", "transcribed"),
+    "sis_tail_1b994": ("sis_tail_1b994", "transcribed"),
+    "sis_tail_1b9b0": ("sis_tail_1b9b0", "transcribed"),
+    "sis_tail_24e4e": ("sis_tail_24e4e", "transcribed"),
+    "sis_tail_24f32": ("sis_tail_24f32", "transcribed"),
+    "sis_tail_25016": ("sis_tail_25016", "transcribed"),
+    "sis_tail_250fa": ("sis_tail_250fa", "transcribed"),
     "sis_anim_rest": ("sis_anim_rest", "transcribed"),
     "sis_anim_x_pos": ("sis_anim_x_pos", "transcribed"),
     "sis_anim_y_pos": ("sis_anim_y_pos", "transcribed"),
@@ -13216,6 +13245,62 @@ def check_rhai_names():
     return sum(c for _, _, c in bad)
 
 
+def check_seq_lists():
+    """oracle_effects.rhai's three sequence lists stay parallel.
+
+    THE ORACLE TRANSLATES A CARRIED POINTER by position: SEQ_ROM_ADDRS
+    holds Atari's address, SEQ_LENS the length and SEQ_SYMS the symbol
+    whose address ours becomes, and seq_xlate pairs them by index. A name
+    inserted into one list and appended to another silently maps every
+    later entry to the wrong object.
+
+    NOTHING ELSE CATCHES IT. The effects oracle reported 40 findings when
+    the five drawreq tables went in at index 14 of SEQ_SYMS and index 19
+    of the other two, which reads exactly like a bad port: the counts
+    moved, no message mentioned ordering, and the row that failed was not
+    the row that was edited.
+
+    NAME THE EDIT THAT MAKES IT FAIL: move any one entry of SEQ_SYMS past
+    its neighbor, or drop a length from SEQ_LENS.
+    """
+    import re
+
+    path = os.path.join(SCRIPT_DIR, "oracle_effects.rhai")
+    with open(path, encoding="utf-8") as fh:
+        body = fh.read()
+
+    def items(name):
+        m = re.search(r"const " + name + r"\s*=\s*\[(.*?)\]", body, re.S)
+        if not m:
+            fail(f"oracle_effects.rhai has no {name} to check")
+        src = "\n".join(ln.split("//", 1)[0] for ln in m.group(1).splitlines())
+        return [x.strip().strip('"') for x in src.split(",") if x.strip()]
+
+    addrs, lens, syms = items("SEQ_ROM_ADDRS"), items("SEQ_LENS"), items("SEQ_SYMS")
+    if not len(addrs) == len(lens) == len(syms):
+        fail(
+            f"oracle_effects.rhai: SEQ_ROM_ADDRS has {len(addrs)} entries, "
+            f"SEQ_LENS {len(lens)} and SEQ_SYMS {len(syms)}; seq_xlate pairs "
+            f"them by index, so they have to be the same length"
+        )
+    for i, sym in enumerate(syms):
+        want = int(addrs[i], 16)
+        got = addr(sym)
+        if got != want:
+            fail(
+                f"oracle_effects.rhai: SEQ_SYMS[{i}] is {sym}, which the map "
+                f"puts at ${got:05X}, and SEQ_ROM_ADDRS[{i}] is ${want:05X}. "
+                f"The three lists are read by index, so one of them is out "
+                f"of order and every entry past here translates to the "
+                f"wrong object"
+            )
+        if length(sym) != int(lens[i]):
+            fail(
+                f"oracle_effects.rhai: SEQ_SYMS[{i}] is {sym}, {length(sym)} "
+                f"bytes in the map, and SEQ_LENS[{i}] is {lens[i]}"
+            )
+
+
 def check_legacy_counts():
     """That the bridge to records.h's hand-written counts is still whole.
 
@@ -13967,6 +14052,7 @@ def main():
     check_converted_rhai()
     check_carried_rhai_pokes()
     check_pointer_table_rhai()
+    check_seq_lists()
     check_legacy_counts()
     os.makedirs(args.outdir, exist_ok=True)
     emit_header(os.path.join(args.outdir, "memmap.h"))

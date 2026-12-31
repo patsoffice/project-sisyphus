@@ -472,6 +472,14 @@ struct sis_drawreq {
 SIS_CT_ASSERT(offsetof(struct sis_drawreq, tail) == 0x04);
 SIS_CT_ASSERT(sizeof(struct sis_drawreq) == 0x08);
 
+/* THE $FFFFFFFF THAT ENDS A DRAWREQ TABLE. It is one long and not a
+ * row, so a table of seven rows is sixty bytes and not fifty-six: the
+ * walker steps four bytes at a time and stops on this, which is why the
+ * carried tables are flat pointer arrays rather than arrays of struct
+ * sis_drawreq. That struct stays for reading ATARI's copy, where the
+ * fields are byte quads because a host reads those bytes big-endian. */
+#define SIS_DRAWREQ_END ((const uint8_t *)0xFFFFFFFFUL)
+
 /* Types $03, $05, $06, $0A, $0B, $0C and $0D: the drive records,
  * $400A9C on a $56 stride, twenty-five of them. SEVEN KINDS SHARE ONE
  * ARRAY, which is why the kind byte and not the array decides the box:
