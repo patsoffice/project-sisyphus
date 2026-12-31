@@ -374,9 +374,10 @@ void sis_script_run(struct sis_drive_rec *rec)
              * the look-ahead applies to the late regions and not the
              * early ones.
              *
-             * AND THE CUE IS THE SECOND HALF OF THE SAME TABLE $13966
-             * READS. Its base is six longs further along, which is what
-             * SIS_SNDCUE_BIAS2 carries. */
+             * AND THE CUE COMES FROM sis_regioncue, whose base is six
+             * longs past the table $13966 reads. The two hold the odd
+             * and even halves of one $47-$52 run, which is why a single
+             * array with an interleaved reading once looked right. */
             uint8_t clear = 1;
             const struct sis_player_rec *p = sis_slots;
             uint8_t i = 0;
@@ -401,10 +402,13 @@ void sis_script_run(struct sis_drive_rec *rec)
             }
 
             if (clear != 0u) {
+                const int32_t ix =
+                    (int32_t)(int8_t)rec->region - SIS_CUE_ORIGIN;
+
                 rec->script_pc = rd_be32(SIS_AT(rec->script_pc));
-                sis_sound_request((int32_t)
-                    sis_sndcue[(int32_t)(int8_t)rec->region
-                               + SIS_SNDCUE_BIAS2]);
+                if (ix >= 0 && ix < (int32_t)SIS_REGIONCUE_COUNT) {
+                    sis_sound_request((int32_t)sis_regioncue[ix]);
+                }
             } else {
                 rec->script_pc += 4;
             }

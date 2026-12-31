@@ -3603,6 +3603,48 @@ CELLS = [
         "cursor advances two per particle, so sixteen is the whole "
         "span. Ported as sis_partoffs.",
     ),
+    # THE THREE CUE TABLES, $1EF42-$1EF79. They filled a 56-byte hole no
+    # cell covered, because one array claimed the whole 1024-byte span a
+    # SIGNED byte index can reach from the first of them and so claimed
+    # eighteen other cells with it. Measured 2026-12-30: the gap is
+    # exactly 6 + 6 + 2 longs and ends where sis_roundcue begins.
+    (
+        "sis_classcue",
+        0x1EF42,
+        0x18,
+        ROM,
+        "Six longs, the cue $13966 asks for after matching a record's "
+        "class against the slot's. $13A60 reads the class with move.b "
+        "then ext.w and ext.l, so the index is (int8_t)class - $1E as a "
+        "SIGNED long and a class under $1E reads BELOW this table; "
+        "tests/phosphor/diff_13966.rhai calls this the class sound table "
+        "and its R4 walks that path. The values are $47 $49 $4B $4D $4F "
+        "$51, the odd half of a run this table and sis_regioncue split "
+        "between them.",
+    ),
+    (
+        "sis_regioncue",
+        0x1EF5A,
+        0x18,
+        ROM,
+        "Six longs, $12896's own base six entries past sis_classcue, "
+        "read as $1EF5A + (region - $1E) * 4. The values are $48 $4A "
+        "$4C $4E $50 $52, the even half of the same run: two tables of "
+        "six over one contiguous $47-$52, which is why a single array "
+        "with an interleaved reading looked plausible.",
+    ),
+    (
+        "sis_playercue",
+        0x1EF72,
+        8,
+        ROM,
+        "Two longs, $2F and $30, read by $1365C at $13868 as "
+        "$1EF72 + index * 4 with a PLAYER index rather than a region, "
+        "which is why there are two. THE ONLY ONE OF THE THREE SEEN "
+        "READ IN RANGE: pc $01386E reads $1EF72 at frames 1033 and 2536 "
+        "of the full playthrough, index 0. The other two are touched "
+        "only by the BIOS checksum at frame 20.",
+    ),
     (
         "sis_interptab",
         0x1EE6E,
@@ -6770,6 +6812,29 @@ ROMDATA = [
     ),
     ("sis_solidmap", "uint16_t", 16, "The 16 words $19460 tests a map point against."),
     (
+        "sis_classcue",
+        "uint32_t",
+        6,
+        "The six cues $13966 indexes by record class. A LONG IS READ AND "
+        "A BYTE IS USED: $13A74 reads the whole long and pushes it, and "
+        "$158AC takes only the last byte of the pushed long, so the type "
+        "is the ROM's read and not the cue's width.",
+    ),
+    (
+        "sis_regioncue",
+        "uint32_t",
+        6,
+        "The six cues $12896 indexes by region, read as longs for the "
+        "same reason as sis_classcue.",
+    ),
+    (
+        "sis_playercue",
+        "uint32_t",
+        2,
+        "The two cues $1365C indexes by player, read as longs for the "
+        "same reason as sis_classcue.",
+    ),
+    (
         "sis_rshift",
         "uint8_t",
         88,
@@ -7017,6 +7082,15 @@ PORTED_ROMDATA = {
     # here are two authorings of one bound and the compiler reconciles
     # them. NAME THE EDIT THAT MAKES IT FAIL: change SIS_MAZE_ROWS to 15
     # and the two declarations of sis_maze conflict.
+    # THE THREE CUE TABLES, which replaced a 1024-long window. The window
+    # was the reach of a SIGNED byte index around sis_classcue, not a
+    # table: it began 158 longs below the base it indexed and swallowed
+    # eighteen other cells, 860 of its 1024 bytes. Three arrays is what
+    # the data says - 6 + 6 + 2 longs filling the gap exactly - and what
+    # Atari's source had.
+    "sis_classcue": ("sis_classcue", "transcribed"),
+    "sis_regioncue": ("sis_regioncue", "transcribed"),
+    "sis_playercue": ("sis_playercue", "transcribed"),
     "sis_rshift": ("sis_pf_extract", "transcribed"),
     "sis_rescale_curve": ("sis_drag", "transcribed"),
     "sis_awardlong": ("sis_awardanim", "transcribed"),

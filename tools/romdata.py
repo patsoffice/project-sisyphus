@@ -177,29 +177,35 @@ SIGHTDY_BASE = 0x1EAF4
 SIGHTPAIR_LEN = 17
 SIGHTSHAPE_STEEP = 0x6CE0
 
-SNDCUE_BASE = 0x1ECCA
-# THE THREE BIASES, SPELLED THE WAY src/romdata.h SPELLS THEM so the
-# two files can be read against each other. check_sndcue_bases below is
-# what makes them mean anything: each is recomputed against the ROM's
-# own arithmetic at the base its routine uses.
-SNDCUE_BIAS2 = 0x86
-SNDCUE_BIAS3 = 0xAA
-SNDCUE_LEN = 0x100
-SNDCUE_BIAS = 0x80
-# Where Atari's own entries begin, as an index into the array above.
-SNDCUE_ATARI_FIRST = 0x9E
-SNDCUE_NAME = "sis_sndcue"
+# THE THREE CUE TABLES, each at the base its own routine names, with the
+# origin that routine subtracts. 6 + 6 + 2 longs fill $1EF42-$1EF79
+# exactly and end where sis_roundcue begins.
+#
+# ONE 256-LONG ARRAY STOOD HERE. It spanned the whole reach of a SIGNED
+# byte index around $1EF42, beginning 158 longs BELOW it, so it also
+# held eighteen other cells - sis_sinetab, sis_defscores, sis_respawntab
+# and the rest, 860 of its 1024 bytes - and the cartridge carried every
+# one of them twice. The index being signed is a fact about the READER,
+# not about the table, and it is recorded at the call sites now.
+# Where the run ends: sis_roundcue's own address, which the three
+# tables abut. A fourth entry in any of them would collide with it.
+CUE_END = 0x1EF7A
 
-# A SECOND AUTHORING, as ROSE_SEED_EXPECT is, keyed by the ATTR and not
-# the index so that a bias slip shows up here. $0A is the one the board
-# confirmed; $1E and $1F are Atari's first two real ids.
-SNDCUE_EXPECT = {
-    0x05: 0x54000000,
-    0x06: 0x29044A46,
-    0x0A: 0x2E9A0002,
-    0x14: 0x0001F1D8,
-    0x1E: 0x00000047,
-    0x1F: 0x00000049,
+CUE_TABLES = (
+    ("sis_classcue", 0x1EF42, 6, 0x1E, "$13966", "class"),
+    ("sis_regioncue", 0x1EF5A, 6, 0x1E, "$12896", "region"),
+    ("sis_playercue", 0x1EF72, 2, 0x00, "$1365C", "player index"),
+)
+
+# A SECOND AUTHORING of what each table holds, keyed by the INDEX the
+# routine computes rather than by position, so that an origin slip shows
+# up here. Atari's own run is $47-$52 split odd and even between the
+# first two tables; $1365C's pair is $2F and $30, and index 0 of it is
+# the only entry of any of the three seen read in range.
+CUE_EXPECT = {
+    "sis_classcue": {0x1E: 0x47, 0x1F: 0x49, 0x23: 0x51},
+    "sis_regioncue": {0x1E: 0x48, 0x1F: 0x4A, 0x23: 0x52},
+    "sis_playercue": {0x00: 0x2F, 0x01: 0x30},
 }
 
 WORD_MIN = -0x8000
@@ -2863,127 +2869,99 @@ def emit_sighttabs(img, out, check):
     return SIGHTROW_ROWS * SIGHTROW_STRIDE + FIRSTBIT_LEN + 4 * SIGHTPAIR_LEN
 
 
-def check_sndcue_bases():
-    """The three bases three routines read this one table at.
+def check_cue_bases():
+    """Each table's base against the arithmetic its own routine does.
 
-    $13966 computes $1EF42 + (attr - $1E) * 4, $12896 computes
+    $13966 computes $1EF42 + (class - $1E) * 4, $12896 computes
     $1EF5A + (region - $1E) * 4 six longs further along, and $1365C
-    computes $1EF72 + index * 4 thirty-six longs past that, its index
-    being a PLAYER INDEX rather than a region. Each is checked by
-    recomputing the ROM's arithmetic against this array's own index,
-    over a range wider than the hardware produces: what that catches is
-    a bias that is wrong, not an index out of range.
+    computes $1EF72 + index * 4 with a PLAYER index and no origin to
+    subtract.
 
-    NAME THE EDIT THAT MAKES IT FAIL: change any of the three biases or
-    move SNDCUE_BASE. A stride of six longs between two bases is exactly
-    the error neither the transcription nor the A/B rows can see, both
-    reading whatever this arithmetic names.
+    WHAT IS CHECKED IS THE LAYOUT, NOT THE ARITHMETIC. Recomputing a
+    base from its own base and origin proves nothing: the first draft of
+    this did exactly that and compared two identical expressions twice
+    over. The falsifiable facts are that the three tables ABUT and that
+    the run ends at $1EF7A, where sis_roundcue begins. The VALUES are
+    checked against CUE_EXPECT by the emitter.
+
+    NAME THE EDIT THAT MAKES IT FAIL: give sis_regioncue 7 entries, or
+    move either of the first two bases by one long. Both leave every
+    byte of the cartridge where it was and both are rejected here.
     """
-    for base, bias, origin, who, probes in (
-        (0x1EF42, SNDCUE_BIAS, 0x1E, "$13966", (-0x80, -1, 0, 0x0A, 0x1E, 0x7F)),
-        (0x1EF5A, SNDCUE_BIAS2, 0x1E, "$12896", (-0x80, -1, 0, 0x1E, 0x23, 0x7F)),
-        (0x1EF72, SNDCUE_BIAS3, 0, "$1365C", (-0x80, -1, 0, 1, 0x55, 0x7F)),
-    ):
-        for i in probes:
-            rom = base + (i - origin) * 4
-            ours = SNDCUE_BASE + (i + bias) * 4
-            if rom != ours:
+    at = CUE_TABLES[0][1]
+    for name, base, count, _origin, _who, _what in CUE_TABLES:
+        if base != at:
+            fail(
+                f"{name} starts at ${base:05X} but the table before it "
+                f"ends at ${at:05X}"
+            )
+        at = base + count * 4
+    if at != CUE_END:
+        fail(f"the three tables end at ${at:05X}, not at sis_roundcue")
+
+
+def emit_cues(img, out, check):
+    """The three cue tables, one array each."""
+    tables = []
+    for name, base, count, origin, who, what in CUE_TABLES:
+        got = [be32(img, base + 4 * i) for i in range(count)]
+        for i, want in sorted(CUE_EXPECT[name].items()):
+            at = i - origin
+            if got[at] != want:
                 fail(
-                    f"index {i}: {who} reads ${rom:05X} but the table "
-                    f"would be indexed at ${ours:05X}"
+                    f"{name}[{at}], the entry {who} reads for {what} "
+                    f"0x{i:02X}, is 0x{got[at]:08X} and not 0x{want:08X}"
                 )
+        tables.append((name, base, count, got, who, what))
 
-
-def emit_sndcue(img, out, check):
-    """$13966's spawn-cue sounds, and the three tables its index runs into."""
-    got = [be32(img, SNDCUE_BASE + 4 * i) for i in range(SNDCUE_LEN)]
-
-    def at_attr(attr):
-        """The entry a given region reaches, signed as the ROM reads it."""
-        signed = attr - 0x100 if attr >= SNDCUE_BIAS else attr
-        return got[signed + SNDCUE_BIAS]
-
-    for attr, want in sorted(SNDCUE_EXPECT.items()):
-        if at_attr(attr) != want:
-            fail(
-                f"{SNDCUE_NAME} for attr 0x{attr:02X} reads "
-                f"0x{at_attr(attr):08X}, expected 0x{want:08X}"
-            )
-
-    check_sndcue_bases()
-
-    # THE OVERLAP, CHECKED AND NOT CLAIMED. sis_respawntab's six longs are
-    # generated from RESPAWNTAB a few hundred lines above, so this
-    # compares two INDEPENDENT constants: if either base moves, the rows
-    # stop agreeing and this fails.
-    overlap = (RESPAWNTAB - SNDCUE_BASE) // 4
-    if overlap * 4 + SNDCUE_BASE != RESPAWNTAB:
-        fail("sis_respawntab is not long-aligned against the cue table")
-    for lv in range(RESPAWN_LEVELS):
-        here = got[overlap + lv]
-        there = be32(img, RESPAWNTAB + 4 * lv)
-        if here != there:
-            fail(
-                f"{SNDCUE_NAME}[0x{overlap + lv:02X}] is 0x{here:08X} but "
-                f"sis_respawntab[{lv}] is 0x{there:08X}"
-            )
-
-    if check:
-        print(
-            f"romdata: {SNDCUE_NAME} ${SNDCUE_BASE:05X} {SNDCUE_LEN} x "
-            f"uint32_t, {SNDCUE_LEN * 4} bytes, transcribed; Atari's own "
-            f"entries begin at index ${SNDCUE_ATARI_FIRST:02X}"
-        )
-        return SNDCUE_LEN * 4
+    check_cue_bases()
 
     lines = [
         "/* Generated by tools/romdata.py. Do not edit.",
         " *",
-        " * $13966's spawn-cue sounds. The routine computes",
-        " * $1EF42 + (region - $1E) * 4, reads a LONG there and pushes",
-        " * it whole; $158AC uses only the low byte as a sound id.",
+        " * THE THREE CUE TABLES, $1EF42-$1EF79. Each is read by one",
+        " * routine at its own base, and the three abut and end where",
+        " * sis_roundcue begins.",
         " *",
-        " * INDEXED BY (int8_t)region + $80, which is that arithmetic",
-        " * with the bias folded in so no index leaves the array. The two",
-        " * asserts below pin the base against cells declared from their",
-        " * own addresses in tools/memmap.py, and the emitter checks the",
-        " * bias against the ROM's formula for six attrs including both",
-        " * ends of the byte.",
+        " * A LONG IS READ AND A BYTE IS USED. The routines read the whole",
+        " * long and push it; $158AC takes only the last byte of the",
+        " * pushed long, so uint32_t is the ROM's read and not the cue's",
+        " * width.",
         " *",
-        " * ATARI'S TABLE PROPER STARTS AT INDEX $9E, attr $1E. Everything",
-        " * below that is a different object read as a long:",
-        " *",
-        " *   index $94..$99  sis_respawntab, the six point-list pointers",
-        " *   index $9A..$9D  sis_ringoffs at $1EF32",
-        " *   index $9E..     Atari's sound ids, $47 and up",
-        " *",
-        " * EVERY region THE GATES REACH IS BELOW $1E, so the sound",
-        " * asked for is in practice the low byte of one of those other",
-        " * tables. Record 0 on level 3 carries $0A and asks for sound $02.",
+        " * ONE 256-LONG ARRAY STOOD HERE, sis_sndcue. It spanned the",
+        " * reach of a SIGNED byte index around $1EF42 and so began 158",
+        " * longs below it, which meant it also held eighteen other cells",
+        " * - sis_sinetab, sis_defscores, sis_respawntab and the rest, 860",
+        " * of its 1024 bytes - and the cartridge carried all of them",
+        " * twice. THAT INDEX IS A FACT ABOUT THE READER. $13A60 reads a",
+        " * class with move.b then ext.w and ext.l, so a class under $1E",
+        " * indexes below sis_classcue; the call site records it, and",
+        " * diff_13966.rhai's R4 walks that path and checks it runs clean.",
+        " * The cue itself reaches a write-only latch, so no gate compares",
+        " * which sound is asked for.",
         " */",
         '#include "../src/romdata.h"',
         "",
-        f"SIS_CT_ASSERT(SIS_RESPAWNTAB_ADDR == 0x{SNDCUE_BASE:05X}u + "
-        f"4u * 0x{(RESPAWNTAB - SNDCUE_BASE) // 4:02X}u);",
-        f"SIS_CT_ASSERT(SIS_RINGOFFS_ADDR == 0x{SNDCUE_BASE:05X}u + "
-        f"4u * 0x{(0x1EF32 - SNDCUE_BASE) // 4:02X}u);",
-        "",
-        f"const uint32_t {SNDCUE_NAME}[{SNDCUE_LEN}] = {{",
     ]
-    for i in range(0, SNDCUE_LEN, 4):
-        row = ", ".join(f"0x{got[i + k]:08X}u" for k in range(4))
-        lines.append(f"    {row},")
-    lines.append("};")
-    lines.append("")
+    total = 0
+    for name, base, count, got, who, what in tables:
+        lines.append(f"/* ${base:05X}, read by {who} per {what}. */")
+        lines.append(f"const uint32_t {name}[{count}] = {{")
+        for v in got:
+            lines.append(f"    0x{v:08X}u,")
+        lines.append("};")
+        lines.append("")
+        total += count * 4
 
-    name = os.path.join(out, "romdata_sndcue.h")
+    name = os.path.join(out, "romdata_cues.h")
     with open(name, "w", encoding="utf-8") as fh:
         fh.write("\n".join(lines))
-    print(
-        f"romdata: wrote {name}, {SNDCUE_LEN} long(s) from ${SNDCUE_BASE:05X}, "
-        f"{RESPAWN_LEVELS} checked against sis_respawntab"
-    )
-    return SNDCUE_LEN * 4
+    if check:
+        print(
+            f"romdata: wrote {name}, {len(tables)} cue table(s), "
+            f"{total} bytes from $1EF42, abutting and ending at $1EF7A"
+        )
+    return total
 
 
 def s16(buf, at):
@@ -5271,7 +5249,7 @@ def main():
         emit_kind6,
         emit_sightcol,
         emit_sighttabs,
-        emit_sndcue,
+        emit_cues,
         emit_height,
         emit_maze,
         emit_step_tables,

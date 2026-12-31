@@ -49,6 +49,7 @@ void sis_region_entered(const struct sis_player_rec *rec)
 {
     uint8_t attr = rec->region;
     uint8_t i;
+    int32_t ix;
 
     if (sis_level == 4) {
         if (attr == 0x05u && (sis_snd_once & 1u) == 0) {
@@ -102,15 +103,18 @@ void sis_region_entered(const struct sis_player_rec *rec)
             d->script_pc = SIS_OFF(sis_script_scr0d);
         }
 
-        /* THE INDEX IS SIGNED AND USUALLY LANDS OUTSIDE ATARI'S TABLE.
+        /* THE INDEX IS SIGNED AND USUALLY LANDS OUTSIDE THE TABLE.
          * $13A64 and $13A66 sign-extend before the subtract, and every
          * attribute the board carries here is well below $1E, so the
          * long read is a module tag or a pointer from sis_respawntab
-         * rather than a sound id. sis_sndcue folds the bias in so the
-         * index stays inside an array; see romdata.h for the regions it
-         * spans and why the table is total. */
-        sis_sound_request((int32_t)sis_sndcue[(int32_t)(int8_t)attr
-                                              + SIS_SNDCUE_BIAS]);
+         * rather than a cue. THAT IS ATARI'S BUG AND THIS IS ATARI'S
+         * EXPRESSION: a 256-long array used to stand in for the six
+         * entries so that no index left it, at the price of carrying
+         * eighteen other cells' bytes twice. See romdata.h. */
+        ix = (int32_t)(int8_t)attr - SIS_CUE_ORIGIN;
+        if (ix >= 0 && ix < (int32_t)SIS_CLASSCUE_COUNT) {
+            sis_sound_request((int32_t)sis_classcue[ix]);
+        }
         sis_script_run(d);
     }
 }
@@ -175,6 +179,8 @@ static int16_t tile_now_y(void)
  * region: hand out the set, pay the award, park the position and cue. */
 static void region_left_course(struct sis_player_rec *rec, int8_t was)
 {
+    int32_t ix;
+
     /* THE PAIR IS ONE-SHOT ACROSS BOTH PLAYERS. $4003A4 holds the index
      * of whoever took it and $FF means nobody has; a record whose status
      * is 2 is barred whatever the latch says. */
@@ -215,8 +221,13 @@ static void region_left_course(struct sis_player_rec *rec, int8_t was)
     }
 
     rec->countdown = SIS_REGION_FALL_WAIT;
-    sis_sound_request(
-        (int32_t)sis_sndcue[(uint8_t)((int8_t)rec->index + SIS_SNDCUE_BIAS3)]);
+    /* A PLAYER INDEX AND NO ORIGIN. $13868 subtracts nothing, and the
+     * table has the two entries that implies. This is the only one of
+     * the three cue reads seen in range on the board. */
+    ix = (int32_t)(int8_t)rec->index;
+    if (ix >= 0 && ix < (int32_t)SIS_PLAYERCUE_COUNT) {
+        sis_sound_request((int32_t)sis_playercue[ix]);
+    }
 }
 
 /* LEVEL 3'S REGION 4 REACHES INTO THE DRIVE RECORDS. Every live one is
@@ -225,6 +236,7 @@ static void region_left_course(struct sis_player_rec *rec, int8_t was)
 static void region_level3_mark(void)
 {
     uint8_t i;
+    int32_t ix;
 
     for (i = 0u; i != SIS_DRIVEREC_COUNT; i++) {
         struct sis_drive_rec *d = &sis_driverec[i];
@@ -246,8 +258,10 @@ static void region_level3_mark(void)
              * flavor matches takes the cue AND the script. */
             if (d->flavor == SIS_REGION_FLAVOR_D
                 || d->flavor == SIS_REGION_FLAVOR_B) {
-                sis_sound_request((int32_t)sis_sndcue[(uint8_t)(
-                    (int8_t)d->region + SIS_SNDCUE_BIAS2)]);
+                ix = (int32_t)(int8_t)d->region - SIS_CUE_ORIGIN;
+                if (ix >= 0 && ix < (int32_t)SIS_REGIONCUE_COUNT) {
+                    sis_sound_request((int32_t)sis_regioncue[ix]);
+                }
                 sis_script_run(d);
             }
         }

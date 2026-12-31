@@ -376,9 +376,13 @@ static void group_e_flavor(void)
  * answer and visible only in which byte a port reads. These cases set
  * both and check the long that came out.
  *
- * EVERY VALUE HERE LANDS BELOW ATARI'S TABLE. That is the point: attr
- * $0A yields $2E9A0002, which is a module tag read as a long, and the
- * low byte $158AC ends up using is $02. */
+ * MOST VALUES HERE LAND BELOW THE TABLE, AND NO LONGER READ ANYTHING.
+ * sis_classcue has the six entries $13966 indexes from $1E, so an attr
+ * below that is outside it and src/region.c asks for no cue. These
+ * cases used to assert the long Atari's bytes happen to hold there -
+ * attr $0A yielded $2E9A0002, a module tag read as a long, and attr $14
+ * yielded sis_respawntab's first pointer - which a 256-long array made
+ * expressible. See F4 for what that array cost and what it proved. */
 static void group_f_table(void)
 {
     const struct sis_player_rec *r = reset(3, 0x0A);
@@ -387,28 +391,21 @@ static void group_f_table(void)
     sis_driverec[0].mode = 4;
     sis_driverec[0].region = 0x0A;
     sis_region_entered(r);
-    check(n_158ac == 1, "F1 the walk's own request is the only one");
-    check(snd[0] == (int32_t)0x2E9A0002,
-          "F1 attr $0A reads the long eighty bytes below the table");
+    check(n_158ac == 0,
+          "F1 attr $0A is below the table, so no cue is asked for");
 
-    /* F2: ATTR $14 READS sis_respawntab's FIRST POINTER, which is level
-     * 0's point list, as a long. $1F1D8 is written here as a literal and
-     * not as SIS_OFF(sis_respawntab[0]) on purpose: that array holds
-     * pointers into transcribed C arrays on a host, not image offsets,
-     * so SIS_OFF of one is not the cartridge address at all. What ties
-     * this literal to the real table is emit_sndcue, which reads all six
-     * pointers out of the image a second time and compares.
-     *
-     * THE SECOND REQUEST AND NOT THE FIRST: attr $14 fires the level-3
-     * cue on the way past, so snd[0] is $0F. */
+    /* F2: ATTR $14 FIRES ITS OWN CUE AND THEN ASKS FOR NO TABLE ENTRY.
+     * The $0F is an immediate at $139D8 and has nothing to do with the
+     * table, so it survives; the second request was the table read, and
+     * $14 is below $1E. THE ONE REQUEST IS THE ASSERTION: a port that
+     * dropped the guard would ask twice. */
     r = reset(3, 0x14);
     sis_driverec[0].status = 1;
     sis_driverec[0].mode = 4;
     sis_driverec[0].region = 0x14;
     sis_region_entered(r);
     check(snd[0] == 0x0F, "F2 attr $14 still fires its cue first");
-    check(snd[1] == (int32_t)0x0001F1D8,
-          "F2 and then reads sis_respawntab[0] as its sound id");
+    check(n_158ac == 1, "F2 and that immediate is the only request");
 
     /* F3: ATTR $1E IS WHERE ATARI'S DATA STARTS, $47. Nothing on the
      * board reaches it, and it is here because it is the one index that
@@ -420,34 +417,47 @@ static void group_f_table(void)
     sis_region_entered(r);
     check(snd[0] == 0x47, "F3 attr $1E reads Atari's first entry, $47");
 
-    /* F4: A NEGATIVE ATTRIBUTE STILL INDEXES, AND DOWNWARD. $13A64's
-     * ext.w is signed, so attr $80 reads 632 bytes BELOW the table and
-     * lands on the first entry of this array rather than 392 bytes above
-     * it. Reading the byte unsigned would index $100, one past the end:
-     * that is why the table is sized to the whole signed span, and under
-     * ASan such a port fails here by trapping rather than by a wrong
-     * value.
+    /* F4: AN ATTRIBUTE OUTSIDE THE TABLE ASKS FOR NOTHING. $13A64's
+     * ext.w is signed, so attr $80 computes an index of -158 and attr
+     * $00 one of -30; sis_classcue has six entries and neither is one of
+     * them, so src/region.c asks for no cue at all.
      *
-     * AND THE INDEX ACTUALLY MOVES. attr $00 and attr $80 are eight
-     * tiles apart in the array, so a port that masked the sign away, or
-     * clamped, would make these two agree. */
+     * WHAT THIS USED TO ASSERT, AND WHY IT CANNOT. A 256-long array
+     * stood here spanning the whole signed span, so attr $80 read its
+     * first entry and attr $00 its middle one, and this case compared
+     * those two to prove the port had not masked the sign away or
+     * clamped. With a six-entry table that property is UNOBSERVABLE:
+     * signed and unsigned both land outside it for every attr where the
+     * two differ, so no value of the cue can tell them apart. The array
+     * was what made the ROM's bug testable, at the price of carrying
+     * eighteen other cells' bytes a second time.
+     *
+     * NAME THE EDIT THAT MAKES THIS FAIL: drop either bound from the
+     * guard in region_cue, or widen sis_classcue past six entries. */
     r = reset(3, 0x80);
     sis_driverec[0].status = 1;
     sis_driverec[0].mode = 4;
     sis_driverec[0].region = 0x80;
+    n_158ac = 0;
     sis_region_entered(r);
-    check(snd[0] == (int32_t)sis_sndcue[0],
-          "F4 attr $80 indexes the bottom of the table, not the top");
+    check(n_158ac == 0, "F4 attr $80 is outside the table and asks for nothing");
 
     r = reset(3, 0x00);
     sis_driverec[0].status = 1;
     sis_driverec[0].mode = 4;
     sis_driverec[0].region = 0x00;
+    n_158ac = 0;
     sis_region_entered(r);
-    check(snd[0] == (int32_t)sis_sndcue[SIS_SNDCUE_BIAS],
-          "F4 attr $00 indexes the middle, where the bias puts it");
-    check(snd[0] != (int32_t)sis_sndcue[0],
-          "F4 and the two readings are not the same entry");
+    check(n_158ac == 0, "F4 attr $00 is outside it too, the origin being $1E");
+
+    /* AND THE LAST ENTRY IS REACHED, which is what pins the count at six
+     * now that the out-of-range cases cannot. */
+    r = reset(3, 0x23);
+    sis_driverec[0].status = 1;
+    sis_driverec[0].mode = 4;
+    sis_driverec[0].region = 0x23;
+    sis_region_entered(r);
+    check(snd[0] == 0x51, "F4 attr $23 reads the sixth entry, $51");
 }
 
 /* G: $1365C'S FINISH ARM, which diff_1365c cannot see. That script
@@ -510,8 +520,8 @@ static void group_g_finish(void)
      * level 0's entry is x = 2, y = 0. The saved region here is $5A. */
     check(r->vel_x.all == 0x00020000u, "G2 and the respawn x came from the table");
     check(r->vel_y.all == 0u, "G2 and its y is zero");
-    check(n_158ac == 1 && snd[0] == (int32_t)sis_sndcue[1 + 0xAA],
-          "G2 and the cue came from the third base");
+    check(n_158ac == 1 && snd[0] == (int32_t)sis_playercue[1],
+          "G2 and the cue came from sis_playercue");
 
     /* G3: the same crossing out of region 3, which takes the ORIGIN
      * instead of the table. Nothing else about the arm changes, so this

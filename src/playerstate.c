@@ -623,15 +623,18 @@ void sis_player_step(struct sis_player_rec *rec)
                 struct sis_drive_rec,
                 at_u32(SIS_DRIVETAB_ADDR + (uint32_t)(
                            (int32_t)(int8_t)rec->cls * 4)));
+            int32_t ix;
 
             d->script_pc = d->flavor == PS_FLAVOR_B
                                ? SIS_OFF(sis_script_kill0b)
                                : SIS_OFF(sis_script_kill0d);
             /* $25686 through $25692 compute $1EF5A + (region - $1E) * 4,
-             * which is what SIS_SNDCUE_BIAS2 encodes; src/region.c
-             * reaches the same six-entries-along base the same way. */
-            sis_sound_request((int32_t)sis_sndcue[(uint8_t)(
-                (int8_t)d->region + SIS_SNDCUE_BIAS2)]);
+             * which is sis_regioncue; src/region.c reaches the same
+             * table the same way. */
+            ix = (int32_t)(int8_t)d->region - SIS_CUE_ORIGIN;
+            if (ix >= 0 && ix < (int32_t)SIS_REGIONCUE_COUNT) {
+                sis_sound_request((int32_t)sis_regioncue[ix]);
+            }
             sis_script_run(d);
             sis_sound_request(0x3C);
             rec->script_5A = 0;

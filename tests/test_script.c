@@ -653,13 +653,14 @@ int main(void)
         RUN(r, 0x12, (uint16_t)(SCRIPT2_AT >> 16), (uint16_t)SCRIPT2_AT);
         assert(r->script_pc == SCRIPT2_AT + 2u);
         assert(n_cue == 1);
-        assert(cue[0] == (int32_t)sis_sndcue[0x1E + SIS_SNDCUE_BIAS2]);
+        assert(cue[0] == (int32_t)sis_regioncue[0x1E - SIS_CUE_ORIGIN]);
 
         /* AND THAT IS NOT THE ENTRY $13966 WOULD HAVE READ, which is
-         * what the two biases are about: a port using SIS_SNDCUE_BIAS
-         * here would play the other routine's cue. */
-        assert(sis_sndcue[0x1E + SIS_SNDCUE_BIAS2]
-               != sis_sndcue[0x1E + SIS_SNDCUE_BIAS]);
+         * what the two tables are about: a port reaching for
+         * sis_classcue here would play the other routine's cue. The two
+         * hold the odd and even halves of one $47-$52 run, so every
+         * index disagrees. */
+        assert(sis_regioncue[0] != sis_classcue[0]);
 
         /* K2: A SLOT IN THE SAME REGION DOES NOT BRANCH, and the skip
          * here IS four bytes. */
@@ -679,14 +680,24 @@ int main(void)
          * stops a record at $1E; the same pair one region lower does
          * not, the look-ahead being gated on the SLOT's byte reaching
          * $1E. That pair is the group: either row alone agrees with a
-         * port that dropped the gate. */
+         * port that dropped the gate.
+         *
+         * THE SCRIPT CURSOR IS THE DISCRIMINATOR HERE, NOT THE CUE. Only
+         * the first of these three records carries a region inside
+         * sis_regioncue, so for the other two "no cue was asked for" is
+         * true whatever the gate decided and would pass a port with no
+         * gate at all. The cursor says it instead: a blocked record
+         * skips four bytes and reads the terminator two further on,
+         * where a cleared one takes the operand as a target. */
         r = stage();
         r->region = 0x1E;
         sis_nslots = 1;
         slot(0)->status = 1;
         slot(0)->region = 0x1F;
         RUN(r, 0x12, 0x0000, 0x0000);
-        assert(n_cue == 0);
+        assert(n_cue == 0);   /* $1E is in the table, so this one still
+                               * distinguishes on the cue */
+        assert(r->script_pc == SCRIPT_AT + 8u);
 
         r = stage();
         r->region = 0x1D;
@@ -694,15 +705,16 @@ int main(void)
         slot(0)->status = 1;
         slot(0)->region = 0x1E;
         RUN(r, 0x12, 0x0000, 0x0000);
-        assert(n_cue == 0);   /* $1E does reach the gate */
+        assert(r->script_pc == SCRIPT_AT + 8u);   /* $1E does reach the gate */
 
         r = stage();
         r->region = 0x1C;
         sis_nslots = 1;
         slot(0)->status = 1;
         slot(0)->region = 0x1D;
-        RUN(r, 0x12, 0x0000, 0x0000);
-        assert(n_cue == 1);   /* $1D does not */
+        wr_be16(&image[SCRIPT2_AT], 0x13);
+        RUN(r, 0x12, (uint16_t)(SCRIPT2_AT >> 16), (uint16_t)SCRIPT2_AT);
+        assert(r->script_pc == SCRIPT2_AT + 2u);   /* $1D does not */
 
         /* K4: AND ONE REGION BEHIND NEVER STOPS IT, the comparison
          * being `slot == rec + 1` and not a distance. */
@@ -731,19 +743,20 @@ int main(void)
         /* K6: THE REGIONS ARE SIGNED. A record at -1 with a slot at 0 is
          * one ahead, but 0 is below $1E so the gate rejects it; read
          * unsigned, $FF plus one is $100 and matches nothing either, so
-         * the two readings agree here. What they do NOT agree on is the
-         * cue's index, which an unsigned read would put $100 entries
-         * along and outside the array: the assert is that the call
-         * happened at all, ASan being the thing that would catch the
-         * other reading. */
+         * the two readings agree here.
+         *
+         * AND THE CUE IS NOT ASKED FOR, the index being -1 - $1E. This
+         * assert used to be that the call happened at all, against a
+         * 256-long array that every index stayed inside; see F4 in
+         * tests/test_region.c for what that array cost and what it
+         * proved. */
         r = stage();
         r->region = 0xFF;
         sis_nslots = 1;
         slot(0)->status = 1;
         slot(0)->region = 0x00;
         RUN(r, 0x12, 0x0000, 0x0000);
-        assert(n_cue == 1);
-        assert(cue[0] == (int32_t)sis_sndcue[-1 + SIS_SNDCUE_BIAS2]);
+        assert(n_cue == 0);
     }
 
     /* ---- L: the loop itself ------------------------------------------ */

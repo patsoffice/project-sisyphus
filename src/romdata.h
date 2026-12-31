@@ -38,26 +38,28 @@
 extern const struct sis_respawn_pt *const
     sis_respawntab[SIS_RESPAWN_LEVELS];
 
-/* $13966'S SPAWN-CUE SOUNDS, and the reason it is declared here rather
- * than by the map: its bytes are not its own. The routine computes
- * $1EF42 + (region - $1E) * 4 and reads a long there, and every
- * region the board reaches is well under $1E, so the read lands
- * BELOW Atari's table - on the module tags, on sis_respawntab above, or
- * on sis_ringoffs. A map cell would have to claim bytes two other cells
- * already own.
+/* THE CLASS, REGION AND PLAYER THE CUE TABLES ARE INDEXED FROM. $13A68
+ * and $12896 both `moveq #$1E` before the subtract; $1365C subtracts
+ * nothing, its index being a player.
  *
- * INDEXED BY (int8_t)region + $80, the ROM's arithmetic with the
- * bias folded in. $13A64 sign-extends, so the index runs from attr $80
- * reading 632 bytes below Atari's table to attr $7F reading 388 above
- * it; 256 entries from $1ECCA span exactly that and no index leaves the
- * array. The emitter checks the bias against the ROM's formula at both
- * ends of the byte, and the generated file asserts the base against
- * SIS_RESPAWNTAB_ADDR and SIS_RINGOFFS_ADDR.
+ * THE TABLES THEMSELVES ARE DECLARED BY THE MAP, from their own cells.
+ * One 256-long array stood here instead, sis_sndcue, spanning the whole
+ * reach of a SIGNED byte index around $1EF42 and therefore beginning
+ * 158 longs below it - which meant it held eighteen other cells too,
+ * 860 of its 1024 bytes, and the cartridge carried every one of them
+ * twice. The three real tables are 6 + 6 + 2 longs, they abut, and they
+ * end where sis_roundcue begins.
  *
- * A TOTAL TABLE BECAUSE A PARTIAL ONE WOULD DIVERGE SILENTLY. Nothing
- * compares $FE0000, where the sound id ends up, so a wrong entry is
- * invisible to every gate; sizing the table to the attrs seen so far
- * would turn the rest into exactly that kind of quiet wrong answer. */
+ * THE SIGNED INDEX IS A FACT ABOUT THE READER AND IT IS STILL TRUE.
+ * $13A60 reads a class with move.b then ext.w and ext.l, so a class
+ * below $1E indexes BELOW sis_classcue; that is Atari's bug and the
+ * call sites carry the note. diff_13966.rhai's R4 stages classes of $80
+ * and over to walk it and checks the call runs clean, which is all that
+ * can be checked: the cue reaches a write-only latch through $23C, so
+ * no gate compares which sound is asked for. Over the full playthrough
+ * the only in-range read of any of the three is sis_playercue[0], at
+ * frames 1033 and 2536. */
+#define SIS_CUE_ORIGIN 0x1E
 /* $264AA'S FIVE TABLES. The sight builder walks up to five columns ahead
  * of a marble and appends what it finds as three-word triples through
  * sis_sightcur; these are what it reads on the way.
@@ -128,17 +130,6 @@ extern const uint8_t sis_sightrow[SIS_SIGHTROW_ROWS][SIS_SIGHTROW_STRIDE];
 extern const uint8_t sis_firstbit[SIS_FIRSTBIT_LEN];
 extern const uint16_t sis_sightshape[SIS_SIGHTPAIR_LEN];
 extern const int16_t sis_sightdy[SIS_SIGHTPAIR_LEN];
-
-#define SIS_SNDCUE_LEN 0x100
-#define SIS_SNDCUE_BIAS 0x80
-#define SIS_SNDCUE_ATARI_FIRST 0x9E
-/* $12896's OWN BASE, SIX ENTRIES ALONG. Its opcode $12 reads
- * $1EF5A + (region - $1E) * 4 where $13966 reads $1EF42 + the same, so
- * the two sit in one table with the cues interleaved odd and even. The
- * emitter checks both biases against the ROM's arithmetic. */
-#define SIS_SNDCUE_BIAS2 0x86
-
-extern const uint32_t sis_sndcue[SIS_SNDCUE_LEN];
 
 /* THE HEIGHT WALKER'S SHAPED TABLES. The other two, sis_pf_rowbase and
  * sis_cornerbias, are flat and the map declares them: their bounds are
@@ -407,13 +398,6 @@ extern const uint8_t sis_crossing_spawn_y[SIS_CROSSING_LEVELS];
  * after the first at the wrong offset. */
 SIS_CT_ASSERT(sizeof(struct sis_crossing) == 6);
 SIS_CT_ASSERT(offsetof(struct sis_crossing, below) == 3);
-
-/* $1365C READS THE CUE TABLE AT A THIRD BASE. $13868 computes
- * $1EF72 + index * 4, where $13966 reads $1EF42 and $12896 reads
- * $1EF5A, so all three are one table and this is the bias for the
- * player index rather than for a region. romdata.py checks the
- * arithmetic the same way it checks the other two. */
-#define SIS_SNDCUE_BIAS3 0xAA
 
 /* THE TYPE $29 RECORDS' DELAYS AND SOUNDS.
  *

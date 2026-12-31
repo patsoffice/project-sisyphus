@@ -334,8 +334,7 @@ int main(void)
     drive()->flavor = 0x0B;
     drive()->region = 0x1F;
     sis_player_step(slot());
-    assert(arg_of("cue")
-           == (int32_t)sis_sndcue[(uint8_t)(0x1F + SIS_SNDCUE_BIAS2)]);
+    assert(arg_of("cue") == (int32_t)sis_regioncue[0x1F - SIS_CUE_ORIGIN]);
 
     /* K: the arm ends on a second cue of $3C, after the script. */
     assert(n_log >= 3);

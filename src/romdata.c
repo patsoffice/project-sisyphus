@@ -54,7 +54,7 @@
 #include "../atari-assets/romdata_kind6.h"
 #include "../atari-assets/romdata_sightcol.h"
 #include "../atari-assets/romdata_sighttabs.h"
-#include "../atari-assets/romdata_sndcue.h"
+#include "../atari-assets/romdata_cues.h"
 
 /* The height walker's five tables: two step arms, the playfield offset
  * and shift pair, the row bases and the corner bias. Atari's data, so

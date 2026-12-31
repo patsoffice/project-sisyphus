@@ -483,7 +483,7 @@ struct sis_drive_rec {
      * compares this byte against sis_player_rec's region at the same
      * +$1B, which is how a drive record is matched to the marble that
      * woke it. $13A60 then reads it AGAIN as the sound table's index,
-     * signed: see sis_sndcue in romdata.h for what that index reaches. */
+     * signed: see sis_classcue in romdata.h for what that index reaches. */
     uint8_t region;      /* +$1B */
     /* MODE 0'S COUNTDOWN, in frames, and $12896's opcode 3 is what sets
      * it: $12ABE writes a word from the script and $13068's mode 0 arm
