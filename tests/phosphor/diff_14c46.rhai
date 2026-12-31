@@ -44,6 +44,22 @@ let m = open_lenient("marblemadness", "build/romset-mod");
 // own array now, so this has to name the same object.
 m.load_elf("build/rom3.elf");
 
+// THE CHAIN IS OURS NOW, so the record's +$4A and +$4E hold the
+// address of sis_munchpath2 in ROM3 and not Atari's $2267A. The symbol
+// is what the row asks for: a literal here would be asserting where
+// Atari put the stops, which is tools/romdata.py's claim and not this
+// one. The arrays were file-local until the chains were carried, which
+// is why this had nothing to name.
+let SYM_PATH2 = m.address(0, "sis_munchpath2");
+if SYM_PATH2 == () {
+    // NOT A GUARD AGAINST THE ARRAY GOING STATIC: romdata.h declares
+    // it extern, so `static` is a compile error long before this runs.
+    // What is left is the link, which uses --gc-sections and drops a
+    // carried array nothing references.
+    throw "sis_munchpath2 is not in build/rom3.elf, so --gc-sections " +
+          "dropped it and this row would compare against nothing";
+}
+
 h::arm_trap(m);
 
 // R0: level 0 opens with -1, nothing plants.
@@ -69,11 +85,13 @@ m.write_bytes(0, 0x4003BC, [0xFF]);
 h::poke8(m, 0x4001DC, 0);
 call_14c46(m, 0x00, 0x06, 600);
 let s = 0x401422;
-if h::rd32(m, s + 0x4A) != 0x2267A {
-    throw "r1: want entry pointer planted";
+if h::rd32(m, s + 0x4A) != SYM_PATH2 {
+    throw "r1: want entry pointer planted, got " +
+          h::rd32(m, s + 0x4A).to_hex() + " want " + SYM_PATH2.to_hex();
 }
-if h::rd32(m, s + 0x4E) != 0x2267A {
-    throw "r1: want holder pointer planted";
+if h::rd32(m, s + 0x4E) != SYM_PATH2 {
+    throw "r1: want holder pointer planted, got " +
+          h::rd32(m, s + 0x4E).to_hex() + " want " + SYM_PATH2.to_hex();
 }
 if m.read(0, s + 0x1B) != 4 {
     throw "r1: want entry flavor planted";

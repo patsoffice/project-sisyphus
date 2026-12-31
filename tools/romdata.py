@@ -4891,6 +4891,111 @@ def emit_crossing_lists(img, out, check):
     return total
 
 
+ACTSPAWN_CHAINS = tuple(f"sis_munchpath{n}" for n in range(9))
+ACTSPAWN_LISTS = tuple(f"sis_munchlist{n}" for n in range(6))
+ACTSPAWN_STOP_STRIDE = 4
+ACTSPAWN_STOP_END = 0xFF
+ACTSPAWN_SIGN_BIT = 0x80
+ACTSPAWN_BYTE_WRAP = 0x100
+
+
+def actspawn_chains(img):
+    """The nine patrol routes behind the spawn lists, read from the map.
+
+    EVERY INDEX STAYS INSIDE ITS OWN CHAIN, which is what lets each be
+    its own array: a stop's `next` counts entries from the chain's base,
+    so a chain whose index reached past its last stop would be one
+    object with the next chain and could not be split. All nine close
+    into a loop instead, their last live stop naming index 0.
+    """
+    out = []
+    for nm in ACTSPAWN_CHAINS:
+        at = memmap.addr(nm)
+        ln = memmap.length(nm)
+        if ln % ACTSPAWN_STOP_STRIDE != 0:
+            fail(f"{nm} is {ln} bytes, which is not whole stops")
+        stops = []
+        n = ln // ACTSPAWN_STOP_STRIDE
+        for k in range(n):
+            p = at + k * ACTSPAWN_STOP_STRIDE
+            cx, cy, nxt, res = img[p], img[p + 1], img[p + 2], img[p + 3]
+            term = cx == ACTSPAWN_STOP_END and cy == ACTSPAWN_STOP_END
+            if term and k != n - 1:
+                fail(
+                    f"{nm} stop {k} of {n} is the $FF $FF terminator, so the "
+                    f"cell runs past the end of its chain"
+                )
+            if not term:
+                idx = nxt - ACTSPAWN_BYTE_WRAP if nxt >= ACTSPAWN_SIGN_BIT else nxt
+                if not 0 <= idx < n:
+                    fail(
+                        f"{nm} stop {k} steps to index {idx}, outside its own "
+                        f"{n} stops: this chain cannot be its own array"
+                    )
+            stops.append((cx, cy, nxt, res))
+        if not (
+            stops[-1][0] == ACTSPAWN_STOP_END and stops[-1][1] == ACTSPAWN_STOP_END
+        ):
+            fail(f"{nm} does not end at the $FF $FF terminator")
+        out.append((nm, at, stops))
+    return out
+
+
+def actspawn_chain_of(chains, addr):
+    """The carried array an entry's chain address names."""
+    for nm, at, _ in chains:
+        if at == addr:
+            return nm
+    fail(
+        f"an actor-spawn entry names chain ${addr:05X} and no cell begins "
+        f"there, so it cannot be carried: the map's chains are "
+        + ", ".join(f"${at:05X}" for _, at, _ in chains)
+    )
+    return ""
+
+
+def actspawn_chain_lines(chains):
+    """The nine chains as C arrays, in the order the map holds them."""
+    lines = [
+        "/* THE NINE PATROL ROUTES, each a closed loop: the last live",
+        " * stop steps to index 0 and the $FF $FF stop after it ends",
+        " * the walk. `next` counts entries from the array's base. */",
+    ]
+    for nm, at, stops in chains:
+        lines.append(f"/* ${at:05X}, {len(stops) - 1} live stops. */")
+        lines.append(f"const struct sis_waypoint {nm}[{len(stops)}] = {{")
+        for cx, cy, nxt, res in stops:
+            term = cx == ACTSPAWN_STOP_END and cy == ACTSPAWN_STOP_END
+            tail = "  /* terminator */" if term else ","
+            lines.append(
+                f"    {{ (int8_t)0x{cx:02X}, (int8_t)0x{cy:02X}, "
+                f"(int8_t)0x{nxt:02X}, 0x{res:02X} }}{tail}"
+            )
+        lines.append("};")
+        lines.append("")
+    return lines
+
+
+def actspawn_list_lines(lists):
+    """The six per-level lists, their entries naming a chain by symbol."""
+    lines = []
+    for lv, ptr, entries in lists:
+        nm = ACTSPAWN_LISTS[lv]
+        lines.append(f"/* Level {lv}, from ${ptr:05X} in the cartridge. */")
+        lines.append(f"const struct sis_actor_spawn {nm}[{len(entries)}] = {{")
+        for lo, hi, _path, region, pad, chain in entries:
+            term = lo == ACTSPAWN_TERMINATOR
+            tail = "  /* terminator */" if term else ","
+            ptrtxt = "NULL" if term else chain
+            lines.append(
+                f"    {{ (int8_t)0x{lo:02X}, (int8_t)0x{hi:02X}, "
+                f"{ptrtxt}, 0x{region:02X}, 0x{pad:02X} }}{tail}"
+            )
+        lines.append("};")
+        lines.append("")
+    return lines
+
+
 def emit_actspawn_lists(img, out, check):
     """$14C46's six per-level actor-spawn lists, as C arrays.
 
@@ -4899,11 +5004,11 @@ def emit_actspawn_lists(img, out, check):
     carries two band edges, the address of a waypoint chain, and the
     region byte the spawned record takes.
 
-    THE DIRECTORY STOPS BEING AN ADDRESS AND THE CHAINS DO NOT. Atari's
-    record holds the chain's base in +$4E at runtime and every reader
-    follows that field, so the pointer is transcribed as a value and the
-    stops behind it are left in ROM. src/romdata.h says so where the
-    struct is.
+    THE CHAINS ARE CARRIED TOO AND THE POINTER IS REAL. An entry's
+    middle long was transcribed as a value and the stops behind it left
+    in Atari's ROM, so our own data held a cartridge address and
+    $14C46's port dereferenced it there. Each chain is a C array now and
+    the entry names it by symbol.
 
     FOUR CHECKS, AND EACH CAN FAIL:
 
@@ -4923,6 +5028,7 @@ def emit_actspawn_lists(img, out, check):
     NAME THE EDIT THAT MAKES IT FAIL: move ACTSPAWN_ADDR by a byte, read
     the directory little-endian, or take the stride as four.
     """
+    chains = actspawn_chains(img)
     lists = []
     spans = []
     for lv in range(ACTSPAWN_LEVELS):
@@ -4938,9 +5044,12 @@ def emit_actspawn_lists(img, out, check):
             lo = img[at]
             hi = img[at + 1]
             path = be32(img, at + 2)
+            chain = ""
+            if lo != ACTSPAWN_TERMINATOR:
+                chain = actspawn_chain_of(chains, path)
             region = img[at + 6]
             pad = img[at + 7]
-            entries.append((lo, hi, path, region, pad))
+            entries.append((lo, hi, path, region, pad, chain))
             if lo == ACTSPAWN_TERMINATOR:
                 break
             if hi == ACTSPAWN_TERMINATOR:
@@ -4969,13 +5078,17 @@ def emit_actspawn_lists(img, out, check):
             )
 
     total = sum(len(e) for _, _, e in lists) * ACTSPAWN_STRIDE
+    total += sum(len(s) for _, _, s in chains) * ACTSPAWN_STOP_STRIDE
     if check:
         counts = ", ".join(str(len(e) - 1) for _, _, e in lists)
+        stops = sum(len(s) - 1 for _, _, s in chains)
         print(
             f"romdata: sis_actspawn ${ACTSPAWN_ADDR:05X}, {ACTSPAWN_LEVELS} "
-            f"lists, {counts} live entries, {total} bytes, transcribed; every "
-            f"chain inside ${ACTSPAWN_CHAIN_LO:05X} through "
-            f"${ACTSPAWN_CHAIN_HI:05X} and no two lists overlapping"
+            f"lists, {counts} live entries, and {len(chains)} chains of "
+            f"{stops} live stops, {total} bytes, transcribed; every chain "
+            f"inside ${ACTSPAWN_CHAIN_LO:05X} through "
+            f"${ACTSPAWN_CHAIN_HI:05X}, no two lists overlapping, and every "
+            f"stop stepping inside its own chain"
         )
         return total
 
@@ -4993,17 +5106,8 @@ def emit_actspawn_lists(img, out, check):
         '#include "../src/romdata.h"',
         "",
     ]
-    for lv, ptr, entries in lists:
-        lines.append(f"/* Level {lv}, from ${ptr:05X} in the cartridge. */")
-        lines.append(f"static const struct sis_actor_spawn actspawn_lvl{lv}[] = {{")
-        for lo, hi, path, region, pad in entries:
-            tail = "  /* terminator */" if lo == ACTSPAWN_TERMINATOR else ","
-            lines.append(
-                f"    {{ (int8_t)0x{lo:02X}, (int8_t)0x{hi:02X}, "
-                f"0x{path:08X}u, 0x{region:02X}, 0x{pad:02X} }}{tail}"
-            )
-        lines.append("};")
-        lines.append("")
+    lines.extend(actspawn_chain_lines(chains))
+    lines.extend(actspawn_list_lines(lists))
 
     lines.append("/* THE DIRECTORY IS A C ARRAY NOW, not six big-endian longs")
     lines.append(" * at $2257A. */")
@@ -5011,7 +5115,7 @@ def emit_actspawn_lists(img, out, check):
         f"const struct sis_actor_spawn *const sis_actspawn[{ACTSPAWN_LEVELS}] = {{"
     )
     for lv, _, _ in lists:
-        lines.append(f"    actspawn_lvl{lv},")
+        lines.append(f"    {ACTSPAWN_LISTS[lv]},")
     lines.append("};")
     lines.append("")
 

@@ -709,8 +709,16 @@ struct sis_actor_rec {
      * stop's own `next` byte, which is what makes the path a chain
      * rather than a list, and is why the two fields cannot be read as a
      * pointer and a count. */
-    sis_ptr path_at SIS_BE;   /* +$4A  struct sis_waypoint * */
-    sis_ptr path SIS_BE;      /* +$4E  the array's first stop */
+    /* REAL POINTERS, WHICH IS WHAT ATARI DECLARED. On the 68010 a
+     * pointer is four big-endian bytes, so these two members compile to
+     * exactly the longs the record holds and the layout below is
+     * unchanged. The note at membus.h's sis_ptr explains why the other
+     * record pointers are not written this way; these two can be,
+     * because what they point at is carried data with a C type, so a
+     * real pointer is both the original declaration and the only way
+     * the chains stop being addresses into Atari's ROM. */
+    const struct sis_waypoint *path_at SIS_BE; /* +$4A */
+    const struct sis_waypoint *path SIS_BE;    /* +$4E  the first stop */
     /* +$52 AND +$54, THE SPAWN BAND THIS RECORD CAME IN ON, copied from
      * the list entry at $14C7E and $14C86 and read back by $14D8C's
      * removal sweep. TWO WORDS FROM TWO SIGNED BYTES: the entry's bytes
@@ -730,18 +738,28 @@ struct sis_actor_rec {
 } SIS_BE_STRUCT;
 
 SIS_CT_ASSERT(offsetof(struct sis_actor_rec, screen) == 0x28);
+#if __SIZEOF_POINTER__ == 4
 SIS_CT_ASSERT(sizeof(struct sis_actor_rec) == 0x60);
+#endif
 SIS_CT_ASSERT(offsetof(struct sis_actor_rec, status) == 0x18);
 SIS_CT_ASSERT(offsetof(struct sis_actor_rec, pos_x) == 0x0C);
-SIS_CT_ASSERT(offsetof(struct sis_actor_rec, anim) == 0x58);
 SIS_CT_ASSERT(offsetof(struct sis_actor_rec, catch_vel_x) == 0x1C);
 SIS_CT_ASSERT(offsetof(struct sis_actor_rec, catch_vel_y) == 0x20);
 SIS_CT_ASSERT(offsetof(struct sis_actor_rec, tick) == 0x24);
 SIS_CT_ASSERT(offsetof(struct sis_actor_rec, phase) == 0x27);
+/* WHEREVER A POINTER IS FOUR BYTES, which is the board and not the
+ * 64-bit host: the two chain members above are real pointers, so every
+ * offset from +$4A down is Atari's only where they are the width Atari
+ * compiled them to. __SIZEOF_POINTER__ is the exact condition and not a
+ * stand-in for it, which matters because clang-tidy parses this header
+ * with -D__m68k__ and a 64-bit pointer. */
+#if __SIZEOF_POINTER__ == 4
 SIS_CT_ASSERT(offsetof(struct sis_actor_rec, path_at) == 0x4A);
 SIS_CT_ASSERT(offsetof(struct sis_actor_rec, path) == 0x4E);
 SIS_CT_ASSERT(offsetof(struct sis_actor_rec, target) == 0x56);
+SIS_CT_ASSERT(offsetof(struct sis_actor_rec, anim) == 0x58);
 SIS_CT_ASSERT(offsetof(struct sis_actor_rec, anim_home) == 0x5C);
+#endif
 SIS_CT_ASSERT(offsetof(struct sis_actor_rec, sight) == 0x2C);
 SIS_MOB_HEAD_AGREES(sis_actor_rec);
 

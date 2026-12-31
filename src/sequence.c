@@ -72,8 +72,7 @@ void sis_actor_sequence(struct sis_actor_rec *rec)
     switch (rec->mode) {
     case 0:
     case 3: {
-        const struct sis_waypoint *stop =
-            (const struct sis_waypoint *)SIS_AT(rec->path_at);
+        const struct sis_waypoint *stop = rec->path_at;
         int16_t cell_x = (int16_t)((int32_t)rec->pos_x.all
                                    >> SIS_ACTOR_CELL_SHIFT);
         int16_t cell_y = (int16_t)((int32_t)rec->pos_y.all

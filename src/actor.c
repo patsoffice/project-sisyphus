@@ -233,12 +233,10 @@ void sis_actor_tick_all(void)
  * $15204 and $1524E are the same five instructions. The index comes from
  * the stop the cursor is ON and the base from the path, so a step is
  * never relative to where the cursor already is. */
-static sis_ptr sis_actor_next(const struct sis_actor_rec *rec)
+static const struct sis_waypoint *
+sis_actor_next(const struct sis_actor_rec *rec)
 {
-    const struct sis_waypoint *at =
-        SIS_AS_CONST(struct sis_waypoint, rec->path_at);
-
-    return rec->path + (uint32_t)((int32_t)at->next * 4);
+    return rec->path + rec->path_at->next;
 }
 
 /* $14BCE, tagged for tools/audit.py (FUN_00014bce).
@@ -369,7 +367,7 @@ void sis_actor_spawn(int32_t from, int32_t to)
             continue;
         }
 
-        first = SIS_AS_CONST(struct sis_waypoint, e->path);
+        first = e->path;
 
         rec->path_at = e->path;
         rec->path = e->path;
@@ -818,10 +816,9 @@ static uint16_t stop_absw(int16_t v)
 
 void sis_actor_nearstop(struct sis_actor_rec *rec)
 {
-    const struct sis_waypoint *at =
-        SIS_AS_CONST(struct sis_waypoint, rec->path);
+    const struct sis_waypoint *at = rec->path;
     uint32_t best = 0x400u;
-    sis_ptr won = 0;
+    const struct sis_waypoint *won = NULL;
     int found = 0;
     int16_t cx = (int16_t)((int32_t)rec->pos_x.all >> 19);
     int16_t cy = (int16_t)((int32_t)rec->pos_y.all >> 19);
@@ -845,7 +842,7 @@ void sis_actor_nearstop(struct sis_actor_rec *rec)
          * of equals: a stop has to be strictly closer to take the lead. */
         if (dist < best) {
             best = dist;
-            won = (sis_ptr)SIS_OFF(at);
+            won = at;
             found = 1;
         }
         at++;
@@ -900,7 +897,7 @@ void sis_actor_state(struct sis_actor_rec *rec)
     case 3:
         cx = (int16_t)((int32_t)rec->pos_x.all >> 19);
         cy = (int16_t)((int32_t)rec->pos_y.all >> 19);
-        at = SIS_AS_CONST(struct sis_waypoint, rec->path);
+        at = rec->path;
 
         if ((int16_t)at->cell_x == cx && (int16_t)at->cell_y == cy
             && rec->anim_home != SIS_OFF(sis_anim_rest)) {
@@ -920,7 +917,7 @@ void sis_actor_state(struct sis_actor_rec *rec)
             rec->rate = 2;
             rec->path_at = sis_actor_next(rec);
         } else {
-            at = SIS_AS_CONST(struct sis_waypoint, rec->path_at);
+            at = rec->path_at;
 
             if ((int16_t)at->cell_x == cx && (int16_t)at->cell_y == cy) {
                 if (rec->mode == 3) {

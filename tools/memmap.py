@@ -7414,9 +7414,12 @@ def emit_cell_vars(lines):
             # so the one cell length cannot equal both. The count is the
             # fact worth keeping there and it is written as a literal.
             if len(spec) > CELL_VAR_COUNT_IDX and not spec[1].endswith("*"):
-                lines.append(
-                    f"SIS_CT_ASSERT({spec[CELL_VAR_COUNT_IDX]} * sizeof({spec[1]})"
-                    f" == {cell.upper()}_LEN);"
+                lines.extend(
+                    pointer_width_guard(
+                        spec[1].replace("struct ", ""),
+                        f"SIS_CT_ASSERT({spec[CELL_VAR_COUNT_IDX]} "
+                        f"* sizeof({spec[1]}) == {cell.upper()}_LEN);",
+                    )
                 )
             else:
                 lines.append(
@@ -7437,6 +7440,32 @@ def emit_cell_vars(lines):
             # and it is the one a count of 167 asserts did not catch.
             lines.append(f"SIS_CT_ASSERT(sizeof({cell}) == {cell.upper()}_LEN);")
     lines.append("")
+
+
+# A RECORD WHOSE SIZE FOLLOWS THE POINTER WIDTH. The same fact the
+# pointer-array note above records, one level in: struct sis_actor_rec
+# holds two real `struct sis_waypoint *` members, which the 68010
+# compiles to the four-byte longs Atari's record holds and a 64-bit host
+# compiles to eight. So its size is $60 on the board and larger here,
+# and an assert comparing it with the map's length can only be made
+# where a pointer is four bytes.
+#
+# A NAME MUST EARN ITS WAY IN. A record that grows a real pointer and is
+# not listed here fails the HOST build on the assert, which is the
+# direction that failure should go: the guard is granted deliberately
+# and never by default.
+POINTER_BEARING_RECORDS = ("sis_actor_rec",)
+
+
+def pointer_width_guard(struct, body):
+    """`body`, under the pointer-width guard if the struct needs one."""
+    if struct not in POINTER_BEARING_RECORDS:
+        return [body]
+    return [
+        "#if __SIZEOF_POINTER__ == 4 /* the board, where Atari's layout holds */",
+        body,
+        "#endif",
+    ]
 
 
 # WHICH RECORD KINDS STILL HAVE A C STRUCT, and so can have their
@@ -8099,6 +8128,87 @@ ROMDATA = [
     ("sis_spawnrgn5", "uint8_t", 14, "One region per byte and the $FF."),
     ("sis_spawnrgn2b", "uint8_t", 9, "One region per byte and the $FF."),
     ("sis_spawnrgn3b", "uint8_t", 14, "One region per byte and the $FF."),
+    (
+        "sis_munchpath0",
+        "uint32_t",
+        14,
+        "One of the nine patrol routes, 13 live stops and "
+        "the terminator. uint32_t FOR THE SAME REASON sis_chasescript0 "
+        "takes one: a row claims a width and the stop is four bytes; the "
+        "SHAPE is struct sis_waypoint, in src/mobrec.h.",
+    ),
+    (
+        "sis_munchpath1",
+        "uint32_t",
+        14,
+        "One of the nine patrol routes, 13 live stops and "
+        "the terminator. uint32_t FOR THE SAME REASON sis_chasescript0 "
+        "takes one: a row claims a width and the stop is four bytes; the "
+        "SHAPE is struct sis_waypoint, in src/mobrec.h.",
+    ),
+    (
+        "sis_munchpath2",
+        "uint32_t",
+        7,
+        "One of the nine patrol routes, 6 live stops and "
+        "the terminator. uint32_t FOR THE SAME REASON sis_chasescript0 "
+        "takes one: a row claims a width and the stop is four bytes; the "
+        "SHAPE is struct sis_waypoint, in src/mobrec.h.",
+    ),
+    (
+        "sis_munchpath3",
+        "uint32_t",
+        5,
+        "One of the nine patrol routes, 4 live stops and "
+        "the terminator. uint32_t FOR THE SAME REASON sis_chasescript0 "
+        "takes one: a row claims a width and the stop is four bytes; the "
+        "SHAPE is struct sis_waypoint, in src/mobrec.h.",
+    ),
+    (
+        "sis_munchpath4",
+        "uint32_t",
+        5,
+        "One of the nine patrol routes, 4 live stops and "
+        "the terminator. uint32_t FOR THE SAME REASON sis_chasescript0 "
+        "takes one: a row claims a width and the stop is four bytes; the "
+        "SHAPE is struct sis_waypoint, in src/mobrec.h.",
+    ),
+    (
+        "sis_munchpath5",
+        "uint32_t",
+        7,
+        "One of the nine patrol routes, 6 live stops and "
+        "the terminator. uint32_t FOR THE SAME REASON sis_chasescript0 "
+        "takes one: a row claims a width and the stop is four bytes; the "
+        "SHAPE is struct sis_waypoint, in src/mobrec.h.",
+    ),
+    (
+        "sis_munchpath6",
+        "uint32_t",
+        5,
+        "One of the nine patrol routes, 4 live stops and "
+        "the terminator. uint32_t FOR THE SAME REASON sis_chasescript0 "
+        "takes one: a row claims a width and the stop is four bytes; the "
+        "SHAPE is struct sis_waypoint, in src/mobrec.h.",
+    ),
+    (
+        "sis_munchpath7",
+        "uint32_t",
+        3,
+        "One of the nine patrol routes, 2 live stops and "
+        "the terminator. uint32_t FOR THE SAME REASON sis_chasescript0 "
+        "takes one: a row claims a width and the stop is four bytes; the "
+        "SHAPE is struct sis_waypoint, in src/mobrec.h.",
+    ),
+    (
+        "sis_munchpath8",
+        "uint32_t",
+        3,
+        "One of the nine patrol routes, 2 live stops and "
+        "the terminator. uint32_t FOR THE SAME REASON sis_chasescript0 "
+        "takes one: a row claims a width and the stop is four bytes; the "
+        "SHAPE is struct sis_waypoint, in src/mobrec.h.",
+    ),
     (
         "sis_spawnattr0",
         "uint32_t",
@@ -9634,7 +9744,12 @@ def emit_recmap(path):
         # not fail, it fails to COMPILE, which is a different thing and
         # takes the generated header down with it.
         if struct in LIVE_RECORD_STRUCTS:
-            lines.append(f"SIS_CT_ASSERT(sizeof(struct {struct}) == {up}_STRIDE);")
+            lines.extend(
+                pointer_width_guard(
+                    struct,
+                    f"SIS_CT_ASSERT(sizeof(struct {struct}) == {up}_STRIDE);",
+                )
+            )
         else:
             lines.append(f" /* No sizeof assert: struct {struct} is in old-ports/")
             lines.append("  * records.h, retired with the ports. The kind earns one")

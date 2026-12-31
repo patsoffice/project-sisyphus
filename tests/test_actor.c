@@ -42,7 +42,40 @@
  * Zero against the 7 the staged player carries is still a witness. */
 #define TGT_POISON 0
 
-#define PATH_AT 0x23000  /* a path of our own, for the state machine */
+/* A PATH OF OUR OWN, AS A REAL ARRAY. The record's +$4A and +$4E are
+ * `struct sis_waypoint *` now, so a staged address cannot be stored in
+ * them and the chain is a C array the cases fill. Element arithmetic
+ * replaces the byte arithmetic that went with the address: a stop that
+ * was PATH + 1 is PATH + 1.
+ *
+ * ROOM FOR THE WIDEST CASE, the O1 sweep, which stages its stops and a
+ * terminator after them. */
+#define PATH_STOPS 16
+
+/* SLACK IN FRONT OF STOP 0, because N5 reads a negative step. $15204
+ * computes base + next and the byte is signed, so a `next` of -1 lands
+ * one entry BEFORE the chain's base: an address the 68010 computes
+ * without complaint and a C array has to own for the same expression to
+ * be defined. Two entries, so the case can assert where it landed. */
+#define PATH_SLACK 2
+static struct sis_waypoint path_stops[PATH_SLACK + PATH_STOPS];
+static const struct sis_waypoint *const PATH = &path_stops[PATH_SLACK];
+
+/* WHAT A FIELD LEFT ALONE LOOKS LIKE, where the old $5A5A5A5A was: a
+ * pointer the routine cannot have written, which is any address but a
+ * stop's. The cases that read it are saying the store did not happen. */
+static const struct sis_waypoint path_untouched[1];
+#define PATH_POISON (&path_untouched[0])
+
+static void tstop(unsigned k, int x, int y, int next)
+{
+    struct sis_waypoint *w = &path_stops[PATH_SLACK + k];
+
+    w->cell_x = (int8_t)x;
+    w->cell_y = (int8_t)y;
+    w->next = (int8_t)next;
+    w->res_03 = 0;
+}
 static uint8_t image[IMAGE_LEN];
 extern uint8_t *sis_host_image;
 
@@ -244,22 +277,22 @@ static void stage(uint8_t mode)
      * position is standing in - so every mode 0 group tripped the
      * rewind arm and read $20C18 back in the animation it had just set.
      * Cell $7F is outside anything these groups place. */
-    a->path = PATH_AT;
-    a->path_at = PATH_AT;
-    wr32(PATH_AT, 0x7F7F0000u);
+    a->path = PATH;
+    a->path_at = PATH;
+    tstop(0, 0x7F, 0x7F, 0x00);
     /* A SECOND STOP AND AN END, which $14DEC needs and the walk above
      * does not. The search reads stops until EITHER byte is -1, so the
      * zeroed image used to leave it walking cell (0, 0) forever; with
      * the real routine linked that is a read off the end of the image
      * rather than a stub returning. Stop 1 is near whatever cell the
      * mode 5 and 6 groups snap the actor to and stop 0 is not, so the
-     * search has a visible answer: PATH_AT + 4.
+     * search has a visible answer: PATH + 1.
      *
      * $7F stays at stop 0 because the state machine's own walk compares
      * THAT stop against the actor's cell, and every mode 0 group needs
      * it to miss. */
-    wr32(PATH_AT + 4u, 0x02020000u);
-    wr32(PATH_AT + 8u, 0xFFFFFF00u);
+    tstop(1, 0x02, 0x02, 0x00);
+    tstop(2, 0xFF, 0xFF, -1);
     /* AND ONE PLAYER FOR THE TARGET SEARCH, OUT OF BAND ON PURPOSE. With
      * the real $15670 linked the zeroed image left it nothing to do:
      * sis_nslots was 0, so the walk never ran and the only observable
@@ -948,9 +981,9 @@ int main(void)
                 assert(n_15460 == 0);
                 assert(s->target == TGT_POISON);
                 /* AND THE SEARCH DID NOT RUN, read off the cursor: the
-                 * staged chain puts a near stop at PATH_AT + 4, so a
+                 * staged chain puts a near stop at PATH + 1, so a
                  * search that ran would have moved the cursor there. */
-                assert(s->path_at == PATH_AT);
+                assert(s->path_at == PATH);
                 /* AND NEITHER DID THE DRAG, read the same way: $15288's
                  * arm would have scaled this pair down to $D0D4 and
                  * $1A1A8, which is what J1b asserts it does. */
@@ -997,11 +1030,11 @@ int main(void)
          * the half-cell the snap adds is $40000. */
         s->pos_x.all = 0x80000u * 3u;   /* cell 3 */
         s->pos_y.all = 0x80000u * 5u;   /* cell 5 */
-        wr32(PATH_AT, 0x7F7F0000u);     /* stop 0, nowhere near */
-        wr32(PATH_AT + 4u, 0x03050000u);/* stop 1: cell 3,5 and next 0 */
-        s->path_at = PATH_AT + 4u;
+        tstop(0, 0x7F, 0x7F, 0x00);     /* stop 0, nowhere near */
+        tstop(1, 0x03, 0x05, 0x00);/* stop 1: cell 3,5 and next 0 */
+        s->path_at = PATH + 1;
         sis_actor_state(s);
-        assert(s->path_at == PATH_AT);
+        assert(s->path_at == PATH);
         assert(s->mode == 0);           /* a 3 that matched becomes a 0 */
         assert(n_15460 == 1);
         assert(s->target == 7);         /* and the 0 reaches the tail */
@@ -1016,11 +1049,11 @@ int main(void)
         s = actor();
         s->pos_x.all = 0x80000u * 3u;
         s->pos_y.all = 0x80000u * 5u;
-        wr32(PATH_AT, 0x7F7F0000u);
-        wr32(PATH_AT + 4u, 0x0305FF00u);/* cell 3,5 and next -1 */
-        s->path_at = PATH_AT + 4u;
+        tstop(0, 0x7F, 0x7F, 0x00);
+        tstop(1, 0x03, 0x05, -1);/* cell 3,5 and next -1 */
+        s->path_at = PATH + 1;
         sis_actor_state(s);
-        assert(s->path_at == PATH_AT - 4u);
+        assert(s->path_at == PATH - 1);
 
         /* N6: REACHING THE FIRST STOP REWINDS EVERYTHING, and this is
          * the only arm that touches the sequence. Seven writes, of
@@ -1038,8 +1071,8 @@ int main(void)
         s->tick = 9;
         s->rate = 9;
         s->step = -3;
-        wr32(PATH_AT, 0x03050100u);     /* cell 3,5 and next 1 */
-        s->path_at = PATH_AT;
+        tstop(0, 0x03, 0x05, 0x01);     /* cell 3,5 and next 1 */
+        s->path_at = PATH;
         sis_actor_state(s);
         assert(s->anim_home == SIS_OFF(sis_anim_rest));
         assert(s->anim == SIS_OFF(sis_anim_rest));
@@ -1048,7 +1081,7 @@ int main(void)
         assert(s->step == 1);
         assert(s->tick == 0);
         assert(s->rate == 2);
-        assert(s->path_at == PATH_AT + 4u);
+        assert(s->path_at == PATH + 1);
         assert(n_15460 == 0);
         assert(s->target == 7);
 
@@ -1066,8 +1099,8 @@ int main(void)
         s->anim_home = SIS_OFF(sis_anim_rest);
         s->vel_x.all = 0x1234;
         s->step = -3;
-        wr32(PATH_AT, 0x03050100u);
-        s->path_at = PATH_AT;
+        tstop(0, 0x03, 0x05, 0x01);
+        s->path_at = PATH;
         sis_actor_state(s);
         assert(s->vel_x.all == 0x1234);
         assert(s->step == -3);
@@ -1282,10 +1315,10 @@ int main(void)
                 assert(s->mode == 3);
                 /* AND THE SEARCH RAN AND FOUND STOP 1. Stop 0 sits at
                  * cell $7F, which loses to the $400 threshold from
-                 * anywhere on the grid, so the answer being PATH_AT + 4
+                 * anywhere on the grid, so the answer being PATH + 1
                  * says both that the search ran and that it preferred
                  * the near stop over the first one. */
-                assert(s->path_at == PATH_AT + 4u);
+                assert(s->path_at == PATH + 1);
                 assert(n_15460 == 1);
                 /* AND A MODE 6 COLLECTS NOTHING. */
                 assert(n_rspawn == 0);
@@ -1310,7 +1343,7 @@ int main(void)
         assert(n_rspawn == 1);
         assert(rspawn_rec == SIS_OFF(t));
         assert(rspawn_op == 4);
-        assert(s->path_at == PATH_AT + 4u);
+        assert(s->path_at == PATH + 1);
         assert(n_15460 == 1);
     }
 
@@ -1346,7 +1379,7 @@ int main(void)
             for (col = 0; col != 16; col++) {
                 for (row = 0; row != 16; row++) {
                     uint32_t best = 0x400u;
-                    uint32_t want = 0;
+                    const struct sis_waypoint *want = NULL;
                     int found = 0;
                     unsigned k;
 
@@ -1355,12 +1388,10 @@ int main(void)
                     s->pos_x.all = (uint32_t)col << 19;
                     s->pos_y.all = (uint32_t)row << 19;
                     for (k = 0; k != n_stops; k++) {
-                        wr32(PATH_AT + (uint32_t)k * 4u,
-                             ((uint32_t)(uint8_t)chain[k][0] << 24)
-                             | ((uint32_t)(uint8_t)chain[k][1] << 16));
+                        tstop(k, chain[k][0], chain[k][1], 0);
                     }
-                    wr32(PATH_AT + (uint32_t)n_stops * 4u, 0xFFFFFF00u);
-                    s->path_at = 0x5A5A5A5Au;
+                    tstop(n_stops, -1, -1, -1);
+                    s->path_at = PATH_POISON;
 
                     for (k = 0; k != n_stops; k++) {
                         uint16_t ax = (uint16_t)(
@@ -1373,7 +1404,7 @@ int main(void)
 
                         if (d < best) {
                             best = d;
-                            want = PATH_AT + (uint32_t)k * 4u;
+                            want = PATH + k;
                             found = 1;
                         }
                     }
@@ -1388,7 +1419,7 @@ int main(void)
                          * call reaches it with Atari's data and why the
                          * board differential cannot hold a vector for
                          * it. The $5A is what says the field was left. */
-                        assert(s->path_at == 0x5A5A5A5Au);
+                        assert(s->path_at == PATH_POISON);
                         seen_none++;
                     }
                 }
@@ -1409,11 +1440,11 @@ int main(void)
             s = actor();
             s->pos_x.all = 3u << 19;
             s->pos_y.all = 3u << 19;
-            wr32(PATH_AT, 0x05010000u);
-            wr32(PATH_AT + 4u, 0x01050000u);
-            wr32(PATH_AT + 8u, 0xFFFFFF00u);
+            tstop(0, 0x05, 0x01, 0x00);
+            tstop(1, 0x01, 0x05, 0x00);
+            tstop(2, 0xFF, 0xFF, -1);
             sis_actor_nearstop(s);
-            assert(s->path_at == PATH_AT);
+            assert(s->path_at == PATH);
 
             /* AND THE OTHER WAY ROUND, so the row is not passing on
              * which cell happens to come first in the chain. */
@@ -1421,21 +1452,21 @@ int main(void)
             s = actor();
             s->pos_x.all = 3u << 19;
             s->pos_y.all = 3u << 19;
-            wr32(PATH_AT, 0x01050000u);
-            wr32(PATH_AT + 4u, 0x05010000u);
-            wr32(PATH_AT + 8u, 0xFFFFFF00u);
+            tstop(0, 0x01, 0x05, 0x00);
+            tstop(1, 0x05, 0x01, 0x00);
+            tstop(2, 0xFF, 0xFF, -1);
             sis_actor_nearstop(s);
-            assert(s->path_at == PATH_AT);
+            assert(s->path_at == PATH);
         }
 
         /* O3: EITHER BYTE ENDS THE CHAIN, which is two `cmpi.b`s at
          * $14E12 and $14E1A and not one test of a word. A port testing
          * only the first byte walks into the stop past each of these. */
         {
-            static const uint32_t ends[] = {
-                0xFF000000u,   /* x alone */
-                0x00FF0000u,   /* y alone */
-                0xFFFF0000u,
+            static const int8_t ends[][2] = {
+                { -1, 0 },   /* x alone */
+                { 0, -1 },   /* y alone */
+                { -1, -1 },
             };
             unsigned k;
 
@@ -1444,15 +1475,15 @@ int main(void)
                 s = actor();
                 s->pos_x.all = 0;
                 s->pos_y.all = 0;
-                wr32(PATH_AT, 0x02020000u);
-                wr32(PATH_AT + 4u, ends[k]);
+                tstop(0, 0x02, 0x02, 0x00);
+                tstop(1, ends[k][0], ends[k][1], 0);
                 /* A stop at the actor's own cell PAST the end, which a
                  * walk that ran on would pick over stop 0. */
-                wr32(PATH_AT + 8u, 0x00000000u);
-                wr32(PATH_AT + 12u, 0xFFFFFF00u);
-                s->path_at = 0;
+                tstop(2, 0x00, 0x00, 0x00);
+                tstop(3, 0xFF, 0xFF, -1);
+                s->path_at = NULL;
                 sis_actor_nearstop(s);
-                assert(s->path_at == PATH_AT);
+                assert(s->path_at == PATH);
             }
         }
 
@@ -1476,12 +1507,12 @@ int main(void)
             s = actor();
             s->pos_x.all = (uint32_t)(-3 * (1 << 19));
             s->pos_y.all = (uint32_t)(-2 * (1 << 19));
-            wr32(PATH_AT, 0x7F7F0000u);
-            wr32(PATH_AT + 4u, 0xFDFE0000u);  /* cell (-3, -2), its own */
-            wr32(PATH_AT + 8u, 0xFFFFFF00u);
-            s->path_at = 0;
+            tstop(0, 0x7F, 0x7F, 0x00);
+            tstop(1, 0xFD, 0xFE, 0x00);  /* cell (-3, -2), its own */
+            tstop(2, 0xFF, 0xFF, -1);
+            s->path_at = NULL;
             sis_actor_nearstop(s);
-            assert(s->path_at == PATH_AT + 4u);
+            assert(s->path_at == PATH + 1);
 
             /* AND THE ONE THAT ACTUALLY CATCHES THE SHIFT: the actor
              * at cell (-5, -5) and the stop three above it at (-2, -2).
@@ -1492,12 +1523,12 @@ int main(void)
             s = actor();
             s->pos_x.all = (uint32_t)(-5 * (1 << 19));
             s->pos_y.all = (uint32_t)(-5 * (1 << 19));
-            wr32(PATH_AT, 0x7F7F0000u);
-            wr32(PATH_AT + 4u, 0xFEFE0000u);  /* cell (-2, -2) */
-            wr32(PATH_AT + 8u, 0xFFFFFF00u);
-            s->path_at = 0;
+            tstop(0, 0x7F, 0x7F, 0x00);
+            tstop(1, 0xFE, 0xFE, 0x00);  /* cell (-2, -2) */
+            tstop(2, 0xFF, 0xFF, -1);
+            s->path_at = NULL;
             sis_actor_nearstop(s);
-            assert(s->path_at == PATH_AT + 4u);
+            assert(s->path_at == PATH + 1);
         }
 
         /* O5: AND THE THRESHOLD IS REACHABLE, from a cell far enough out
@@ -1508,19 +1539,19 @@ int main(void)
             s = actor();
             s->pos_x.all = 0;
             s->pos_y.all = 0;
-            wr32(PATH_AT, 0x7F7F0000u);
-            wr32(PATH_AT + 4u, 0xFFFFFF00u);
-            s->path_at = 0x5A5A5A5Au;
+            tstop(0, 0x7F, 0x7F, 0x00);
+            tstop(1, 0xFF, 0xFF, -1);
+            s->path_at = PATH_POISON;
             sis_actor_nearstop(s);
-            assert(s->path_at == 0x5A5A5A5Au);
+            assert(s->path_at == PATH_POISON);
 
             /* AND AN EMPTY CHAIN IS THE SAME ANSWER. */
             stage(3);
             s = actor();
-            wr32(PATH_AT, 0xFFFFFF00u);
-            s->path_at = 0x5A5A5A5Au;
+            tstop(0, 0xFF, 0xFF, -1);
+            s->path_at = PATH_POISON;
             sis_actor_nearstop(s);
-            assert(s->path_at == 0x5A5A5A5Au);
+            assert(s->path_at == PATH_POISON);
         }
     }
 
@@ -1987,11 +2018,15 @@ int main(void)
          * order, which is the allocator's rule read through the walk:
          * $2260A is the first list entry's chain and $22642 the
          * second's. A first-free allocator would reverse these. */
-        assert(r->path == 0x2260Au);
-        assert(r->path_at == 0x2260Au);
+        /* THE CHAINS ARE CARRIED, so the claim is which ENTRY each record
+         * took and not which address: the first entry's chain was
+         * $2260A and the second's $22642, and tools/romdata.py is what
+         * checks those two arrays still come from there. */
+        assert(r->path == sis_actspawn[1][0].path);
+        assert(r->path_at == sis_actspawn[1][0].path);
         assert(r->band_hi == 0x1E);
-        assert(r2->path == 0x22642u);
-        assert(r2->path_at == 0x22642u);
+        assert(r2->path == sis_actspawn[1][1].path);
+        assert(r2->path_at == sis_actspawn[1][1].path);
         assert(r2->region == 3u);
         assert(r2->band_lo == 5);
         assert(r2->band_hi == 0x1F);
@@ -2022,20 +2057,18 @@ int main(void)
          * the position is the chain's first stop a whole tile per cell
          * with half a tile added.
          *
-         * THE CHAIN HAS TO BE STAGED HERE and is not in the board
-         * vector. The stops live in the cartridge at $2267A and the host
-         * image is blank there, so without this the position comes out
-         * $40000 twice over: the half-tile and nothing else. The cell
-         * pair is the ROM's, read back off r1's own expected position,
-         * which is how this case tests the arithmetic rather than the
-         * data. tools/romdata.py checks the data. */
+         * THE CHAIN NEEDS NO STAGING NOW. It used to: the stops lived
+         * in the cartridge at $2267A and the host image was blank
+         * there, so this case wrote the ROM's own first stop back in
+         * before calling. reset_chains opens the third chain on that
+         * same $3D $33, so the staging went with the address.
+         * tools/romdata.py checks the cartridge's copy. */
         stage(0);
         sis_level = 1;
         r = &sis_actorrec[3];
-        wr32(0x2267Au, 0x3D330000u);
         sis_actor_spawn(0, 6);
         assert(n_mob_add == 1);
-        assert(r->path == 0x2267Au);
+        assert(r->path == sis_actspawn[1][2].path);
         assert(r->region == 4u);
         assert(r->band_lo == 6);
         assert(r->band_hi == 0x22);
@@ -2048,22 +2081,22 @@ int main(void)
         stage(0);
         sis_level = 1;
         r = &sis_actorrec[3];
-        wr32(0x2267Au, 0x3D330000u);
         sis_actor_spawn(0x30, 0x22);
         assert(n_mob_add == 1);
-        assert(r->path == 0x2267Au);
+        assert(r->path == sis_actspawn[1][2].path);
         assert(r->pos_x.all == 0x1EC0000u);
 
-        /* AND A NEGATIVE CELL REACHES THE RECORD, because $14CAA and
-         * $14CB6 sign-extend the stop's bytes: cell -1 puts the record
-         * half a tile BELOW the origin rather than $7F tiles above it. */
-        stage(0);
-        sis_level = 1;
-        r = &sis_actorrec[3];
-        wr32(0x2267Au, 0xFFFE0000u);
-        sis_actor_spawn(0x30, 0x22);
-        assert(r->pos_x.all == (uint32_t)(-0x80000 + 0x40000));
-        assert(r->pos_y.all == (uint32_t)(-0x100000 + 0x40000));
+        /* A NEGATIVE CELL IS AN ARM NOTHING REACHES, and this case used
+         * to manufacture one. $14CAA and $14CB6 do sign-extend the
+         * stop's bytes, but NO CHAIN IN THE CARTRIDGE HAS A NEGATIVE
+         * CELL: all 54 live stops are positive, which tools/romdata.py
+         * reads and this file cannot change now the chains are carried
+         * const data rather than bytes staged in the image. A board
+         * differential cannot reach it either, for the same reason. So
+         * the arm is unreachable with Atari's data and the case went
+         * with the staging rather than keeping a witness for an arm no
+         * input can enter.
+         */
 
         /* R4: AND A MOVE FROM INSIDE DOES NOT. Band $10 is between entry
          * 2's edges, so reaching $22 from there is a move the entry has
@@ -2091,7 +2124,7 @@ int main(void)
         sis_level = 1;
         r = &sis_actorrec[3];
         sis_actorrec[0].status = 1;
-        sis_actorrec[0].path = 0x2267Au;
+        sis_actorrec[0].path = sis_actspawn[1][2].path;
         sis_actor_spawn(0, 6);
         assert(n_mob_add == 0);
         assert(r->status == 0u);
@@ -2103,11 +2136,10 @@ int main(void)
         sis_level = 1;
         r = &sis_actorrec[3];
         sis_actorrec[0].status = 1;
-        sis_actorrec[0].path = 0x2260Au;
-        wr32(0x2267Au, 0x3D330000u);
+        sis_actorrec[0].path = sis_actspawn[1][0].path;
         sis_actor_spawn(0, 6);
         assert(n_mob_add == 1);
-        assert(r->path == 0x2267Au);
+        assert(r->path == sis_actspawn[1][2].path);
 
         /* R7: A FULL TABLE PLACES NOTHING. All four records live makes
          * sis_actor_free answer NULL and the walk stops.
@@ -2344,14 +2376,14 @@ int main(void)
 
         e.band_lo = 5;
         e.band_hi = 0x1F;
-        e.path = 0x12345678u;
+        e.path = PATH;
         e.region = 0;
         e.res_07 = 0;
 
         /* T1: NOTHING LIVE ANSWERS 0, whatever the records carry. */
         stage(0);
         for (f = 0; f != SIS_ACTORREC_COUNT; f++) {
-            sis_actorrec[f].path = 0x12345678u;
+            sis_actorrec[f].path = PATH;
         }
         assert(sis_actor_held(&e) == 0);
 
@@ -2362,7 +2394,7 @@ int main(void)
 
             stage(0);
             for (g = 0; g != SIS_ACTORREC_COUNT; g++) {
-                sis_actorrec[g].path = 0x12345678u;
+                sis_actorrec[g].path = PATH;
             }
             sis_actorrec[f].status = 1;
             assert(sis_actor_held(&e) == 1);
@@ -2372,7 +2404,7 @@ int main(void)
         stage(0);
         for (f = 0; f != SIS_ACTORREC_COUNT; f++) {
             sis_actorrec[f].status = 1;
-            sis_actorrec[f].path = 0x11111111u + f;
+            sis_actorrec[f].path = PATH + 1 + f;
         }
         assert(sis_actor_held(&e) == 0);
 
@@ -2382,9 +2414,9 @@ int main(void)
          * is dead on this one. */
         stage(0);
         sis_actorrec[0].status = 1;
-        sis_actorrec[0].path = 0x99999999u;
+        sis_actorrec[0].path = PATH_POISON;
         sis_actorrec[1].status = 0;
-        sis_actorrec[1].path = 0x12345678u;
+        sis_actorrec[1].path = PATH;
         assert(sis_actor_held(&e) == 0);
 
         /* T5: THE CURSOR IS NOT WHAT IS COMPARED. A record halfway along
@@ -2392,14 +2424,14 @@ int main(void)
          * matches; a port reading +$4A would let the entry out twice. */
         stage(0);
         sis_actorrec[2].status = 1;
-        sis_actorrec[2].path = 0x12345678u;
-        sis_actorrec[2].path_at = 0x87654321u;
+        sis_actorrec[2].path = PATH;
+        sis_actorrec[2].path_at = PATH + 1;
         assert(sis_actor_held(&e) == 1);
 
         /* T6: AND ANY NON-ZERO STATUS COUNTS, as $14C1C's `tst.b` says. */
         stage(0);
         sis_actorrec[3].status = 0xFF;
-        sis_actorrec[3].path = 0x12345678u;
+        sis_actorrec[3].path = PATH;
         assert(sis_actor_held(&e) == 1);
     }
 

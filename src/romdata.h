@@ -28,6 +28,7 @@
 #include "memmap.h"   /* the SIS_*_LEN extents the asserts below use */
 #include "romabi.h"
 #include "speed.h"    /* struct sis_chase_step, for the two scripts */
+#include "mobrec.h"   /* struct sis_waypoint, for the nine chains */
 
 /* One array of respawn points per level, terminated by a tile_x of
  * $FF. 632 points across six lists, 2552 bytes, whose extents check
@@ -802,11 +803,11 @@ SIS_CT_ASSERT(sizeof(sis_respawnpts6) == SIS_RESPAWNPTS6_LEN);
  * and a generated C array needs no bus type: the value is handed
  * straight to the record's own sis_ptr field. */
 struct sis_actor_spawn {
-    int8_t band_lo;         /* +$0  -1 terminates the list */
-    int8_t band_hi;         /* +$1 */
-    uint32_t path;          /* +$2  a cartridge address, -> the record's +$4E */
-    uint8_t region;         /* +$6  -> the record's +$1B */
-    uint8_t res_07;         /* +$7  read by nothing in $14C46 */
+    int8_t band_lo;                 /* +$0  -1 terminates the list */
+    int8_t band_hi;                 /* +$1 */
+    const struct sis_waypoint *path; /* +$2  -> the record's +$4E */
+    uint8_t region;                 /* +$6  -> the record's +$1B */
+    uint8_t res_07;                 /* +$7  read by nothing in $14C46 */
 };
 
 /* NO SIZE ASSERT, AND THAT IS THE MIGRATION. The cartridge entry is
@@ -822,5 +823,50 @@ struct sis_actor_spawn {
 #define SIS_ACTSPAWN_LEVELS 6
 extern const struct sis_actor_spawn *const
     sis_actspawn[SIS_ACTSPAWN_LEVELS];
+
+/* THE NINE PATROL ROUTES AND THE SIX LISTS OVER THEM, named rather than
+ * file-local. They were `static` inside the generated header, which
+ * left them invisible twice over: make romcells could only match their
+ * bytes and reported nine cells as unrecorded findings, and
+ * diff_14c46.rhai had no symbol to ask the ELF for and so spelled
+ * Atari's $2267A as a literal. A name fixes both. */
+extern const struct sis_waypoint sis_munchpath0[SIS_MUNCHPATH0_COUNT];
+SIS_CT_ASSERT(sizeof(sis_munchpath0) == SIS_MUNCHPATH0_LEN);
+
+extern const struct sis_waypoint sis_munchpath1[SIS_MUNCHPATH1_COUNT];
+SIS_CT_ASSERT(sizeof(sis_munchpath1) == SIS_MUNCHPATH1_LEN);
+
+extern const struct sis_waypoint sis_munchpath2[SIS_MUNCHPATH2_COUNT];
+SIS_CT_ASSERT(sizeof(sis_munchpath2) == SIS_MUNCHPATH2_LEN);
+
+extern const struct sis_waypoint sis_munchpath3[SIS_MUNCHPATH3_COUNT];
+SIS_CT_ASSERT(sizeof(sis_munchpath3) == SIS_MUNCHPATH3_LEN);
+
+extern const struct sis_waypoint sis_munchpath4[SIS_MUNCHPATH4_COUNT];
+SIS_CT_ASSERT(sizeof(sis_munchpath4) == SIS_MUNCHPATH4_LEN);
+
+extern const struct sis_waypoint sis_munchpath5[SIS_MUNCHPATH5_COUNT];
+SIS_CT_ASSERT(sizeof(sis_munchpath5) == SIS_MUNCHPATH5_LEN);
+
+extern const struct sis_waypoint sis_munchpath6[SIS_MUNCHPATH6_COUNT];
+SIS_CT_ASSERT(sizeof(sis_munchpath6) == SIS_MUNCHPATH6_LEN);
+
+extern const struct sis_waypoint sis_munchpath7[SIS_MUNCHPATH7_COUNT];
+SIS_CT_ASSERT(sizeof(sis_munchpath7) == SIS_MUNCHPATH7_LEN);
+
+extern const struct sis_waypoint sis_munchpath8[SIS_MUNCHPATH8_COUNT];
+SIS_CT_ASSERT(sizeof(sis_munchpath8) == SIS_MUNCHPATH8_LEN);
+
+extern const struct sis_actor_spawn sis_munchlist0[1];
+
+extern const struct sis_actor_spawn sis_munchlist1[4];
+
+extern const struct sis_actor_spawn sis_munchlist2[3];
+
+extern const struct sis_actor_spawn sis_munchlist3[1];
+
+extern const struct sis_actor_spawn sis_munchlist4[1];
+
+extern const struct sis_actor_spawn sis_munchlist5[5];
 
 #endif
