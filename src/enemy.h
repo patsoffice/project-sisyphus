@@ -51,7 +51,6 @@ int32_t sis_enemy_land(struct sis_player_rec *rec);
  * half over it at the end, which is what the tick then reloads
  * through. Atari's linker put it at $400764; it is a variable, not a
  * cell, so the address was never part of the structure. */
-extern const uint16_t *sis_enemy_delaycur;
 
 extern const int8_t sis_lvl3_byte4[36];
 extern const int8_t sis_lvl3_byte5[36];

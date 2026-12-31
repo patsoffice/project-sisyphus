@@ -2635,6 +2635,30 @@ CELLS = [
         "it lives, and the readers say it is one byte.",
     ),
     (
+        "sis_enemy_delaycur",
+        0x400764,
+        4,
+        RAM,
+        "THE DELAY CURSOR: the long $18732 and $187BE store a selector's "
+        "pointer into, and $18566 reads back to reload a detached "
+        "record's countdown. It is a POINTER VARIABLE Atari's linker put "
+        "here, which is why the cell holds an address rather than a "
+        "count.\n"
+        "IT WAS DELETED AND THAT WAS THE BUG. 1149d92 replaced the cell "
+        "with a free-standing C pointer of the same name, on the "
+        "reasoning that nothing read $400764 any more. ATARI'S OWN CODE "
+        "READS IT: every gate that plants $1844A or $186AC runs a "
+        "routine that fetches the cursor from this address, so with the "
+        "cell gone the planted leg read a cell nothing wrote and "
+        "check-effects 1844A reported three records' delay bytes "
+        "differing. The cell is the shared ground between the two "
+        "legs.\n"
+        "WHAT IT POINTS AT IS OURS NOW, not $24326: our $186AC stores "
+        "the address of sis_enemy_delaypick's half, so Atari's planted "
+        "reader indexes into our array and gets our values. That is what "
+        "makes the arrays and the planting agree.",
+    ),
+    (
         "sis_master",
         0x400390,
         2,
@@ -6145,6 +6169,7 @@ CELL_VARS = {
     "sis_save_y": ("u32",),
     # $186AC's latch, and the table pointer it swaps halfway through.
     "sis_ram_760": ("u8",),
+    "sis_enemy_delaycur": ("ptr", "const uint16_t"),
     "sis_marbrec": ("arr", "struct sis_marble_rec", "SIS_MARBREC_COUNT"),
     "sis_actorrec": ("arr", "struct sis_actor_rec", "SIS_ACTORREC_COUNT"),
     # PROMOTED FOR $264AA, which mode 3 hands one of these: $19E42 takes

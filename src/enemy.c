@@ -56,8 +56,6 @@
  * tests the delay word against -1, which is what a detached record holds,
  * and only those get $18F46. The clear that follows runs for all 36
  * either way, and it does NOT clear the index at +$0. */
-const uint16_t *sis_enemy_delaycur;
-
 void sis_enemy_arm(void)
 {
     int8_t i;
