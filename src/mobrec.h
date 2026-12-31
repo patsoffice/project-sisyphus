@@ -56,6 +56,17 @@
  * +$08 IS THE PART LIST, with the horizontal flip in bit 0. That was
  * "a ROM address and nothing more is claimed about it" until $1A8D2
  * was ported and turned out to be what walks it. */
+/* HOW A CARRIED FRAME LIST NAMES ITS ENTRIES. A list is frame pointers
+ * ended by $FFFFFFFF, and the terminator is an ENTRY rather than a
+ * sentinel outside the array: sis_anim_step walks four bytes at a time
+ * and stops on it.
+ *
+ * SIS_FRAME_AT is for a frame still in Atari's ROM, which is all of them
+ * today. Each becomes &sis_frame_x as the frames are carried, and the
+ * macro going unused is how that finishes. */
+#define SIS_FRAME_AT(a) ((const struct sis_frame *)(a))
+#define SIS_FRAME_END ((const struct sis_frame *)0xFFFFFFFFUL)
+
 struct sis_frame {
     /* +$00 AND +$01 ARE THE POSITION BASES, which $1A8D2 adds to the
      * dx and dy it is handed before encoding either: $1A90C and $1A912

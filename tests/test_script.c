@@ -439,8 +439,11 @@ int main(void)
         assert(r->pos_x.all == 0x180000u);
         assert(r->pos_y.all == 0x280000u);
         assert(r->ground.all == 0x70000u);
-        assert(r->anim_shown == 0x20C14u);
-        assert(r->anim == 0x20C14u);
+        /* THE EMPTY LIST IS OURS NOW, so the expected value is the
+         * array's address and not $20C14: the port reads the C array,
+         * and a literal here would pass only while nothing moved. */
+        assert(r->anim_shown == SIS_OFF(sis_animempty));
+        assert(r->anim == SIS_OFF(sis_animempty));
 
         /* H2: AND THE TWO BYTES ARE THE LOW HALVES of their words. */
         r = stage();

@@ -601,16 +601,16 @@ void sis_drive_step(struct sis_drive_rec *rec)
              * the rest frame, so nothing is drawn until the script
              * loads a sequence of its own. */
             rec->script_pc = rec->script_park;
-            rec->anim_b = SIS_ANIMEMPTY_ADDR;
-            rec->anim_a = SIS_ANIMEMPTY_ADDR;
-            rec->anim = SIS_ANIMEMPTY_ADDR;
+            rec->anim_b = SIS_OFF(sis_animempty);
+            rec->anim_a = SIS_OFF(sis_animempty);
+            rec->anim = SIS_OFF(sis_animempty);
             sis_script_run(rec);
             break;
 
         case 4:
             /* $131C8: REST. The sequence alone goes to the rest frame,
              * and the record keeps waiting in this mode. */
-            rec->anim = SIS_ANIMEMPTY_ADDR;
+            rec->anim = SIS_OFF(sis_animempty);
             publish = 1;
             break;
 

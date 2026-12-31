@@ -366,6 +366,14 @@ class Layout:
             + [(f[0], "f", i) for i, f in enumerate(self.fcuts)]
         )
 
+        # WHICH FRAMES OPERANDS NAME AN ARRAY OF OURS. Those four bytes
+        # are the linker's, so they cannot be compared with Atari's and
+        # are excluded by position, exactly as a script target is. The
+        # list's CONTENTS are what tools/romdata.py checks instead.
+        self.carried = {
+            f[0] for f in self.fcuts if frames_cell(f[1], f[2]) in memmap.PORTED_ROMDATA
+        }
+
         # The word runs: everything between one pointer member and the
         # next, in stream offsets.
         self.runs, prev = [], 0
@@ -446,6 +454,9 @@ def emit_preamble(e):
     e.line(" * alone even though src/scriptdata.c includes it. Same reason")
     e.line(" * romdata_respawn.h carries its own include. */")
     e.line('#include "../src/scriptdata.h"')
+    # AND romdata.h FOR THE CARRIED FRAME LISTS, which it reaches through
+    # memmap.h: a member naming one of our arrays needs its declaration.
+    e.line('#include "../src/romdata.h"')
     e.line("")
     e.line("/* Every jump target here is a uint16_t, which the 68010")
     e.line(" * reads at any even address, and every offset the generator")
@@ -537,11 +548,25 @@ def emit_stream(e, img, lay):
                 # comparison rather than an exemption, and it is what
                 # changes the day the entry becomes &sis_frames_x.
                 _o, v, a, op = lay.fcuts[i]
-                e.long(v)
-                e.line(
-                    f"    .f{i} = (const struct sis_frame *const *)0x{v:05X}U,"
-                    f"  /* ${a:05X} {OPS[op][1]} -> {frames_cell(v, a)} */"
-                )
+                name = frames_cell(v, a)
+                carrier = memmap.PORTED_ROMDATA.get(name)
+                if carrier:
+                    # CARRIED: the member names our array, so the four
+                    # bytes are the linker's and not Atari's. Excluded
+                    # by position below, the way a script target is.
+                    e.long(0)
+                    e.line(
+                        f"    .f{i} = {carrier[0]},"
+                        f"  /* ${a:05X} {OPS[op][1]} -> {name}, ours */"
+                    )
+                else:
+                    # STILL ATARI'S: an absolute address, so the value
+                    # is known here and stays under the byte comparison.
+                    e.long(v)
+                    e.line(
+                        f"    .f{i} = (const struct sis_frame *const *)0x{v:05X}U,"
+                        f"  /* ${a:05X} {OPS[op][1]} -> {name} */"
+                    )
     e.line("};")
     e.line("")
 
@@ -694,7 +719,7 @@ def emit(img, levels, subs, lay):
     return "\n".join(e.lines) + "\n", bytes(e.buf)
 
 
-def verify_binary(img, path):
+def verify_binary(img, path, carried=()):
     """Compare a compiled, placed dump of the stream against the ROM.
 
     THE PROOF, AND THE ONLY CHECK HERE THAT SEES THE COMPILER. Everything
@@ -715,7 +740,17 @@ def verify_binary(img, path):
             f"{len(want)}: check that the link placed .scripts at "
             f"${LO:05X} and that objcopy took that section"
         )
-    bad = [i for i in range(len(want)) if built[i] != want[i]]
+    # A CARRIED FRAME LIST'S FOUR BYTES ARE THE LINKER'S, so they cannot
+    # match Atari's address and are excluded by position, the same
+    # treatment the three script targets get. What replaces the
+    # comparison is tools/romdata.py, which reads the list out of the
+    # image and fails unless every entry is a frame and the list is
+    # terminated.
+    skip = set()
+    for off in carried:
+        skip.update(range(off, off + 4))
+
+    bad = [i for i in range(len(want)) if i not in skip and built[i] != want[i]]
     if bad:
         for i in bad[:16]:
             print(
@@ -725,7 +760,9 @@ def verify_binary(img, path):
             )
         fail(f"{len(bad)} of {len(want)} bytes differ from the ROM")
     print(
-        f"scriptgen.py: compiled stream matches the image, all {len(want)} bytes",
+        f"scriptgen.py: compiled stream matches the image, "
+        f"{len(want) - len(skip)} of {len(want)} bytes; the other "
+        f"{len(skip)} are {len(carried)} frame lists we carry",
         file=sys.stderr,
     )
 
@@ -913,7 +950,7 @@ def find_relocs(insns, byaddr):
     return relocs
 
 
-def verify_emission(img, byaddr, text, emitted, relocs):
+def verify_emission(img, text, emitted, lay):
     """Compare the emitted bytes against the ROM, by position.
 
     The emission is built from the VALUES WRITTEN OUT, not from the
@@ -931,7 +968,9 @@ def verify_emission(img, byaddr, text, emitted, relocs):
     if len(emitted) != HI - LO:
         fail(f"emission is {len(emitted)} bytes, image has {HI - LO}")
     skip = set()
-    for off, _tgt, _a, _op in relocs:
+    for off, _tgt, _a, _op in lay.relocs:
+        skip.update(range(off, off + 4))
+    for off in lay.carried:
         skip.update(range(off, off + 4))
     for i, (x, y) in enumerate(zip(emitted, img.b[LO:HI])):
         if i not in skip and x != y:
@@ -942,27 +981,29 @@ def verify_emission(img, byaddr, text, emitted, relocs):
     print(
         f"scriptgen.py: emission reconstructs "
         f"{len(emitted) - len(skip)} of {len(emitted)} bytes "
-        f"byte identical; {len(skip)} are the {len(relocs)} relocating longs",
+        f"byte identical; the other {len(skip)} are "
+        f"{len(lay.relocs)} relocating longs and {len(lay.carried)} frames "
+        f"operands naming an array of ours",
         file=sys.stderr,
     )
 
     # Each excluded long must still name an instruction boundary, and
     # the text must carry a pointer member for it. The ROM's own value
     # is the reference: a mis-sited pointer fails here.
-    for k, (off, tgt, _a, _op) in enumerate(relocs):
+    for k, (off, tgt, _a, _op) in enumerate(lay.relocs):
         rom = int.from_bytes(img.b[LO + off : LO + off + 4], "big")
         if rom - LO != tgt:
             fail(
                 f"long at +{off} holds ${rom:05X} but the emitted "
                 f"pointer targets +{tgt} (${LO + tgt:05X})"
             )
-        if LO + tgt not in byaddr:
+        if LO + tgt not in lay.byaddr:
             fail(f"long at +{off} targets ${LO + tgt:05X}, not an instruction boundary")
         if f".t{k} = " not in text:
             fail(f"the long at +{off} emitted no pointer member")
     print(
-        f"scriptgen.py: {len(relocs)} relocations target instruction "
-        f"boundaries ${', $'.join(f'{LO + r[1]:05X}' for r in relocs)}",
+        f"scriptgen.py: {len(lay.relocs)} relocations target instruction "
+        f"boundaries ${', $'.join(f'{LO + r[1]:05X}' for r in lay.relocs)}",
         file=sys.stderr,
     )
 
@@ -976,6 +1017,14 @@ def parse_args():
         "--out", default=os.path.join(REPO, "atari-assets", "romdata_script.h")
     )
     ap.add_argument("--check", action="store_true", help="verify only; write nothing")
+    ap.add_argument(
+        "--carried-syms",
+        action="store_true",
+        help="print a --defsym for every frame list we carry, so "
+        "check-scriptdata can link the stream alone: those four bytes "
+        "are excluded from its comparison, so the value is irrelevant "
+        "and only the link needs satisfying",
+    )
     ap.add_argument(
         "--layout",
         action="store_true",
@@ -1016,6 +1065,17 @@ def main():
     )
     lay = Layout(byaddr, roots, relocs, fcuts)
 
+    if args.carried_syms:
+        names = sorted(
+            {
+                memmap.PORTED_ROMDATA[frames_cell(f[1], f[2])][0]
+                for f in fcuts
+                if frames_cell(f[1], f[2]) in memmap.PORTED_ROMDATA
+            }
+        )
+        print(" ".join(f"-Wl,--defsym={n}=0" for n in names))
+        return 0
+
     if args.layout:
         print("\n".join(layout_lines(lay)))
         return 0
@@ -1026,11 +1086,11 @@ def main():
     verify_layout(lay)
 
     if args.verify_binary:
-        verify_binary(img, args.verify_binary)
+        verify_binary(img, args.verify_binary, lay.carried)
         return 0
 
     text, emitted = emit(img, levels, subs, lay)
-    verify_emission(img, byaddr, text, emitted, relocs)
+    verify_emission(img, text, emitted, lay)
     verify_tables(img, text, lay)
     verify_port_entries(text, lay)
 

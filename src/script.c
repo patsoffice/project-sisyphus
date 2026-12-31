@@ -132,7 +132,7 @@ void sis_script_run(struct sis_drive_rec *rec)
                 sis_script_word(rec) << 16;
             rec->draw_as = sis_script_byte(rec);
             rec->flavor = sis_script_byte(rec);
-            rec->anim_shown = SIS_ANIMEMPTY_ADDR;
+            rec->anim_shown = SIS_OFF(sis_animempty);
 
             if (rec->draw_as == 1u) {
                 /* $12964: A SINGLE-RECORD DRAW TAKES THREE MORE
@@ -145,7 +145,7 @@ void sis_script_run(struct sis_drive_rec *rec)
                 rec->anim = rec->anim_a;
                 sis_drive_project(rec);
             } else {
-                rec->anim = SIS_ANIMEMPTY_ADDR;
+                rec->anim = SIS_OFF(sis_animempty);
                 /* $129A2 PUSHES +$19 AND $129AC +$1F, and the last push
                  * lands first, so $18E6C is handed (flavor, index): the
                  * pair sis_mob_add takes. Both are sign-extended twice

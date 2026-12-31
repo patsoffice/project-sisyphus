@@ -33,6 +33,17 @@ const STK = 0x400190;
 const SLOT = 0x400800;
 const REC = 0x400A9C;
 
+// WHICH COPY OF A FRAME LIST TO POKE. Our code carries these as C
+// arrays, so a bare $22016 would land in Atari's copy, which the port
+// never reads: the poke would do nothing and the arm would pass for the
+// wrong reason. Atari's leg still wants Atari's address.
+fn framelist(m, ported, rom) {
+    if !ported { return rom; }
+    if rom == 0x22016 { return m.address(0, "sis_anim_22016"); }
+    if rom == 0x220A6 { return m.address(0, "sis_anim_220a6"); }
+    throw "framelist: no carried array is mapped for " + rom;
+}
+
 fn leg(ported) {
     let mm = open_lenient("marblemadness", if ported {
         "build/romset-mod"
@@ -172,7 +183,8 @@ for ported in [false, true] {
     // 0x0B steering: d6 = 20, a0y = -12 is far-clear and
     // mid-ring, so the fold adds 4096 * 4 to +0.
     zero_all(m);
-    poke_rec0(m, 0x0B, 1, 1, 20, 0xFFF4, 0x22016, 0);
+    poke_rec0(m, 0x0B, 1, 1, 20, 0xFFF4,
+              framelist(m, ported, 0x22016), 0);
     call_29cce(m, ported, SLOT);
     if h::rd32(m, SLOT) != 0x4000 {
         throw "0B: want +0 4000";
@@ -188,7 +200,8 @@ for ported in [false, true] {
     // 0x0D steering: d6 = -12, a0y = 20 folds the same
     // quotient into +4.
     zero_all(m);
-    poke_rec0(m, 0x0D, 1, 1, 0xFFF4, 20, 0x220A6, 0);
+    poke_rec0(m, 0x0D, 1, 1, 0xFFF4, 20,
+              framelist(m, ported, 0x220A6), 0);
     call_29cce(m, ported, SLOT);
     if h::rd32(m, SLOT) != 0 {
         throw "0D: want +0 0";
@@ -283,7 +296,8 @@ for ported in [false, true] {
     h::poke32(m, SLOT, 5);
     h::poke32(m, SLOT + 4, 6);
     h::poke32(m, SLOT + 0x10, 0x22222222);
-    poke_rec0(m, 0x0D, 1, 1, 0xFFF4, 5, 0x220A6, 0x05);
+    poke_rec0(m, 0x0D, 1, 1, 0xFFF4, 5,
+              framelist(m, ported, 0x220A6), 0x05);
     m.poke(0, 0x400A9C + 0x56 + 0x18, 1);
     m.poke(0, 0x400A9C + 0x56 + 0x1F, 0x10);
     h::poke16(m, 0x400A9C + 0x56 + 0x0C, 8);

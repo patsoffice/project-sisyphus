@@ -304,6 +304,7 @@ ROMDATA_SRC = $(ATARI_ASSETS)/romdata_respawn.h \
                $(ATARI_ASSETS)/romdata_paltab.h \
                $(ATARI_ASSETS)/romdata_dsttab.h \
              $(ATARI_ASSETS)/romdata_rectab.h \
+               $(ATARI_ASSETS)/romdata_framelists.h \
                $(ATARI_ASSETS)/romdata_difftab.h \
                $(ATARI_ASSETS)/romdata_defscores.h \
                $(ATARI_ASSETS)/romdata_rlinkseed.h \
@@ -597,7 +598,9 @@ test_hud_SRCS = src/hud.c
 # src/scriptdata.c SUPPLIES sis_script_goal, the entry proxwalk.c
 # plants at the goal. It is generated data, not a dependency of the
 # routine's logic.
-test_proxwalk_SRCS = src/proxwalk.c src/scriptdata.c
+# romdata.c FOR THE CARRIED FRAME LISTS: scriptdata.c's stream now
+# names them, so the two link together.
+test_proxwalk_SRCS = src/proxwalk.c src/scriptdata.c src/romdata.c
 
 # WITH src/romdata.c, for the four sequences $1D242 plants: our own
 # .rodata carries them, so SIS_OFF of each is what the arm stores.
@@ -1682,6 +1685,7 @@ check-scriptdata: $(SCRIPTDATA_SRC) | $(BUILD)
 	$(CC) -c $(CFLAGS) -fdata-sections \
 		src/scriptdata.c -o $(BUILD)/scriptdata-check.o
 	$(CC) $(CFLAGS) -T tools/scriptplace.ld -nostdlib -nostartfiles \
+		$$(python3 tools/scriptgen.py --carried-syms) \
 		$(BUILD)/scriptdata-check.o -o $(BUILD)/scriptdata-check.elf
 	$(OBJCOPY) -O binary --only-section=.scripts \
 		$(BUILD)/scriptdata-check.elf $(BUILD)/scriptdata-check.bin

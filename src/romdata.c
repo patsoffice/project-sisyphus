@@ -61,6 +61,7 @@
 #include "../atari-assets/romdata_paltab.h"
 #include "../atari-assets/romdata_dsttab.h"
 #include "../atari-assets/romdata_rectab.h"
+#include "../atari-assets/romdata_framelists.h"
 #include "../atari-assets/romdata_difftab.h"
 #include "../atari-assets/romdata_defscores.h"
 #include "../atari-assets/romdata_rlinkseed.h"

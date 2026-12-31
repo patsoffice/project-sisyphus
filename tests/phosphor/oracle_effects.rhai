@@ -246,6 +246,12 @@ const WINDOW_HI = 0x088000;
 const SEQ_ROM_ADDRS = [
     0x20C18, 0x20C48, 0x20C6C, 0x20C90, 0x20CB4, 0x20CD8, 0x20D64,
     0x20D6C, 0x20DD8, 0x20DEC, 0x20E00, 0x20E14, 0x20E28,
+    // AND THE FOURTEEN A SCRIPT LOADS, carried as pointer arrays by the
+    // commit that made a SCR_FRAMES operand a pointer member. A record
+    // field holding one of these differs by our address, which is not a
+    // divergence: without the translation $12896 reports 18 findings,
+    // each three bytes of $020C14 against our $042F98.
+    0x20C14, 0x210CA, 0x2111E, 0x212FE, 0x21FC2, 0x21FE6, 0x22016, 0x22052, 0x22076, 0x220A6, 0x2222E, 0x22266, 0x2227A, 0x22346,
 ];
 // THE FOUR ACTOR RECORDS, for a row that sweeps them instead of being
 // handed one: sis_actorrec is $401302 and 384 bytes, four records of
@@ -261,12 +267,27 @@ const SEQ_ACTORRECS = [0x401302, 0x401362, 0x4013C2, 0x401422];
 // one long at a time, so the field holds start+4k rather than a start,
 // and a translation that only matched starts left three bytes of every
 // $1493C probe differing while fixing +$5C beside it.
-const SEQ_LENS = [48, 36, 36, 36, 36, 140, 8, 108, 20, 20, 20, 20, 124];
+const SEQ_LENS = [48, 36, 36, 36, 36, 140, 8, 108, 20, 20, 20, 20, 124,
+    4, 84, 8, 20, 36, 36, 12, 36, 36, 12, 56, 20, 96, 64];
 const SEQ_SYMS = [
     "sis_anim_rest", "sis_anim_x_pos", "sis_anim_y_pos", "sis_anim_y_neg",
     "sis_anim_x_neg", "sis_anim_mode1", "sis_anim_mode2", "sis_anim_mode6",
     "sis_anim_m4_x_pos", "sis_anim_m4_y_pos", "sis_anim_m4_y_neg",
     "sis_anim_m4_x_neg", "sis_anim_mode5",
+    "sis_animempty",
+    "sis_anim_210ca",
+    "sis_anim_2111e",
+    "sis_anim_212fe",
+    "sis_anim_21fc2",
+    "sis_anim_21fe6",
+    "sis_anim_22016",
+    "sis_anim_22052",
+    "sis_anim_22076",
+    "sis_anim_220a6",
+    "sis_anim_2222e",
+    "sis_anim_22266",
+    "sis_anim_2227a",
+    "sis_anim_22346",
 ];
 
 // OUR ADDRESS FOR EACH OF ATARI'S, resolved from the ELF. A symbol the
@@ -2446,6 +2467,10 @@ let rows = [
     #{
         "name": "12896",
         "at": 0x12896,
+        // +$3E, +$42, +$46 and +$4A: anim, anim_shown and the two the
+        // $0C and $0D arms load. Every one holds a frame list, and the
+        // lists this routine loads are ours.
+        "seqptr": [0x3E, 0x42, 0x46, 0x4A],
         "port": "sis_script_run",
         "nargs": 1,
         "movie": "full_playthrough",

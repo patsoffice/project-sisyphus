@@ -503,7 +503,7 @@ int main(void)
         d = arm(0, 0x0Bu, 4, -12);
         d->mode = 1u;
         d->index = 0x5Au;
-        d->anim_a = SIS_ANIM_22016_ADDR;
+        d->anim_a = SIS_OFF(sis_anim_22016);
         sis_proxwalk(&sis_slots[0]);
         assert(sis_slots[0].mode == 0x0Au);
         assert(sis_slots[0].countdown == 0x20u);
@@ -513,7 +513,7 @@ int main(void)
         d = arm(0, 0x0Du, -12, 4);
         d->mode = 1u;
         d->index = 0x5Bu;
-        d->anim_a = SIS_ANIM_220A6_ADDR;
+        d->anim_a = SIS_OFF(sis_anim_220a6);
         sis_proxwalk(&sis_slots[0]);
         assert(sis_slots[0].cls == 0x5Bu);
 
@@ -523,7 +523,7 @@ int main(void)
         d = arm(0, 0x0Bu, 4, -12);
         d->mode = 1u;
         d->index = 0x5Au;
-        d->anim_a = SIS_ANIM_22016_ADDR + 4u;
+        d->anim_a = SIS_OFF(sis_anim_22016) + 4u;
         sis_proxwalk(&sis_slots[0]);
         assert(sis_slots[0].cls == 0u);
         assert(sis_slots[0].mode == 0u);
@@ -532,7 +532,7 @@ int main(void)
         reset();
         d = arm(0, 0x0Bu, 4, -12);
         d->mode = 0u;
-        d->anim_a = SIS_ANIM_22016_ADDR;
+        d->anim_a = SIS_OFF(sis_anim_22016);
         sis_proxwalk(&sis_slots[0]);
         assert(sis_slots[0].mode == 0u);
     }
@@ -550,7 +550,7 @@ int main(void)
         sis_save_y = 0x00000000u;
         d = arm(0, 0x0Bu, 4, 4);
         d->mode = 1u;
-        d->anim_a = SIS_ANIM_22016_ADDR;
+        d->anim_a = SIS_OFF(sis_anim_22016);
         sis_proxwalk(&sis_slots[0]);
         assert(strcmp(logs(), "w") == 0);
         assert(last_subop == 4);
@@ -564,7 +564,7 @@ int main(void)
         sis_save_gnd = 0x3FC40000u;
         d = arm(0, 0x0Bu, 4, 4);
         d->mode = 1u;
-        d->anim_a = SIS_ANIM_22016_ADDR;
+        d->anim_a = SIS_OFF(sis_anim_22016);
         sis_slots[0].pos_x.all = 0x11110000u;
         sis_slots[0].pos_y.all = 0x22220000u;
         sis_slots[0].vel_x.all = 0x100u;

@@ -446,7 +446,7 @@ static void dl_kind06(const struct sis_drive_rec *r)
      * offsets come from the two parallel tables, indexed by how far the
      * shown frame is past the first; a code of $FFFF draws nothing at
      * all, which is what the early frames hold. */
-    if (r->anim_a == SIS_ANIM_2227A_ADDR) {
+    if (r->anim_a == SIS_OFF(sis_anim_2227a)) {
         const uint16_t code = sis_kind6_code[frame];
 
         if (code != 0xFFFF) {

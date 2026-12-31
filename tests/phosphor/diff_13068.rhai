@@ -45,7 +45,16 @@
 import "mach" as h;
 
 let m = open_lenient("marblemadness", "build/romset-mod");
+
 m.load_elf("build/rom3.elf");
+
+// THE EMPTY FRAME LIST IS OURS, so what $13068 plants in the cursor
+// fields is the array's address and not $20C14. Resolved from the ELF
+// rather than written out, because a literal would pass only until the
+// next link moved it. It has to come AFTER the load above: asking for a
+// symbol first reports no ELF loaded, which reads like a missing load
+// rather than a misplaced lookup.
+let empty = m.address(0, "sis_animempty");
 
 const TRAP = 0x400160;
 const STK = 0x401280;
@@ -318,10 +327,10 @@ h::poke16(m, SLOT + 0x0C, 0x30);
 h::poke16(m, SLOT + 0x10, 0x40);
 h::poke16(m, SLOT + 0x14, 0x50);
 call_13068(m, SLOT);
-if h::rd32(m, SLOT + 0x3E) != 0x20C14 {
+if h::rd32(m, SLOT + 0x3E) != empty {
     throw "c4: want cursor plant";
 }
-if h::rd32(m, SLOT + 0x42) != 0x20C14 {
+if h::rd32(m, SLOT + 0x42) != empty {
     throw "c4: want cur plant";
 }
 if h::rd32(m, SLOT + 0x4E) != 0x009800AC {
@@ -564,13 +573,13 @@ call_13068(m, SLOT);
 if h::rd32(m, SLOT + 0x4E) != 0xA5A5A5A5 {
     throw "j10: mode 3 published";
 }
-if h::rd32(m, SLOT + 0x3E) != 0x20C14 {
+if h::rd32(m, SLOT + 0x3E) != empty {
     throw "j10: want all three sequence fields at the empty list";
 }
-if h::rd32(m, SLOT + 0x46) != 0x20C14 {
+if h::rd32(m, SLOT + 0x46) != empty {
     throw "j10: want anim_a at the empty list";
 }
-if h::rd32(m, SLOT + 0x4A) != 0x20C14 {
+if h::rd32(m, SLOT + 0x4A) != empty {
     throw "j10: want anim_b at the empty list";
 }
 print("mode3 tail ok");
@@ -708,7 +717,7 @@ m.poke(0, SLOT + 0x1F, 0);
 h::poke32(m, SLOT + 0x46, 0xA5A5A5A5);
 h::poke32(m, SLOT + 0x4A, 0x5A5A5A5A);
 call_13068(m, SLOT);
-if h::rd32(m, SLOT + 0x3E) != 0x20C14 {
+if h::rd32(m, SLOT + 0x3E) != empty {
     throw "j16: want the cursor planted";
 }
 if h::rd32(m, SLOT + 0x46) != 0xA5A5A5A5 {

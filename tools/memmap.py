@@ -11323,7 +11323,7 @@ ROMDATA = [
     ),
     (
         "sis_anim_212fe",
-        "uint32_t",
+        "struct sis_frame *const",
         5,
         "4 frame pointers and the $FFFFFFFF terminator. The C "
         "type is const struct sis_frame *const [5], with the last "
@@ -11331,7 +11331,7 @@ ROMDATA = [
     ),
     (
         "sis_anim_21fc2",
-        "uint32_t",
+        "struct sis_frame *const",
         9,
         "8 frame pointers and the $FFFFFFFF terminator. The C "
         "type is const struct sis_frame *const [9], with the last "
@@ -11339,7 +11339,7 @@ ROMDATA = [
     ),
     (
         "sis_anim_21fe6",
-        "uint32_t",
+        "struct sis_frame *const",
         9,
         "8 frame pointers and the $FFFFFFFF terminator. The C "
         "type is const struct sis_frame *const [9], with the last "
@@ -11347,7 +11347,7 @@ ROMDATA = [
     ),
     (
         "sis_anim_22052",
-        "uint32_t",
+        "struct sis_frame *const",
         9,
         "8 frame pointers and the $FFFFFFFF terminator. The C "
         "type is const struct sis_frame *const [9], with the last "
@@ -11355,7 +11355,7 @@ ROMDATA = [
     ),
     (
         "sis_anim_22076",
-        "uint32_t",
+        "struct sis_frame *const",
         9,
         "8 frame pointers and the $FFFFFFFF terminator. The C "
         "type is const struct sis_frame *const [9], with the last "
@@ -11363,7 +11363,7 @@ ROMDATA = [
     ),
     (
         "sis_anim_2222e",
-        "uint32_t",
+        "struct sis_frame *const",
         14,
         "13 frame pointers and the $FFFFFFFF terminator. The C "
         "type is const struct sis_frame *const [14], with the last "
@@ -11371,7 +11371,7 @@ ROMDATA = [
     ),
     (
         "sis_anim_22266",
-        "uint32_t",
+        "struct sis_frame *const",
         5,
         "4 frame pointers and the $FFFFFFFF terminator. The C "
         "type is const struct sis_frame *const [5], with the last "
@@ -11379,11 +11379,35 @@ ROMDATA = [
     ),
     (
         "sis_anim_22346",
-        "uint32_t",
+        "struct sis_frame *const",
         16,
         "15 frame pointers and the $FFFFFFFF terminator. The C "
         "type is const struct sis_frame *const [16], with the last "
         "entry the terminator rather than a frame.",
+    ),
+    (
+        "sis_anim_22016",
+        "struct sis_frame *const",
+        3,
+        "2 frame pointers and the $FFFFFFFF terminator, the last entry being the terminator rather than a frame.",
+    ),
+    (
+        "sis_anim_220a6",
+        "struct sis_frame *const",
+        3,
+        "2 frame pointers and the $FFFFFFFF terminator, the last entry being the terminator rather than a frame.",
+    ),
+    (
+        "sis_anim_2227a",
+        "struct sis_frame *const",
+        24,
+        "23 frame pointers and the $FFFFFFFF terminator, the last entry being the terminator rather than a frame.",
+    ),
+    (
+        "sis_animempty",
+        "struct sis_frame *const",
+        1,
+        "THE EMPTY LIST: the terminator and nothing else, which is what a script loads to show no frames at all.",
     ),
     (
         "sis_frames_212ce",
@@ -11475,13 +11499,13 @@ ROMDATA = [
     ),
     (
         "sis_anim_210ca",
-        "uint32_t",
+        "struct sis_frame *const",
         21,
         "20 frame pointers and the terminator, which is what $26070 tests.",
     ),
     (
         "sis_anim_2111e",
-        "uint32_t",
+        "struct sis_frame *const",
         2,
         "1 frame pointer and the terminator, which is what $26070 tests.",
     ),
@@ -12185,6 +12209,13 @@ ROMDATA = [
 # a struct module format, so the table cannot quietly accept a type
 # whose width this script is guessing at.
 ROMDATA_WIDTH = {
+    # A FRAME POINTER IS FOUR BYTES ON THE BOARD, which is all this table
+    # is asked for: the check is width times count against the cell's
+    # length, in the board's bytes. Carrying a frame list as uint32_t
+    # made the row's own note say "The C type is const struct sis_frame
+    # *const [16]" while the declaration said otherwise, and an array of
+    # addresses is not what Atari wrote.
+    "struct sis_frame *const": 4,
     "int8_t": 1,
     "uint8_t": 1,
     "int16_t": 2,
@@ -12218,6 +12249,24 @@ ROMDATA_WIDTH = {
 # below, or in the DERIVED row in tools/romdata.py, and the build stops
 # at the conflicting declaration.
 PORTED_ROMDATA = {
+    # THE FRAME LISTS A SCRIPT LOADS, carried as the pointer arrays
+    # they are. Each is named by a SCR_FRAMES operand, which is a
+    # pointer member of sis_scripts, so pointing that member at the
+    # array is what takes the list out of Atari's ROM.
+    "sis_anim_210ca": ("sis_anim_210ca", "transcribed"),
+    "sis_anim_2111e": ("sis_anim_2111e", "transcribed"),
+    "sis_anim_212fe": ("sis_anim_212fe", "transcribed"),
+    "sis_anim_21fc2": ("sis_anim_21fc2", "transcribed"),
+    "sis_anim_21fe6": ("sis_anim_21fe6", "transcribed"),
+    "sis_anim_22016": ("sis_anim_22016", "transcribed"),
+    "sis_anim_22052": ("sis_anim_22052", "transcribed"),
+    "sis_anim_22076": ("sis_anim_22076", "transcribed"),
+    "sis_anim_220a6": ("sis_anim_220a6", "transcribed"),
+    "sis_anim_2222e": ("sis_anim_2222e", "transcribed"),
+    "sis_anim_22266": ("sis_anim_22266", "transcribed"),
+    "sis_anim_2227a": ("sis_anim_2227a", "transcribed"),
+    "sis_anim_22346": ("sis_anim_22346", "transcribed"),
+    "sis_animempty": ("sis_animempty", "transcribed"),
     "sis_anim_rest": ("sis_anim_rest", "transcribed"),
     "sis_anim_x_pos": ("sis_anim_x_pos", "transcribed"),
     "sis_anim_y_pos": ("sis_anim_y_pos", "transcribed"),
@@ -13305,6 +13354,11 @@ def emit_header(path):
                 f"/* {name.upper()}_ADDR only: a {kind} cell is not storage. */"
             )
         lines.append("")
+
+    # A frame list is carried as an array of these; mobrec.h defines
+    # the struct, and a declaration needs no more than the name.
+    lines.append("struct sis_frame;")
+    lines.append("")
 
     # The ported tables, declared here rather than by hand: see
     # PORTED_ROMDATA for why the bound has to be the map's number.

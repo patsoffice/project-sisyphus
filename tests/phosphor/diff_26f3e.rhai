@@ -87,6 +87,13 @@ import "mach" as h;
 // a differential can have, and it is why the vectors here are asserted
 // rather than recorded.
 let m = open_lenient("marblemadness", "build/romset-mod");
+m.load_elf("build/rom3.elf");
+
+// THE KIND 6 FRAME LIST IS OURS, so staging $2227A would set a
+// pointer sis_display_list never matches: it compares anim_a with
+// SIS_OFF(sis_anim_2227a). Resolved from the ELF, because a literal
+// would pass only until the next link moved the array.
+let k6list = m.address(0, "sis_anim_2227a");
 
 const OPTAE = 0x4003AE;
 const PAGEW = 0x4003B0;
@@ -1686,9 +1693,9 @@ fn k6_count(m, label, anim_a, anim_shown) {
 // draws four. The index is a distance in LONGS, so the shift is two
 // and frame F sits at $2227A plus 4F.
 for frame in [0, 1, 2, 3, 4, 7, 11, 22] {
-    let shown = 0x2227A + frame * 4;
-    let on = k6_count(m, "26f3e-k6on" + frame, 0x2227A, shown);
-    let off = k6_count(m, "26f3e-k6off" + frame, 0x2227C, shown);
+    let shown = k6list + frame * 4;
+    let on = k6_count(m, "26f3e-k6on" + frame, k6list, shown);
+    let off = k6_count(m, "26f3e-k6off" + frame, k6list + 2, shown);
     let want = if frame < 3 { 0 } else { 4 };
     if on - off != want {
         throw "kind 6 frame " + frame + ": the tail should add " + want +
@@ -1697,7 +1704,7 @@ for frame in [0, 1, 2, 3, 4, 7, 11, 22] {
     }
     if want == 4 {
         // The tail is emitted last, so it is the final four entries.
-        stage_k6(m, 0x2227A, shown);
+        stage_k6(m, k6list, shown);
         h::plant(m, 0x401280, 0x26F3E, "26f3e-k6w" + frame, 7, []);
         let n = h::rd16(m, 0x400406);
         let first = obj(m, n - 4);

@@ -301,7 +301,7 @@ void sis_proxwalk(struct sis_player_rec *rec)
          * makes these two a specific piece of scenery rather than a
          * shape. */
         case 0x0Bu:
-            if (d->mode != 0u && d->anim_a == SIS_ANIM_22016_ADDR) {
+            if (d->mode != 0u && d->anim_a == SIS_OFF(sis_anim_22016)) {
                 if (dx >= -12 && dx < 0x1C && dy >= -0x20 && dy < -8) {
                     /* $29ABBE, the near end: step into mode 10 and take
                      * the record's INDEX as the class, not its flavor. */
@@ -335,7 +335,7 @@ void sis_proxwalk(struct sis_player_rec *rec)
             break;
 
         case 0x0Du:
-            if (d->mode != 0u && d->anim_a == SIS_ANIM_220A6_ADDR) {
+            if (d->mode != 0u && d->anim_a == SIS_OFF(sis_anim_220a6)) {
                 if (dx >= -0x20 && dx < -8 && dy >= -12 && dy < 0x1C) {
                     if (dx >= -0x0F && dy >= 0 && dy < 0x10) {
                         rec->mode = 0x0Au;

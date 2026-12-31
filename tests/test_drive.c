@@ -740,7 +740,7 @@ int main(void)
         sis_drive_tick();
         assert(n_11ac2 == 0);
         for (k = 0; k < 25; k++) {
-            assert(sis_driverec[k].anim == SIS_ANIMEMPTY_ADDR);
+            assert(sis_driverec[k].anim == SIS_OFF(sis_animempty));
         }
         assert(over->anim == (sis_ptr)0x00BEEFFFu);
 
@@ -754,7 +754,7 @@ int main(void)
         sis_drive_tick();
         assert(n_11ac2 == 1);
         for (k = 0; k < 25; k++) {
-            assert(sis_driverec[k].anim == SIS_ANIMEMPTY_ADDR);
+            assert(sis_driverec[k].anim == SIS_OFF(sis_animempty));
         }
 
         /* P3: and the level gate keeps the plant scan out with the
@@ -769,7 +769,7 @@ int main(void)
         sis_nslots = 0;
         sis_drive_tick();
         for (k = 0; k < 25; k++) {
-            assert(sis_driverec[k].anim == SIS_ANIMEMPTY_ADDR);
+            assert(sis_driverec[k].anim == SIS_OFF(sis_animempty));
         }
         assert(over->anim == (sis_ptr)0x00BEEFFFu);
     }
