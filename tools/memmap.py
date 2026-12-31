@@ -585,7 +585,7 @@ CELLS = [
         "THE CUE RAMP $1342E INDEXES when a slot's +$1F is 3, by the gap "
         "between its +$3E and +$46 pointers over eight. TWO PARITY ARMS "
         "OF SEVEN, not a flat fifteen: $13424 adds 7 only when +$46 is "
-        "sis_identity, and that 7 is the row stride of a [2][7], the "
+        "sis_drawreq_21192, and that 7 is the row stride of a [2][7], the "
         "same shape as sis_gridstep's $12.\n"
         "THE TWO ARMS ARE COMPLEMENTS: 0 1 1 2 2 3 3 rising and 3 2 2 1 "
         "1 0 0 falling, which sum to 3 at every column, 3 being the "
@@ -785,13 +785,23 @@ CELLS = [
         "is a fact about the REACH and does not shorten the table.",
     ),
     (
-        "sis_identity",
+        "sis_drawreq_21192",
         0x21192,
-        4,
+        60,
         ROM,
-        "The pointer $13418 compares a slot's +$46 against, to add 7 to "
-        "the award index. An identity test on an address, so the cell "
-        "is the four bytes being compared and nothing more.",
+        "Seven (frame, tail) rows and the $FFFFFFFF that ends them, "
+        "$21192-$211CD, the same shape and length as sis_drawreq_21156 "
+        "and tailed by the same seven tails in the opposite order: "
+        "$1B9B0 down to $1B908, $1C apart.\n"
+        "THE COMPARISON IS NOT THE DATUM. $13418 compares a slot's +$46 "
+        "against this address to add 7 to the award index, and the cell "
+        "was four bytes on the strength of that test alone, this note "
+        "saying they were the bytes compared `and nothing more`. They "
+        "are a table's base. $13616 reads row 0's SECOND long, the tail "
+        "pointer, from another routine on the same cadence, measured "
+        "over the all-levels movie at frames 2128-2570; $13360, $1B45A "
+        "and $27AB8 read the first. An address a test names is still "
+        "whatever it points at.",
     ),
     (
         "sis_anim_caught",
@@ -4918,7 +4928,7 @@ CELLS = [
         48,
         ROM,
         "4 struct sis_frame, named from $21156 to $211CA, records EIGHT "
-        "apart, so a struct and not a plain array; sis_identity is one "
+        "apart, so a struct and not a plain array; sis_drawreq_21192 is one "
         "such record's frame pointer. FOUND BY SIGNATURE AND NOT BY A "
         "WINDOW: every frame's +$8 names a part list, and romcells' "
         "check_animgraph now looks for that rather than trusting a "
@@ -11526,6 +11536,15 @@ ROMDATA = [
         "uint32_t",
         15,
         "7 pairs and the terminator.",
+    ),
+    (
+        "sis_drawreq_21192",
+        "uint32_t",
+        15,
+        "7 pairs and the terminator, as sis_drawreq_21156. Longs and "
+        "not struct sis_drawreq because the terminator is not a row: "
+        "15 is 7 eights and a four, so a row-wide ctype cannot divide "
+        "the cell and the width check would reject it.",
     ),
     (
         "sis_drawreq_24e2a",

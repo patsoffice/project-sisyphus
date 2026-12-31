@@ -174,7 +174,7 @@ void sis_drive_project(struct sis_drive_rec *rec)
      * two arms as pointers are a compare and a lea. */
     if (rec->flavor == 3u) {
         const int16_t at = (int16_t)((rec->anim - rec->anim_a) >> 3);
-        const uint8_t *arm = (rec->anim_a == SIS_IDENTITY_ADDR)
+        const uint8_t *arm = (rec->anim_a == SIS_DRAWREQ_21192_ADDR)
                                  ? sis_projcue[1]
                                  : sis_projcue[0];
 

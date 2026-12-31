@@ -622,8 +622,8 @@ int main(void)
                 struct sis_drive_rec *r = stage(REC_AT, 3, 3);
 
                 put_world(r, 64, 96, 32);
-                r->anim_a = SIS_IDENTITY_ADDR;
-                r->anim = (uint32_t)(SIS_IDENTITY_ADDR + i * 8u);
+                r->anim_a = SIS_DRAWREQ_21192_ADDR;
+                r->anim = (uint32_t)(SIS_DRAWREQ_21192_ADDR + i * 8u);
                 sis_drive_project(r);
                 assert(n_26b66 == 1);
                 assert(seen_26b66 == (int32_t)(int8_t)sis_projcue[1][i]);
