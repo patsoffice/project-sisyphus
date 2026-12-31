@@ -4580,10 +4580,28 @@ fn routines(AT, LEN) {
         "control": 0x1815A,
         "watch": "sis_roll_chase",
         "nargs": 1,
-        "inputs": [[AT.sis_chasecur, 4]],
+        // THE CURSOR CANNOT BE COMPARED AND IS NOT A WITNESS HERE. It
+        // held $2419E against our $43B7A once the script became a C
+        // array: each leg's cursor points into its own copy of the same
+        // 21 steps, so the VALUES differ by design while the steering
+        // they produce agrees byte for byte. It was in `inputs` and in
+        // `after`, and ab_sub reads both raw, so there is nowhere to
+        // rebase it.
+        //
+        // WHAT IS LEFT STILL CARRIES THE ROUTINE: the velocity pair is
+        // what the steering computes from the step it is on, so a
+        // cursor off by a step would move the slot differently and show
+        // up at +$00 and +$04. The timer is what a consumed waypoint
+        // resets, so an advance that did not happen shows up there too.
+        //
+        // WHAT IS GONE is the cursor's stride, that an advance moves it
+        // exactly four bytes. Nothing else witnesses it: no fixture
+        // reads sis_chasecur and src/speed.c has no host test. See
+        // project-sisyphus-1ywn for the test that would.
+        "inputs": [],
         /* the velocity pair the steering writes */
         "outputs": [[0, 4, 0], [0, 4, 4]],
-        "after": [[AT.sis_chasecur, 4], [AT.sis_chasetimer, 2]],
+        "after": [[AT.sis_chasetimer, 2]],
         // First fire is frame 378, from the census.
         "warmup": 370,
         "answer": false
