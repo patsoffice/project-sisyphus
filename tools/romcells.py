@@ -56,6 +56,7 @@ import sys
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(REPO, "tools"))
 
+import extents  # noqa: E402  (after sys.path)
 import memmap  # noqa: E402  (after sys.path)
 
 # Cells this deliberately leaves out: the ROM kinds that are not data
@@ -141,16 +142,17 @@ def scan_refs():
 
 
 def scan_declared():
-    """Every sis_* name declared extern in src/, C declaration or not."""
-    out = subprocess.run(
-        ["grep", "-rhE", r"^\s*extern\s", os.path.join(REPO, "src")],
-        capture_output=True,
-        text=True,
-    ).stdout
-    names = set()
-    for line in out.splitlines():
-        names.update(re.findall(r"\b(sis_\w+)\b", line))
-    return names
+    """Every sis_* name declared extern in src/, C declaration or not.
+
+    THE SAME READER tools/extents.py USES, because the two tools have to
+    agree about what counts as declared: extents.py drops a cell from
+    the image on this answer and romcells.py reports on it, so a name
+    one of them sees and the other does not is a cell that reads
+    unconverted forever while its bytes are already gone. They each had
+    their own one-line grep until 2026-12-30, and both missed every
+    declaration wrapped before its name.
+    """
+    return extents.src_externs()
 
 
 def load_rodata(path):

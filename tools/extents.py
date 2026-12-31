@@ -25,6 +25,7 @@ Needs atari-assets/marble_program.bin, which tools/roms.py writes.
 
 import argparse
 import os
+import pathlib
 import re
 import subprocess
 import sys
@@ -372,16 +373,29 @@ def src_macros():
 
 
 def src_externs():
-    """Every sis_* name declared extern in src/, C or assembler."""
-    out = subprocess.run(
-        ["grep", "-rhE", r"^\s*extern\s", os.path.join(REPO, "src")],
-        capture_output=True,
-        text=True,
-        check=False,
-    ).stdout
+    r"""Every sis_* name declared extern in src/, C or assembler.
+
+    A DECLARATION IS READ TO ITS SEMICOLON, not to its newline. The
+    first version of this grepped for `^\s*extern\s` and took the names
+    off that line, which cannot see a declaration whose type and name
+    are on separate lines:
+
+        extern const struct sis_script_entry *const
+            sis_script_levels[SIS_SCRIPT_LEVELS];
+
+    Both sis_script_levels and sis_script_subtabs are written that way,
+    so both read as undeclared and their cells stayed in the extent
+    while the arrays were generated, linked and read. The failure is
+    silent in the direction that costs bytes: a missed extern can only
+    keep a cell, never drop one.
+    """
     names = set()
-    for line in out.splitlines():
-        names.update(re.findall(r"\b(sis_\w+)\b", line))
+    for path in sorted(pathlib.Path(REPO, "src").rglob("*")):
+        if path.suffix not in (".c", ".h", ".S", ".s"):
+            continue
+        text = path.read_text(encoding="utf-8", errors="replace")
+        for decl in re.findall(r"^[ \t]*extern\s[^;]*;", text, re.MULTILINE):
+            names.update(re.findall(r"\b(sis_\w+)\b", decl))
     return names
 
 
