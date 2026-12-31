@@ -1164,10 +1164,64 @@ def check_recovered_sites(elf):
     return bad
 
 
+def check_carried_extent(elf):
+    """A cell we claim to carry must be IN the image, at its full extent.
+
+    THE FOURTH ROUTE, AND THE ONE A GREEN SUITE CANNOT SEE. The other
+    three ask what a NAME resolves to. This asks what the image
+    CONTAINS, which is a different question: ROM3 links with
+    -fdata-sections and --gc-sections, so an array nothing reads is
+    dropped from the image without a word, and every check that only
+    reads source still passes. "Our image carries X" was about intent
+    rather than a build once before, and dropping the extent linked
+    EXIT 0.
+
+    THE SIZE IS CHECKED, NOT JUST THE SYMBOL, because a short array is
+    the same failure wearing a name: the cell says how many bytes were
+    recovered, and anything less means some of them are still only in
+    Atari's ROM. All 70 agreed exactly the first time this ran, so it
+    starts clean and is about the next one.
+    """
+    objs = elf_objects(elf)
+    if objs is None:
+        print(f"romcells: cannot read {elf}, so the extent check did not run")
+        return 1
+    bad = 0
+    for cell, carrier in sorted(memmap.PORTED_ROMDATA.items()):
+        arr = carrier[0] if isinstance(carrier, tuple) else carrier
+        want = memmap.length(cell)
+        got = objs.get(arr)
+        if got is None:
+            print(
+                f"romcells: {cell} says it is carried by {arr}, and {arr} is "
+                f"not in {os.path.basename(elf)}: the linker dropped it, so "
+                f"all {want} bytes are still only in Atari's ROM"
+            )
+            bad += 1
+        elif got != want:
+            print(
+                f"romcells: {arr} carries {cell}'s {want} bytes but is "
+                f"{got} bytes in {os.path.basename(elf)}, so "
+                f"{want - got} of them are not in our image"
+            )
+            bad += 1
+    if not bad:
+        print(
+            f"romcells: all {len(memmap.PORTED_ROMDATA)} carried cells are in "
+            f"{os.path.basename(elf)} at their full extent"
+        )
+    return bad
+
+
 def check_invariants(elf):
-    """NOTHING references Atari's ROMs: the three routes a name can take."""
+    """NOTHING references Atari's ROMs: the four routes that can break it.
+
+    Three ask what a NAME resolves to; check_carried_extent asks what
+    the IMAGE contains, which no amount of reading source can answer.
+    """
     bad = check_rom_externs(elf)
     bad += check_recovered_sites(elf)
+    bad += check_carried_extent(elf)
     bad += check_ld_atari(os.path.join(REPO, "rom3.ld"))
     if bad:
         print(f"romcells: {bad} invariant problem(s)")
