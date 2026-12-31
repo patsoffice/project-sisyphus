@@ -539,7 +539,7 @@ def emit_stream(e, img, lay):
                 _o, v, a, op = lay.fcuts[i]
                 e.long(v)
                 e.line(
-                    f"    .f{i} = (const uint16_t *)0x{v:05X}U,"
+                    f"    .f{i} = (const struct sis_frame *const *)0x{v:05X}U,"
                     f"  /* ${a:05X} {OPS[op][1]} -> {frames_cell(v, a)} */"
                 )
     e.line("};")
@@ -579,7 +579,16 @@ def layout_lines(lay):
         if k < len(lay.cuts):
             _off, kind, i = lay.cuts[k]
             offs.append((f"{kind}{i}", words, ptrs))
-            out.append(f"    const uint16_t *{kind}{i};")
+            # THE TWO KINDS POINT AT DIFFERENT THINGS. A script target
+            # is an opcode word inside this same stream; a frames
+            # operand is a FRAME LIST, an array of frame pointers ended
+            # by -1. Spelling the second one `const uint16_t *` was
+            # true of its width and of nothing else, and it is what a
+            # carried list has to assign to.
+            ctype = (
+                "const uint16_t *" if kind == "t" else "const struct sis_frame *const *"
+            )
+            out.append(f"    {ctype}{kind}{i};")
             ptrs += 1
     out += ["};", ""]
     for name, byts, np in offs:
