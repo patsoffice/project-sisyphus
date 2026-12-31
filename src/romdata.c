@@ -38,6 +38,7 @@
  * formula produces it. */
 #include "../atari-assets/romdata_bonus.h"
 #include "../atari-assets/romdata_chase.h"
+#include "../atari-assets/romdata_spawnattr.h"
 #include "../atari-assets/romdata_scroll.h"
 
 /* The flat tables, transcribed: sound cues, bonus row picks,

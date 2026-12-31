@@ -190,9 +190,8 @@ void sis_respawn_pick(const struct sis_player_rec *rec)
     /* The list is chosen by the slot's own index and the level. Levels 0,
      * 1, 4 and 5 point both indexes at the same list and only 2 and 3
      * differ, which is visible in the tables rather than here. */
-    list = SIS_AT(rd_be32(SIS_AT(
-        (rec->index == 0 ? SIS_SPAWNATTR0_ADDR : SIS_SPAWNATTR1_ADDR)
-        + (uint32_t)(uint16_t)(sis_level * 4))));
+    list = (rec->index == 0 ? sis_spawnattr0
+                            : sis_spawnattr1)[sis_level];
 
     matched = sis_spawn_listed(list, mate->region);
 

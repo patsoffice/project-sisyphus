@@ -4212,6 +4212,90 @@ CELLS = [
         "66) and links to 1; node 7 links to 0, so the path is a cycle.",
     ),
     (
+        "sis_spawnrgn0",
+        0x24226,
+        3,
+        ROM,
+        "THE REGIONS BOTH TABLES' LEVEL 0 ACCEPTS, 2 of them and the "
+        "$FF that ends them: 0, 5. $17934 asks whether the OTHER slot's "
+        "region is in this list and runs the respawn search only if it "
+        "is.",
+    ),
+    (
+        "sis_spawnrgn1",
+        0x2422A,
+        9,
+        ROM,
+        "THE REGIONS BOTH TABLES' LEVEL 1 ACCEPTS, 8 of them and the "
+        "$FF that ends them: 0, 1, 2, 3, 4, 6, 10, 11. $17934 asks "
+        "whether the OTHER slot's region is in this list and runs the "
+        "respawn search only if it is.",
+    ),
+    (
+        "sis_spawnrgn2",
+        0x24234,
+        9,
+        ROM,
+        "THE REGIONS SIS_SPAWNATTR0'S LEVEL 2 ACCEPTS, 8 of them and "
+        "the $FF that ends them: 0, 1, 3, 5, 6, 7, 8, 9. $17934 asks "
+        "whether the OTHER slot's region is in this list and runs the "
+        "respawn search only if it is.",
+    ),
+    (
+        "sis_spawnrgn3",
+        0x2423E,
+        13,
+        ROM,
+        "THE REGIONS SIS_SPAWNATTR0'S LEVEL 3 ACCEPTS, 12 of them and "
+        "the $FF that ends them: 0, 30, 31, 32, 3, 20, 4, 5, 7, 9, 10, "
+        "11. $17934 asks whether the OTHER slot's region is in this "
+        "list and runs the respawn search only if it is.",
+    ),
+    (
+        "sis_spawnrgn4",
+        0x2424C,
+        7,
+        ROM,
+        "THE REGIONS BOTH TABLES' LEVEL 4 ACCEPTS, 6 of them and the "
+        "$FF that ends them: 0, 2, 3, 4, 5, 6. $17934 asks whether the "
+        "OTHER slot's region is in this list and runs the respawn "
+        "search only if it is.",
+    ),
+    (
+        "sis_spawnrgn5",
+        0x24254,
+        14,
+        ROM,
+        "THE REGIONS BOTH TABLES' LEVEL 5 ACCEPTS, 13 of them and the "
+        "$FF that ends them: 0, 1, 2, 3, 4, 5, 6, 7, 30, 31, 8, 9, 10. "
+        "$17934 asks whether the OTHER slot's region is in this list "
+        "and runs the respawn search only if it is.",
+    ),
+    (
+        "sis_spawnrgn2b",
+        0x2427A,
+        9,
+        ROM,
+        "THE REGIONS SIS_SPAWNATTR1'S LEVEL 2 ACCEPTS, 8 of them and "
+        "the $FF that ends them: 0, 2, 4, 5, 6, 7, 8, 9. $17934 asks "
+        "whether the OTHER slot's region is in this list and runs the "
+        "respawn search only if it is. The b suffix is the second "
+        "slot's variant: index 0 and index 1 disagree only at levels 2 "
+        "and 3.",
+    ),
+    (
+        "sis_spawnrgn3b",
+        0x24284,
+        14,
+        ROM,
+        "THE REGIONS SIS_SPAWNATTR1'S LEVEL 3 ACCEPTS, 13 of them and "
+        "the $FF that ends them: 0, 2, 33, 34, 35, 3, 20, 4, 5, 7, 9, "
+        "10, 11. $17934 asks whether the OTHER slot's region is in this "
+        "list and runs the respawn search only if it is. The b suffix "
+        "is the second slot's variant: index 0 and index 1 disagree "
+        "only at levels 2 and 3.",
+    ),
+    (
         "sis_chasescript0",
         0x2419E,
         84,
@@ -8007,6 +8091,27 @@ ROMDATA = [
         "way sis_oritab's is. tools/romdata.py writes the definition with "
         "its own count.",
     ),
+    ("sis_spawnrgn0", "uint8_t", 3, "One region per byte and the $FF."),
+    ("sis_spawnrgn1", "uint8_t", 9, "One region per byte and the $FF."),
+    ("sis_spawnrgn2", "uint8_t", 9, "One region per byte and the $FF."),
+    ("sis_spawnrgn3", "uint8_t", 13, "One region per byte and the $FF."),
+    ("sis_spawnrgn4", "uint8_t", 7, "One region per byte and the $FF."),
+    ("sis_spawnrgn5", "uint8_t", 14, "One region per byte and the $FF."),
+    ("sis_spawnrgn2b", "uint8_t", 9, "One region per byte and the $FF."),
+    ("sis_spawnrgn3b", "uint8_t", 14, "One region per byte and the $FF."),
+    (
+        "sis_spawnattr0",
+        "uint32_t",
+        6,
+        "Slot 0's six per-level region lists. The C type is const uint8_t *const [6].",
+    ),
+    (
+        "sis_spawnattr1",
+        "uint32_t",
+        6,
+        "Slot 1's, which hold the SAME long as slot 0's at levels 0, 1, "
+        "4 and 5 and differ only at 2 and 3.",
+    ),
     (
         "sis_chasescript0",
         "uint32_t",
@@ -8258,6 +8363,14 @@ PORTED_ROMDATA = {
     # Each is scalars at an address with a count the map already holds,
     # so none of them needs an emitter of its own; what each DOES need
     # is an answer key, and FLAT_TABLES carries one per table.
+    "sis_spawnrgn0": ("sis_spawnrgn0", "transcribed"),
+    "sis_spawnrgn1": ("sis_spawnrgn1", "transcribed"),
+    "sis_spawnrgn2": ("sis_spawnrgn2", "transcribed"),
+    "sis_spawnrgn3": ("sis_spawnrgn3", "transcribed"),
+    "sis_spawnrgn4": ("sis_spawnrgn4", "transcribed"),
+    "sis_spawnrgn5": ("sis_spawnrgn5", "transcribed"),
+    "sis_spawnrgn2b": ("sis_spawnrgn2b", "transcribed"),
+    "sis_spawnrgn3b": ("sis_spawnrgn3b", "transcribed"),
     "sis_bonusfig0": ("sis_bonusfig0", "transcribed"),
     "sis_bonusfig1": ("sis_bonusfig1", "transcribed"),
     "sis_bonusfig2": ("sis_bonusfig2", "transcribed"),

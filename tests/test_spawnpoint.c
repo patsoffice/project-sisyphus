@@ -35,8 +35,39 @@
  * The ROM's own tables are what diff_17934.rhai drives, on the board. */
 
 #define IMAGE_LEN 0x28000
-#define LIST0_AT 0x25000  /* the attr list for slot 0 */
-#define LIST1_AT 0x25100  /* the attr list for slot 1 */
+/* THE TWO REGION TABLES ARE CARRIED, so this file DEFINES them rather
+ * than staging them in the image, the way it already defines
+ * sis_respawntab. What these cases check is $17934, and the lists are
+ * the fixture's to choose: Atari's own eight are checked by
+ * tools/romdata.py against its answer keys, which is where a wrong
+ * region belongs.
+ *
+ * SIX ROWS A SLOT, where the staged table pointed every level at one
+ * address. set0 and set1 fill all six, which reproduces that exactly;
+ * one case writes a single row to tell level 2 from the rest, which
+ * the old table could only do by repointing a slot. */
+static uint8_t tl0[6][64];
+static uint8_t tl1[6][64];
+
+const uint8_t *const sis_spawnattr0[6] = {
+    tl0[0], tl0[1], tl0[2], tl0[3], tl0[4], tl0[5],
+};
+const uint8_t *const sis_spawnattr1[6] = {
+    tl1[0], tl1[1], tl1[2], tl1[3], tl1[4], tl1[5],
+};
+
+static void set_rows(uint8_t rows[6][64], const char *attrs, unsigned n)
+{
+    unsigned lv;
+    unsigned k;
+
+    for (lv = 0; lv < 6u; lv++) {
+        for (k = 0; k < n; k++) {
+            rows[lv][k] = (uint8_t)attrs[k];
+        }
+        rows[lv][n] = 0xFFu;
+    }
+}
 #define MATE_AT 0x27000   /* the other slot */
 static uint8_t image[IMAGE_LEN];
 extern uint8_t *sis_host_image;
@@ -229,20 +260,17 @@ static void stage(uint16_t level, uint8_t index, uint8_t mate_region,
     wr32(SIS_EXTAB_T1_ADDR, index == 0 ? 0x20000 : MATE_AT);
     wr32(SIS_EXTAB_T1_ADDR + 4, index == 0 ? MATE_AT : 0x20000);
 
-    /* Both per-slot tables, every level, so a group can tell which was
-     * read: slot 0's lists live at LIST0_AT and slot 1's at LIST1_AT. */
     {
         unsigned k;
 
         for (k = 0; k < 6; k++) {
-            wr32(SIS_SPAWNATTR0_ADDR + k * 4, LIST0_AT);
-            wr32(SIS_SPAWNATTR1_ADDR + k * 4, LIST1_AT);
             /* Every level starts with an empty candidate list. */
             points[k][0].tile_x = 0xFFu;
         }
     }
-    image[LIST0_AT] = 0xFF;
-    image[LIST1_AT] = 0xFF;
+    /* Both slots' lists start empty, every level. */
+    set_rows(tl0, "", 0);
+    set_rows(tl1, "", 0);
     cur_level = level;
 
     slot()->index = index;
@@ -253,12 +281,7 @@ static void stage(uint16_t level, uint8_t index, uint8_t mate_region,
 
 static void list0(const char *attrs, unsigned n)
 {
-    unsigned k;
-
-    for (k = 0; k < n; k++) {
-        image[LIST0_AT + k] = (uint8_t)attrs[k];
-    }
-    image[LIST0_AT + n] = 0xFF;
+    set_rows(tl0, attrs, n);
 }
 
 /* The common shape of the band groups: one candidate carrying the
@@ -701,8 +724,7 @@ int main(void)
          * mate's region in it and slot 0's without, then the first walk
          * runs only if the right table was read. */
         stage(0, 1, 0x30, 0x200);
-        image[LIST1_AT] = 0x30;
-        image[LIST1_AT + 1] = 0xFF;
+        set_rows(tl1, "\x30", 1);
         list0("\x21", 1);
         point(0, 0x10, 0, 0x30);
         at_row(0, 0x1F0);
@@ -711,8 +733,7 @@ int main(void)
 
         /* K2: and slot 0 reads slot 0's, with the same two tables. */
         stage(0, 0, 0x30, 0x200);
-        image[LIST1_AT] = 0x30;
-        image[LIST1_AT + 1] = 0xFF;
+        set_rows(tl1, "\x30", 1);
         list0("\x21", 1);
         point(0, 0x10, 0, 0x30);
         at_row(0, 0x1F0);
@@ -735,8 +756,7 @@ int main(void)
         wr32(SIS_EXTAB_T1_ADDR + 8, MATE_AT + 0x100);
         rec_at(MATE_AT + 0x100)->region = 0x30;
         rec_at(MATE_AT + 0x100)->trail[0].w.row = 0x200;
-        image[LIST1_AT] = 0x30;
-        image[LIST1_AT + 1] = 0xFF;
+        set_rows(tl1, "\x30", 1);
         list0("\x21", 1);
         point(0, 0x10, 0, 0x30);
         at_row(0, 0x1F0);
@@ -792,10 +812,14 @@ int main(void)
         /* K5: AND THE LEVEL CHOOSES THE LIST. Level 2's list carries the
          * mate's region and level 0's does not. */
         stage(2, 0, 0x30, 0x200);
-        wr32(SIS_SPAWNATTR0_ADDR + 2 * 4, LIST0_AT + 0x20);
-        image[LIST0_AT + 0x20] = 0x30;
-        image[LIST0_AT + 0x21] = 0xFF;
+        /* EVERY LEVEL GETS $21 AND THEN LEVEL 2 ALONE GETS $30, in that
+         * order, because list0 fills all six rows. This is sharper than
+         * the staged table could be: that one repointed slot 0's
+         * level-2 entry at a second list, and this writes the row the
+         * entry names. */
         list0("\x21", 1);
+        tl0[2][0] = 0x30u;
+        tl0[2][1] = 0xFFu;
         point(0, 0x10, 0, 0x30);
         at_row(0, 0x1F0);
         sis_respawn_pick(slot());
@@ -837,8 +861,7 @@ int main(void)
          * not: a candidate carrying attr $FF is a candidate. */
         stage(0, 0, 0xFF, 0x200);
         list0("\xFE", 1);
-        image[LIST0_AT] = 0xFE;
-        image[LIST0_AT + 1] = 0xFF;
+        set_rows(tl0, "\xFE", 1);
         point(0, 0x10, 0, 0xFF);
         point(1, 0x20, 0, 0xFE);
         at_row(0, 0x1FA);

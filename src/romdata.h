@@ -39,6 +39,19 @@
 extern const struct sis_respawn_pt *const
     sis_respawntab[SIS_RESPAWN_LEVELS];
 
+/* THE TWO PER-SLOT REGION TABLES. $17934 picks one by the slot's own
+ * index and indexes it with the level, then asks whether the OTHER
+ * slot's region is in the list it names. Four of the twelve slots hold
+ * the SAME long in Atari's ROM, so both tables point at one set of
+ * eight arrays and levels 0, 1, 4 and 5 are shared outright. */
+extern const uint8_t *const sis_spawnattr0[SIS_SPAWNATTR0_COUNT];
+extern const uint8_t *const sis_spawnattr1[SIS_SPAWNATTR1_COUNT];
+
+SIS_CT_ASSERT(sizeof(sis_spawnattr0) / sizeof(sis_spawnattr0[0])
+              == SIS_SPAWNATTR0_COUNT);
+SIS_CT_ASSERT(sizeof(sis_spawnattr1) / sizeof(sis_spawnattr1[0])
+              == SIS_SPAWNATTR1_COUNT);
+
 /* THE TWO ATTRACT CHASE SCRIPTS AND THE TABLE OVER THEM. $11452 picks
  * one with sis_level's low bit and stores it into sis_chasecur, which
  * sis_roll_chase then walks; the script ends on a step whose tile_x is
