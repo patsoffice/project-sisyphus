@@ -141,10 +141,11 @@ void sis_palette_cycle(void)
 /* $26B88, tagged for tools/audit.py (FUN_00026b88).
  *
  * DRAIN THE QUEUE AND APPLY ONE RECORD PER SET NUMBER. Each pop names a
- * record in sis_rectab; the record's first byte is a word count, its
- * second indexes sis_dsttab, and the words follow. Each word is stored
- * through its own destination long, so one record scatters its words to
- * wherever that stretch of sis_dsttab points, which is color RAM.
+ * record in sis_rectab, which carries a word count, a first index into
+ * sis_dsttab, and the words. Each word is stored through its own
+ * destination long, so one record scatters its words to wherever that
+ * stretch of sis_dsttab points, which is color RAM: all 67 of them are
+ * palette words, pens 305 to 639.
  *
  * THE FIRST GUARD IS SUBSUMED BY THE SECOND, AND NO VECTOR CAN SEE IT.
  * $26B92 is `tst.l` on the cursor and returns on zero, which is the
@@ -184,7 +185,7 @@ void sis_palette_drain(void)
 
     for (;;) {
         sis_ptr cur = at_u32(SIS_DISPQ_ADDR);
-        sis_ptr rec;
+        const struct sis_palpatch *rec;
         const uint32_t *dsts;
         int16_t count;
         int16_t i;
@@ -207,7 +208,7 @@ void sis_palette_drain(void)
             rec = sis_rectab[off / 4];
         }
 
-        count = (int16_t)(int8_t)at_b(rec);
+        count = (int16_t)rec->count;
 
         /* The list index, sign-extended to a long BEFORE its shift.
          * Taken as a POINTER INTO sis_dsttab and not as an index on
@@ -215,11 +216,11 @@ void sis_palette_drain(void)
          * list base once and $26BCE walks it. A negative index points
          * before the array, which is what the ROM does too and what
          * the note on the three sign-extensions says nothing reaches. */
-        dsts = &sis_dsttab[(int32_t)(int8_t)at_b(rec + 1u)];
+        dsts = &sis_dsttab[rec->slot];
 
         /* SIGNED, as `bge`: a negative count copies nothing. */
         for (i = 0; i < count; i++) {
-            at_put16(dsts[i], at_u16(rec + 2u + (uint32_t)i * 2u));
+            at_put16(dsts[i], rec->word[i]);
         }
     }
 }

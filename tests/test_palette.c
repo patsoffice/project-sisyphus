@@ -178,98 +178,82 @@ int main(void)
         assert(sis_palcyc_phase == 0);
     }
 
-    /* ---- F: $26B88, THE COUNT SIGN, WHICH NO LIVE RECORD REACHES ----
+    /* ---- F: $26B88, THE COUNT AS A BOUND AND THE POPPED BYTE ----
      *
-     * tests/phosphor/diff_26b88.rhai drains the real records out of the
-     * real ROM tables over 36 vectors, and it is the better check of
-     * the walk. What it cannot reach is a count byte with bit 7 set:
-     * $26BB8 sign-extends that byte and $26BE4 compares it with `bge`,
-     * so a negative count copies NOTHING, and every record Atari
-     * shipped has a small positive one. Reading the byte unsigned
-     * instead was mutated into the port and the board row passed.
+     * tests/phosphor/diff_26b88.rhai drains the real records over 36
+     * vectors and is the better check of the walk; it also proves the
+     * carried words match Atari's, because perturbing one by a single
+     * bit reddens it.
      *
-     * THAT MUTATION IS NOW CAUGHT TWICE OVER, and the second catch came
-     * free with the carried table. An unsigned $FF count runs 255
-     * iterations, and sis_dsttab is a bounded 67-entry C array, so UBSan
-     * reports the read past its end at the line that makes it, before
-     * this block's own assertion is reached. While the destinations were
-     * a bus address, that overrun read whatever ROM followed the table
-     * and said nothing.
+     * WHAT THIS BLOCK USED TO DO AND CANNOT ANY MORE. It staged a
+     * record into the image at the address sis_rectab[0] named, which
+     * let it reach a count byte with bit 7 set: $26BB8 sign-extends
+     * that byte and $26BE4 compares it with `bge`, so a negative count
+     * copies NOTHING. Reading the byte unsigned was mutated into the
+     * port and the board row passed, so this was the only thing that
+     * caught it. The records are now carried C data, so no check can
+     * fabricate one: every record Atari shipped has a small positive
+     * count, and the signed read is kept for faithfulness while NOTHING
+     * EXERCISES IT. That is stated rather than papered over.
      *
-     * NEITHER TABLE IS STAGED ANY MORE. The destination comes from the
-     * carried sis_dsttab and the record address from the carried
-     * sis_rectab, so this case READS entry 0 of each rather than
-     * writing one, and the record goes at the address entry 0 already
-     * names. What it asserts on is the real color RAM word.
-     *
-     * THE RECORD'S ADDRESS IS NOW AN ANSWER AND NOT A CHOICE, which is
-     * what lets the last case below pop a set OTHER than zero. While
-     * the fixture wrote entry 0 it could only ever stage one record,
-     * so nothing here could tell the index from a constant. */
+     * WHAT IS STILL REACHABLE is the count as a bound and the popped
+     * byte as the index, and both are checked below against the real
+     * tables. */
     {
-        const uint32_t dst = sis_dsttab[0];
-        const uint32_t rec = sis_rectab[0];
+        const struct sis_palpatch *const r0 = sis_rectab[0];
+        const struct sis_palpatch *const r1 = sis_rectab[1];
+        int16_t i;
+
+        /* The field is signed, which is the one half of the arm above
+         * that an edit can still break: declaring it unsigned makes
+         * this fail. */
+        {
+            const struct sis_palpatch probe = { -1, -1, NULL };
+
+            assert(probe.count < 0);
+            assert(probe.slot < 0);
+        }
+
+        /* TWO DIFFERENT RECORDS OVER THE SAME DESTINATIONS. Sets 0 and
+         * 1 both write four words from slot 0, so the destinations
+         * cannot tell them apart and only the words can - which is what
+         * makes the second drain below a real check of the popped byte
+         * rather than of the slot. */
+        assert(r0 != r1);
+        assert(r0->slot == r1->slot);
+        assert(r0->count == r1->count);
+        assert(r0->word[0] != r1->word[0]);
 
         memset(&image[SIS_DISPQ_ADDR], 0, 24);
+        for (i = 0; i <= r0->count; i++) {
+            at_put16(sis_dsttab[i], 0x0000u);
+        }
 
-        /* One record: a count of -1, list 0, and a word that must not
-         * be copied. */
-        at_putb(rec, 0xFFu);             /* count: -1 */
-        at_putb(rec + 1u, 0x00);         /* list 0 */
-        at_put16(rec + 2u, 0xBEEFu);     /* the word it would copy */
-        at_put16(dst, 0x0000u);
-
-        /* TWO ENTRIES, AND NOT ONE, so the second assertion can fail.
-         * With a single entry the pop is already done and written back
-         * before the count is read, so a port that ABANDONED the drain
-         * on a negative count would leave the identical cursor and the
-         * check would be vacuous: that was the first version of this
-         * block, and the mutation walked through it. Two entries
-         * separate the two behaviors, because abandoning leaves the
-         * lower one unpopped. */
         at_putb(SIS_DISPQ_ADDR + 4u, 0x00);          /* set 0 */
         at_putb(SIS_DISPQ_ADDR + 5u, 0x00);          /* set 0 again */
         at_put32(SIS_DISPQ_ADDR, SIS_DISPQ_ADDR + 6u);
         sis_palette_drain();
 
-        /* NOTHING COPIED, and the queue drained ALL THE WAY: the
-         * negative count skips the inner loop, it does not abandon the
-         * pop or the records under it. */
-        assert(at_u16(dst) == 0x0000u);
+        /* THE COUNT BOUNDS THE LOOP: every word of the record lands,
+         * and the destination one past it does not. A port that wrote
+         * a fixed number of words fails the second half. */
+        for (i = 0; i < r0->count; i++) {
+            assert(at_u16(sis_dsttab[i]) == r0->word[i]);
+        }
+        assert(at_u16(sis_dsttab[r0->count]) == 0x0000u);
+
+        /* And the queue drained ALL THE WAY, not one entry of two. */
         assert(at_u32(SIS_DISPQ_ADDR) == SIS_DISPQ_ADDR + 4u);
 
-        /* And the same record with a count of 1 DOES copy, which is
-         * what says the staging above was reached at all. */
-        at_putb(rec, 0x01);
-        at_putb(SIS_DISPQ_ADDR + 4u, 0x00);
+        /* A SET THAT IS NOT ZERO, which is what says the popped byte
+         * picks the entry at all. A port that ignored the byte and
+         * always took sis_rectab[0] agrees with every case above. */
+        at_putb(SIS_DISPQ_ADDR + 4u, 0x01);          /* set 1 */
         at_put32(SIS_DISPQ_ADDR, SIS_DISPQ_ADDR + 5u);
         sis_palette_drain();
-        assert(at_u16(dst) == 0xBEEFu);
 
-        /* AND A SET THAT IS NOT ZERO, which is what says the popped
-         * byte picks the entry at all. Every case above pops set 0, so
-         * a port that ignored the byte and always took sis_rectab[0]
-         * agreed with all of them; this one stages its record at entry
-         * 1 and writes through a different destination, so taking the
-         * wrong entry reads a count of zero and copies nothing.
-         *
-         * ENTRY 1 IS A DIFFERENT RECORD. Several entries in the table
-         * repeat - four of them name the first record - so this would
-         * prove nothing at an index that happened to be one of those. */
-        {
-            const uint32_t rec1 = sis_rectab[1];
-            const uint32_t dst1 = sis_dsttab[1];
-
-            assert(rec1 != rec);
-            at_putb(rec1, 0x01);             /* count: 1 */
-            at_putb(rec1 + 1u, 0x01);        /* list 1 */
-            at_put16(rec1 + 2u, 0xCAFEu);
-            at_put16(dst1, 0x0000u);
-
-            at_putb(SIS_DISPQ_ADDR + 4u, 0x01);   /* set 1 */
-            at_put32(SIS_DISPQ_ADDR, SIS_DISPQ_ADDR + 5u);
-            sis_palette_drain();
-            assert(at_u16(dst1) == 0xCAFEu);
+        for (i = 0; i < r1->count; i++) {
+            assert(at_u16(sis_dsttab[i]) == r1->word[i]);
         }
     }
 

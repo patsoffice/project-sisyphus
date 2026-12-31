@@ -83,11 +83,31 @@ extern const uint16_t sis_paltab[32];
  * lists are runs of this one table. */
 extern const uint32_t sis_dsttab[67];
 
+/* $26B88's patch records, the run just below the table below.
+ *
+ * COUNT AND SLOT ARE SIGNED BECAUSE THE ROM SIGN-EXTENDS BOTH. $26BC0
+ * extends the slot to a long before shifting it, and $26BCA compares
+ * the count with `bge`, so a count with bit 7 set copies nothing and a
+ * negative slot points before sis_dsttab. No record in the data
+ * reaches either, and nothing clamps them, so they are spelled the
+ * ROM's way rather than the way the live values would allow.
+ *
+ * THE WORDS ARE A POINTER AND NOT A TAIL. In the cartridge they follow
+ * the two bytes, and a record's length is two plus twice the count,
+ * which is what tools/romdata.py walks to prove the count byte is a
+ * count. C89 cannot initialize a trailing array, so each record's
+ * words are their own static array and this points at it. */
+struct sis_palpatch {
+    int8_t count;          /* +$00 words to write */
+    int8_t slot;           /* +$01 first destination in sis_dsttab */
+    const uint16_t *word;  /* +$02 in the cartridge, count of them */
+};
+
 /* $20AE4, the 20 records $26B88 dispatches to on the byte it pops.
  * The records are the run just below the table and ENTRIES REPEAT,
  * so it is a dispatch table with a default. Its length rests on the
  * same two-ends-meeting evidence as sis_dsttab's. */
-extern const uint32_t sis_rectab[20];
+extern const struct sis_palpatch *const sis_rectab[20];
 
 /* $26B2A. One argument, the level, read as a word. Copies that level's
  * $C3 color words through sis_lvltab's scatter table and then calls
