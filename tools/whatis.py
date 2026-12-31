@@ -1,5 +1,15 @@
 """What does the project already know about a name or a cartridge address?
 
+IT ALSO ANSWERS "WHERE IS $12896 PORTED?", which is the same question
+from the other side and fails the same way. Grepping src/ for an
+address finds the comments that MENTION a routine and misses the port,
+because a port is named for what it does: $12896 is src/script.c and
+$26B88 is sis_palette_drain. Both were called unported here on
+2026-12-31 on the strength of a grep. tools/coverage.py already knows
+the mapping - the parenthesized (FUN_000xxxxx) tag is how a port names
+the routine it IS - so this asks it rather than parsing tags a third
+time.
+
 ONE QUESTION, ONE ANSWER. "Is $1E0D6 recovered?" had seven sources
 before this: CELLS, ROMDATA, PORTED_ROMDATA, CONVERTED, NO_ROW,
 tools/romdata.py's address constants, and the extern names in src/.
@@ -33,6 +43,7 @@ import sys
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(REPO, "tools"))
 
+import coverage  # noqa: E402
 import extents  # noqa: E402
 import memmap  # noqa: E402
 
@@ -94,6 +105,31 @@ def generator_spans():
     return spans, r.returncode
 
 
+def ported_as(addr):
+    """The function that names `addr` as its subject, with its file.
+
+    coverage.py's own reader, not a fourth tag parser: it distinguishes
+    the parenthesized subject tag from a bare mention, which is the
+    whole difference between the port and a comment about it.
+    """
+    try:
+        inv = coverage.load_inventory(coverage.ROM_FUNCTIONS)
+        claims = coverage.collect_claims(inv)
+    except (OSError, ValueError) as exc:
+        print(f"  ported as   (coverage.py could not answer: {exc})")
+        return None
+    hit = claims.get(addr)
+    if not hit:
+        print(
+            "  ported as   no function names it as its subject - which "
+            "means untagged, not unported"
+        )
+        return None
+    for fn, files in sorted(hit.items()):
+        print(f"  ported as   {fn}  ({', '.join(sorted(files))})")
+    return sorted(hit)[0]
+
+
 def find_cell(addr, name):
     for row in memmap.CELLS:
         if name is not None and row[0] == name:
@@ -138,8 +174,14 @@ def report_generator(addr, name, spans):
     return bool(hit)
 
 
-def verdict(name, carried, gen):
-    if name and name in extents.declared_names():
+def verdict(name, carried, gen, port=None):
+    if port and not (name or carried or gen):
+        print(
+            f"  VERDICT     THIS IS CODE, ported as {port}. The "
+            f"registries here describe data, so their silence says "
+            f"nothing about it"
+        )
+    elif name and name in extents.declared_names():
         print(f"  VERDICT     RECOVERED: src/ declares {name}")
     elif carried:
         print(f"  VERDICT     RECOVERED: carried by {carried}")
@@ -165,9 +207,10 @@ def answer(text, spans):
     cname = report_cell(cell, addr) if cell else None
     if not cell:
         print("  cell        none covers it")
+    port = ported_as(addr) if addr is not None else None
     gen = report_generator(addr, cname or name, spans)
     carried = memmap.PORTED_ROMDATA.get(cname or name or "")
-    verdict(cname or name, carried[0] if carried else None, gen)
+    verdict(cname or name, carried[0] if carried else None, gen, port)
     print()
 
 
