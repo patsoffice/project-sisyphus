@@ -1312,25 +1312,85 @@ CELLS = [
         "are the 00 00 after the arc. The pointer table at $2257A "
         "begins immediately above.",
     ),
+    # $1D06A'S PEN TRIPLET TABLES, which were ONE 429-byte sis_pentab
+    # cell until the four arrays that carry them got cells of their own.
+    # The group is still one object in the ROM - from $24C98 the rows
+    # are evenly spaced $26 apart, which is what made it a table of
+    # tables rather than a dozen coincidences - but a cell that spans
+    # four arrays can be carried by none of them, so sis_pentab read as
+    # ADDRESS ONLY while src/rlink.c had been walking all four for
+    # months. The old cell's map of the group, kept because the offsets
+    # are how the arms name their rows:
+    #   +$000  row selector, a byte per quarter-pen ($24C7A)
+    #   +$01E  column selector ($24C98)
+    #   +$04A +$096 +$0E2  the three words a row-0 triplet takes
+    #   +$12E +$154 +$17A  the row 1, 2 and 3 third words
+    #   +$0BC +$070 +$108  the else arm's three
+    #   +$1A0  the pen map, 13 bytes for pens under $D ($24E1A)
+    # Every one of them is an ADDRESS in the ROM's own instructions, not
+    # a pointer cell - checked against $1D06A before this group went
+    # anywhere near a board, because sis_rcaba's t65a was not.
     (
-        "sis_pentab",
+        "sis_rlink_op",
         0x24C7A,
-        0x1AD,
+        30,
         ROM,
-        "The pen triplet tables $1D06A walks, ONE GROUP rather than "
-        "twelve cells: from $24C98 they are evenly spaced $26 apart, "
-        "which is what makes them a table of tables rather than a dozen "
-        "coincidences. The row selector sits below them at +$0, and the "
-        "pen map above at +$1A0.\n"
-        "  +$000  row selector, a byte per quarter-pen ($24C7A)\n"
-        "  +$01E  column selector ($24C98)\n"
-        "  +$04A +$096 +$0E2  the three words a row-0 triplet takes\n"
-        "  +$12E +$154 +$17A  the row 1, 2 and 3 third words\n"
-        "  +$0BC +$070 +$108  the else arm's three\n"
-        "  +$1A0  the pen map, 13 bytes for pens under $D ($24E1A)\n"
-        "Every one of them is an ADDRESS in the ROM's own instructions, "
-        "not a pointer cell - checked against $1D06A before this group "
-        "went anywhere near a board, because sis_rcaba's t65a was not.",
+        "The opcode run $1D0D4 walks: 22 live bytes and then eight "
+        "$FF terminators, which the walk needs rather than merely "
+        "tolerates - a `tst.b` with a `blt` is how a run shorter than "
+        "four steps stops. Carried by sis_rlink_op.",
+    ),
+    (
+        "sis_rlink_selbase",
+        0x24C98,
+        28,
+        ROM,
+        "THE 28 BYTES NOTHING CAN REACH. $1D0A6 loads $24C98 as the "
+        "selector's base and $1D09A..$1D0A2 compute "
+        "`(((n - 7) & 3) + 7) * 4`, which for EVERY n is 28, 32, 36 or "
+        "40, so the first 28 bytes are below every reachable offset. "
+        "They are transcribed NOWHERE on purpose: a transcription "
+        "nothing reads cannot be caught being wrong. That is also why "
+        "this is its own cell rather than part of sis_rlink_sel - the "
+        "array carries 16 bytes and a cell has to match what carries "
+        "it. These stay in the extent because nothing recovers them.",
+    ),
+    (
+        "sis_rlink_sel",
+        0x24CB4,
+        16,
+        ROM,
+        "The four reachable selector groups, four bytes each, which "
+        "$1D0A6 indexes at 28, 32, 36 and 40 off $24C98. Carried by "
+        "sis_rlink_sel as [4][4]; romdata.py checks each group against "
+        "spot values so a base off by one group fails by value and not "
+        "only by arithmetic.",
+    ),
+    (
+        "sis_rlink_word",
+        0x24CC4,
+        342,
+        ROM,
+        "The nine word rows, 19 words each on a $26 stride. $1D072 and "
+        "$1D078 hold rows 0 and 2 in registers because every opcode arm "
+        "reads them; the other seven are literal bases in the arms. "
+        "Carried by sis_rlink_word as [9][19], whose shape is asserted "
+        "from both sides - sizeof in src/romdata.h and the stride in "
+        "tools/romdata.py.",
+    ),
+    (
+        "sis_rlink_remap",
+        0x24E1A,
+        13,
+        ROM,
+        "THE REMAP IS WHAT MAKES THE NUMBER SMALL. $1D080 compares "
+        "against 12: at or under, the argument indexes these 13 bytes, "
+        "which map 0..12 onto 0..6; over, six is subtracted outright. "
+        "NOTHING IN THE DATA BOUNDS THE COUNT - the byte after the "
+        "thirteenth is $00, a plausible entry, and widening the count "
+        "passes every check romdata.py makes. The 13 comes from "
+        "$1D07E's `moveq #12` instead, which leaves one number to get "
+        "wrong rather than a check that cannot fail.",
     ),
     (
         "sis_tileword",
@@ -7027,6 +7087,41 @@ ROMDATA = [
         "row's length the way sis_gridstep's is.",
     ),
     (
+        "sis_rlink_op",
+        "int8_t",
+        30,
+        "The opcode run, SIGNED because $1D0D4's `tst.b` with a `blt` "
+        "reads the $FF terminators as -1. 22 live and eight to stop on.",
+    ),
+    (
+        "sis_rlink_sel",
+        "int8_t",
+        16,
+        "The four reachable selector groups. int8_t with a count of 16 "
+        "because a row claims a byte extent; the SHAPE is [4][4], "
+        "declared in src/romdata.h and asserted there, which is the "
+        "sis_oritab pattern. SIS_RLINK_SEL_GROUPS and _WIDTH stay "
+        "hand-written for that reason: a row cannot carry two "
+        "dimensions.",
+    ),
+    (
+        "sis_rlink_word",
+        "uint16_t",
+        171,
+        "The nine word rows, 19 words each. 171 is the word count and "
+        "the SHAPE is [9][19] in src/romdata.h, the sis_oritab pattern "
+        "again, so SIS_RLINK_WORD_ROWS and _COLS stay hand-written. "
+        "tools/romdata.py checks the $26 stride from the other side.",
+    ),
+    (
+        "sis_rlink_remap",
+        "int8_t",
+        13,
+        "The 13-byte pen map, which compresses 0..12 onto 0..6. The "
+        "count comes from $1D07E's `moveq #12` and not from the data: "
+        "the byte above is $00 and would read as a valid entry.",
+    ),
+    (
         "sis_planes",
         "uint8_t",
         256,
@@ -7259,6 +7354,13 @@ PORTED_ROMDATA = {
     "sis_regioncue": ("sis_regioncue", "transcribed"),
     "sis_playercue": ("sis_playercue", "transcribed"),
     "sis_markodds": ("sis_markodds", "transcribed"),
+    # Only the two that are PLAIN ARRAYS of the row's own type.
+    # sis_rlink_sel and sis_rlink_word are [4][4] and [9][19], so
+    # their declarations stay in src/romdata.h: this table emits
+    # `extern const <row type> <name>[<CELL>_COUNT]`, one
+    # dimension only.
+    "sis_rlink_op": ("sis_rlink_op", "transcribed"),
+    "sis_rlink_remap": ("sis_rlink_remap", "transcribed"),
     "sis_markregion": ("sis_markregion", "transcribed"),
     "sis_timercol": ("sis_timercol", "transcribed"),
     "sis_tilttab": ("sis_tilttab", "transcribed"),

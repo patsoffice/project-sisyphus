@@ -527,16 +527,20 @@ SIS_CT_ASSERT(sizeof(sis_enemy_snd)
  * reachable table. The 28 bytes before them are transcribed nowhere,
  * because nothing reads them and a transcription nothing reads cannot
  * be caught being wrong. */
-#define SIS_RLINK_REMAP_COUNT 13
-#define SIS_RLINK_OP_COUNT 30
+/* SIS_RLINK_REMAP_COUNT AND SIS_RLINK_OP_COUNT ARE THE MAP'S NOW, and
+ * so are those two declarations: the group was one 429-byte sis_pentab
+ * cell, which no array could carry, and splitting it into a cell per
+ * array let the registry emit both. What is left here is SHAPE, which a
+ * row cannot express - a row names one type and one count, so a [4][4]
+ * or a [9][19] has to be spelled in C and asserted back against the
+ * row's length. OP_LIVE is not a length at all; it is where the
+ * terminators start. */
 #define SIS_RLINK_OP_LIVE 22
 #define SIS_RLINK_SEL_GROUPS 4
 #define SIS_RLINK_SEL_WIDTH 4
 #define SIS_RLINK_WORD_ROWS 9
 #define SIS_RLINK_WORD_COLS 19
 
-extern const int8_t sis_rlink_remap[SIS_RLINK_REMAP_COUNT];
-extern const int8_t sis_rlink_op[SIS_RLINK_OP_COUNT];
 extern const int8_t sis_rlink_sel[SIS_RLINK_SEL_GROUPS][SIS_RLINK_SEL_WIDTH];
 extern const uint16_t sis_rlink_word[SIS_RLINK_WORD_ROWS][SIS_RLINK_WORD_COLS];
 
@@ -547,6 +551,15 @@ SIS_CT_ASSERT(sizeof(sis_rlink_word)
               == SIS_RLINK_WORD_ROWS * SIS_RLINK_WORD_COLS * 2);
 SIS_CT_ASSERT(sizeof(sis_rlink_sel)
               == SIS_RLINK_SEL_GROUPS * SIS_RLINK_SEL_WIDTH);
+
+/* AND AGAINST THE CELLS, which the two above cannot do on their own:
+ * they multiply the shape by itself and would still hold if both the
+ * shape and the cell were wrong together. These compare the shape with
+ * the byte extent the map says the cartridge has, so changing a
+ * dimension here now has to be matched in tools/memmap.py or the build
+ * stops. */
+SIS_CT_ASSERT(sizeof(sis_rlink_sel) == SIS_RLINK_SEL_LEN);
+SIS_CT_ASSERT(sizeof(sis_rlink_word) == SIS_RLINK_WORD_LEN);
 
 /* $23CD4 AND $23CF6, THE AWARDS. Two tables indexed by the same number
  * $285B0 takes as a byte: what the award pays, and the animation the
