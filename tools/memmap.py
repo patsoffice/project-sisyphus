@@ -873,7 +873,7 @@ CELLS = [
     (
         "sis_anim_aux",
         0x215F6,
-        4,
+        0xB4,
         ROM,
         "The script $26050 parks in a record's +$62 when the main one "
         "reaches frame 9.\n"
@@ -934,6 +934,255 @@ CELLS = [
         "and moving the column rather than the row. Compared at $2745C.",
     ),
     (
+        "sis_enemy_seq",
+        0x21342,
+        0x38,
+        ROM,
+        "ENEMY.C'S SEQ HEAD, assigned to a cursor, so a script: 13 "
+        "entries and a terminator over four distinct frames at "
+        "$21312-$21336. It ran as a bare 0x21342 behind a #define, "
+        "which scan_rom_literals cannot see because it only matches an "
+        "address inside SIS_AT.",
+    ),
+    (
+        "sis_anim_mode8",
+        0x216AA,
+        0xDC,
+        ROM,
+        "MODE 8'S SCRIPT. $256FE's case 0 hands a slot to it and case 8 "
+        "walks it, which src/playerstate.c records in prose while "
+        "writing the address as a bare 0x216AA.\n"
+        "FIFTY-FOUR ENTRIES AND "
+        "A TERMINATOR, ending at $21785 - exactly where the acid frame "
+        "run begins. The script stops where the next object starts, "
+        "which is how its length is known.",
+    ),
+    (
+        "sis_mini_face8_still",
+        0x2194E,
+        0x08,
+        ROM,
+        "src/mini.c assigns it to a record's cursor, which is what "
+        "makes it a SCRIPT and not a frame: 1 frame pointer and a "
+        "terminator, walked to the long at $21952. Its frames sit in "
+        "the squashed-marble run the port never declared, which is also "
+        "why the acid and actor runs could not be bounded from their "
+        "own scripts.",
+    ),
+    (
+        "sis_mini_face8_right",
+        0x2197A,
+        0x14,
+        ROM,
+        "src/mini.c assigns it to a record's cursor, which is what "
+        "makes it a SCRIPT and not a frame: 4 frame pointers and a "
+        "terminator, walked to the long at $2198A. Its frames sit in "
+        "the squashed-marble run the port never declared, which is also "
+        "why the acid and actor runs could not be bounded from their "
+        "own scripts.",
+    ),
+    (
+        "sis_mini_face8_down",
+        0x219B2,
+        0x14,
+        ROM,
+        "src/mini.c assigns it to a record's cursor, which is what "
+        "makes it a SCRIPT and not a frame: 4 frame pointers and a "
+        "terminator, walked to the long at $219C2. Its frames sit in "
+        "the squashed-marble run the port never declared, which is also "
+        "why the acid and actor runs could not be bounded from their "
+        "own scripts.",
+    ),
+    (
+        "sis_mini_face8_left",
+        0x219EA,
+        0x24,
+        ROM,
+        "src/mini.c assigns it to a record's cursor, which is what "
+        "makes it a SCRIPT and not a frame: 8 frame pointers and a "
+        "terminator, walked to the long at $21A0A. Its frames sit in "
+        "the squashed-marble run the port never declared, which is also "
+        "why the acid and actor runs could not be bounded from their "
+        "own scripts.",
+    ),
+    (
+        "sis_mini_face8_up",
+        0x21A32,
+        0x24,
+        ROM,
+        "src/mini.c assigns it to a record's cursor, which is what "
+        "makes it a SCRIPT and not a frame: 8 frame pointers and a "
+        "terminator, walked to the long at $21A52. Its frames sit in "
+        "the squashed-marble run the port never declared, which is also "
+        "why the acid and actor runs could not be bounded from their "
+        "own scripts.",
+    ),
+    (
+        "sis_mini_anim8",
+        0x21A62,
+        0x08,
+        ROM,
+        "src/mini.c assigns it to a record's cursor, which is what "
+        "makes it a SCRIPT and not a frame: 1 frame pointer and a "
+        "terminator, walked to the long at $21A66. Its frames sit in "
+        "the squashed-marble run the port never declared, which is also "
+        "why the acid and actor runs could not be bounded from their "
+        "own scripts.",
+    ),
+    (
+        "sis_mini_face9_right",
+        0x21D4E,
+        0x24,
+        ROM,
+        "src/mini.c assigns it to a record's cursor, which is what "
+        "makes it a SCRIPT and not a frame: 8 frame pointers and a "
+        "terminator, walked to the long at $21D6E. Its frames sit in "
+        "the squashed-marble run the port never declared, which is also "
+        "why the acid and actor runs could not be bounded from their "
+        "own scripts.",
+    ),
+    (
+        "sis_mini_face9_left",
+        0x21DC6,
+        0x24,
+        ROM,
+        "src/mini.c assigns it to a record's cursor, which is what "
+        "makes it a SCRIPT and not a frame: 8 frame pointers and a "
+        "terminator, walked to the long at $21DE6. Its frames sit in "
+        "the squashed-marble run the port never declared, which is also "
+        "why the acid and actor runs could not be bounded from their "
+        "own scripts.",
+    ),
+    (
+        "sis_mini_face9_down",
+        0x21E3E,
+        0x24,
+        ROM,
+        "src/mini.c assigns it to a record's cursor, which is what "
+        "makes it a SCRIPT and not a frame: 8 frame pointers and a "
+        "terminator, walked to the long at $21E5E. Its frames sit in "
+        "the squashed-marble run the port never declared, which is also "
+        "why the acid and actor runs could not be bounded from their "
+        "own scripts.",
+    ),
+    (
+        "sis_mini_face9_up",
+        0x21EB6,
+        0x24,
+        ROM,
+        "src/mini.c assigns it to a record's cursor, which is what "
+        "makes it a SCRIPT and not a frame: 8 frame pointers and a "
+        "terminator, walked to the long at $21ED6. Its frames sit in "
+        "the squashed-marble run the port never declared, which is also "
+        "why the acid and actor runs could not be bounded from their "
+        "own scripts.",
+    ),
+    (
+        "sis_mini_anim9",
+        0x21EFE,
+        0x08,
+        ROM,
+        "THE MODE 9 SQUASH SCRIPT, and src/mini.c had it twice: "
+        "SIS_SQUASH_ANIM9 and SIS_MINI_ANIM9 were two #define of the "
+        "one address $21EFE. One frame and a terminator, over the frame "
+        "at $21EE6.\n"
+        "TWO WRITERS, which is why it had two names: $19302 stores it "
+        "as the kind 9 splat and $194BA plants it as the kind 9 "
+        "sequence from $19532.",
+    ),
+    (
+        "sis_mini_face9_still",
+        0x21F06,
+        0x30,
+        ROM,
+        "src/mini.c assigns it to a record's cursor, which is what "
+        "makes it a SCRIPT and not a frame: 11 frame pointers and a "
+        "terminator, walked to the long at $21F32. Its frames sit in "
+        "the squashed-marble run the port never declared, which is also "
+        "why the acid and actor runs could not be bounded from their "
+        "own scripts.",
+    ),
+    (
+        "sis_mini_face7",
+        0x21F72,
+        0x08,
+        ROM,
+        "src/mini.c assigns it to a record's cursor, which is what "
+        "makes it a SCRIPT and not a frame: 1 frame pointer and a "
+        "terminator, walked to the long at $21F76. Its frames sit in "
+        "the squashed-marble run the port never declared, which is also "
+        "why the acid and actor runs could not be bounded from their "
+        "own scripts.",
+    ),
+    (
+        "sis_squash_anim7",
+        0x21F7A,
+        0x10,
+        ROM,
+        "src/mini.c assigns it to a record's cursor, which is what "
+        "makes it a SCRIPT and not a frame: 3 frame pointers and a "
+        "terminator, walked to the long at $21F86. Its frames sit in "
+        "the squashed-marble run the port never declared, which is also "
+        "why the acid and actor runs could not be bounded from their "
+        "own scripts.",
+    ),
+    (
+        "sis_mini_anim7",
+        0x21F8A,
+        0x08,
+        ROM,
+        "src/mini.c assigns it to a record's cursor, which is what "
+        "makes it a SCRIPT and not a frame: 1 frame pointer and a "
+        "terminator, walked to the long at $21F8E. Its frames sit in "
+        "the squashed-marble run the port never declared, which is also "
+        "why the acid and actor runs could not be bounded from their "
+        "own scripts.",
+    ),
+    (
+        "sis_birdanim",
+        0x224CA,
+        0x0C,
+        ROM,
+        "THE LAUNCH SCRIPT $19A40 HANDS EVERY RECORD IT PLACES: $19B44 "
+        "stores it into the record's +$1C. Two frame pointers and a "
+        "terminator of all ones, over $22452 and $2245E. src/romdata.h "
+        'had the address as a #define and called it "an address and '
+        'not a table", which the walk agrees with - it is a script, '
+        "and the table it heads is these two longs.",
+    ),
+    (
+        "sis_birdflap",
+        0x224D6,
+        0x0C,
+        ROM,
+        "THE FLIGHT SCRIPT, stored into +$1C by $19C56 the way $19B44 "
+        "stores sis_birdanim. Two frames and a terminator, $2246A and "
+        "$22476; the tick returns to it EVERY time a script ends on a "
+        "live record, so a climbing bird runs it over and over.",
+    ),
+    (
+        "sis_birdburst",
+        0x224E2,
+        0x64,
+        ROM,
+        "THE BURST SCRIPT, stored into +$1C by $19D2A and the only one "
+        "the tick switches to on an event rather than on a terminator: "
+        "it goes in when $1CC62's ground rises above the bird. "
+        "Twenty-four entries and a terminator over six distinct frames "
+        "$22482-$224BE, the longest of the three, and it holds the "
+        "first four on one frame.",
+    ),
+    (
+        "sis_bird_catch_anim",
+        0x22546,
+        0x14,
+        ROM,
+        "THE CATCH SCRIPT, assigned to a cursor in src/birds.c. Four "
+        "frames and a terminator spanning $22452-$224BE, so it draws "
+        "from both ends of the bird run rather than from one stretch of "
+        "it.",
+    ),
+    (
         "sis_frame_21f36",
         0x21F36,
         0x0C,
@@ -946,7 +1195,7 @@ CELLS = [
     (
         "sis_anim_22016",
         0x22016,
-        4,
+        0x0C,
         ROM,
         "The frame list $29CCE's flavor $0B arm requires: $2AB90 compares "
         "a drive record's +$46 against this address and runs no part of "
@@ -958,7 +1207,7 @@ CELLS = [
     (
         "sis_anim_220a6",
         0x220A6,
-        4,
+        0x0C,
         ROM,
         "The twin of sis_anim_22016 and the other half of the same wall: "
         "$2AD28 gates $29CCE's flavor $0D arm on it. The two arms are "
@@ -977,7 +1226,7 @@ CELLS = [
     (
         "sis_anim_2227a",
         0x2227A,
-        4,
+        0x60,
         ROM,
         "The script kind 6 tests its +$46 against to decide whether the "
         "four-object tail from sis_kind6_code is drawn at all: $27B0A, "

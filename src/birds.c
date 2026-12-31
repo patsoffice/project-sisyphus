@@ -166,9 +166,6 @@ void sis_bird_spawn(void)
 #define SIS_BIRD_CATCH_DOWN 4
 #define SIS_BIRD_CATCH_UP 8
 
-/* THE FRAME A CAUGHT BIRD ANIMATES, written as a literal long at
- * $19DF6, as the spawn's $224CA is: there is no table and no index. */
-#define SIS_BIRD_CATCH_ANIM 0x22546u
 
 /* $19D94, tagged for tools/audit.py (FUN_00019d94).
  *
@@ -227,7 +224,7 @@ void sis_bird_catch(struct sis_player_rec *rec)
             && (int16_t)(by - SIS_BIRD_CATCH_DOWN) <= sis_pub_y
             && sis_pub_y < (int16_t)(by + SIS_BIRD_CATCH_UP)) {
             bird->mode = 2u;
-            bird->anim = SIS_BIRD_CATCH_ANIM;
+            bird->anim = SIS_BIRD_CATCH_ANIM_ADDR;
             bird->unk_25 = 4u;
             bird->unk_24 = 0u;
             rec->mode = 0x0Bu;

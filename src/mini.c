@@ -20,12 +20,9 @@
 #include "score.h"
 #include "sndcue.h"
 
-/* THE TWO SPLAT FRAMES, which are ROM addresses and not table entries.
- * $19302 and $19322 store them as literal longs, one per kind, so there
- * is no table to transcribe and no index to get wrong: a type 8 keeps
- * whatever frame it was animating. */
-#define SIS_SQUASH_ANIM9 0x21EFEu
-#define SIS_SQUASH_ANIM7 0x21F7Au
+/* THE TWO SPLAT SCRIPTS: $19302 and $19322 store an address as a
+ * literal long, one per kind, so there is no index to get wrong.
+ * A type 8 keeps whatever frame it was animating. */
 
 /* THE SPAWN BOX, two literal longs rather than a table. $1905C and
  * $19076 add $2CA and $2D2 to a scaled draw, so the nine minis land
@@ -395,10 +392,10 @@ void sis_mini_squash(struct sis_player_rec *rec)
         sis_mini_anim(t);
 
         if (t->kind == 9) {
-            t->anim = SIS_SQUASH_ANIM9;
+            t->anim = SIS_MINI_ANIM9_ADDR;
             sis_sound_request(0x5C);
         } else if (t->kind == 7) {
-            t->anim = SIS_SQUASH_ANIM7;
+            t->anim = SIS_SQUASH_ANIM7_ADDR;
             sis_sound_request(0x5B);
         } else {
             sis_sound_request(0x5A);
@@ -410,12 +407,10 @@ void sis_mini_squash(struct sis_player_rec *rec)
     }
 }
 
-/* THE THREE SEQUENCES $194BA PLANTS, one per kind, as literal longs at
- * $19516, $19528 and $19532. They are not the two above: a kind 7 gets
- * $21F8A here and $21F7A from the squash, which overwrites it. */
-#define SIS_MINI_ANIM7 0x21F8Au
-#define SIS_MINI_ANIM8 0x21A62u
-#define SIS_MINI_ANIM9 0x21EFEu
+/* THE THREE SEQUENCES $194BA PLANTS, one per kind, from $19516,
+ * $19528 and $19532. They are not the two above: a kind 7 gets
+ * sis_mini_anim7 here and sis_squash_anim7 from the squash, which
+ * overwrites it. */
 
 /* $194BA, tagged for tools/audit.py (FUN_000194ba).
  *
@@ -468,11 +463,11 @@ void sis_mini_anim(struct sis_mini_rec *rec)
         return;
 
     if (rec->kind == 7) {
-        rec->anim = SIS_MINI_ANIM7;
+        rec->anim = SIS_MINI_ANIM7_ADDR;
     } else if (rec->kind == 8) {
-        rec->anim = SIS_MINI_ANIM8;
+        rec->anim = SIS_MINI_ANIM8_ADDR;
     } else {
-        rec->anim = SIS_MINI_ANIM9;
+        rec->anim = SIS_MINI_ANIM9_ADDR;
     }
 }
 
@@ -541,19 +536,6 @@ void sis_mini_mode0(struct sis_mini_rec *rec)
 /* THE FACING FRAMES, one set per kind. A kind 7 has a single sequence
  * and the other two have five each: the four directions and a standing
  * frame for a creature whose whole velocity words are both zero. */
-#define SIS_MINI_FACE7 0x21F72u
-
-#define SIS_MINI_FACE8_DOWN 0x219B2u
-#define SIS_MINI_FACE8_UP 0x21A32u
-#define SIS_MINI_FACE8_RIGHT 0x2197Au
-#define SIS_MINI_FACE8_LEFT 0x219EAu
-#define SIS_MINI_FACE8_STILL 0x2194Eu
-
-#define SIS_MINI_FACE9_DOWN 0x21E3Eu
-#define SIS_MINI_FACE9_UP 0x21EB6u
-#define SIS_MINI_FACE9_RIGHT 0x21D4Eu
-#define SIS_MINI_FACE9_LEFT 0x21DC6u
-#define SIS_MINI_FACE9_STILL 0x21F06u
 
 /* $1953E, tagged for tools/audit.py (FUN_0001953e).
  *
@@ -584,30 +566,30 @@ void sis_mini_face(struct sis_mini_rec *rec)
     uint8_t kind = rec->kind;
 
     if (kind == 7) {
-        rec->anim = SIS_MINI_FACE7;
+        rec->anim = SIS_MINI_FACE7_ADDR;
     } else if (kind == 8) {
         if (vy > 0) {
-            rec->anim = SIS_MINI_FACE8_DOWN;
+            rec->anim = SIS_MINI_FACE8_DOWN_ADDR;
         } else if (vy < 0) {
-            rec->anim = SIS_MINI_FACE8_UP;
+            rec->anim = SIS_MINI_FACE8_UP_ADDR;
         } else if (vx > 0) {
-            rec->anim = SIS_MINI_FACE8_RIGHT;
+            rec->anim = SIS_MINI_FACE8_RIGHT_ADDR;
         } else if (vx < 0) {
-            rec->anim = SIS_MINI_FACE8_LEFT;
+            rec->anim = SIS_MINI_FACE8_LEFT_ADDR;
         } else {
-            rec->anim = SIS_MINI_FACE8_STILL;
+            rec->anim = SIS_MINI_FACE8_STILL_ADDR;
         }
     } else if (kind == 9) {
         if (vy > 0) {
-            rec->anim = SIS_MINI_FACE9_DOWN;
+            rec->anim = SIS_MINI_FACE9_DOWN_ADDR;
         } else if (vy < 0) {
-            rec->anim = SIS_MINI_FACE9_UP;
+            rec->anim = SIS_MINI_FACE9_UP_ADDR;
         } else if (vx > 0) {
-            rec->anim = SIS_MINI_FACE9_RIGHT;
+            rec->anim = SIS_MINI_FACE9_RIGHT_ADDR;
         } else if (vx < 0) {
-            rec->anim = SIS_MINI_FACE9_LEFT;
+            rec->anim = SIS_MINI_FACE9_LEFT_ADDR;
         } else {
-            rec->anim = SIS_MINI_FACE9_STILL;
+            rec->anim = SIS_MINI_FACE9_STILL_ADDR;
         }
     }
 }

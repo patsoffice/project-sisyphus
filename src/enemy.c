@@ -294,9 +294,6 @@ void sis_enemy_project(struct sis_enemy_rec *rec)
  * by index, which $184F0 and $184FA compare the loop counter against. */
 #define SIS_ENEMY_GROUP 12
 
-/* WHERE THE DETACH ANIMATION STARTS, planted when a countdown expires. */
-#define SIS_ENEMY_SEQ_HEAD 0x21342u
-
 /* $1844A, tagged for tools/audit.py (FUN_0001844a).
  *
  * RUN ALL THIRTY-SIX TYPE $29 RECORDS ONE FRAME. Two gates and then a
@@ -372,7 +369,7 @@ void sis_enemy_tick(void)
         } else {
             e->delay = (int16_t)(e->delay - 1);
             if (e->delay < 1) {
-                e->seq = SIS_ENEMY_SEQ_HEAD;
+                e->seq = SIS_ENEMY_SEQ_ADDR;
                 e->delay = -1;
                 sis_mob_add(0x29, (int32_t)(int16_t)e->index);
                 /* TWO COMPARES AND NOT A DIVIDE. $184F0 and $184FA
