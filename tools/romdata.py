@@ -5536,11 +5536,7 @@ def emit_award_tables(img, out, check):
 ASCII_LO = 0x20
 ASCII_HI = 0x7F
 
-# The sequence runs, and what they add up to.
-ANIM_LO = 0x20C18
-ANIM_HI = 0x20EA3
-ANIM_COUNT = 13
-ANIM_FRAMES = 150
+# The sequence runs live in SEQ_FAMILIES, below.
 
 TITLETILES_EDGE_L = 0x0F87
 TITLETILES_EDGE_R = 0x0F9A
@@ -5618,19 +5614,66 @@ def emit_titletiles(img, out, check):
     return total
 
 
-# A SEQUENCE IS FRAME POINTERS AND A SENTINEL. $149A8 walks one long at
-# a time and stops on $FFFFFFFF, so the terminator is part of the array
-# and the count in the map includes it.
+# A SEQUENCE IS FRAME POINTERS AND A SENTINEL. The walker takes one long
+# at a time and stops on $FFFFFFFF, so the terminator is part of the
+# array and the count in the map includes it.
 ANIM_END = 0xFFFFFFFF
-ANIM_PREFIX = "sis_anim_"
-# The frames these name. All 150 land here, which is the check that a
-# run was read at the right offset: a sequence read one long early
-# points at the tail of the one before it instead.
-ANIM_FRAME_LO = 0x21A6A
-ANIM_FRAME_HI = 0x21CC2
+
+# TWO FAMILIES OF THE SAME OBJECT. The actor's sequences and the acid
+# record's are one format with one walk; what differs is the prefix, the
+# window the map puts them in, who walks them and which frames they are
+# allowed to name. The two frame windows are DISJOINT, so a run read
+# against the wrong family fails the range check instead of yielding a
+# plausible array - which is most of what this emitter is for.
+SEQ_FAMILIES = [
+    {
+        "tag": "animseq",
+        "prefix": "sis_anim_",
+        "lo": 0x20C18,
+        "hi": 0x20EA3,
+        "count": 13,
+        "frame_lo": 0x21A6A,
+        "frame_hi": 0x21CC2,
+        "frames": 150,
+        "file": "romdata_anim.h",
+        "headline": [
+            " * THE ACTOR'S ANIMATION SEQUENCES. Each is a run of frame",
+            " * pointers ended by $FFFFFFFF, which $149A8 walks one long at",
+            " * a time; the sentinel is part of the array and the map's",
+            " * count includes it.",
+            " *",
+            " * THIRTEEN ARRAYS AND NOT ONE BLOB, because each is a separate",
+            " * object that $15460 names: src/sequence.h carried their",
+            " * addresses as thirteen #define before this, which is how 652",
+            " * bytes of frame pointers read as data nothing referenced.",
+        ],
+    },
+    {
+        "tag": "acidseq",
+        "prefix": "sis_acidseq_",
+        "lo": 0x20EA4,
+        "hi": 0x20F63,
+        "count": 4,
+        "frame_lo": 0x21786,
+        "frame_hi": 0x2191E,
+        "frames": 44,
+        "file": "romdata_acidseq.h",
+        "headline": [
+            " * THE ACID RECORD'S ANIMATION SEQUENCES, the actor's object",
+            " * again and walked the same way, by $1725A. $1D242 picks one of",
+            " * the four from the sign of the step it has just chosen and",
+            " * plants its address in the record.",
+            " *",
+            " * FOUR ARRAYS NAMED FOR A SIGN AND NOT A DIRECTION, because dx",
+            " * > 0 is not 'right' in an isometric game. src/acid.c reached",
+            " * all four as map cells before this, which is how 192 bytes of",
+            " * frame pointers read as four addresses and no data.",
+        ],
+    },
+]
 
 
-def animseq_read(img, name, at, length):
+def animseq_read(img, name, at, length, fam):
     """One sequence's longs, checked against what a sequence has to be.
 
     THE SENTINEL IS THE BOUNDARY CHECK. A run read one long early or
@@ -5638,79 +5681,89 @@ def animseq_read(img, name, at, length):
     length in the map fails here rather than producing a shifted array
     that still compiles.
     """
+    tag = fam["tag"]
     if length % 4:
-        fail(f"animseq: {name} is {length} bytes, not whole longs")
+        fail(f"{tag}: {name} is {length} bytes, not whole longs")
     n = length // 4
     vals = [int.from_bytes(img[at + i * 4 : at + i * 4 + 4], "big") for i in range(n)]
     if vals[-1] != ANIM_END:
-        fail(f"animseq: {name} does not end on the sentinel")
+        fail(f"{tag}: {name} does not end on the sentinel")
     if ANIM_END in vals[:-1]:
-        fail(f"animseq: {name} has a sentinel before its end")
+        fail(f"{tag}: {name} has a sentinel before its end")
     for v in vals[:-1]:
-        if not ANIM_FRAME_LO <= v <= ANIM_FRAME_HI:
+        if not fam["frame_lo"] <= v <= fam["frame_hi"]:
             fail(
-                f"animseq: {name} names ${v:05X}, outside the frames at "
-                f"${ANIM_FRAME_LO:05X}-${ANIM_FRAME_HI:05X}"
+                f"{tag}: {name} names ${v:05X}, outside the frames at "
+                f"${fam['frame_lo']:05X}-${fam['frame_hi']:05X}"
             )
     return vals
 
 
-def emit_animseq(img, out, check):
-    """The actor's animation sequences, as the arrays they are.
-
-    THIRTEEN ARRAYS AND NOT ONE BLOB, because each is a separate object
-    that $15460 names: src/sequence.h carried their addresses as
-    thirteen #define before this, which is how 652 bytes of frame
-    pointers read as data nothing referenced.
-    """
+def seq_family_rows(img, fam):
+    """One family's sequences, in address order, checked as a set."""
+    tag = fam["tag"]
     cells = [
         c
         for c in memmap.CELLS
-        if c[0].startswith(ANIM_PREFIX)
+        if c[0].startswith(fam["prefix"])
         and c[3] == memmap.ROM
-        and ANIM_LO <= c[1] <= ANIM_HI
+        and fam["lo"] <= c[1] <= fam["hi"]
     ]
-    if len(cells) != ANIM_COUNT:
-        fail(f"animseq: the map has {len(cells)} sequences, expected {ANIM_COUNT}")
+    if len(cells) != fam["count"]:
+        fail(f"{tag}: the map has {len(cells)} sequences, expected {fam['count']}")
 
     rows = []
     frames = 0
     for name, at, length, _kind, *_ in sorted(cells, key=lambda c: c[1]):
-        vals = animseq_read(img, name, at, length)
+        vals = animseq_read(img, name, at, length, fam)
         frames += len(vals) - 1
         rows.append((name, at, vals))
 
     # THE RUNS HAVE TO ABUT. A gap would mean a sequence the map does
     # not name, and an overlap that two of them share longs; either way
-    # one of the thirteen starts in the wrong place.
+    # one of them starts in the wrong place.
     for (an, aa, av), (bn, ba, _bv) in zip(rows, rows[1:]):
         if aa + len(av) * 4 != ba:
             fail(
-                f"animseq: {an} ends at ${aa + len(av) * 4:05X}, {bn} starts at ${ba:05X}"
+                f"{tag}: {an} ends at ${aa + len(av) * 4:05X}, {bn} starts at ${ba:05X}"
             )
-    if frames != ANIM_FRAMES:
-        fail(f"animseq: {frames} frames in all, expected {ANIM_FRAMES}")
 
+    # AND THEY HAVE TO FILL THE WINDOW. The family is named by a prefix,
+    # so a sequence the map spells differently would simply not be
+    # collected; the window's two ends are what notice it is missing.
+    first, last = rows[0], rows[-1]
+    if first[1] != fam["lo"]:
+        fail(f"{tag}: the family starts at ${first[1]:05X}, not ${fam['lo']:05X}")
+    end = last[1] + len(last[2]) * 4 - 1
+    if end != fam["hi"]:
+        fail(f"{tag}: the family ends at ${end:05X}, not ${fam['hi']:05X}")
+
+    if frames != fam["frames"]:
+        fail(f"{tag}: {frames} frames in all, expected {fam['frames']}")
+    return rows, frames
+
+
+def emit_seq_family(img, out, check, fam):
+    """One family's sequences, as the arrays they are."""
+    rows, frames = seq_family_rows(img, fam)
     said = f"{len(rows)} sequences, {frames} frames"
     if check:
-        print(f"romdata: animseq ok, {said}, every frame in range")
+        print(f"romdata: {fam['tag']} ok, {said}, every frame in range")
         return frames
 
-    lines = [
-        "/* Generated by tools/romdata.py. Do not edit.",
-        " *",
-        " * THE ACTOR'S ANIMATION SEQUENCES. Each is a run of frame",
-        " * pointers ended by $FFFFFFFF, which $149A8 walks one long at a",
-        " * time; the sentinel is part of the array and the map's count",
-        " * includes it.",
-        " *",
-        " * The elements are addresses of frames in Atari's data, which is",
-        " * why they are spelled as longs and not as pointers: the frames",
-        " * themselves are not declared yet.",
-        " */",
-        '#include "../src/romdata.h"',
-        "",
-    ]
+    lines = ["/* Generated by tools/romdata.py. Do not edit.", " *"]
+    lines.extend(fam["headline"])
+    lines.extend(
+        [
+            " *",
+            " * The elements are addresses of frames in Atari's data, which is",
+            " * why they are spelled as longs and not as pointers: the frames",
+            " * themselves are not declared yet.",
+            " */",
+            '#include "../src/romdata.h"',
+            "",
+        ]
+    )
     for name, at, vals in rows:
         lines.append(f"/* ${at:05X}, {len(vals) - 1} frames */")
         lines.append(f"const uint32_t {name}[{len(vals)}] = {{")
@@ -5721,11 +5774,16 @@ def emit_animseq(img, out, check):
         lines.append("};")
         lines.append("")
 
-    path = os.path.join(out, "romdata_anim.h")
+    path = os.path.join(out, fam["file"])
     with open(path, "w", encoding="utf-8") as fh:
         fh.write("\n".join(lines))
     print(f"romdata: wrote {path}, {said}")
     return frames
+
+
+def emit_animseq(img, out, check):
+    """Every family of animation sequences."""
+    return sum(emit_seq_family(img, out, check, fam) for fam in SEQ_FAMILIES)
 
 
 def main():

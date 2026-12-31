@@ -354,13 +354,13 @@ void sis_acid_move(struct sis_acid_rec *rec)
     }
 
     if (sy > 0) {
-        rec->anim_start = SIS_ACIDSEQ_YPOS_ADDR;
+        rec->anim_start = SIS_OFF(sis_acidseq_ypos);
     } else if (sy < 0) {
-        rec->anim_start = SIS_ACIDSEQ_YNEG_ADDR;
+        rec->anim_start = SIS_OFF(sis_acidseq_yneg);
     } else if (sx > 0) {
-        rec->anim_start = SIS_ACIDSEQ_XPOS_ADDR;
+        rec->anim_start = SIS_OFF(sis_acidseq_xpos);
     } else {
-        rec->anim_start = SIS_ACIDSEQ_REST_ADDR;
+        rec->anim_start = SIS_OFF(sis_acidseq_rest);
     }
 
     /* The step goes in the high word, and it is NEGATIVE half the time,

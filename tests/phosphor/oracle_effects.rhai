@@ -1400,6 +1400,21 @@ let rows = [
         "nargs": 0,
         "movie": "all_levels",
         "from": 5200,
+        // THE TWO SEQUENCE POINTERS ARE EXCEPTED, one range per acid
+        // record covering +$3A and +$3E. $1D242 plants the address of
+        // one of four frame scripts in both, and our own .rodata
+        // carries all four, so the ROM writes $020EA4 where we write
+        // $040510 - the same sequence out of a different copy. Six
+        // bytes a record, and every finding both rows had was one.
+        //
+        // WHAT COVERS THEM INSTEAD: diff_1d1ec and diff_1d242 compare
+        // the planted long against the SYMBOL, so which of the four an
+        // arm picks is asserted exactly where this row stops looking.
+        // Excepting the pointer is not excepting the choice.
+        "except": [[0x4014BC, 0x4014C4], [0x4014FE, 0x401506],
+                   [0x401540, 0x401548], [0x401582, 0x40158A],
+                   [0x4015C4, 0x4015CC], [0x401606, 0x40160E],
+                   [0x401648, 0x401650]],
         "probes": 60,
         "density": "all 7 records live from frame 5200",
     },
@@ -1648,6 +1663,22 @@ let rows = [
         "nargs": 1,
         "movie": "all_levels",
         "from": 5080,
+        // THE TWO SEQUENCE POINTERS ARE EXCEPTED, one range per acid
+        // record covering +$3A and +$3E. This routine is the one that
+        // plants them: it picks one of four frame scripts from the sign
+        // of the step, and our own .rodata carries all four, so the ROM
+        // writes $020EA4 where we write $040510 - the same sequence out
+        // of a different copy. Six bytes a record, and every finding
+        // this row had was one.
+        //
+        // WHAT COVERS THEM INSTEAD: diff_1d242 compares the planted
+        // long against the SYMBOL for all four arms, so the choice is
+        // asserted exactly where this row stops looking. Excepting the
+        // pointer is not excepting the choice.
+        "except": [[0x4014BC, 0x4014C4], [0x4014FE, 0x401506],
+                   [0x401540, 0x401548], [0x401582, 0x40158A],
+                   [0x4015C4, 0x4015CC], [0x401606, 0x40160E],
+                   [0x401648, 0x401650]],
         "probes": 40,
         "density": "the seven acid records, live on level 3",
     },
@@ -1688,6 +1719,21 @@ let rows = [
         "nargs": 1,
         "movie": "all_levels",
         "from": 5080,
+        // THE TWO SEQUENCE POINTERS ARE EXCEPTED, one range per acid
+        // record covering +$3A and +$3E. $1D242 plants the address of
+        // one of four frame scripts in both, and our own .rodata
+        // carries all four, so the ROM writes $020EA4 where we write
+        // $040510 - the same sequence out of a different copy. Six
+        // bytes a record, and every finding both rows had was one.
+        //
+        // WHAT COVERS THEM INSTEAD: diff_1d1ec and diff_1d242 compare
+        // the planted long against the SYMBOL, so which of the four an
+        // arm picks is asserted exactly where this row stops looking.
+        // Excepting the pointer is not excepting the choice.
+        "except": [[0x4014BC, 0x4014C4], [0x4014FE, 0x401506],
+                   [0x401540, 0x401548], [0x401582, 0x40158A],
+                   [0x4015C4, 0x4015CC], [0x401606, 0x40160E],
+                   [0x401648, 0x401650]],
         "probes": 40,
         "density": "same tick as the stepper; it calls it",
     },

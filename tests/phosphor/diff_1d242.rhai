@@ -47,11 +47,33 @@ fn stage(m, px, py, xvel, rec0, rec1, idx, n, p0live, p0idx) {
 }
 
 // Call the $1D242 entry with the scratch slot address.
+// THE FOUR SEQUENCES, BY SYMBOL AND NOT BY ADDRESS. $1D242 plants the
+// address of one of four frame scripts in the record, and our .rodata
+// carries all four now, so the address this reads back is ROM3's and
+// not the cartridge's. ROM3 links with --gc-sections, which promises
+// nothing about data order, so resolving the symbol is what keeps this
+// row from asserting a link layout.
+fn seqs(m) {
+    m.load_elf("build/rom3.elf");
+    let out = #{};
+    for n in ["xpos", "ypos", "yneg", "rest"] {
+        let a = ();
+        try { a = m.address(0, "sis_acidseq_" + n); } catch { a = (); }
+        if a == () {
+            throw "no symbol sis_acidseq_" + n + " in build/rom3.elf: " +
+                  "is the sequence still carried?";
+        }
+        out[n] = a;
+    }
+    out
+}
+
 fn call_1d242(m) {
     h::plant(m, 0x401280, 0x1D242, "1d242", 60, [0x400500]);
 }
 
 let m = open_lenient("marblemadness", "build/romset-mod");
+let seq = seqs(m);
 
 h::arm_trap(m);
 
@@ -73,10 +95,10 @@ if h::rd32(m, 0x400500) != 0x80000 {
 if h::rd32(m, 0x400500 + 0x04) != 0 {
     throw "r0: want y velocity clear";
 }
-if h::rd32(m, 0x400500 + 0x3E) != 0x20EA4 {
+if h::rd32(m, 0x400500 + 0x3E) != seq.xpos {
     throw "r0: want +x frame";
 }
-if h::rd32(m, 0x400500 + 0x3A) != 0x20EA4 {
+if h::rd32(m, 0x400500 + 0x3A) != seq.xpos {
     throw "r0: want link";
 }
 if m.read(0, 0x400500 + 0x25) != 2 {
@@ -93,7 +115,7 @@ if h::rd32(m, 0x400500 + 0x04) != 0x80000 {
 if h::rd32(m, 0x400500) != 0 {
     throw "r1: want x velocity clear";
 }
-if h::rd32(m, 0x400500 + 0x3E) != 0x20EC4 {
+if h::rd32(m, 0x400500 + 0x3E) != seq.ypos {
     throw "r1: want +y frame";
 }
 if m.read(0, 0x400500 + 0x25) != 1 {
@@ -110,7 +132,7 @@ if h::rd32(m, 0x400500 + 0x04) != 0xFFF80000 {
 if h::rd32(m, 0x400500) != 0 {
     throw "r2: want x velocity clear";
 }
-if h::rd32(m, 0x400500 + 0x3E) != 0x20EE4 {
+if h::rd32(m, 0x400500 + 0x3E) != seq.yneg {
     throw "r2: want -y frame";
 }
 if m.read(0, 0x400500 + 0x25) != 2 {
@@ -127,7 +149,7 @@ if h::rd32(m, 0x400500) != 0 {
 if h::rd32(m, 0x400500 + 0x04) != 0 {
     throw "r3: want y velocity clear";
 }
-if h::rd32(m, 0x400500 + 0x3E) != 0x20F24 {
+if h::rd32(m, 0x400500 + 0x3E) != seq.rest {
     throw "r3: want zero frame";
 }
 if m.read(0, 0x400500 + 0x25) != 2 {
@@ -149,7 +171,7 @@ if h::rd32(m, 0x400500) != 0xFFF80000 {
     throw "r4: want -x velocity, got $" +
         h::rd32(m, 0x400500).to_hex();
 }
-if h::rd32(m, 0x400500 + 0x3E) != 0x20F24 {
+if h::rd32(m, 0x400500 + 0x3E) != seq.rest {
     throw "r4: a left step has no sequence of its own: got $" +
         h::rd32(m, 0x400500 + 0x3E).to_hex();
 }

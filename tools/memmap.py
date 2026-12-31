@@ -6805,6 +6805,33 @@ ROMDATA = [
         31,
         "Mode 5's own.",
     ),
+    # THE ACID RECORD'S FOUR, the same object as the thirteen above and
+    # walked by $1725A rather than $149A8. $1D242 picks one from the sign
+    # of the step and plants its address in the record.
+    (
+        "sis_acidseq_xpos",
+        "uint32_t",
+        8,
+        "A positive x step: seven frames and the sentinel.",
+    ),
+    (
+        "sis_acidseq_ypos",
+        "uint32_t",
+        8,
+        "A positive y step, which takes priority over either x. Seven frames and the sentinel.",
+    ),
+    (
+        "sis_acidseq_yneg",
+        "uint32_t",
+        16,
+        "A negative y step, fifteen frames and the sentinel - twice the length of either positive run.",
+    ),
+    (
+        "sis_acidseq_rest",
+        "uint32_t",
+        16,
+        "Neither axis moving, which is the else arm and not a fourth direction. Fifteen frames and the sentinel.",
+    ),
     (
         "sis_difftab",
         "int16_t",
@@ -7317,6 +7344,10 @@ PORTED_ROMDATA = {
     "sis_anim_m4_y_pos": ("sis_anim_m4_y_pos", "transcribed"),
     "sis_anim_m4_y_neg": ("sis_anim_m4_y_neg", "transcribed"),
     "sis_anim_m4_x_neg": ("sis_anim_m4_x_neg", "transcribed"),
+    "sis_acidseq_xpos": ("sis_acidseq_xpos", "transcribed"),
+    "sis_acidseq_ypos": ("sis_acidseq_ypos", "transcribed"),
+    "sis_acidseq_yneg": ("sis_acidseq_yneg", "transcribed"),
+    "sis_acidseq_rest": ("sis_acidseq_rest", "transcribed"),
     "sis_anim_mode5": ("sis_anim_mode5", "transcribed"),
     "sis_sinetab": ("sis_sine", "computed"),
     # COMPUTED FOR THE SAME REASON, and it is the second row that can

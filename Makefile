@@ -334,6 +334,7 @@ ROMDATA_SRC = $(ATARI_ASSETS)/romdata_respawn.h \
               $(ATARI_ASSETS)/romdata_bump.h \
               $(ATARI_ASSETS)/romdata_titletiles.h \
              $(ATARI_ASSETS)/romdata_anim.h \
+             $(ATARI_ASSETS)/romdata_acidseq.h \
               $(BUILD)/romdata_sine.h \
               $(BUILD)/romdata_sqrttab.h \
               $(BUILD)/romdata_oritab.h \
@@ -597,7 +598,9 @@ test_hud_SRCS = src/hud.c
 # routine's logic.
 test_proxwalk_SRCS = src/proxwalk.c src/scriptdata.c
 
-test_acid_SRCS = src/acid.c
+# WITH src/romdata.c, for the four sequences $1D242 plants: our own
+# .rodata carries them, so SIS_OFF of each is what the arm stores.
+test_acid_SRCS = src/acid.c src/romdata.c $(ROMDATA_SRC)
 
 test_selftest_SRCS = src/selftest.c src/slapstic.c src/sysctl.c
 

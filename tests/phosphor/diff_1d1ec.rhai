@@ -41,11 +41,33 @@ fn stage(m, px, py, xvel, rec0, rec1, rec2, tbl, tgt0, tgt1) {
 }
 
 // Call the $1D1EC entry with the scratch slot address.
+// THE FOUR SEQUENCES, BY SYMBOL AND NOT BY ADDRESS. $1D242 plants the
+// address of one of four frame scripts in the record, and our .rodata
+// carries all four now, so the address this reads back is ROM3's and
+// not the cartridge's. ROM3 links with --gc-sections, which promises
+// nothing about data order, so resolving the symbol is what keeps this
+// row from asserting a link layout.
+fn seqs(m) {
+    m.load_elf("build/rom3.elf");
+    let out = #{};
+    for n in ["xpos", "ypos", "yneg", "rest"] {
+        let a = ();
+        try { a = m.address(0, "sis_acidseq_" + n); } catch { a = (); }
+        if a == () {
+            throw "no symbol sis_acidseq_" + n + " in build/rom3.elf: " +
+                  "is the sequence still carried?";
+        }
+        out[n] = a;
+    }
+    out
+}
+
 fn call_1d1ec(m) {
     h::plant(m, 0x401280, 0x1D1EC, "1d1ec", 60, [0x400500]);
 }
 
 let m = open_lenient("marblemadness", "build/romset-mod");
+let seq = seqs(m);
 
 h::arm_trap(m);
 
@@ -61,10 +83,10 @@ if h::rd32(m, 0x400500) != 0xFFF80000 {
 if h::rd32(m, 0x400500 + 0x04) != 0 {
     throw "r0: want y velocity clear";
 }
-if h::rd32(m, 0x400500 + 0x3E) != 0x20F24 {
+if h::rd32(m, 0x400500 + 0x3E) != seq.rest {
     throw "r0: want zero frame";
 }
-if h::rd32(m, 0x400500 + 0x3A) != 0x20F24 {
+if h::rd32(m, 0x400500 + 0x3A) != seq.rest {
     throw "r0: want link";
 }
 print("r0 ok");
@@ -81,7 +103,7 @@ if h::rd32(m, 0x400500) != 0x80000 {
 if h::rd32(m, 0x400500 + 0x04) != 0 {
     throw "r1: want y velocity clear";
 }
-if h::rd32(m, 0x400500 + 0x3E) != 0x20EA4 {
+if h::rd32(m, 0x400500 + 0x3E) != seq.xpos {
     throw "r1: want +x frame";
 }
 print("r1 ok");
@@ -101,7 +123,7 @@ if h::rd32(m, 0x400500) != 0 {
 if h::rd32(m, 0x400500 + 0x04) != 0x80000 {
     throw "r2: want +y velocity";
 }
-if h::rd32(m, 0x400500 + 0x3E) != 0x20EC4 {
+if h::rd32(m, 0x400500 + 0x3E) != seq.ypos {
     throw "r2: want +y frame";
 }
 print("r2 ok");
