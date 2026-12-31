@@ -4901,6 +4901,42 @@ CELLS = [
         "twelve apart, and cut where a named cell begins.",
     ),
     (
+        "sis_frames_21082",
+        0x21082,
+        72,
+        ROM,
+        "6 struct sis_frame, named from $210CA to $21122, longs four "
+        "apart. FOUND BY SIGNATURE AND NOT BY A WINDOW: every frame's "
+        "+$8 names a part list, and romcells' check_animgraph now looks "
+        "for that rather than trusting a lower bound. These eleven sat "
+        "below the bound the check first used and nothing had reported "
+        "them.",
+    ),
+    (
+        "sis_frames_21126",
+        0x21126,
+        48,
+        ROM,
+        "4 struct sis_frame, named from $21156 to $211CA, records EIGHT "
+        "apart, so a struct and not a plain array; sis_identity is one "
+        "such record's frame pointer. FOUND BY SIGNATURE AND NOT BY A "
+        "WINDOW: every frame's +$8 names a part list, and romcells' "
+        "check_animgraph now looks for that rather than trusting a "
+        "lower bound. These eleven sat below the bound the check first "
+        "used and nothing had reported them.",
+    ),
+    (
+        "sis_frames_21eda",
+        0x21EDA,
+        12,
+        ROM,
+        "1 struct sis_frame, named from $21EF2. FOUND BY SIGNATURE AND "
+        "NOT BY A WINDOW: every frame's +$8 names a part list, and "
+        "romcells' check_animgraph now looks for that rather than "
+        "trusting a lower bound. These eleven sat below the bound the "
+        "check first used and nothing had reported them.",
+    ),
+    (
         "sis_acidsolo",
         0x23D62,
         8,
@@ -9058,6 +9094,30 @@ ROMDATA = [
         "uint8_t",
         204,
         "17 animation frames. uint8_t BECAUSE TWELVE IS NOT A SCALAR "
+        "WIDTH and a row has to claim one; the SHAPE is struct "
+        "sis_frame, in src/mobrec.h, which asserts the $0C itself.",
+    ),
+    (
+        "sis_frames_21082",
+        "uint8_t",
+        72,
+        "6 animation frames. uint8_t BECAUSE TWELVE IS NOT A SCALAR "
+        "WIDTH and a row has to claim one; the SHAPE is struct "
+        "sis_frame, in src/mobrec.h, which asserts the $0C itself.",
+    ),
+    (
+        "sis_frames_21126",
+        "uint8_t",
+        48,
+        "4 animation frames. uint8_t BECAUSE TWELVE IS NOT A SCALAR "
+        "WIDTH and a row has to claim one; the SHAPE is struct "
+        "sis_frame, in src/mobrec.h, which asserts the $0C itself.",
+    ),
+    (
+        "sis_frames_21eda",
+        "uint8_t",
+        12,
+        "1 animation frames. uint8_t BECAUSE TWELVE IS NOT A SCALAR "
         "WIDTH and a row has to claim one; the SHAPE is struct "
         "sis_frame, in src/mobrec.h, which asserts the $0C itself.",
     ),

@@ -764,6 +764,43 @@ ANIM_MAX_FRAMES = 512
 ANIM_LONG = 4
 
 
+ANIM_PART_LO = 0x29000
+ANIM_PART_HI = 0x29D00
+ANIM_AREA_LO = 0x20000
+ANIM_AREA_HI = 0x23000
+
+
+def anim_frames_by_signature(img):
+    """Every frame in the area, found by what a frame IS.
+
+    A FRAME'S +$8 NAMES A PART LIST, with bit 0 carrying the horizontal
+    flip rather than address ($1A91E clears it with bclr.l and tests the
+    bit it cleared). That signature is the frame, so this looks for it
+    instead of trusting a lower bound.
+
+    It had to. The window this check first used began at $211CE because
+    that was the lowest frame the named scripts reached, and eleven
+    frames sat below it at $21082 and $21126 reached from tables four
+    and eight bytes apart. Nothing reported them, because the check was
+    only ever going to look where it had been told to.
+
+    A neighbor twelve away is required so that a lone long that
+    happens to name the part region is not read as a frame.
+    """
+    cand = {
+        a
+        for a in range(ANIM_AREA_LO, ANIM_AREA_HI, 2)
+        if ANIM_PART_LO
+        <= (int.from_bytes(img[a + 8 : a + 12], "big") & ~1)
+        < ANIM_PART_HI
+    }
+    return {
+        a
+        for a in cand
+        if (a + ANIM_FRAME_SIZE) in cand or (a - ANIM_FRAME_SIZE) in cand
+    }
+
+
 def anim_cell_of(addr):
     """The ROM cell holding an address, or None."""
     for name, a, n, kind, *_ in memmap.CELLS:
@@ -780,6 +817,65 @@ def anim_walk(img, at):
             return n + 1
         n += 1
     return None
+
+
+def anim_script_roots(img):
+    """Every ROM cell that opens with a frame pointer."""
+    roots = set()
+    for _name, a, n, kind, *_ in memmap.CELLS:
+        if kind != memmap.ROM or n < ANIM_LONG:
+            continue
+        # A MULTIPLE OF FOUR OR IT IS NOT AN ARRAY OF LONGS.
+        # sis_spawnrgn3b is fourteen bytes of region indices whose first
+        # four happen to read as a frame address, and without this it
+        # was walked as a script and ran 512 longs without an end.
+        head = int.from_bytes(img[a : a + 4], "big")
+        if n % ANIM_LONG == 0 and ANIM_FRAME_LO <= head < ANIM_FRAME_HI:
+            roots.add(a)
+    return roots
+
+
+def anim_walk_scripts(img, roots):
+    """Check each script's terminator and collect the frames it names."""
+    bad = 0
+    frames = set()
+    for at in sorted(roots):
+        longs = anim_walk(img, at)
+        own = anim_cell_of(at)
+        if own is None:
+            print(f"romcells: the script at ${at:05X} is in no cell")
+            bad += 1
+            continue
+        here = own[2] // 4
+        if longs is not None and longs < here and own[0] not in ANIM_MULTI_SCRIPT:
+            print(
+                f"romcells: {own[0]}'s terminator is at +{(longs - 1) * 4} "
+                f"and the cell runs {own[2]} bytes, so {here - longs} longs "
+                f"sit past the end of the script"
+            )
+            bad += 1
+        for i in range(min(longs or here, here)):
+            v = int.from_bytes(img[at + i * 4 : at + i * 4 + 4], "big")
+            if ANIM_FRAME_LO <= v < ANIM_FRAME_HI:
+                frames.add(v)
+    return bad, frames
+
+
+def anim_check_frames(frames):
+    """Each frame is in a cell and on that cell's twelve-byte grid."""
+    bad = 0
+    for f in sorted(frames):
+        own = anim_cell_of(f)
+        if own is None:
+            print(f"romcells: the frame at ${f:05X} is in no cell")
+            bad += 1
+        elif (f - own[1]) % ANIM_FRAME_SIZE != 0:
+            print(
+                f"romcells: the frame at ${f:05X} is {f - own[1]} into "
+                f"{own[0]}, which is not a multiple of twelve"
+            )
+            bad += 1
+    return bad
 
 
 def check_animgraph(img):
@@ -801,62 +897,20 @@ def check_animgraph(img):
     cell it must be that cell's LAST long, which a cell one long short
     or one long long both break.
     """
-    bad = 0
-    roots = set()
-    for name, a, n, kind, *_ in memmap.CELLS:
-        if kind != memmap.ROM or n < ANIM_LONG:
-            continue
-        # A MULTIPLE OF FOUR OR IT IS NOT AN ARRAY OF LONGS.
-        # sis_spawnrgn3b is fourteen bytes of region indices whose first
-        # four happen to read as a frame address, and without this it
-        # was walked as a script and ran 512 longs without an end.
-        head = int.from_bytes(img[a : a + 4], "big")
-        if n % ANIM_LONG == 0 and ANIM_FRAME_LO <= head < ANIM_FRAME_HI:
-            roots.add(a)
+    roots = anim_script_roots(img)
+    bad, frames = anim_walk_scripts(img, roots)
 
-    frames = set()
-    for at in sorted(roots):
-        longs = anim_walk(img, at)
-        own = anim_cell_of(at)
-        if own is None:
-            print(f"romcells: the script at ${at:05X} is in no cell")
-            bad += 1
-            continue
-        here = own[2] // 4
-        if (
-            longs is not None
-            and longs <= here
-            and longs != here
-            and own[0] not in ANIM_MULTI_SCRIPT
-        ):
-            print(
-                f"romcells: {own[0]}'s terminator is at +{(longs - 1) * 4} "
-                f"and the cell runs {own[2]} bytes, so {here - longs} longs "
-                f"sit past the end of the script"
-            )
-            bad += 1
-        for i in range(min(longs or here, here)):
-            v = int.from_bytes(img[at + i * 4 : at + i * 4 + 4], "big")
-            if ANIM_FRAME_LO <= v < ANIM_FRAME_HI:
-                frames.add(v)
-
-    for f in sorted(frames):
-        own = anim_cell_of(f)
-        if own is None:
-            print(f"romcells: the frame at ${f:05X} is in no cell")
-            bad += 1
-        elif (f - own[1]) % ANIM_FRAME_SIZE != 0:
-            print(
-                f"romcells: the frame at ${f:05X} is {f - own[1]} into "
-                f"{own[0]}, which is not a multiple of twelve"
-            )
-            bad += 1
+    # AND EVERY FRAME THE SIGNATURE FINDS, not only the ones a named
+    # script reached: a frame block whose scripts are all still unnamed
+    # is invisible to the walk above and not to this.
+    bysig = anim_frames_by_signature(img)
+    bad += anim_check_frames(frames | bysig)
 
     if bad == 0:
         print(
             f"romcells: anim graph ok, {len(roots)} scripts naming "
-            f"{len(frames)} frames, every one in a cell and on its "
-            f"block's twelve-byte grid"
+            f"{len(frames)} frames and {len(bysig)} found by signature, "
+            f"every one in a cell and on its block's twelve-byte grid"
         )
     return bad
 
