@@ -46,6 +46,7 @@
 #include "rlink.h"
 #include "rng.h"
 #include "romcall.h"
+#include "romdata.h"   /* sis_bonustab, now that the rows are carried */
 #include "round.h"
 #include "score.h"
 #include "scroll.h"
@@ -60,12 +61,6 @@
 #define IMAGE_LEN 0x880002u
 static uint8_t image[IMAGE_LEN];
 extern uint8_t *sis_host_image;
-
-/* Where this file parks the bonus rows the $1F1B4 pointers reach. Any
- * free ROM address does: what matters is that the pointers are STAGED,
- * because an unstaged table answers zero and a probe over it proves
- * nothing. */
-#define BONUSROWS_AT 0x01F18Eu
 
 /* ---------------------------------------------------------------- */
 /* The logs.                                                         */
@@ -473,33 +468,19 @@ static void reset(void)
     credit_at = 0;
     credit_to = 0;
 
-    /* THE ROM TABLES STILL REACHED BY ADDRESS. Staged with values that
-     * could not arrive by accident, so a probe reading the wrong entry
-     * reads a wrong number rather than a plausible one.
+    /* NO ROM TABLE IS REACHED BY ADDRESS ANY MORE, so this function has
+     * nothing left to stage. sis_roundhud and sis_roundbonus went to
+     * src/textdesc.c, sis_roundcue, sis_bonusrow and sis_roundcol are
+     * carried scalars, and sis_bonustab and its five rows were the last
+     * of them.
      *
-     * sis_roundhud AND sis_roundbonus ARE NO LONGER AMONG THEM. Both are
-     * declared in src/textdesc.c and linked into this binary, so the port
-     * indexes the real arrays and there is nothing left here to stage.
-     * The probes below name the entry they expect the same way the port
-     * reaches it, which still pins WHICH table and WHICH index: point
-     * $10928 at sis_roundbonus where it wants sis_roundhud, or at a
-     * neighboring level, and the address stops matching. */
-    {
-        unsigned int i;
-
-        /* sis_roundcue, sis_bonusrow and sis_roundcol are CARRIED
-         * now, so there is nothing here to stage: the cue assertions
-         * name the entry they expect instead of a planted value, and
-         * the other two were being staged with Atari's own numbers.
-         * The five bonus rows behind sis_bonustab are still read out
-         * of the image, so they stay. */
-        for (i = 0; i < 5u; i++) {
-            at_put32(SIS_BONUSTAB_ADDR + i * 4u, BONUSROWS_AT + i * 6u);
-        }
-        for (i = 0; i < 30u; i++) {
-            *SIS_AT(BONUSROWS_AT + i) = (uint8_t)(10u + i);
-        }
-    }
+     * WHAT THE PROBES LOST IS A PLANTED VALUE AND NOT THEIR CLAIM. Each
+     * one names the entry it expects the way the port reaches it, which
+     * still pins WHICH table and WHICH index: point $10928 at
+     * sis_roundbonus where it wants sis_roundhud, or at a neighboring
+     * level, and the address stops matching; read bonus row 0 where the
+     * option word asks for row 3 and the figure is 45 where 30 was
+     * wanted. */
 }
 
 static int req_is(int at, char kind, uint32_t desc, uint16_t arg)
@@ -709,7 +690,11 @@ int main(void)
     }
 
     /* G: THE BONUS FIGURE IS TWO LOOKUPS DEEP, and the option word
-     * picks the row. Row 3's level-2 entry is 10 + 3*6 + 2 = 30. */
+     * picks the row. THE ROWS ARE CARRIED, so what this stages is the
+     * option word and the level and the figure is Atari's: row 3's
+     * level-2 entry is 30. Every assertion below names the entry, so a
+     * port reading row 0 or level 0 is still caught - the five rows
+     * differ past level 1. */
     {
         reset();
         two_players(2);
@@ -719,7 +704,7 @@ int main(void)
 
         /* The figure is printed before anything is counted down. */
         assert(n_glyph >= 1);
-        assert(glyphs[0].value == 30);
+        assert(glyphs[0].value == sis_bonustab[3][2]);
         assert(glyphs[0].flags == 0);
         assert(glyphs[0].col == 0x1D);
         assert(glyphs[0].row == 9);
@@ -728,13 +713,13 @@ int main(void)
 
         /* $109D8: five at a time, and the last step overshoots. Thirty
          * takes six steps to 0, and 0 is not greater than 0. */
-        assert(glyphs[1].value == 25);
+        assert(glyphs[1].value == sis_bonustab[3][2] - 5);
         assert(glyphs[6].value == 0);
         /* Both live slots get five seconds a step: six steps is 30. */
-        assert(sis_slots[0].timer.secs == 30);
-        assert(sis_slots[1].timer.secs == 30);
+        assert(sis_slots[0].timer.secs == sis_bonustab[3][2]);
+        assert(sis_slots[1].timer.secs == sis_bonustab[3][2]);
         /* $10A58 spends the rest of the second on the figure. */
-        assert(holds[n_hold - 1] == 0x3C - 30);
+        assert(holds[n_hold - 1] == 0x3C - sis_bonustab[3][2]);
     }
 
     /* H: A DEAD SLOT IS NOT PAID. A status of 3 is what a continue
@@ -747,8 +732,8 @@ int main(void)
 
         sis_round_start();
 
-        /* Row 0 level 2 is 10 + 2 = 12, so three steps of five. */
-        assert(sis_slots[0].timer.secs == 15);
+        /* Row 0's level-2 figure, which is 45 and pays exactly. */
+        assert(sis_slots[0].timer.secs == sis_bonustab[0][2]);
         assert(sis_slots[1].timer.secs == 0);
     }
 
@@ -877,11 +862,11 @@ int main(void)
         /* Slot 1's column is $12 and its heading is +$30. */
         assert(req_find('R', SIS_OFF(&sis_contmsg[4])) >= 0);
         /* THE SCORE SHOWN IS THE OTHER PLAYER'S, AND THE PAYOUT HAS
-         * ALREADY RUN: 42 on the clock plus the level-2 bonus of 12,
-         * which three steps of five round up to 15. A figure of 42
-         * here would mean the offer was drawn before the payout. */
-        assert(sis_slots[0].timer.secs == 57);
-        assert(glyphs[n_glyph - 1].value == 57);
+         * ALREADY RUN: 42 on the clock plus row 0's level-2 figure,
+         * which is 45 and pays exactly. A figure of 42 here would mean
+         * the offer was drawn before the payout. */
+        assert(sis_slots[0].timer.secs == 42 + sis_bonustab[0][2]);
+        assert(glyphs[n_glyph - 1].value == 42 + sis_bonustab[0][2]);
         assert(glyphs[n_glyph - 1].flags == 1);
         assert(glyphs[n_glyph - 1].col == 0x12 + 7);
         assert(glyphs[n_glyph - 1].row == 0x13);
@@ -1100,7 +1085,13 @@ int main(void)
         assert(req_find('R', SIS_OFF(&sis_contmsg[5])) >= 0);
         assert(req_find('R', SIS_OFF(&sis_contmsg[4])) < 0);
         assert(glyphs[n_glyph - 1].col == 0x06 + 7);
-        assert(glyphs[n_glyph - 1].value == 70);   /* 55 and the bonus */
+        /* 55 on slot 1's clock and row 0's level-2 figure on top. That
+         * sum is 100 and $10B36's cap takes it to 99; the first line
+         * is what says so, and fails if the figure is ever transcribed
+         * low enough to clear the cap. Case L is where the cap is the
+         * point - here it is only what the sum reaches. */
+        assert(55 + sis_bonustab[0][2] > 99);
+        assert(glyphs[n_glyph - 1].value == 99);
         /* $10BA8's nine lines, the blank standing in five times: rows
          * $0B through $15 less row $0C, which carries the heading
          * descriptor rather than a string, and less row $0E, which

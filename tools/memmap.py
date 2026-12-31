@@ -3882,17 +3882,55 @@ CELLS = [
         "three settings above 4 all take the middle one.",
     ),
     (
+        "sis_bonusfig0",
+        0x1F18E,
+        6,
+        ROM,
+        "THE EASIEST ROW OF BONUS FIGURES, one per level: 60, 65, 45, "
+        "40, 30 and 25. Nothing reaches it but sis_bonustab[0], which "
+        "is why no cell named it until the table was carried.",
+    ),
+    (
+        "sis_bonusfig1",
+        0x1F194,
+        6,
+        ROM,
+        "60, 65, 40, 35, 25, 20. sis_bonustab[1].",
+    ),
+    (
+        "sis_bonusfig2",
+        0x1F19A,
+        6,
+        ROM,
+        "60, 60, 35, 30, 20, 20. sis_bonustab[2], and the row three of "
+        "sis_bonusrow's eight option settings land on.",
+    ),
+    (
+        "sis_bonusfig3",
+        0x1F1A0,
+        6,
+        ROM,
+        "60, 55, 30, 25, 20, 20. sis_bonustab[3].",
+    ),
+    (
+        "sis_bonusfig4",
+        0x1F1A6,
+        6,
+        ROM,
+        "THE HARSHEST ROW: 60, 50, 30, 20, 20, 20. sis_bonustab[4]. "
+        "Level 0 is 60 in all five rows and only the later levels "
+        "differ, which is what makes these five rows and not one.",
+    ),
+    (
         "sis_bonustab",
         0x1F1B4,
         20,
         ROM,
         "FIVE POINTERS TO THE BONUS ROWS, picked by sis_bonusrow's "
-        "answer at $1099C and then indexed by the level. What they "
-        "point at is the run from $1F18E, five rows of six bytes, which "
-        "nothing here names because nothing reaches it except through "
-        "these pointers: row 0 is 60, 65, 45, 40, 30, 25 seconds and "
-        "row 4 is 60, 50, 30, 20, 20, 20, so the rows get harsher and "
-        "the first level is 60 seconds in all of them. "
+        "answer at $1099C and then indexed by the level. The rows are "
+        "sis_bonusfig0 through sis_bonusfig4, which have cells of their "
+        "own now; carrying the table is what named them, since nothing "
+        "reaches the run from $1F18E except through these pointers. "
         "FIVE AND NOT MORE, which sis_bonusrow sets: its largest entry "
         "is 4, and the longs after this table ($00000100, $00020004) "
         "are not pointers at all.",
@@ -7619,6 +7657,28 @@ ROMDATA = [
         "its own count.",
     ),
     (
+        "sis_bonusfig0",
+        "int8_t",
+        6,
+        "One bonus figure per level. SIGNED because $109B4 reads the "
+        "byte with move.b into a word it then sign-extends, which is "
+        "also what makes a figure over 127 impossible.",
+    ),
+    ("sis_bonusfig1", "int8_t", 6, "The second row, the same way."),
+    ("sis_bonusfig2", "int8_t", 6, "The third."),
+    ("sis_bonusfig3", "int8_t", 6, "The fourth."),
+    ("sis_bonusfig4", "int8_t", 6, "The fifth and harshest."),
+    (
+        "sis_bonustab",
+        "uint32_t",
+        5,
+        "Five pointers to the rows above. uint32_t BECAUSE A ROW CLAIMS "
+        "A WIDTH THIS SCRIPT KNOWS and a long is what the ROM holds; "
+        "the C type is const int8_t *const [5], declared in "
+        "src/romdata.h and asserted back against this row's length, the "
+        "way sis_respawntab's is.",
+    ),
+    (
         "sis_accesstab_idx",
         "uint16_t",
         6,
@@ -7830,6 +7890,11 @@ PORTED_ROMDATA = {
     # Each is scalars at an address with a count the map already holds,
     # so none of them needs an emitter of its own; what each DOES need
     # is an answer key, and FLAT_TABLES carries one per table.
+    "sis_bonusfig0": ("sis_bonusfig0", "transcribed"),
+    "sis_bonusfig1": ("sis_bonusfig1", "transcribed"),
+    "sis_bonusfig2": ("sis_bonusfig2", "transcribed"),
+    "sis_bonusfig3": ("sis_bonusfig3", "transcribed"),
+    "sis_bonusfig4": ("sis_bonusfig4", "transcribed"),
     "sis_accesstab_idx": ("sis_accesstab_idx", "transcribed"),
     "sis_accesstab_fixed": ("sis_accesstab_fixed", "transcribed"),
     "sis_roundcue": ("sis_roundcue", "transcribed"),

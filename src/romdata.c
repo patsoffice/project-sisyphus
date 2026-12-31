@@ -36,6 +36,7 @@
  * ramp across. Atari's data, so atari-assets/ and not build/:
  * 1, 2 and 4 against 16 and 48 is the camera's feel and no
  * formula produces it. */
+#include "../atari-assets/romdata_bonus.h"
 #include "../atari-assets/romdata_scroll.h"
 
 /* The flat tables, transcribed: sound cues, bonus row picks,

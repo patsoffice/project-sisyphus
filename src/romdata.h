@@ -38,6 +38,23 @@
 extern const struct sis_respawn_pt *const
     sis_respawntab[SIS_RESPAWN_LEVELS];
 
+/* THE FIVE BONUS ROWS AND THE TABLE OVER THEM. $1099C picks a row with
+ * sis_bonusrow and $109B4 indexes it with the level, so the figure is
+ * two lookups deep and the table is a real array of pointers rather
+ * than a 2D array the compiler flattened: the five rows are separate
+ * objects in the ROM and this is their shape. */
+extern const int8_t *const sis_bonustab[SIS_BONUSTAB_COUNT];
+
+/* THE COUNT AND NOT THE BYTE LENGTH, the way sis_respawntab does it. A
+ * host pointer is eight bytes, so sizeof is 40 there and 20 here; and
+ * `#ifdef __m68k__` does not separate the two, because lint-tidy passes
+ * -D__m68k__ while clang parses with the host's pointer size. The count
+ * is what catches a sixth row or a lost one, and since the map derives
+ * SIS_BONUSTAB_COUNT from the cell's 20 bytes it carries the length's
+ * claim with it. */
+SIS_CT_ASSERT(sizeof(sis_bonustab) / sizeof(sis_bonustab[0])
+              == SIS_BONUSTAB_COUNT);
+
 /* THE CLASS, REGION AND PLAYER THE CUE TABLES ARE INDEXED FROM. $13A68
  * and $12896 both `moveq #$1E` before the subtract; $1365C subtracts
  * nothing, its index being a player.

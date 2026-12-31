@@ -49,6 +49,7 @@
 #include "textdesc.h"
 #include "rlink.h"    /* sis_rlink_seed, $11AC2 */
 #include "rng.h"      /* sis_rand, $13A98 */
+#include "romdata.h"  /* sis_bonustab and its five rows */
 #include "romcall.h"  /* $16E8E, the one callee still Atari's */
 #include "score.h"    /* sis_score_upload and sis_glyph_print */
 #include "scroll.h"   /* sis_scroll_cross, $144E4 */
@@ -269,7 +270,6 @@ void sis_round_start(void)
         int8_t bonus;
         int8_t left;
         int8_t row;
-        uint32_t bonusrow;
 
         /* $107A8. THE PER-PLAYER AWARD, and all three gates have to
          * hold: two players, both of them alive at the previous tail
@@ -328,9 +328,7 @@ void sis_round_start(void)
          * before the mask, which costs nothing and is what the ROM
          * does. */
         row = sis_bonusrow[(int32_t)at_s16(SIS_RAM_3DC_ADDR) & 7];
-        bonusrow = at_u32(SIS_BONUSTAB_ADDR
-                          + asl_l((uint32_t)(int32_t)row, 2u));
-        bonus = (int8_t)at_b(bonusrow + sis_level);
+        bonus = sis_bonustab[row][sis_level];
 
         sis_glyph_print((int32_t)(int16_t)bonus, 0, 0x1D, 9, 2, 0x3400);
         sis_frame_hold(0x3C);
