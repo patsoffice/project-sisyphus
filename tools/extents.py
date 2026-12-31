@@ -25,9 +25,14 @@ Needs atari-assets/marble_program.bin, which tools/roms.py writes.
 
 import argparse
 import os
+import re
+import subprocess
 import sys
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(REPO, "tools"))
+
+import memmap  # noqa: E402  (after sys.path)
 
 # (lo, hi) INCLUSIVE, as tools/dualrun.py reports them.
 #
@@ -87,9 +92,13 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 #   - sis_sidelabel is TWO LEVELS DEEP: its longs are the addresses of
 #     two of $22E8E's longs, because $286B0 takes a table and
 #     dereferences twice
-RUNS = [
-    (0x1D35F, 0x251DD),
-]
+# THE EXTENT dualrun.py measured. WHAT OF IT THE IMAGE CARRIES IS
+# DERIVED AND NOT LISTED HERE: derive_runs subtracts every cell whose
+# bytes a C array already holds, so carrying one more table shrinks the
+# extent with no edit to this file, to cartdata.S or to sys1.ld. The
+# end state of the port is an extent of nothing, and a hand-kept list
+# would have to be walked there by hand.
+EXTENT = (0x1D35F, 0x251DD)
 
 # RELOCATABLE runs. These carry pointers INTO THEMSELVES, so a verbatim
 # cut would only work at its original address - and ours is occupied by
@@ -329,6 +338,223 @@ def emit_reloc(img, run, out):
     return len(blob), relocs, name
 
 
+# A LINKAGE ASSERTION IS NOT A READ, and nor is a comment. This is
+# tools/romcells.py's ASSERT_RE and the rule has to be the same one: a
+# transcribed table keeps SIS_CT_ASSERT(SIS_ORITAB_ADDR == 0x24ADEu) to
+# hold the array to Atari's address, and counting that as a read would
+# keep the table's bytes in the extent forever. Four cells were kept
+# that way before this matched romcells - sis_ringoffs, sis_interptab,
+# sis_oritab and sis_oribias, 157 bytes between them.
+ASSERT_RE = re.compile(r"SIS_CT_ASSERT|^\s*\*|^\s*/\*|^\s*//")
+MACRO_RE = re.compile(r"SIS_[A-Z0-9_]+_ADDR")
+
+
+def src_macros():
+    """Every SIS_*_ADDR src/ actually reads a cell through.
+
+    THE SPELLING IS THE READ. A cell our C reaches, it reaches through
+    this macro - a literal cartridge address in src/ is barred and the
+    audit catches one - so a macro absent from every line of src/ is a
+    cell nothing in our image can name.
+    """
+    out = subprocess.run(
+        ["grep", "-rhE", r"SIS_[A-Z0-9_]+_ADDR", os.path.join(REPO, "src")],
+        capture_output=True,
+        text=True,
+        check=False,
+    ).stdout
+    macros = set()
+    for line in out.splitlines():
+        if ASSERT_RE.search(line):
+            continue
+        macros.update(MACRO_RE.findall(line))
+    return macros
+
+
+def src_externs():
+    """Every sis_* name declared extern in src/, C or assembler."""
+    out = subprocess.run(
+        ["grep", "-rhE", r"^\s*extern\s", os.path.join(REPO, "src")],
+        capture_output=True,
+        text=True,
+        check=False,
+    ).stdout
+    names = set()
+    for line in out.splitlines():
+        names.update(re.findall(r"\b(sis_\w+)\b", line))
+    return names
+
+
+def recovered_cells():
+    """The extent's cells a C array holds and no src/ line still reads.
+
+    TWO CONDITIONS AND BOTH ARE NEEDED. Carried alone is not enough: a
+    table can be transcribed into romdata.py and still be read out of
+    Atari's bytes at its old address, which is exactly what the chase
+    text did for weeks. Unread alone is not enough either - that is
+    most of the extent, and dropping bytes nothing has gotten round to
+    reading yet would lose data we have not recovered.
+    """
+    macros = src_macros()
+    declared = src_externs()
+    lo, hi = EXTENT
+    out = []
+    for row in memmap.CELLS:
+        name, addr, length = row[0], row[1], row[2]
+        if not lo <= addr <= hi:
+            continue
+        carried = memmap.PORTED_ROMDATA.get(name) is not None
+        if not (carried or name in declared):
+            continue
+        if (name.upper() + "_ADDR") in macros:
+            continue
+        out.append((addr, addr + length - 1, name))
+    out.sort()
+    return out
+
+
+def derive_runs():
+    """The extent minus its recovered cells; (runs, dead spans).
+
+    Adjacent cells merge into one span, so the runs are the gaps
+    between the merged spans. A run is emitted at its own absolute
+    address, which is why carving changes no offset anywhere: every
+    table our code still reaches by SIS_*_ADDR stays exactly where it
+    is, and a hole is bytes the image no longer carries.
+    """
+    dead = []
+    for addr, end, name in recovered_cells():
+        if dead and addr <= dead[-1][1] + 1:
+            dead[-1][1] = max(dead[-1][1], end)
+            dead[-1][2].append(name)
+        else:
+            dead.append([addr, end, [name]])
+
+    lo, hi = EXTENT
+    runs = []
+    at = lo
+    for span_lo, span_hi, _ in dead:
+        if span_lo > at:
+            runs.append((at, span_lo - 1))
+        at = max(at, span_hi + 1)
+    if at <= hi:
+        runs.append((at, hi))
+    return runs, dead
+
+
+def verify_runs_cover_reads(runs):
+    """Every cell src/ still reads must survive the carve WHOLE.
+
+    recovered_cells already skips a cell src/ reads, so a read cell
+    cannot be carved outright and this is not what catches that. WHAT
+    IT CATCHES IS A PARTIAL CARVE: cells are declared independently and
+    a length is often the documented indexing rather than a measured
+    extent, so widening one can run it into a neighbor that has been
+    recovered. The bytes under the overlap would not be in the image
+    and nothing else would say so.
+
+    NAME THE EDIT THAT MAKES THIS FAIL: widen sis_steps in memmap.py
+    from 32 bytes to 130. It is read through SIS_STEPS_ADDR and sits at
+    the top of the run ending $1ED61, so 130 bytes reach into the hole
+    that starts at $1ED62 and this reports it by name. Verified
+    2026-12-30, with the off-by-one in derive_runs as the companion
+    check on verify_runs_partition.
+    """
+    macros = src_macros()
+    lo, hi = EXTENT
+    bad = []
+    for row in memmap.CELLS:
+        name, addr, length = row[0], row[1], row[2]
+        if not lo <= addr <= hi:
+            continue
+        if (name.upper() + "_ADDR") not in macros:
+            continue
+        if not any(r_lo <= addr and addr + length - 1 <= r_hi for r_lo, r_hi in runs):
+            bad.append((name, addr))
+    if bad:
+        where = ", ".join(f"{n} ${a:05X}" for n, a in bad[:6])
+        fail(f"{len(bad)} cell(s) src/ reads fall outside the kept runs: {where}")
+
+
+def verify_runs_partition(runs, dead):
+    """The runs and the dead spans must tile the extent exactly.
+
+    An off-by-one here moves every table in a run, silently, because
+    the runs are placed by absolute address. Adding the two back up and
+    requiring the extent is cheap and catches it.
+    """
+    lo, hi = EXTENT
+    covered = sorted(
+        [(r_lo, r_hi) for r_lo, r_hi in runs] + [(d_lo, d_hi) for d_lo, d_hi, _ in dead]
+    )
+    at = lo
+    for c_lo, c_hi in covered:
+        if c_lo != at:
+            fail(f"the runs leave ${at:05X}-${c_lo - 1:05X} unaccounted for")
+        at = c_hi + 1
+    if at != hi + 1:
+        fail(f"the runs stop at ${at - 1:05X}, not ${hi:05X}")
+
+
+def emit_asm(runs, path):
+    """One .incbin section per run, for src/cartdata.S to include.
+
+    NO .align AND FLAGS "a" NOT "ax", for the reason cartdata.S states:
+    a run can start on an ODD address and an alignment directive would
+    push it a byte up, moving every table inside it.
+    """
+    lines = [
+        "| Generated by tools/extents.py -- do not edit.",
+        "| One section per surviving run of the cartridge data extent.",
+        "| src/cartdata.S includes this; sys1.ld places each section at",
+        "| its own absolute address, so a table keeps the address Atari",
+        "| gave it however many runs the extent is cut into.",
+        "",
+    ]
+    for lo, hi in runs:
+        sym = f"_cartdata_{lo:05x}"
+        lines += [
+            f"| ${lo:05X}-${hi:05X}  {hi - lo + 1} bytes",
+            f'    .section .cartdata_{lo:05x},"a"',
+            f"    .global {sym}",
+            f"{sym}:",
+            f'    .incbin "atari-assets/extent_{lo:05x}.bin"',
+            f"    .global {sym}_end",
+            f"{sym}_end:",
+            "",
+        ]
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write("\n".join(lines))
+
+
+def emit_ld(runs, path):
+    """The linker fragment, one output section per run plus its assert.
+
+    The assert is per run now rather than one for the whole extent. It
+    is the same check: a section that did not get the bytes it should
+    have ends somewhere other than where the next address says, and
+    because the runs are absolute that would move tables rather than
+    overflow anything.
+    """
+    lines = [
+        "/* Generated by tools/extents.py -- do not edit. */",
+        "",
+    ]
+    for lo, hi in runs:
+        lines += [
+            f"  .cartdata_{lo:05x} 0x{lo:X} :",
+            "  {",
+            f"    KEEP(*(.cartdata_{lo:05x}))",
+            "  } > CART",
+            f"  ASSERT(. == 0x{hi + 1:X},",
+            f'         "the ${lo:05X} data run is not {hi - lo + 1} bytes; '
+            're-run tools/extents.py")',
+            "",
+        ]
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write("\n".join(lines))
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument(
@@ -341,6 +567,11 @@ def main():
         default=os.path.join(REPO, "atari-assets"),
         help="directory to write the run files into",
     )
+    ap.add_argument(
+        "--ld",
+        default=os.path.join(REPO, "build", "extents.ld"),
+        help="linker fragment sys1.ld includes",
+    )
     args = ap.parse_args()
 
     if not os.path.exists(args.image):
@@ -351,18 +582,28 @@ def main():
         fail(f"{args.image} is {len(img)} bytes, want {IMAGE_SIZE}")
 
     os.makedirs(args.out, exist_ok=True)
+    runs, dead = derive_runs()
+    verify_runs_cover_reads(runs)
+    verify_runs_partition(runs, dead)
+
     total = 0
-    for lo, hi in RUNS:
+    for lo, hi in runs:
         size = hi - lo + 1
         name = os.path.join(args.out, f"extent_{lo:05x}.bin")
         with open(name, "wb") as fh:
             fh.write(img[lo : hi + 1])
         total += size
-        print(
-            f"extents: ${lo:05X}-${hi:05X}  {size:6d} bytes  -> "
-            f"{os.path.basename(name)}"
-        )
-    print(f"extents: {len(RUNS)} run(s), {total} bytes")
+    freed = EXTENT[1] - EXTENT[0] + 1 - total
+
+    emit_asm(runs, os.path.join(args.out, "extents.S"))
+    os.makedirs(os.path.dirname(args.ld), exist_ok=True)
+    emit_ld(runs, args.ld)
+
+    print(
+        f"extents: ${EXTENT[0]:05X}-${EXTENT[1]:05X} in {len(runs)} run(s), "
+        f"{total} bytes kept, {freed} freed in {len(dead)} hole(s) "
+        f"({sum(len(names) for _, _, names in dead)} recovered cells)"
+    )
 
     for run in RELOC_RUNS:
         size, relocs, name = emit_reloc(img, run, args.out)

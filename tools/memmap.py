@@ -3511,11 +3511,14 @@ CELLS = [
         "four, whose signs decide which end of each axis the walk "
         "starts from. THE FIRST ROM CELL, and the kind's whole point "
         "is here - this is the address in the GENUINE cartridge, which "
-        "is the only target that reads it at Atari's address. Our own "
-        "cartridge relocates the data run, so board.c computes it off "
-        "sis_cartdata_1d35f instead and must keep doing so; the _ADDR "
-        "macro is for the substitution target alone. The length is the "
-        "documented indexing, eight by four, not a measured extent.",
+        "is the only target that reads it at Atari's address. The note "
+        "here used to say our cartridge relocates the data run and "
+        "that board.c computes the table off sis_cartdata_1d35f; both "
+        "are gone. tools/extents.py places every surviving run at its "
+        "own absolute address, so this cell is at $1ECEA in the "
+        "whole-program image too and src/ reads it through the _ADDR "
+        "macro on either target. The length is the documented "
+        "indexing, eight by four, not a measured extent.",
     ),
     (
         "sis_difftab",
@@ -3528,8 +3531,8 @@ CELLS = [
         "measured extent. It is corroborated anyway: $1EC28 + 194 is "
         "$1ECEA, which is sis_steps, so the table ends exactly where "
         "the painter's begins. Read by the substituted $1AA38 at "
-        "Atari's address; board.c reaches the same bytes off "
-        "sis_cartdata_1d35f and must keep doing so.",
+        "Atari's address, and at that same address in the whole-program "
+        "image, which places each surviving data run absolutely.",
     ),
     (
         "sis_sinetab",

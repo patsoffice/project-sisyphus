@@ -1054,12 +1054,28 @@ $(ROMSET_MOD): $(CART_MOD) $(ROM3_BIN) tools/cartrom.py tools/roms.py \
 # THAT MARGIN IS THE THING TO WATCH. A routine growing past its hole
 # now fails with "will not fit in region", and the fix is to move an
 # object between the groups in sys1.ld, not to cut the data.
-# The extents the cartridge data sections are cut from. Gitignored,
-# so a fresh clone regenerates them from the staged image.
-EXTENT_SRC = $(ATARI_ASSETS)/extent_1d35f.bin
+# The extents the cartridge data sections are cut from, plus the two
+# generated faces of them: the assembler src/cartdata.S includes and
+# the linker fragment sys1.ld includes. Gitignored, so a fresh clone
+# regenerates them from the staged image.
+#
+# WHICH RUNS EXIST IS DERIVED, so the .bin names are not knowable from
+# here. These two are, and they are regenerated together with every
+# .bin, which is why the grouped target names them and nothing depends
+# on a run file by name.
+EXTENT_ASM = $(ATARI_ASSETS)/extents.S
+EXTENT_LD = $(BUILD)/extents.ld
+EXTENT_SRC = $(EXTENT_ASM) $(EXTENT_LD)
 
-$(EXTENT_SRC): tools/extents.py $(ATARI_ASSETS)/marble_program.bin \
-		$(MAKEDEPS)
+# SRC IS A REAL PREREQUISITE AND NOT BELT AND BRACES. The derivation
+# asks which SIS_*_ADDR macros src/ still spells, so adding a read of a
+# carried table has to re-cut the extent: without that the link would
+# happily keep a hole where the new read points, and nothing would say
+# so until the game followed it. tools/extents.py refuses that case,
+# but only when it runs.
+$(EXTENT_ASM) $(EXTENT_LD) &: tools/extents.py tools/memmap.py \
+		$(ATARI_ASSETS)/marble_program.bin \
+		$(wildcard src/*.c) $(wildcard src/*.h) $(MAKEDEPS) | $(BUILD)
 	python3 tools/extents.py
 
 GAME_ELF = $(BUILD)/game.elf
@@ -1094,7 +1110,7 @@ $(BUILD)/cart/%.o: src/%.S $(MEMMAP_H) $(MEMMAP_CARTDIR) $(EXTENT_SRC) \
 	$(CC) $(CFLAGS) -DSIS_CART $(DEPFLAGS) -c $< -o $@
 
 $(GAME_ELF): $(CART_OBJS) sys1.ld $(MEMMAP_LD) $(MEMMAP_ASSERT_LD) \
-		$(MAKEDEPS)
+		$(EXTENT_LD) $(MAKEDEPS)
 	$(CC) $(CFLAGS) -T sys1.ld -nostdlib -nostartfiles \
 		-o $@ $(CART_OBJS) -lgcc -Wl,-Map,$(BUILD)/game.map
 

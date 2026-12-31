@@ -192,16 +192,19 @@ SECTIONS
     SHORT(0)
   } > CART
 
-  /* ---- the data run ----
-     $1D35F is ODD and must stay that way: every table inside the run
-     is reached by a computed address, so a byte of drift silently
-     moves all of them. The section has no alignment. */
-  .cartdata_1d35f 0x1D35F :
-  {
-    KEEP(*(.cartdata_1d35f))
-  } > CART
-  ASSERT(. == 0x251DE,
-         "the $1D35F data run is not 32383 bytes; re-run tools/extents.py")
+  /* ---- the data extent, $1D35F-$251DD ----
+     ONE SECTION PER SURVIVING RUN, generated. tools/extents.py drops
+     every cell a C array already holds and no src/ line still reads,
+     so the extent is cut into runs with holes between them, and the
+     holes are bytes this image no longer carries.
+
+     CUTTING HOLES MOVES NOTHING. Each run is placed at its own
+     absolute address below, so every table our code still reaches by
+     SIS_*_ADDR keeps the address Atari gave it. $1D35F is ODD, and so
+     is at least one run start, which is why the generated sections
+     carry no alignment: a byte of drift would silently move every
+     table in a run. */
+  INCLUDE build/extents.ld
 
   /* ---- B1  $251DE-$27FFD ----
      The setup leaves, and the board wiring. A1 is packed tight
