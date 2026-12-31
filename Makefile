@@ -1159,6 +1159,26 @@ game: $(GAME_BIN)
 	@python3 tools/holes.py $(BUILD)/game.map
 	@python3 tools/extents.py --verify $(GAME_BIN)
 
+# WHAT ONE NAME OR ADDRESS ALREADY IS, from every registry at once.
+# SEVEN PLACES ANSWER "is this recovered?" - CELLS, ROMDATA,
+# PORTED_ROMDATA, CONVERTED, NO_ROW, romdata.py's address constants and
+# the externs in src/ - and none answers it alone. Reading six of the
+# seven is how a session re-derives data that is already carried, which
+# on 2026-12-31 cost an hour and a half and a reverted commit. Ask this
+# before concluding that a byte range is a gap.
+#
+#     make whatis WHAT='0x1E0D6 sis_crossing'
+#
+# 0x AND NOT $, because make reads $1 as a variable and the
+# shell eats what survives; the tool itself takes either, so
+# python3 tools/whatis.py '$$1E0D6' works when typed directly.
+#
+# No gate runs it: it checks nothing and decides nothing. It is the
+# index, and the checks it reads from are the law.
+.PHONY: whatis
+whatis:
+	@python3 tools/whatis.py $(WHAT)
+
 # WHICH ROM CELLS ARE STILL AN ADDRESS and not a C declaration, with
 # every site that reads each one. The worklist for recovering the
 # declarations Atari wrote. Depends on game.elf because the byte check
