@@ -104,6 +104,8 @@ SCROLL_MARGIN_EXPECT = (16, 48)
 # cell moved by two bytes yields a plausible table and nothing says so.
 # Every other emitter in this file carries one for that reason.
 FLAT_TABLES = (
+    ("sis_accesstab_idx", (0, 1, 1, 1, 1, 1), "one word per level"),
+    ("sis_accesstab_fixed", (1, 2, 2, 3, 3, 0), "the second of that pair"),
     ("sis_roundcue", (8, 10, 12, 14, 20, 24), "one sound cue per level"),
     (
         "sis_levelcue",

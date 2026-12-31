@@ -7619,6 +7619,25 @@ ROMDATA = [
         "its own count.",
     ),
     (
+        "sis_accesstab_idx",
+        "uint16_t",
+        6,
+        "Six words, one per level, read at the width $16EF2 reads them: "
+        "the level word doubled is a word index. VALUES AND NOT "
+        "ADDRESSES, so carrying them as integers is the whole of it; "
+        "what the cartridge does with the word afterwards is $2FFB8's "
+        "business and not this table's.",
+    ),
+    (
+        "sis_accesstab_fixed",
+        "uint16_t",
+        6,
+        "The second of the pair $16EC6 indexes, six words read exactly "
+        "as sis_accesstab_idx's are. Its entries are 1, 2, 2, 3, 3 and "
+        "0, which unlike the first table's are not all the same past "
+        "level 0.",
+    ),
+    (
         "sis_roundcue",
         "uint32_t",
         6,
@@ -7811,6 +7830,8 @@ PORTED_ROMDATA = {
     # Each is scalars at an address with a count the map already holds,
     # so none of them needs an emitter of its own; what each DOES need
     # is an answer key, and FLAT_TABLES carries one per table.
+    "sis_accesstab_idx": ("sis_accesstab_idx", "transcribed"),
+    "sis_accesstab_fixed": ("sis_accesstab_fixed", "transcribed"),
     "sis_roundcue": ("sis_roundcue", "transcribed"),
     "sis_levelcue": ("sis_levelcue", "transcribed"),
     "sis_bonusrow": ("sis_bonusrow", "transcribed"),

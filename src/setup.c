@@ -861,20 +861,18 @@ void sis_records_free(void)
  * reads it and the port does not reproduce it. */
 void sis_level_enter(void)
 {
-    const uint8_t *idxtab = SIS_AT(SIS_ACCESSTAB_IDX_ADDR);
-    const uint8_t *fixedtab = SIS_AT(SIS_ACCESSTAB_FIXED_ADDR);
     int16_t level = (int16_t)sis_level;
     const struct sis_level_header *hdr;
     int32_t total;
 
     sis_lvlrec = sis_level_data[level];
 
-    sis_access_idx_arg = rd_be16(idxtab + (int16_t)(level * 2));
+    sis_access_idx_arg = sis_accesstab_idx[level];
     sis_bank_read((int32_t)(int16_t)sis_access_idx_arg);
 
     /* THE OLD VALUE, read before the store below replaces it. */
     sis_bank_write((int32_t)(int16_t)sis_access_fixed_arg);
-    sis_access_fixed_arg = rd_be16(fixedtab + (int16_t)(level * 2));
+    sis_access_fixed_arg = sis_accesstab_fixed[level];
 
     sis_refs_expand();
 

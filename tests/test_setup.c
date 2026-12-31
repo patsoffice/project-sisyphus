@@ -2729,8 +2729,6 @@ int main(void)
             (struct sis_level_header *)&image[0x0002BE40u];
 
         put_level(3, 0x0002BE40u);
-        at_put16(SIS_ACCESSTAB_IDX_ADDR + 3u * 2u, 0x0011u);
-        at_put16(SIS_ACCESSTAB_FIXED_ADDR + 3u * 2u, 0x0022u);
 
         memset(lvl, 0, 0x40u);
         at_put16(0x0002BE40u + 0x10u, 0xFFFBu);   /* origin, negative */
@@ -2750,15 +2748,22 @@ int main(void)
 
         /* EE: THE FIVE CELLS. */
         check(sis_lvlrec == lvl, "EE sis_lvlrec takes the level's entry");
-        check(sis_access_idx_arg == 0x0011u, "EE the idx argument");
-        check(sis_access_fixed_arg == 0x0022u, "EE the fixed argument");
+        /* BOTH TABLES ARE CARRIED, so these name the entry rather
+         * than a staged value. Case BB above is level 0, whose idx
+         * entry is 0 where level 3's is 1, so the two cases together
+         * still say the reader takes the LEVEL's slot and not a
+         * fixed one. */
+        check(sis_access_idx_arg == sis_accesstab_idx[3], "EE the idx argument");
+        check(sis_access_fixed_arg == sis_accesstab_fixed[3],
+              "EE the fixed argument");
         check(sis_camtotal == -5, "EE the camera total sign-extends +$10");
         check(sis_tsearch_bounds[0] ==
               (const uint16_t *)&image[0x00123456u],
               "EE the search base comes from +$26");
 
         /* FF: THE TWO ARGUMENTS, AND THE FIXED ONE IS A CALL BEHIND. */
-        check(rr_bank_idx == 0x0011, "FF the arm takes the NEW idx word");
+        check(rr_bank_idx == (int32_t)sis_accesstab_idx[3],
+              "FF the arm takes the NEW idx word");
         check(rr_bank_fixed == 0x0099,
               "FF and the switch takes the OLD fixed word");
 
@@ -2771,8 +2776,6 @@ int main(void)
 
         /* HH: THE LEVEL-4 EXTRA, which level 3 above did not take. */
         put_level(4, 0x0002BE40u);
-        at_put16(SIS_ACCESSTAB_IDX_ADDR + 4u * 2u, 0x0033u);
-        at_put16(SIS_ACCESSTAB_FIXED_ADDR + 4u * 2u, 0x0044u);
         sis_level = 4;
         sis_camtotal = 0;
         rr_n = 0;
@@ -2780,7 +2783,12 @@ int main(void)
         sis_level_enter();
 
         check(sis_camtotal == 2, "HH level 4 adds the +$12 extra");
-        check(sis_access_idx_arg == 0x0033u, "HH off level 4's own slot");
+        /* Atari's idx entries are equal for levels 1 to 5, so this
+         * pins the value to the table and NOT to slot 4 in
+         * particular; diff_16ec6.rhai is what checks the index on
+         * the board. */
+        check(sis_access_idx_arg == sis_accesstab_idx[4],
+              "HH off level 4's own slot");
     }
 
     if (fails != 0) {
