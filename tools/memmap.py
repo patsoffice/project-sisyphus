@@ -7027,10 +7027,30 @@ ROMDATA = [
         "row's length the way sis_gridstep's is.",
     ),
     (
+        "sis_planes",
+        "uint8_t",
+        256,
+        "Sixteen planes of collision geometry, 16 bytes each. uint8_t "
+        "BECAUSE NO SCALAR IS SIXTEEN BYTES WIDE: a row claims a width "
+        "this script knows, so this one claims the byte extent and the "
+        "SHAPE is struct sis_plane, declared in src/heightfield.h and "
+        "asserted back against this row's length the way sis_oritab's "
+        "is. No PORTED_ROMDATA row for the same reason as the respawn "
+        "lists: that table would emit `extern const uint8_t` beside a "
+        "struct array. tools/romdata.py writes the definition and "
+        "checks every list against the pointers below.",
+    ),
+    (
         "sis_planetab",
         "uint32_t",
         7,
-        "Seven pointers to the plane records $1CD00 walks.",
+        "Seven pointers to the plane records $1CD00 walks. CARRIED AS "
+        "POINTERS INTO OUR OWN ARRAY, `const struct sis_plane *const` "
+        "in src/heightfield.h, so the row type and the declaration "
+        "differ here too and there is no PORTED_ROMDATA row. The "
+        "generator checks that each long lands on a record boundary "
+        "and that each list ends exactly where the next begins, which "
+        "is what ties these seven to the sixteen records.",
     ),
     ("sis_level_dir", "uint32_t", 6, "THE LEVEL DIRECTORY: six longs, one per race."),
     (

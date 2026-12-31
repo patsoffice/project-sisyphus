@@ -1446,10 +1446,12 @@ int32_t sis_plane_hit(struct sis_player_rec *rec,
         return 0;
     }
 
-    p = SIS_AS_CONST(struct sis_plane,
-                     rd_be32(SIS_AT(SIS_PLANETAB_ADDR
-                                    + (uint32_t)(int32_t)(int16_t)
-                                        ((int16_t)(int8_t)which * 4))));
+    /* $1CDC2 loads the long and dereferences it; the table is ours now,
+     * so the entry IS the pointer. The -1 above is what keeps this
+     * index non-negative: $1CD26 is the ROM's only guard and it tests
+     * for -1 exactly, so every other value the caller passes is a list
+     * number. */
+    p = sis_planetab[(int8_t)which];
 
     do {
         int16_t nx = p->nx;

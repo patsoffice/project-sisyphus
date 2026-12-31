@@ -89,6 +89,29 @@ struct sis_plane {
 SIS_CT_ASSERT(sizeof(struct sis_plane) == 0x10);
 SIS_CT_ASSERT(SIS_PLANES_LEN == 16 * sizeof(struct sis_plane));
 
+/* THE SIXTEEN RECORDS AND THE SEVEN LISTS, written by tools/romdata.py.
+ *
+ * SIS_PLANES_COUNT IS NOT THE ARRAY'S LENGTH. The map's row claims a
+ * byte extent, because no scalar type is sixteen bytes wide, so that
+ * macro is 256 and the shape has to be spelled here instead. The assert
+ * below is what keeps the two in step - give the array 15 entries and it
+ * stops compiling.
+ *
+ * sis_planetab HOLDS POINTERS INTO sis_planes, not the cartridge
+ * addresses the ROM's own table holds. $1CD00 only ever dereferences
+ * them, so what they point at is all that has to match, and the
+ * generator checks each one lands on a record boundary. */
+#define SIS_PLANE_COUNT 16
+extern const struct sis_plane sis_planes[SIS_PLANE_COUNT];
+extern const struct sis_plane *const sis_planetab[SIS_PLANETAB_COUNT];
+
+SIS_CT_ASSERT(sizeof(sis_planes) == SIS_PLANES_LEN);
+
+/* NO SIZE ASSERT FOR sis_planetab, the way sis_markregtab has none: a
+ * pointer is four bytes on the board and eight on the host, so
+ * sizeof would be 28 there and 56 here and the host build would stop.
+ * SIS_PLANETAB_COUNT in the declaration is what pins the entry count. */
+
 /* $1CD00. Walk one of sis_planetab's lists and resolve the record
  * against the first plane it is close to: reflect the velocity off the
  * plane, or reverse it outright, or kill the marble if it arrived from

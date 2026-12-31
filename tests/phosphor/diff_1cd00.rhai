@@ -12,10 +12,18 @@
 // --machine binds, which is the stock set: $1CD00 is substituted, so
 // the plant at that address reaches the entry patch and our C.
 //
-// THE PLANES ARE POKED INTO THE ROM, at sis_planes, where
-// sis_planetab's first pointer already points. A ROM poke sticks in
-// phosphor, so this stages the geometry rather than hunting for a
-// level whose own planes happen to exercise an arm.
+// THE PLANES ARE POKED AT sis_planes, WHOSE ADDRESS COMES FROM THE ELF.
+// A ROM poke sticks in phosphor, so this stages the geometry rather
+// than hunting for a level whose own planes happen to exercise an arm.
+//
+// IT USED TO POKE $24B5E AND $24C5E, the cartridge addresses, because
+// that is where the data was. Both are carried now - sis_planes is a
+// struct array and sis_planetab holds pointers into it - so the pokes
+// have to follow the arrays or they stage bytes our C never reads,
+// leaving every vector below comparing the real level geometry against
+// a model built from planes that were never installed. The addresses
+// are looked up rather than written down for the same reason the
+// pointer pokes are now computed: our .rodata layout is the linker's.
 //
 // THE SIX TEST-POINT COORDINATES ARE THE FIXTURE'S ARGUMENTS and the
 // cells are worked backwards from them. $1CD42 builds both points
@@ -50,7 +58,8 @@ m.load_elf("build/rom3.elf");
 
 const REC = 0x400900;
 const AT = 0x400A00;
-const PLANES = 0x24B5E;
+let PLANES = m.address(0, "sis_planes");
+let PLANETAB = m.address(0, "sis_planetab");
 const SLOT0 = 0x400018;
 const V0X = 0x1000;
 const V0Y = 0x2000;
@@ -85,6 +94,18 @@ fn planeb(m, at, nx, ny, nz, lx, hx, ly, hy, lz, hz, ox, oy, oz) {
 
 fn plane(m, at, nx, ny, nz, lo, hi, ox, oy, oz) {
     planeb(m, at, nx, ny, nz, lo, hi, lo, hi, lo, hi, ox, oy, oz);
+}
+
+// A LIST POINTER, POKED BYTE BY BYTE. h::poke32 goes through
+// write_bytes, which refuses a ROM address outright - "which the CPU
+// cannot write, so nothing was written" - and sis_planetab lives in
+// ROM3. m.poke is the one that sticks, which is what the planes
+// themselves have always used.
+fn poke_ptr(m, at, v) {
+    m.poke(0, at, (v >> 24) & 0xFF);
+    m.poke(0, at + 1, (v >> 16) & 0xFF);
+    m.poke(0, at + 2, (v >> 8) & 0xFF);
+    m.poke(0, at + 3, v & 0xFF);
 }
 
 // A marked plane whose box admits nothing, to end a list after a
@@ -184,10 +205,7 @@ let vectors = 0;
 // poked to point at a list that slides: without that the wild read
 // lands on ROM which happens to do nothing and the vector passes on a
 // port that never tested the index at all.
-m.poke(0, 0x24C5E - 4, 0x00);
-m.poke(0, 0x24C5E - 3, 0x02);
-m.poke(0, 0x24C5E - 2, 0x4B);
-m.poke(0, 0x24C5E - 1, 0x9E);
+poke_ptr(m, PLANETAB - 4, PLANES + 0x40);
 plane(m, PLANES + 0x40, 0x1000, 0, 16, -128, 127, 0, 0, 0);
 plane(m, PLANES, 0x1000, 0, 16, -128, 127, 0, 0, 0);
 setup(m, REC, 0, 0, 100, 0, 0, 10, V0X, V0Y, V0Z, 0);
@@ -448,10 +466,7 @@ vectors += 4;
 // gets wrong.
 planeb(m, PLANES, 0x1000, 0, 16, -128, 127, -128, 127, 120, 127, 0, 0, 0);
 plane(m, PLANES + 0x20, 0x1000, 0, 16, -128, 127, 0, 0, 0);
-m.poke(0, 0x24C5E + 4, 0x00);
-m.poke(0, 0x24C5E + 5, 0x02);
-m.poke(0, 0x24C5E + 6, 0x4B);
-m.poke(0, 0x24C5E + 7, 0x7E);
+poke_ptr(m, PLANETAB + 4, PLANES + 0x20);
 setup(m, REC, 0, 0, 10, 0, 0, 100, V0X, V0Y, V0Z, 0);
 want(hit(m, "1cd00-idx0", REC, AT, 0), 0, "1cd00-idx0 answers 0");
 calm(m, "1cd00-idx0", REC);

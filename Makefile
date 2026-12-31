@@ -315,6 +315,7 @@ ROMDATA_SRC = $(ATARI_ASSETS)/romdata_respawn.h \
               $(ATARI_ASSETS)/romdata_sighttabs.h \
               $(ATARI_ASSETS)/romdata_cues.h \
               $(ATARI_ASSETS)/romdata_mark.h \
+              $(ATARI_ASSETS)/romdata_planes.h \
               $(ATARI_ASSETS)/romdata_pulse.h \
               $(ATARI_ASSETS)/romdata_tilt.h \
               $(ATARI_ASSETS)/romdata_height.h \

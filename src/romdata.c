@@ -56,6 +56,7 @@
 #include "../atari-assets/romdata_sighttabs.h"
 #include "../atari-assets/romdata_cues.h"
 #include "../atari-assets/romdata_mark.h"
+#include "../atari-assets/romdata_planes.h"
 #include "../atari-assets/romdata_pulse.h"
 #include "../atari-assets/romdata_tilt.h"
 
