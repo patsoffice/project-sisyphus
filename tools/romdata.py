@@ -4352,6 +4352,120 @@ ENEMY_START_EXPECT = {0: 0, 1: 0x28, 12: 0x14, 23: 0xDC}
 ENEMY_SND_EXPECT = {(0, 0, 0): 0x1F, (0, 2, 1): 0x24, (1, 0, 0): 0x27, (1, 2, 1): 0x2C}
 
 
+# THE IDS AT OR OVER 24, FOUR PAIRS OF TWELVE. The 36 records split at
+# $18: the first 24 read the two tables above and the last 12 read one
+# of four pairs here, which $13A98 picks between. Each pair is a start
+# half then a reload half, the same two phases the fixed tables are,
+# and the four pairs start exactly where the reload table ends.
+#
+# THE SELECTORS ARE WHAT PROVE THE SHAPE. $243E6 holds four longs
+# naming the start halves and $243F6 four naming the reload halves, so
+# the stride, the split and the order are all stated by the cartridge
+# rather than inferred from the values.
+ENEMY_PICK_ADDR = 0x24326
+ENEMY_PICK_SETS = 4
+ENEMY_PICK_PHASES = 2
+ENEMY_PICK_COUNT = 12
+ENEMY_PICK_STRIDE = 0x30
+ENEMY_SEL_ADDR = 0x243E6
+# sis_lvl3_byte4, which is what bounds the selectors.
+ENEMY_SEL_END = 0x24406
+ENEMY_PICK_NAME = "sis_enemy_delaypick"
+ENEMY_SEL_NAME = "sis_enemy_delaysel"
+
+
+def check_enemy_pick(img):
+    """The selectors against the blocks, which is the whole shape.
+
+    NAME THE EDIT THAT MAKES IT FAIL: change the stride, swap the two
+    phases, or move the blocks by a word, and a selector stops naming
+    the address the shape puts it at. Each is a long in the cartridge,
+    so none of this is read off the values.
+    """
+    if ENEMY_RELOAD_ADDR + ENEMY_DELAY_COUNT * 2 != ENEMY_PICK_ADDR:
+        fail(
+            f"the reload table at ${ENEMY_RELOAD_ADDR:05X} does not run up "
+            f"to the picked blocks at ${ENEMY_PICK_ADDR:05X}"
+        )
+    end = ENEMY_PICK_ADDR + ENEMY_PICK_SETS * ENEMY_PICK_STRIDE
+    if end != ENEMY_SEL_ADDR:
+        fail(
+            f"{ENEMY_PICK_SETS} blocks of ${ENEMY_PICK_STRIDE:X} from "
+            f"${ENEMY_PICK_ADDR:05X} end at ${end:05X} and not at the "
+            f"selectors, ${ENEMY_SEL_ADDR:05X}"
+        )
+    sel_end = ENEMY_SEL_ADDR + ENEMY_PICK_PHASES * ENEMY_PICK_SETS * 4
+    if sel_end != ENEMY_SEL_END:
+        fail(
+            f"the selectors end at ${sel_end:05X} and not at "
+            f"${ENEMY_SEL_END:05X}, where the next table starts"
+        )
+    if ENEMY_PICK_PHASES * ENEMY_PICK_COUNT * 2 != ENEMY_PICK_STRIDE:
+        fail(
+            f"{ENEMY_PICK_PHASES} halves of {ENEMY_PICK_COUNT} words is not "
+            f"the ${ENEMY_PICK_STRIDE:X} a block is wide"
+        )
+    for phase in range(ENEMY_PICK_PHASES):
+        for k in range(ENEMY_PICK_SETS):
+            at = ENEMY_SEL_ADDR + (phase * ENEMY_PICK_SETS + k) * 4
+            got = be32(img, at)
+            want = (
+                ENEMY_PICK_ADDR + k * ENEMY_PICK_STRIDE + phase * ENEMY_PICK_COUNT * 2
+            )
+            if got != want:
+                fail(
+                    f"${at:05X} names ${got:05X} and not ${want:05X}: "
+                    f"selector {phase} entry {k} does not point at block "
+                    f"{k}'s half {phase}"
+                )
+    for k in range(ENEMY_PICK_SETS):
+        for phase in range(ENEMY_PICK_PHASES):
+            for i in range(ENEMY_PICK_COUNT):
+                at = (
+                    ENEMY_PICK_ADDR
+                    + k * ENEMY_PICK_STRIDE
+                    + (phase * ENEMY_PICK_COUNT + i) * 2
+                )
+                v = be16(img, at)
+                if v % ENEMY_START_STEP:
+                    fail(
+                        f"{ENEMY_PICK_NAME}[{k}][{phase}][{i}] is {v}, not a "
+                        f"multiple of the {ENEMY_START_STEP} the fixed "
+                        f"tables stagger by"
+                    )
+
+
+def emit_enemy_pick_lines(img):
+    """The blocks and the selectors, as C."""
+    lines = [
+        f"const uint16_t {ENEMY_PICK_NAME}[{ENEMY_PICK_SETS}]"
+        f"[{ENEMY_PICK_PHASES}][{ENEMY_PICK_COUNT}] = {{",
+    ]
+    for k in range(ENEMY_PICK_SETS):
+        lines.append("    {")
+        for phase in range(ENEMY_PICK_PHASES):
+            base = (
+                ENEMY_PICK_ADDR + k * ENEMY_PICK_STRIDE + phase * ENEMY_PICK_COUNT * 2
+            )
+            body = ", ".join(
+                f"{be16(img, base + i * 2)}" for i in range(ENEMY_PICK_COUNT)
+            )
+            lines.append("        { " + body + " },")
+        lines.append("    },")
+    lines += ["};", ""]
+    lines.append(
+        f"const uint16_t *const {ENEMY_SEL_NAME}[{ENEMY_PICK_PHASES}]"
+        f"[{ENEMY_PICK_SETS}] = {{"
+    )
+    for phase in range(ENEMY_PICK_PHASES):
+        body = ", ".join(
+            f"{ENEMY_PICK_NAME}[{k}][{phase}]" for k in range(ENEMY_PICK_SETS)
+        )
+        lines.append("    { " + body + " },")
+    lines += ["};", ""]
+    return lines
+
+
 def check_enemy_delays(start, reload_):
     """The two delay tables against the shape their values give them.
 
@@ -4438,8 +4552,16 @@ def emit_enemy_tables(img, out, check):
 
     check_enemy_delays(start, reload_)
     check_enemy_sounds(snd)
+    check_enemy_pick(img)
 
-    total = ENEMY_DELAY_COUNT * 4 + 2 * ENEMY_SND_GROUPS * ENEMY_SND_FLIP * 4
+    pick_bytes = ENEMY_PICK_SETS * ENEMY_PICK_STRIDE
+    sel_bytes = ENEMY_PICK_PHASES * ENEMY_PICK_SETS * 4
+    total = (
+        ENEMY_DELAY_COUNT * 4
+        + 2 * ENEMY_SND_GROUPS * ENEMY_SND_FLIP * 4
+        + pick_bytes
+        + sel_bytes
+    )
     if check:
         print(
             f"romdata: {ENEMY_DELAY_NAME} ${ENEMY_START_ADDR:05X} and "
@@ -4447,7 +4569,9 @@ def emit_enemy_tables(img, out, check):
             f"{ENEMY_SND_NAME} ${ENEMY_SND_NEAR_ADDR:05X} and "
             f"${ENEMY_SND_FAR_ADDR:05X}, {total} bytes, transcribed; the "
             f"stagger steps by {ENEMY_START_STEP} and the reload is all "
-            f"{ENEMY_RELOAD_ALL}"
+            f"{ENEMY_RELOAD_ALL}; and {ENEMY_PICK_SETS} picked pairs of "
+            f"{ENEMY_PICK_COUNT} at ${ENEMY_PICK_ADDR:05X}, every selector "
+            f"naming the half the shape puts it at"
         )
         return total
 
@@ -4457,6 +4581,10 @@ def emit_enemy_tables(img, out, check):
         " * The type $29 records' delays, start then reload, and the",
         " * sounds a detaching record makes: three groups of two, near",
         " * then far.",
+        " *",
+        " * Then the ids at or over 24: four pairs of twelve, a start half",
+        " * and a reload half each, and the two selector arms as pointers",
+        " * into them. See check_enemy_pick().",
         " */",
         '#include "../src/romdata.h"',
         "",
@@ -4479,6 +4607,7 @@ def emit_enemy_tables(img, out, check):
         lines.append("    { " + body + " },")
     lines.append("};")
     lines.append("")
+    lines += emit_enemy_pick_lines(img)
 
     name = os.path.join(out, "romdata_enemy.h")
     with open(name, "w", encoding="utf-8") as fh:

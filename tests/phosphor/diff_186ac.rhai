@@ -71,7 +71,11 @@ const NSLOTS = 0x400396;
 // "go" is a Rhai reserved keyword, so the parameter carrying
 // this flag is spelled gof throughout.
 const GO = 0x400760;
-const GO64 = 0x400764;
+// THE DELAY CURSOR IS OURS NOW, not a RAM cell. Atari's linker put it
+// at $400764; it is a variable, so the address was its choice and not
+// part of the structure. CUR is resolved from the ELF below, and the
+// halves it should hold are computed from sis_enemy_delaypick's own
+// address, so a poke at $400764 would prove nothing here.
 const REC = 0x401650;
 const RNG = 0x4003A6;
 const T6 = 0x243E6;
@@ -88,7 +92,7 @@ fn s8(v) {
 }
 
 // slots is a list of [s18, s1b].
-fn stage(m, lvl, slots, gof, seed, recs) {
+fn stage(m, lvl, slots, gof, seed, recs, cur_at) {
     h::budget(m, 5);
     h::poke16(m, 0x400394, lvl);
     h::poke16(m, 0x400396, slots.len());
@@ -101,7 +105,7 @@ fn stage(m, lvl, slots, gof, seed, recs) {
         h::poke8(m, at + 0x1B, slots[i][1]);
     }
     h::poke8(m, 0x400760, gof);
-    h::poke32(m, 0x400764, 0x5A5A5A5A);
+    h::poke32(m, cur_at, 0x5A5A5A5A);
     h::poke16(m, 0x4003A6, seed);
     for i in 0..0x24 {
         let at = 0x401650 + i * 0x10;
@@ -126,8 +130,8 @@ fn draw(m, seed) {
     r & 0xFF
 }
 
-fn check_build(m, label, lvl, slots, gof, seed) {
-    stage(m, lvl, slots, gof, seed, []);
+fn check_build(m, label, lvl, slots, gof, seed, cur_at, pick_at) {
+    stage(m, lvl, slots, gof, seed, [], cur_at);
     let r = draw(m, seed);
     h::arm_trap(m);
     h::plant(m, 0x401280, 0x186AC, label, 6, []);
@@ -146,8 +150,8 @@ fn check_build(m, label, lvl, slots, gof, seed) {
             throw label + ": gof moved, want " + (gof & 0xFF) +
                 " got " + m.read(0, 0x400760);
         }
-        if h::rd32(m, 0x400764) != 0x5A5A5A5A {
-            throw label + ": go64 was published";
+        if h::rd32(m, cur_at) != 0x5A5A5A5A {
+            throw label + ": the delay cursor was published";
         }
         if m.read(0, 0x401650) != 0x5A {
             throw label + ": a record was built";
@@ -158,10 +162,15 @@ fn check_build(m, label, lvl, slots, gof, seed) {
     if m.read(0, 0x400760) != 1 {
         throw label + ": gof want 1 got " + m.read(0, 0x400760);
     }
-    let want64 = h::rd32(m, 0x243F6 + r * 4);
-    if h::rd32(m, 0x400764) != want64 {
-        throw label + ": go64 want " + want64 + " got " +
-            h::rd32(m, 0x400764) + " for r " + r;
+    // THE RELOAD HALF, COMPUTED FROM OUR ARRAY. Atari's own selector
+    // at $243F6 names $24326 + r * $30 + $18, and ours must name the
+    // same place in sis_enemy_delaypick: the offset is the shared fact
+    // and the base is per-image.
+    let off = h::rd32(m, 0x243F6 + r * 4) - 0x24326;
+    let want64 = pick_at + off;
+    if h::rd32(m, cur_at) != want64 {
+        throw label + ": the delay cursor wants " + want64 + " got " +
+            h::rd32(m, cur_at) + " for r " + r;
     }
     // The word source for records $18 and up is the FIRST go64,
     // which no longer exists by now - read it from the table.
@@ -196,8 +205,8 @@ fn check_build(m, label, lvl, slots, gof, seed) {
 }
 
 // The teardown half: no live slot, go set.
-fn check_tear(m, label, lvl, slots, gof, recs) {
-    stage(m, lvl, slots, gof, 0x1234, recs);
+fn check_tear(m, label, lvl, slots, gof, recs, cur_at) {
+    stage(m, lvl, slots, gof, 0x1234, recs, cur_at);
     h::plant(m, 0x401280, 0x186AC, label, 6, []);
 
     let found = false;
@@ -247,15 +256,31 @@ fn check_tear(m, label, lvl, slots, gof, recs) {
 // never made. See beads project-sisyphus-8mvb; tools/audit.py keeps it
 // true from here on.
 let m = open_lenient("marblemadness", "build/romset-mod");
+m.load_elf("build/rom3.elf");
+
+// THE CURSOR AND THE BLOCKS, from the ELF. Without these every vector
+// below would poke and read $400764, which nothing writes any more, so
+// the quiet case would pass by never being touched and the acting case
+// would fail for the wrong reason.
+let cur_at = ();
+let pick_at = ();
+try { cur_at = m.address(0, "sis_enemy_delaycur"); } catch { cur_at = (); }
+try { pick_at = m.address(0, "sis_enemy_delaypick"); } catch { pick_at = (); }
+if cur_at == () || pick_at == () {
+    throw "no sis_enemy_delaycur or sis_enemy_delaypick in "
+        + "build/rom3.elf: $186AC plants the cursor into a variable of "
+        + "ours and points it into the carried blocks, and without both "
+        + "addresses this script cannot see either";
+}
 
 h::arm_trap(m);
 
 // B0: the build. A live class-4 slot on level 3 with go clear.
 let vectors = 0;
-if !check_build(m, "186ac-build4", 3, [[1, 4], [1, 2]], 0, 0x1234) {
+if !check_build(m, "186ac-build4", 3, [[1, 4], [1, 2]], 0, 0x1234, cur_at, pick_at) {
     throw "a live class-4 slot did not build the table";
 }
-if !check_build(m, "186ac-build5", 3, [[1, 2], [1, 5]], 0, 0x4321) {
+if !check_build(m, "186ac-build5", 3, [[1, 2], [1, 5]], 0, 0x4321, cur_at, pick_at) {
     throw "a live class-5 slot did not build the table";
 }
 vectors += 2;
@@ -264,10 +289,10 @@ vectors += 2;
 // go64 assertion is not satisfied by a single table entry.
 let seeds = [];
 for seed in [0x0001, 0x1357, 0x7FFF, 0xACE1, 0xFFFF, 0x8000] {
-    stage(m, 3, [[1, 4]], 0, seed, []);
+    stage(m, 3, [[1, 4]], 0, seed, [], cur_at);
     let r = draw(m, seed);
     if !seeds.contains(r) { seeds.push(r); }
-    check_build(m, "186ac-seed" + seed, 3, [[1, 4]], 0, seed);
+    check_build(m, "186ac-seed" + seed, 3, [[1, 4]], 0, seed, cur_at, pick_at);
     vectors += 1;
 }
 if seeds.len() < 2 {
@@ -278,7 +303,7 @@ if seeds.len() < 2 {
 // B2: THE LEVEL GATE. Only a word of 3 builds; a word of $0300 -
 // the byte 3 in the high half - must not.
 for lvl in [0, 1, 2, 4, 5, 0x0300, 0x0103, 0xFFFF] {
-    if check_build(m, "186ac-lvl" + lvl, lvl, [[1, 4]], 0, 0x1234) {
+    if check_build(m, "186ac-lvl" + lvl, lvl, [[1, 4]], 0, 0x1234, cur_at, pick_at) {
         throw "level word " + lvl + " built the table";
     }
     vectors += 1;
@@ -288,22 +313,22 @@ for lvl in [0, 1, 2, 4, 5, 0x0300, 0x0103, 0xFFFF] {
 // counts, and an empty table counts as nothing found.
 for probe in [[0, 4], [2, 4], [1, 0], [1, 3], [1, 6], [1, 0xFF]] {
     if check_build(m, "186ac-slot" + probe[0] + "c" + probe[1], 3,
-                   [[probe[0], probe[1]]], 0, 0x1234) {
+                   [[probe[0], probe[1]]], 0, 0x1234, cur_at, pick_at) {
         throw "a slot " + probe + " counted as found";
     }
     vectors += 1;
 }
-if check_build(m, "186ac-noslots", 3, [], 0, 0x1234) {
+if check_build(m, "186ac-noslots", 3, [], 0, 0x1234, cur_at, pick_at) {
     throw "an empty slot table built";
 }
 vectors += 1;
 
 // B4: go already set means the build is skipped even with a live
 // slot, which is what makes this a one-shot.
-if check_build(m, "186ac-goset", 3, [[1, 4]], 1, 0x1234) {
+if check_build(m, "186ac-goset", 3, [[1, 4]], 1, 0x1234, cur_at, pick_at) {
     throw "the build ran with gof already set";
 }
-if check_build(m, "186ac-goff", 3, [[1, 4]], 0xFF, 0x1234) {
+if check_build(m, "186ac-goff", 3, [[1, 4]], 0xFF, 0x1234, cur_at, pick_at) {
     throw "the build ran with gof at $FF";
 }
 vectors += 2;
@@ -317,7 +342,7 @@ for i in 0..0x24 {
     // unqueue, so both sides of that branch run.
     recs.push([i, if i % 3 == 0 { 0xFFFF } else { 0x1000 + i }]);
 }
-if !check_tear(m, "186ac-tear", 3, [[1, 2]], 1, recs) {
+if !check_tear(m, "186ac-tear", 3, [[1, 2]], 1, recs, cur_at) {
     throw "the teardown did not run";
 }
 // None carrying -1, so the unqueue never fires but the zeroing
@@ -326,7 +351,7 @@ let plain = [];
 for i in 0..0x24 {
     plain.push([i, 0x1000 + i]);
 }
-if !check_tear(m, "186ac-tearplain", 3, [[1, 2]], 1, plain) {
+if !check_tear(m, "186ac-tearplain", 3, [[1, 2]], 1, plain, cur_at) {
     throw "the teardown did not run without any -1 records";
 }
 // All carrying -1.
@@ -334,20 +359,20 @@ let allneg = [];
 for i in 0..0x24 {
     allneg.push([i, 0xFFFF]);
 }
-if !check_tear(m, "186ac-tearneg", 3, [[1, 2]], 1, allneg) {
+if !check_tear(m, "186ac-tearneg", 3, [[1, 2]], 1, allneg, cur_at) {
     throw "the teardown did not run with every record at -1";
 }
 vectors += 3;
 
 // T1: the teardown's own gates - a live slot, or go already
 // clear, and both leave everything alone.
-if check_tear(m, "186ac-tearlive", 3, [[1, 4]], 1, recs) {
+if check_tear(m, "186ac-tearlive", 3, [[1, 4]], 1, recs, cur_at) {
     throw "the teardown ran with a live class-4 slot";
 }
-if check_tear(m, "186ac-tearoff", 3, [[1, 2]], 0, recs) {
+if check_tear(m, "186ac-tearoff", 3, [[1, 2]], 0, recs, cur_at) {
     throw "the teardown ran with gof already clear";
 }
-if check_tear(m, "186ac-tearlvl", 5, [[1, 2]], 1, recs) {
+if check_tear(m, "186ac-tearlvl", 5, [[1, 2]], 1, recs, cur_at) {
     throw "the teardown ran off level 3";
 }
 vectors += 3;

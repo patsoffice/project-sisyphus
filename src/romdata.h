@@ -434,6 +434,27 @@ SIS_CT_ASSERT(offsetof(struct sis_crossing, below) == 3);
 
 extern const uint16_t sis_enemy_delay[SIS_ENEMY_DELAY_PHASES]
                                      [SIS_ENEMY_DELAY_IDS];
+
+/* THE IDS AT OR OVER 24, FOUR PAIRS OF TWELVE, one pair picked by
+ * $13A98. The pair's two halves are the same start and reload phases
+ * sis_enemy_delay's two tables are, so the whole delay family is
+ * [phase][id] with the ids past 24 living in whichever pair was drawn.
+ *
+ * THE SELECTORS CARRY POINTERS and so get no sizeof assert, a host
+ * pointer not being four bytes; sis_sightcol is the same. What they
+ * point at is checked by check_enemy_pick(), which compares every one
+ * against the address the shape puts it at. */
+#define SIS_ENEMY_PICK_SETS 4
+#define SIS_ENEMY_PICK_PHASES 2
+#define SIS_ENEMY_PICK_COUNT 12
+
+extern const uint16_t sis_enemy_delaypick[SIS_ENEMY_PICK_SETS]
+                                         [SIS_ENEMY_PICK_PHASES]
+                                         [SIS_ENEMY_PICK_COUNT];
+extern const uint16_t *const sis_enemy_delaysel[SIS_ENEMY_PICK_PHASES]
+                                               [SIS_ENEMY_PICK_SETS];
+
+SIS_CT_ASSERT(sizeof(sis_enemy_delaypick) == SIS_ENEMY_DELAYPICK_LEN);
 extern const uint32_t sis_enemy_snd[2][SIS_ENEMY_SND_GROUPS]
                                    [SIS_ENEMY_SND_FLIP];
 

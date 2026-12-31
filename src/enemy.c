@@ -56,6 +56,8 @@
  * tests the delay word against -1, which is what a detached record holds,
  * and only those get $18F46. The clear that follows runs for all 36
  * either way, and it does NOT clear the index at +$0. */
+const uint16_t *sis_enemy_delaycur;
+
 void sis_enemy_arm(void)
 {
     int8_t i;
@@ -78,9 +80,8 @@ void sis_enemy_arm(void)
     if (sis_ram_760 == 0 && armed) {
         /* $18714-$187C2. */
         int8_t pick = (int8_t)sis_rand(4);
-        uint32_t sel = (uint32_t)((int16_t)pick << 2);
 
-        sis_ram_764 = rd_be32(SIS_AT(SIS_LVL3_SEL0_ADDR + sel));
+        sis_enemy_delaycur = sis_enemy_delaysel[0][pick];
 
         for (i = 0; i != 0x24; i++) {
             struct sis_enemy_rec *e = &sis_enemyrec[i];
@@ -89,9 +90,8 @@ void sis_enemy_arm(void)
             if (i < 0x18) {
                 e->delay = (int16_t)sis_enemy_delay[0][i];
             } else {
-                e->delay = (int16_t)rd_be16(
-                    SIS_AT(sis_ram_764
-                           + (uint32_t)(((int32_t)i - 0x18) * 2)));
+                e->delay =
+                    (int16_t)sis_enemy_delaycur[i - SIS_ENEMY_DELAY_IDS];
             }
             e->tile_x = sis_lvl3_byte4[i];
             e->tile_y = sis_lvl3_byte5[i];
@@ -99,7 +99,7 @@ void sis_enemy_arm(void)
             e->height = sis_lvl3_word6[i];
         }
 
-        sis_ram_764 = rd_be32(SIS_AT(SIS_LVL3_SEL1_ADDR + sel));
+        sis_enemy_delaycur = sis_enemy_delaysel[1][pick];
         sis_ram_760 = 1;
     } else if (!armed && sis_ram_760 != 0) {
         /* $187D0-$18814. */
@@ -366,10 +366,8 @@ void sis_enemy_tick(void)
                     if (e->index < SIS_ENEMY_DELAY_IDS) {
                         e->delay = (int16_t)sis_enemy_delay[1][e->index];
                     } else {
-                        e->delay = (int16_t)at_u16(
-                            at_u32(SIS_RAM_764_ADDR)
-                            + (uint32_t)(((int16_t)e->index
-                                          - SIS_ENEMY_DELAY_IDS) * 2));
+                        e->delay = (int16_t)sis_enemy_delaycur
+                            [e->index - SIS_ENEMY_DELAY_IDS];
                     }
                 }
             }

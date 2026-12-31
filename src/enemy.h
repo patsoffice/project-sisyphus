@@ -46,6 +46,13 @@ int32_t sis_enemy_land(struct sis_player_rec *rec);
  * THE DELAYS ARE NOT HERE. The first 24 come from sis_enemy_delay[0]
  * in romdata.h, which is the same $242C6 the tick reloads [1] from;
  * the rest come through the table sis_lvl3_sel0 picks. */
+/* WHICH HALF OF THE PICKED PAIR THE IDS AT OR OVER 24 READ. $18732
+ * plants the start half here for the fill and $187BE plants the reload
+ * half over it at the end, which is what the tick then reloads
+ * through. Atari's linker put it at $400764; it is a variable, not a
+ * cell, so the address was never part of the structure. */
+extern const uint16_t *sis_enemy_delaycur;
+
 extern const int8_t sis_lvl3_byte4[36];
 extern const int8_t sis_lvl3_byte5[36];
 extern const int16_t sis_lvl3_word6[36];

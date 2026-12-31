@@ -26,8 +26,6 @@
  * what lets a group tell the tables apart. The image has to span
  * $2444E plus 72 bytes, so it is the whole program's worth. */
 #define IMAGE_LEN 0x26000
-#define ARM0_AT 0x25000  /* a table sis_lvl3_sel0 can point at */
-#define ARM1_AT 0x25100
 static uint8_t image[IMAGE_LEN];
 extern uint8_t *sis_host_image;
 
@@ -112,61 +110,27 @@ void sis_publish_enemy(const struct sis_enemy_rec *enemy)
     n_publish++;
 }
 
-static void wr16(uint32_t at, uint16_t v)
-{
-    image[at] = (uint8_t)(v >> 8);
-    image[at + 1] = (uint8_t)v;
-}
-
-static void wr32(uint32_t at, uint32_t v)
-{
-    wr16(at, (uint16_t)(v >> 16));
-    wr16(at + 2, (uint16_t)v);
-}
-
-/* Each table filled so that no two entries, and no two TABLES, can be
- * confused: every value says where it came from.
+/* NONE OF THE SIX TABLES IS STAGED ANY MORE. All six are carried as C
+ * arrays, so a write at their old addresses reaches nothing and
+ * staging them would only tell the next reader that those values
+ * matter; the groups below compare the records against the arrays.
  *
- * FOUR OF THE SIX TABLES ARE NOT STAGED ANY MORE. word2, byte4, byte5
- * and word6 are carried as C arrays, so a write at their old addresses
- * reaches nothing and staging them would only tell the next reader
- * that those values matter. Groups A and B compare the records against
- * the arrays instead. The two SELECTORS and the tables they point at
- * are still Atari's and still staged here. */
-static void stage_tables(void)
-{
-    int i;
-
-    /* Four arms each, and the two selectors point at DIFFERENT places
-     * so a port that confused them is visible. */
-    for (i = 0; i < 4; i++) {
-        wr32(SIS_LVL3_SEL0_ADDR + (uint32_t)i * 4u,
-             (uint32_t)(ARM0_AT + (uint32_t)i * 0x18u));
-        wr32(SIS_LVL3_SEL1_ADDR + (uint32_t)i * 4u,
-             (uint32_t)(ARM1_AT + (uint32_t)i * 0x18u));
-    }
-    /* The pointed-at code tables, one per arm, 12 words each and
-     * ABUTTING: arm k's word j is index k*12+j, because the selectors
-     * step by $18. */
-    for (i = 0; i < 4 * 12; i++) {
-        wr16((uint32_t)(ARM0_AT + (uint32_t)i * 2u),
-             (uint16_t)(0x7000 + i));
-        wr16((uint32_t)(ARM1_AT + (uint32_t)i * 2u),
-             (uint16_t)(0x8000 + i));
-    }
-}
-
+ * THE SELECTORS WENT LAST. They held Atari's addresses, which is why
+ * this file could stage a pair of invented tables for them to point
+ * at; now they are pointers into sis_enemy_delaypick and there is no
+ * address to stage. What they point AT is checked by
+ * check_enemy_pick(), which has the cartridge's own longs to compare
+ * against, and on the board by diff_186ac. */
 static void reset(void)
 {
     memset(image, 0, sizeof image);
     memset(sis_enemyrec, 0, sizeof sis_enemyrec);
     memset(sis_slots, 0, sizeof sis_slots);
     sis_host_image = image;
-    stage_tables();
     sis_level = 3;
     sis_nslots = 2;
     sis_ram_760 = 0;
-    sis_ram_764 = 0;
+    sis_enemy_delaycur = NULL;
     n_13a98 = 0;
     n_remove = 0;
     n_publish = 0;
@@ -271,7 +235,7 @@ int main(void)
                    == (int16_t)sis_enemy_delay[0][i]);
         for (i = 0x18; i < 0x24; i++)
             assert(sis_enemyrec[i].delay
-                   == (int16_t)(0x7000 + 2 * 12 + (i - 0x18)));
+                   == (int16_t)sis_enemy_delaypick[2][0][i - 0x18]);
 
         /* A4: the two bytes and the height, all three carried now and
          * so compared against their tables for the reason A3 gives. */
@@ -281,9 +245,9 @@ int main(void)
             assert(sis_enemyrec[i].height == sis_lvl3_word6[i]);
         }
 
-        /* A5: THE POINTER IS LEFT HOLDING ARM 1'S TABLE, not arm 0's,
-         * which is the value the rest of the frame reads. */
-        assert(sis_ram_764 == (uint32_t)(ARM1_AT + 2 * 0x18));
+        /* A5: THE CURSOR IS LEFT HOLDING THE RELOAD HALF, not the start
+         * half it filled through, which is what the tick reads. */
+        assert(sis_enemy_delaycur == sis_enemy_delaysel[1][2]);
 
         /* A6: and the latch is set. */
         assert(sis_ram_760 == 1);
@@ -443,18 +407,25 @@ int main(void)
 
     /* ---- G: the random's arm reaches the right pair ------------------ */
     {
-        /* Every arm staged apart, so the chosen one is identifiable in
-         * both the codes it supplies and the pointer it leaves. */
+        /* THE DELAYS ALONE CANNOT NAME THE ARM. Pairs 0 and 1 hold the
+         * same start half, twelve sixties, so a port that drew 0 and
+         * read 1 fills identically; the CURSOR is what separates all
+         * four, its four values being four distinct pointers. Both are
+         * checked, and the twelve words rather than the first, so a
+         * port reading the reload half to fill through fails too. */
         int arm;
+        int j;
 
+        assert(sis_enemy_delaysel[0][0] != sis_enemy_delaysel[0][1]);
         for (arm = 0; arm < 4; arm++) {
             reset();
             marble(0, 4);
             rand_answer = (int16_t)arm;
             sis_enemy_arm();
-            assert(sis_enemyrec[0x18].delay
-                   == (int16_t)(0x7000 + arm * 12));
-            assert(sis_ram_764 == (uint32_t)(ARM1_AT + (uint32_t)arm * 0x18u));
+            for (j = 0; j < 12; j++)
+                assert(sis_enemyrec[0x18 + j].delay
+                       == (int16_t)sis_enemy_delaypick[arm][0][j]);
+            assert(sis_enemy_delaycur == sis_enemy_delaysel[1][arm]);
         }
     }
 

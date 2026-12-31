@@ -43,13 +43,28 @@ import "mach" as h;
 // written against `--machine`, the STOCK romset, where the entry
 // patch is absent: as committed it compared Atari with Atari.
 let m = open_lenient("marblemadness", "build/romset-mod");
+m.load_elf("build/rom3.elf");
 
 const GATE = 0x400394;
 const ARM = 0x400760;
 const RECS = 0x401650;
-const PTR764 = 0x400764;
 const SEQ = 0x401E00;
-const TAB = 0x401E80;    // what $400764 is pointed at
+const TAB = 0x401E80;    // what the delay cursor is pointed at
+
+// THE DELAY CURSOR IS A VARIABLE OF OURS, not the RAM cell Atari's
+// linker put at $400764, so its address comes from the ELF. The table
+// it is pointed at below is still staged in RAM and still synthetic:
+// what changed is where the pointer to it lives, not what the tick
+// does with it. Without this lookup every case would poke $400764,
+// which nothing reads any more, and J6 would read a cursor no case
+// ever set.
+let cur_at = ();
+try { cur_at = m.address(0, "sis_enemy_delaycur"); } catch { cur_at = (); }
+if cur_at == () {
+    throw "no symbol sis_enemy_delaycur in build/rom3.elf: $1844A "
+        + "reloads the ids at or over $18 through it, and without its "
+        + "address J6 cannot stage the table it reads";
+}
 
 let vectors = 0;
 
@@ -100,7 +115,7 @@ fn call_1844a(m, label) {
 h::arm_trap(m);
 
 // J0: the state word is not 3, so nothing is touched.
-stage(m, RECS, SEQ, TAB, PTR764);
+stage(m, RECS, SEQ, TAB, cur_at);
 h::poke16(m, GATE, 2);
 h::poke16(m, RECS + 2, 5);
 call_1844a(m, "j0");
@@ -109,7 +124,7 @@ vectors += 1;
 print("j0 ok");
 
 // J1: the arm byte clear, the other gate.
-stage(m, RECS, SEQ, TAB, PTR764);
+stage(m, RECS, SEQ, TAB, cur_at);
 h::poke8(m, ARM, 0);
 h::poke16(m, RECS + 2, 5);
 call_1844a(m, "j1");
@@ -118,7 +133,7 @@ vectors += 1;
 print("j1 ok");
 
 // J2: a countdown that does not reach zero only decrements.
-stage(m, RECS, SEQ, TAB, PTR764);
+stage(m, RECS, SEQ, TAB, cur_at);
 h::poke16(m, RECS + 2, 5);
 call_1844a(m, "j2");
 want(h::rd16(m, RECS + 2), 4, "j2 the countdown decrements");
@@ -128,7 +143,7 @@ print("j2 ok");
 
 // J3: a countdown reaching zero arms the record: +8 takes
 // $21342 and +2 takes -1.
-stage(m, RECS, SEQ, TAB, PTR764);
+stage(m, RECS, SEQ, TAB, cur_at);
 h::poke16(m, RECS + 2, 1);
 call_1844a(m, "j3");
 want(h::rd16(m, RECS + 2), 0xFFFF, "j3 reaching zero sets -1");
@@ -138,7 +153,7 @@ print("j3 ok");
 
 // J4: in the -1 state the pointer advances by one long, and a
 // non-terminator there ends it.
-stage(m, RECS, SEQ, TAB, PTR764);
+stage(m, RECS, SEQ, TAB, cur_at);
 call_1844a(m, "j4");
 want(h::rd32(m, RECS + 8), SEQ + 4, "j4 the pointer advances");
 want(h::rd16(m, RECS + 2), 0xFFFF, "j4 and -1 is kept");
@@ -147,7 +162,7 @@ print("j4 ok");
 
 // J5: the terminator with an id under $18, so +2 reloads from
 // the ROM table at $242F6 indexed by the id.
-stage(m, RECS, SEQ, TAB, PTR764);
+stage(m, RECS, SEQ, TAB, cur_at);
 h::poke8(m, RECS, 3);
 h::poke32(m, SEQ + 4, 0xFFFFFFFF);
 call_1844a(m, "j5");
@@ -156,9 +171,9 @@ want(h::rd16(m, RECS + 2), want5, "j5 an id under $18 uses $242F6");
 vectors += 1;
 print("j5 ok");
 
-// J6: an id of $18 or over uses the table $400764 names, biased
+// J6: an id of $18 or over uses the table the delay cursor names, biased
 // by $18. Id $1A therefore reads entry 2 of that table.
-stage(m, RECS, SEQ, TAB, PTR764);
+stage(m, RECS, SEQ, TAB, cur_at);
 h::poke8(m, RECS, 0x1A);
 h::poke32(m, SEQ + 4, 0xFFFFFFFF);
 call_1844a(m, "j6");
@@ -168,7 +183,7 @@ print("j6 ok");
 
 // J7: the walk reaches the last of the thirty-six records, which
 // a wrong count or stride would miss.
-stage(m, RECS, SEQ, TAB, PTR764);
+stage(m, RECS, SEQ, TAB, cur_at);
 h::poke16(m, RECS + 35 * 0x10 + 2, 5);
 call_1844a(m, "j7");
 want(h::rd16(m, RECS + 35 * 0x10 + 2), 4, "j7 the last record is walked");
@@ -181,7 +196,7 @@ print("j7 ok");
 // $FFFFFFFF's high word is $FFFF and $00001000's is zero. A
 // long of $FFFF0000 separates them. It is NOT the terminator, so
 // the walk must carry on and leave the delay at -1.
-stage(m, RECS, SEQ, TAB, PTR764);
+stage(m, RECS, SEQ, TAB, cur_at);
 h::poke32(m, SEQ + 4, 0xFFFF0000);
 h::poke8(m, RECS, 3);
 call_1844a(m, "j8");
@@ -201,7 +216,7 @@ print("j8 ok");
 // Tile (3, 5), height $100, the frame's ground base $200. The
 // scaled pair is (24, 40), so the column is 40 - 24 + $88 and
 // the row is $100 + $200 + $54 less (24 + 40) / 2.
-stage(m, RECS, SEQ, TAB, PTR764);
+stage(m, RECS, SEQ, TAB, cur_at);
 h::poke16(m, RECS + 2, 1);
 h::poke8(m, RECS + 4, 3);
 h::poke8(m, RECS + 5, 5);
@@ -220,7 +235,7 @@ print("j9 ok");
 // reading the byte unsigned would scale $FE to 2032 and land
 // nowhere near. Height and ground base both zero here, so the
 // row is $54 less half of 8.
-stage(m, RECS, SEQ, TAB, PTR764);
+stage(m, RECS, SEQ, TAB, cur_at);
 h::poke16(m, RECS + 2, 1);
 h::poke8(m, RECS + 4, 0xFE);
 h::poke8(m, RECS + 5, 3);
@@ -242,7 +257,7 @@ print("j10 ok");
 // Here record 0 arrives already at -1 with a cursor that does
 // not reach a terminator, so it takes neither arm's projection
 // and only the one after them.
-stage(m, RECS, SEQ, TAB, PTR764);
+stage(m, RECS, SEQ, TAB, cur_at);
 only_first(m, RECS);
 h::poke8(m, RECS + 4, 3);
 h::poke8(m, RECS + 5, 5);
@@ -259,7 +274,7 @@ print("j11 ok");
 // -1, so widening either test to "any negative" passed all
 // eleven. MEASURED. A record at -2 must have its cursor left
 // alone AND must not be projected.
-stage(m, RECS, SEQ, TAB, PTR764);
+stage(m, RECS, SEQ, TAB, cur_at);
 only_first(m, RECS);
 h::poke16(m, RECS + 2, 0xFFFE);
 h::poke32(m, RECS + 0xC, 0x5A5A5A5A);

@@ -1937,26 +1937,6 @@ CELLS = [
         "nothing here accounts for. board_19baa wired it as gate762.",
     ),
     (
-        "sis_ram_764",
-        0x400764,
-        4,
-        RAM,
-        "A POINTER, not a value, which is why it is four bytes: slots.c "
-        "stores a long into it with `at_put32(t->go64, ...)` and then "
-        "reads THROUGH it, `at_u16(at_u32(t->go64) + ...)`, so the cell "
-        "holds an address the ROM later follows. $186B6 names it. Two "
-        "contexts reached it under two spellings before it had one "
-        "name, board_wave as go64 and sis_board_respawn as ptr764, "
-        "which is the duplication a cell here ends.\n"
-        "The four bytes also abut what follows: $400768 is the next "
-        "cell anything reaches.\n"
-        "IT CARRIES ITS ADDRESS because what the pointer SELECTS is "
-        "not established - only that it is one. It was sis_rowptr for a "
-        "moment and make audit was right to refuse: PTR_ is a Ghidra "
-        "marker, and a name holding it cannot be told from pasted "
-        "decompiler output by a text scan.",
-    ),
-    (
         "sis_snd_delay",
         0x400768,
         2,
@@ -2082,38 +2062,49 @@ CELLS = [
         "$1873C compares the index against $18 and branches past the "
         "read when it is not below, so only 0 through $17 reach either "
         "table. The records at or above $18 take a different path that "
-        "reads through sis_ram_764 instead, into the four pairs of "
-        "twelve at $24326 that sis_lvl3_sel0 and sis_lvl3_sel1 pick "
+        "reads through the delay cursor instead, into the four pairs of "
+        "twelve at sis_enemy_delaypick that sis_enemy_delaysel picks "
         "between.",
     ),
     (
-        "sis_lvl3_sel0",
-        0x243E6,
-        0x10,
+        "sis_enemy_delaypick",
+        0x24326,
+        0xC0,
         ROM,
-        "$186AC fills the 36 records at $401650 from six tables, and this "
-        "is one of them. THE WHOLE BODY IS GATED ON LEVEL 3: $186BC "
-        "loads 3 and $186BE compares it against sis_level, branching "
-        "past everything when it differs. "
-        "FOUR LONGS, selected by a value $13A98 returns rather than by "
-        "the slot index: $18726 takes that byte, $1872A shifts it left "
-        "two, and $18732 stores the long straight into sis_ram_764, "
-        "which is why that cell holds an address. The extent is the "
-        "next table, sis_lvl3_sel1 at $243F6.",
+        "THE DETACH DELAYS FOR THE IDS AT OR OVER 24, FOUR PAIRS OF "
+        "TWELVE. The 36 type $29 records split at $18: the first 24 read "
+        "sis_enemy_delay's two tables and the last 12 read one of the "
+        "four pairs here, which $13A98 picks between. Each pair is a "
+        "START half then a RELOAD half, the same two phases the fixed "
+        "tables are, and the four start exactly where the reload table "
+        "ends.\n"
+        "THE SELECTORS SAY SO, which is why none of this is read off the "
+        "values: sis_enemy_delaysel's eight longs name these eight "
+        "halves, so the $30 stride, the split at twelve words and the "
+        "order are all stated by the cartridge. Every value is a "
+        "multiple of the same 20 the fixed tables stagger by.",
     ),
     (
-        "sis_lvl3_sel1",
-        0x243F6,
-        0x10,
+        "sis_enemy_delaysel",
+        0x243E6,
+        0x20,
         ROM,
-        "$186AC fills the 36 records at $401650 from six tables, and this "
-        "is one of them. THE WHOLE BODY IS GATED ON LEVEL 3: $186BC "
+        "THE TWO SELECTOR ARMS, four longs each, naming the halves of "
+        "sis_enemy_delaypick. THE WHOLE BODY IS GATED ON LEVEL 3: $186BC "
         "loads 3 and $186BE compares it against sis_level, branching "
-        "past everything when it differs. "
-        "The companion to sis_lvl3_sel0, read the same way at the END of "
-        "the fill: $187B6 shifts the same $13A98 byte and $187BE stores "
-        "its long into sis_ram_764. Four longs, bounded by "
-        "sis_lvl3_byte4 at $24406.",
+        "past everything when it differs.\n"
+        "WHICH ARM IS READ IS THE PHASE, not the slot: $18726 takes a "
+        "byte from $13A98, $1872A shifts it left two, and $18732 stores "
+        "the long from the FIRST arm into the delay cursor for the fill; "
+        "$187B6 shifts the same byte again and $187BE stores the SECOND "
+        "arm's long over it at the end, which is what the tick then "
+        "reloads through. A port writing only one would fill correctly "
+        "and leave the wrong half behind, or the reverse.\n"
+        "ONE CELL AND NOT TWO because it is one [2][4] array: the arms "
+        "abut, are the same width, and are indexed by the same shifted "
+        "byte. They were sis_lvl3_sel0 and sis_lvl3_sel1 while what they "
+        "pointed at was unidentified. Bounded by sis_lvl3_byte4 at "
+        "$24406.",
     ),
     (
         "sis_lvl3_byte4",
@@ -6102,7 +6093,6 @@ CELL_VARS = {
     "sis_save_y": ("u32",),
     # $186AC's latch, and the table pointer it swaps halfway through.
     "sis_ram_760": ("u8",),
-    "sis_ram_764": ("u32",),
     "sis_marbrec": ("arr", "struct sis_marble_rec", "SIS_MARBREC_COUNT"),
     "sis_actorrec": ("arr", "struct sis_actor_rec", "SIS_ACTORREC_COUNT"),
     # PROMOTED FOR $264AA, which mode 3 hands one of these: $19E42 takes
@@ -6633,6 +6623,17 @@ ROMDATA = [
         "declared in src/romdata.h for the reason sis_gridstep is.",
     ),
     (
+        "sis_enemy_delaypick",
+        "uint16_t",
+        96,
+        "The four picked pairs, start half then reload half each. THE "
+        "COUNT IS THE BYTE EXTENT IN WORDS; the SHAPE is "
+        "src/romdata.h's [4][2][12], asserted back against this cell's "
+        "length the way sis_oritab's is. Its selector arms carry "
+        "POINTERS into it and so have no row here, for the reason "
+        "sis_sightcol has none: a host pointer is not four bytes.",
+    ),
+    (
         "sis_enemy_delay",
         "uint16_t",
         48,
@@ -6757,7 +6758,6 @@ ROMDATA = [
         5,
         "Five words descending, the slope magnitudes $1706C adds.",
     ),
-    ("sis_lvl3_sel1", "uint32_t", 4, "Four longs, a selector arm of the same fill."),
     ("sis_solidmap", "uint16_t", 16, "The 16 words $19460 tests a map point against."),
     (
         "sis_stepx",
