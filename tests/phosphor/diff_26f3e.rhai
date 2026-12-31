@@ -357,20 +357,27 @@ for bad in [0x7F, 0x3A, 0x4B, 0x62] {
     vectors += 2;
 }
 
-// S5b: THE CAP IS PER ENTRY, NOT PER APPEND. $27078 tests the
-// count once per queue entry, before dispatch, so a single arm
-// can push it far past 60 - ids 31 to 33 reach 256 from one
-// entry. What the cap bounds is how many entries are processed,
-// not how many words are written, and a port that checked it
-// per append would stop much earlier.
-for bad in [31, 32, 33] {
-    let n = emit_at(m, [bad, 1, 0xFF], 1);
-    if n <= 60 {
-        throw "the id " + bad + " produced " + n +
-            " entries, so the cap is not per-entry after all";
-    }
-    vectors += 1;
-}
+// S5b: THE PER-ENTRY CAP, RETIRED WITH THE TABLE IT WATCHED. $27078
+// tests the count once per queue entry, before dispatch, so a single
+// arm can push it far past 60; this said so with ids 31 to 33, which
+// reached 256 words from one entry.
+//
+// THOSE IDS ARE PAST THE END OF sis_idmap. The 31-entry table was read
+// out of the cartridge and those ids reached whatever Atari linked
+// behind it, which looked enough like a record to emit 256 words. Our
+// own .rodata carries the table now and it has thirty-one entries, so
+// id 31 is out of bounds rather than the long next door.
+//
+// AND AN IN-RANGE QUEUE CANNOT SAY IT, which is worth writing down so
+// the next attempt is not the same one. A full queue of thirty-one kind
+// $2C records writes 60 and not 62: each emits two words, the loop tests
+// `sis_mobseq < 60` before each entry, so the thirtieth entry lands the
+// count on exactly 60 and the thirty-first is refused - a per-append cap
+// stops on the same number. Any emitter whose word count divides 60
+// lands the same way, so telling the two apart needs one that does not,
+// and $26F3E zeroes sis_mobseq itself, so the count cannot be seeded
+// near the cap either. Finding such an arm, or an in-range record that
+// emits many words from one entry, is what would bring this back.
 
 // S6: the nosort gate.
 //

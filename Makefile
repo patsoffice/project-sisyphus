@@ -346,7 +346,16 @@ ROMDATA_SRC = $(ATARI_ASSETS)/romdata_respawn.h \
 # a build log as romdata.py reporting each file twice. `&:` tells make
 # one recipe produces the whole group, so it runs once. Needs GNU Make
 # 4.3 or newer, which this tree already requires elsewhere.
-$(ROMDATA_SRC) &: tools/romdata.py $(ATARI_ASSETS)/marble_program.bin \
+# AND tools/memmap.py, which romdata.py has imported from the start: the
+# emitters take every cell's address and length from memmap.CELLS, and
+# the record tables take their count and stride from memmap.RECORDS. The
+# prerequisite was missing for as long as the import has existed, so a
+# cell moved in the map left these headers alone. It bit when
+# sis_idmap joined RECORD_TABLES_CARRIED: the declaration appeared in
+# recmap.h, the definition did not, and the m68k link failed with an
+# undefined reference to a table romdata.py --check reported as fine.
+$(ROMDATA_SRC) &: tools/romdata.py tools/memmap.py \
+		$(ATARI_ASSETS)/marble_program.bin \
 		| $(BUILD)
 	python3 tools/romdata.py
 

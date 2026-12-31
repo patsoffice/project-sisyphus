@@ -5397,12 +5397,25 @@ CELLS = [
 # romdata.py ASSERTS THIS SET MATCHES ITS OWN, so the two cannot drift:
 # adding a table there without adding it here fails the check, and the
 # other way round leaves a declaration with no definition.
+# NOT sis_extab_t1 OR sis_extab_t2, and the reason is worth keeping.
+# Carrying them as two 2-entry tables builds, passes every host test and
+# fails diff_182ba on the board: $182BA indexes $1EFF6 with a target of
+# THREE. The cartridge holds four pointers there - $400018, $4000FA,
+# $4009A4 and $400A20 - so entries 2 and 3 are the two MARBLE records,
+# which is why src/speed.c reads that entry as a sis_marble_rec and not
+# as the player slot the cell's name claims. $1EFF6 is one table of four
+# and $1EFFE is a pointer into its middle; splitting it in two is this
+# map's convention for the type dispatch, not Atari's object. Carrying
+# the halves separately makes entry 3 an out-of-bounds read of a 2-entry
+# C array. Model it as the four-entry table it is, with sis_extab_t2 as
+# &sis_extab_t1[2], before carrying either.
 RECORD_TABLES_CARRIED = {
     "sis_extab_t4",
     "sis_drivetab",
     "sis_extab_t0e",
     "sis_extab_mini",
     "sis_extab_t0f",
+    "sis_idmap",
 }
 
 RECORDS = [
@@ -5512,17 +5525,22 @@ RECORDS = [
         "sis_olist",
         "sis_mob",
         31,
-        None,
+        "sis_idmap",
         "The motion object list: 31 records, each carrying a kind and an "
         "index in its first two bytes and a three-axis box in the twelve "
         "after them, which $1B12A fills and $1A80A compares. NO "
         "TYPE TAG, because the list is not a record kind - it names the "
-        "other kinds. NO POINTER TABLE, though $1F0E2 looks like one: "
-        "its 31 longs are $4001DC + i * $E, which is this row's own base "
-        "and stride, so it carries nothing the row does not and the port "
-        "computes the pointer instead of emitting the table. $18EEE adds "
-        "a literal $E to step and $18EE6 bounds the walk at base + $1B2, "
-        "and $1B2 over $E is the 31.",
+        "other kinds. $18EEE adds a literal $E to step and $18EE6 bounds "
+        "the walk at base + $1B2, and $1B2 over $E is the 31. "
+        "ITS POINTER TABLE IS $1F0E2, named here after this row spent a "
+        "while saying it had none. The reasoning was that the table's 31 "
+        "longs are $4001DC + i * $E, this row's own base and stride, so "
+        "it carries nothing the row does not and a port could compute the "
+        "pointer rather than read it. Both halves were true and the "
+        "conclusion was not: src/display_list.c read the table at "
+        "SIS_IDMAP_ADDR twice per build, so the cell was live, and the "
+        "bytes are in Atari's ROM either way. Carried now, like the "
+        "tables of the kinds this list names.",
     ),
     (
         None,

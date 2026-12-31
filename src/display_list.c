@@ -595,10 +595,7 @@ void sis_display_build(void)
     /* Box every queued object, so the sort below has corners to work
      * with. The walk stops at the terminator or at index 31. */
     for (i = 0; i < SIS_DL_SCAN && sis_dlist[i] != 0xFF; i++) {
-        sis_mob_box(SIS_AS(struct sis_mob,
-                           at_u32(SIS_IDMAP_ADDR
-                                  + (uint32_t)((int32_t)(int8_t)sis_dlist[i]
-                                               * 4))));
+        sis_mob_box(sis_idmap[(int8_t)sis_dlist[i]]);
     }
 
     /* THREE PASSES AND A GATE THAT IS NOT ABOUT SORTING. $26F9C reads
@@ -656,10 +653,7 @@ void sis_display_build(void)
     for (i = 0; i < SIS_DL_SCAN && sis_dlist[i] != 0xFF
                 && sis_mobseq < SIS_DL_SEQMAX;
          i++) {
-        dl_entry(SIS_AS_CONST(struct sis_mob,
-                              at_u32(SIS_IDMAP_ADDR
-                                     + (uint32_t)((int32_t)(int8_t)sis_dlist[i]
-                                                  * 4))));
+        dl_entry(sis_idmap[(int8_t)sis_dlist[i]]);
     }
 
     /* AN EMPTY LIST STILL NEEDS A TERMINATOR. $2821E writes a zero
