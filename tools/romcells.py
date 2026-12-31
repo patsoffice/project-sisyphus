@@ -282,27 +282,20 @@ DESC_LINK = 8
 # A 68010 pointer, for the tables that are pointers and nothing else.
 PTR_SIZE = 4
 
-# THE POINTER-TO-STRING TABLES, and HOW MANY POINTERS EACH ENTRY IS
-# before the text. sis_print_string is handed the ADDRESS of an entry
-# and dereferences it, so one hop reaches the string for most of the
-# family; sis_sidelabel's entries point at sis_overstr's entries, which
-# is two.
+# THE FOUR SHAPES src/textdesc.h DECLARES, as the patterns that tell
+# them apart. The declaration is the registry: a hand-kept list beside
+# it is one more thing to forget, and forgetting it here means a table
+# that no check walks, which is the hole this grew out of.
 #
-# THE HOP COUNT IS WHY THIS IS A SECOND REGISTRY. CELLS carries the
-# address and the length, which is everything a 12-byte descriptor
-# needs, and nothing in it says how deep a long goes before it is text.
-#
-# WITHOUT THIS CHECK THESE TABLES HAVE NONE. check_descs only walks
-# $22852-$22E8D and only understands twelve-byte records, so the five
-# below sat outside it: the compile proves the arrays exist and the
-# linker proves they are reachable, and neither looks at a character.
-STRTAB_HOPS = {
-    "sis_contstr": 1,
-    "sis_hiroller": 1,
-    "sis_overstr": 1,
-    "sis_readystr": 1,
-    "sis_sidelabel": 2,
-}
+# ORDER MATTERS. `char *const *const` is also a `char *const`, so the
+# deeper pattern has to be tried first or sis_sidelabel reads as one
+# hop and its second indirection goes unchecked.
+DECL_PATTERNS = (
+    ("desctab", re.compile(r"^extern const struct sis_text_desc \*const (\w+)\[")),
+    ("desc", re.compile(r"^extern const struct sis_text_desc (\w+)\[")),
+    ("strtab2", re.compile(r"^extern const char \*const \*const (\w+)\[")),
+    ("strtab", re.compile(r"^extern const char \*const (\w+)[\[;]")),
+)
 
 
 def elf_symbols(path):
@@ -416,24 +409,50 @@ def check_one_desc(where, theirs, ours, bufs):
     return bad
 
 
-def declared_descs():
-    """The tables src/textdesc.h declares, by name.
+def declared_tables():
+    """What src/textdesc.h declares, by name, grouped by shape.
+
+    Returns a dict of kind -> set of names: "desc" for a plain array of
+    records, "desctab" for an array of pointers at records, "strtab"
+    for an array of pointers at text, and "strtab2" for one more hop
+    than that.
 
     A DECLARED TABLE THE LINKER DROPPED has to be reported rather than
     skipped: one that nothing references is discarded, and without this
-    the check would pass on whichever few survive and say nothing about
+    a check would pass on whichever few survive and say nothing about
     the rest.
     """
-    out = set()
+    out = {kind: set() for kind, _ in DECL_PATTERNS}
     hdr = os.path.join(REPO, "src", "textdesc.h")
     if not os.path.exists(hdr):
         return out
     with open(hdr, encoding="utf-8") as fh:
         for line in fh:
-            m = re.match(r"extern const struct sis_text_desc (\w+)\[", line.strip())
-            if m:
-                out.add(m.group(1))
+            stripped = line.strip()
+            for kind, pat in DECL_PATTERNS:
+                m = pat.match(stripped)
+                if m:
+                    out[kind].add(m.group(1))
+                    break
     return out
+
+
+def declared_descs():
+    """Just the plain record arrays, which is what check_descs walks."""
+    return declared_tables()["desc"]
+
+
+def strtab_hops():
+    """Each pointer-to-text table's name -> how many hops to the text.
+
+    DERIVED AND NOT LISTED, so a sixth table is covered by declaring
+    it. The type says the depth: one `char *const` is one hop, and
+    sis_sidelabel's `char *const *const` is two.
+    """
+    decl = declared_tables()
+    hops = {name: 1 for name in decl["strtab"]}
+    hops.update({name: 2 for name in decl["strtab2"]})
+    return hops
 
 
 def check_descs(img, elf):
@@ -547,10 +566,10 @@ def check_strtabs(img, elf):
     by_name = {e[0]: e for e in memmap.CELLS}
     bad = 0
     seen = 0
-    for name, hops in sorted(STRTAB_HOPS.items()):
+    for name, hops in sorted(strtab_hops().items()):
         row = by_name.get(name)
         if row is None:
-            print(f"romcells: STRTAB_HOPS names {name}, which is not a cell")
+            print(f"romcells: {name} is declared but has no cell, so nothing sites it")
             bad += 1
             continue
         addr, length = row[1], row[2]
@@ -584,6 +603,115 @@ def check_strtabs(img, elf):
         print(f"romcells: {bad} string table problems")
     else:
         print(f"romcells: {seen} string pointers agree with Atari")
+    return bad
+
+
+def check_desctabs(img, elf):
+    """Every pointer-to-record table we declare, against Atari's.
+
+    WHAT THIS CATCHES AND check_descs CANNOT. A directory's entries are
+    four bytes, so `length % DESC_SIZE` drops all five of these, and
+    four of them sit outside $22852-$22E8D as well. The records they
+    name are compared by check_descs through their own cells; what was
+    unchecked is WHICH record each entry names, and that is the thing
+    that actually went wrong once: $181F0 indexed sis_chasetextdir and
+    the port handed out the pointer from Atari's $242AA instead, so
+    editing the chase text changed nothing on screen.
+
+    THE POINTED-AT RECORD IS COMPARED, not the pointer. Ours names our
+    own copy and can never equal Atari's, so entry i is checked by
+    asking whether the record it reaches says what Atari's entry i
+    reaches says.
+    """
+    syms = elf_symbols(elf)
+    vma = rodata_vma(elf)
+    if not syms or vma is None:
+        print(f"romcells: no symbols in {elf}, skipping the directory check")
+        return 0
+    rodata = load_rodata(elf)
+    if rodata is None:
+        print("romcells: no .rodata, skipping the directory check")
+        return 0
+
+    by_name = {e[0]: e for e in memmap.CELLS}
+    bad = 0
+    seen = 0
+    for name in sorted(declared_tables()["desctab"]):
+        row = by_name.get(name)
+        if row is None:
+            print(f"romcells: {name} is declared but has no cell, so nothing sites it")
+            bad += 1
+            continue
+        addr, length = row[1], row[2]
+        if length % PTR_SIZE:
+            print(f"romcells: {name} is {length} bytes, not whole pointers")
+            bad += 1
+            continue
+        if name not in syms:
+            print(
+                f"romcells: {name} is declared but not in the image, "
+                "so nothing checked it"
+            )
+            bad += 1
+            continue
+        base = syms[name] - vma
+        for i in range(length // PTR_SIZE):
+            theirs = ptr_at(img, addr + i * PTR_SIZE)
+            ours = ptr_at(rodata, base + i * PTR_SIZE)
+            where = f"{name}[{i}] (${addr + i * PTR_SIZE:05X})"
+            if theirs is None or ours is None:
+                print(f"romcells: {where} is not readable on both sides")
+                bad += 1
+                continue
+            their_rec = desc_fields(img, theirs)
+            our_rec = desc_fields(rodata, ours - vma)
+            if their_rec is None or our_rec is None:
+                print(f"romcells: {where} does not reach a record on both sides")
+                bad += 1
+                continue
+            seen += 1
+            bad += check_one_desc(where, their_rec, our_rec, (img, rodata, vma))
+    if bad:
+        print(f"romcells: {bad} directory problems")
+    else:
+        print(f"romcells: {seen} directory entries agree with Atari")
+    return bad
+
+
+def check_coverage():
+    """That some check walks every converted table.
+
+    THE HOLE THIS CLOSES was not a wrong answer, it was no answer: five
+    directories were declared, converted and reached by src/, and
+    check_descs skipped each one on `length % DESC_SIZE` without
+    printing a word. A table nothing walks is indistinguishable from a
+    table that agrees.
+
+    NAME THE EDIT THAT MAKES IT FAIL: add a cell to CONVERTED without
+    declaring it in src/textdesc.h, or delete a declaration whose cell
+    is still listed there.
+    """
+    decl = declared_tables()
+    walked = set()
+    for name in decl["desc"]:
+        row = next((e for e in memmap.CELLS if e[0] == name), None)
+        # check_descs walks it only if BOTH its gates let it through.
+        if row and row[2] % DESC_SIZE == 0 and DESC_LO <= row[1] < DESC_HI:
+            walked.add(name)
+    walked |= decl["desctab"] | decl["strtab"] | decl["strtab2"]
+
+    bad = 0
+    for name in sorted(memmap.CONVERTED):
+        if name not in walked:
+            print(
+                f"romcells: {name} is converted but no check walks it, "
+                "so nothing compares our copy with Atari's"
+            )
+            bad += 1
+    if bad:
+        print(f"romcells: {bad} converted tables have no check")
+    else:
+        print(f"romcells: all {len(memmap.CONVERTED)} converted tables are walked")
     return bad
 
 
@@ -783,11 +911,20 @@ def main():
         fail(f"{args.image} is {len(img)} bytes, short of ${top:05X}")
 
     if args.desc:
-        # BOTH FACES OF THE SAME DATA, and one exit for the pair: the
-        # descriptors carry their position in a record, the string
-        # tables carry it in the call. A table that is only one of the
-        # two would be checked by neither if this ran one of them.
-        sys.exit(1 if check_descs(img, args.elf) + check_strtabs(img, args.elf) else 0)
+        # EVERY FACE OF THE SAME DATA, and one exit for the set: a
+        # record carries its position in its fields, a string table
+        # carries it in the call, and a directory carries neither and
+        # only says which record. Running one of them would leave the
+        # others' tables checked by nothing, which is what check_coverage
+        # is here to keep saying out loud.
+        sys.exit(
+            1
+            if check_descs(img, args.elf)
+            + check_desctabs(img, args.elf)
+            + check_strtabs(img, args.elf)
+            + check_coverage()
+            else 0
+        )
 
     rodata = load_rodata(args.elf)
     refs = scan_refs()
