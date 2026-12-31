@@ -746,6 +746,121 @@ def ld_assignments(path):
     return out
 
 
+# A CELL THAT HOLDS MORE THAN ONE SCRIPT ON PURPOSE. The rule below is
+# that a terminator inside a cell is that cell's last long, and this one
+# breaks it with reason: sis_driveanim1's note records that $13068 moves
+# between its two halves, the forward sweep ending on $211F2 to restart
+# the backward one and the backward ending on $211CE to restart the
+# forward. Splitting the cell would hide that they are one mechanism.
+# The exemption is per cell, so any OTHER cell with a long past its
+# terminator still fails.
+ANIM_MULTI_SCRIPT = ("sis_driveanim1",)
+
+ANIM_FRAME_LO = 0x211CE
+ANIM_FRAME_HI = 0x224CA
+ANIM_END = 0xFFFFFFFF
+ANIM_FRAME_SIZE = 0x0C
+ANIM_MAX_FRAMES = 512
+ANIM_LONG = 4
+
+
+def anim_cell_of(addr):
+    """The ROM cell holding an address, or None."""
+    for name, a, n, kind, *_ in memmap.CELLS:
+        if kind == memmap.ROM and a <= addr < a + n:
+            return name, a, n
+    return None
+
+
+def anim_walk(img, at):
+    """A script's length in longs, terminator included, or None."""
+    n = 0
+    while n < ANIM_MAX_FRAMES:
+        if int.from_bytes(img[at + n * 4 : at + n * 4 + 4], "big") == ANIM_END:
+            return n + 1
+        n += 1
+    return None
+
+
+def check_animgraph(img):
+    """Every animation frame a script names has a cell, on its grid.
+
+    WHAT MAKES THE CELLS IN THIS AREA FALSIFIABLE. The frames a script
+    points INTO had no cells at all until this check went in, 2220
+    bytes that no count had ever included, and nothing would have said
+    so: no code reads those cells yet, so the overlap check was the
+    only thing they had to satisfy.
+
+    NOT EVERY SCRIPT ENDS IN $FFFFFFFF, which this check learned by
+    contradicting itself. $26070 tests that long, so the scripts a
+    record's +$5A cursor walks do end there and their cells are the
+    terminator's length exactly. The +$62 auxiliary cursor is gated by
+    +$67 instead and just advances, so sis_anim_aux's cell holds no
+    terminator at all and claiming one for it was wrong. The rule kept
+    here is therefore the narrow one: where a terminator falls inside a
+    cell it must be that cell's LAST long, which a cell one long short
+    or one long long both break.
+    """
+    bad = 0
+    roots = set()
+    for name, a, n, kind, *_ in memmap.CELLS:
+        if kind != memmap.ROM or n < ANIM_LONG:
+            continue
+        # A MULTIPLE OF FOUR OR IT IS NOT AN ARRAY OF LONGS.
+        # sis_spawnrgn3b is fourteen bytes of region indices whose first
+        # four happen to read as a frame address, and without this it
+        # was walked as a script and ran 512 longs without an end.
+        head = int.from_bytes(img[a : a + 4], "big")
+        if n % ANIM_LONG == 0 and ANIM_FRAME_LO <= head < ANIM_FRAME_HI:
+            roots.add(a)
+
+    frames = set()
+    for at in sorted(roots):
+        longs = anim_walk(img, at)
+        own = anim_cell_of(at)
+        if own is None:
+            print(f"romcells: the script at ${at:05X} is in no cell")
+            bad += 1
+            continue
+        here = own[2] // 4
+        if (
+            longs is not None
+            and longs <= here
+            and longs != here
+            and own[0] not in ANIM_MULTI_SCRIPT
+        ):
+            print(
+                f"romcells: {own[0]}'s terminator is at +{(longs - 1) * 4} "
+                f"and the cell runs {own[2]} bytes, so {here - longs} longs "
+                f"sit past the end of the script"
+            )
+            bad += 1
+        for i in range(min(longs or here, here)):
+            v = int.from_bytes(img[at + i * 4 : at + i * 4 + 4], "big")
+            if ANIM_FRAME_LO <= v < ANIM_FRAME_HI:
+                frames.add(v)
+
+    for f in sorted(frames):
+        own = anim_cell_of(f)
+        if own is None:
+            print(f"romcells: the frame at ${f:05X} is in no cell")
+            bad += 1
+        elif (f - own[1]) % ANIM_FRAME_SIZE != 0:
+            print(
+                f"romcells: the frame at ${f:05X} is {f - own[1]} into "
+                f"{own[0]}, which is not a multiple of twelve"
+            )
+            bad += 1
+
+    if bad == 0:
+        print(
+            f"romcells: anim graph ok, {len(roots)} scripts naming "
+            f"{len(frames)} frames, every one in a cell and on its "
+            f"block's twelve-byte grid"
+        )
+    return bad
+
+
 def check_ld_atari(path):
     """No linker assignment may hand our name to Atari's address.
 
@@ -923,6 +1038,7 @@ def main():
             + check_desctabs(img, args.elf)
             + check_strtabs(img, args.elf)
             + check_coverage()
+            + check_animgraph(img)
             else 0
         )
 

@@ -4721,6 +4721,186 @@ CELLS = [
         "twelve apart, and cut where a named cell begins.",
     ),
     (
+        "sis_anim_212fe",
+        0x212FE,
+        20,
+        ROM,
+        "AN ANIMATION SCRIPT, 4 frames and the $FFFFFFFF that ends it. "
+        "ITS LENGTH IS THE TERMINATOR'S, not a guess: $26070 tests "
+        "exactly that long and the walk has no other bound. Handed to a "
+        "cursor from $1D8A4, $1D8C0, $1D8D8 and $1D8F4, four longs on a "
+        "$1C stride, which is itself unnamed data in the extent region "
+        "and the layer above this one.",
+    ),
+    (
+        "sis_anim_21fc2",
+        0x21FC2,
+        36,
+        ROM,
+        "AN ANIMATION SCRIPT, 8 frames and the $FFFFFFFF that ends it. "
+        "ITS LENGTH IS THE TERMINATOR'S, not a guess: $26070 tests "
+        "exactly that long and the walk has no other bound. Handed to a "
+        "cursor from $1D768, which is itself unnamed data in the extent "
+        "region and the layer above this one.",
+    ),
+    (
+        "sis_anim_21fe6",
+        0x21FE6,
+        36,
+        ROM,
+        "AN ANIMATION SCRIPT, 8 frames and the $FFFFFFFF that ends it. "
+        "ITS LENGTH IS THE TERMINATOR'S, not a guess: $26070 tests "
+        "exactly that long and the walk has no other bound. Handed to a "
+        "cursor from $1D746 and $1D754, which is itself unnamed data in "
+        "the extent region and the layer above this one.",
+    ),
+    (
+        "sis_anim_22052",
+        0x22052,
+        36,
+        ROM,
+        "AN ANIMATION SCRIPT, 8 frames and the $FFFFFFFF that ends it. "
+        "ITS LENGTH IS THE TERMINATOR'S, not a guess: $26070 tests "
+        "exactly that long and the walk has no other bound. Handed to a "
+        "cursor from $1D7AE, which is itself unnamed data in the extent "
+        "region and the layer above this one.",
+    ),
+    (
+        "sis_anim_22076",
+        0x22076,
+        36,
+        ROM,
+        "AN ANIMATION SCRIPT, 8 frames and the $FFFFFFFF that ends it. "
+        "ITS LENGTH IS THE TERMINATOR'S, not a guess: $26070 tests "
+        "exactly that long and the walk has no other bound. Handed to a "
+        "cursor from $1D78C and $1D79A, which is itself unnamed data in "
+        "the extent region and the layer above this one.",
+    ),
+    (
+        "sis_anim_2222e",
+        0x2222E,
+        56,
+        ROM,
+        "AN ANIMATION SCRIPT, 13 frames and the $FFFFFFFF that ends it. "
+        "ITS LENGTH IS THE TERMINATOR'S, not a guess: $26070 tests "
+        "exactly that long and the walk has no other bound. Handed to a "
+        "cursor from $1D868, which is itself unnamed data in the extent "
+        "region and the layer above this one.",
+    ),
+    (
+        "sis_anim_22266",
+        0x22266,
+        20,
+        ROM,
+        "AN ANIMATION SCRIPT, 4 frames and the $FFFFFFFF that ends it. "
+        "ITS LENGTH IS THE TERMINATOR'S, not a guess: $26070 tests "
+        "exactly that long and the walk has no other bound. Handed to a "
+        "cursor from $1D876, which is itself unnamed data in the extent "
+        "region and the layer above this one.",
+    ),
+    (
+        "sis_anim_22346",
+        0x22346,
+        64,
+        ROM,
+        "AN ANIMATION SCRIPT, 15 frames and the $FFFFFFFF that ends it. "
+        "ITS LENGTH IS THE TERMINATOR'S, not a guess: $26070 tests "
+        "exactly that long and the walk has no other bound. Handed to a "
+        "cursor from $1D428, $1D45A, $1D48C and $1D4BE, four longs on a "
+        "$32 stride, which is itself unnamed data in the extent region "
+        "and the layer above this one.",
+    ),
+    (
+        "sis_frames_212ce",
+        0x212CE,
+        48,
+        ROM,
+        "4 struct sis_frame, read by sis_anim_212fe. A FRAME BLOCK AND "
+        "NOT A SCRIPT: the scripts are arrays of longs pointing INTO "
+        "blocks like this one, and this is the twelve bytes a long "
+        "names. Its bounds are the referenced frames' own: consecutive, "
+        "twelve apart, and cut where a named cell begins.",
+    ),
+    (
+        "sis_frames_21f92",
+        0x21F92,
+        36,
+        ROM,
+        "3 struct sis_frame, read by sis_anim_21fc2 and sis_anim_21fe6. "
+        "A FRAME BLOCK AND NOT A SCRIPT: the scripts are arrays of "
+        "longs pointing INTO blocks like this one, and this is the "
+        "twelve bytes a long names. Its bounds are the referenced "
+        "frames' own: consecutive, twelve apart, and cut where a named "
+        "cell begins.",
+    ),
+    (
+        "sis_frames_22022",
+        0x22022,
+        36,
+        ROM,
+        "3 struct sis_frame, read by sis_anim_22052 and sis_anim_22076. "
+        "A FRAME BLOCK AND NOT A SCRIPT: the scripts are arrays of "
+        "longs pointing INTO blocks like this one, and this is the "
+        "twelve bytes a long names. Its bounds are the referenced "
+        "frames' own: consecutive, twelve apart, and cut where a named "
+        "cell begins.",
+    ),
+    (
+        "sis_frames_220b2",
+        0x220B2,
+        60,
+        ROM,
+        "5 struct sis_frame, read by sis_anim_2222e. A FRAME BLOCK AND "
+        "NOT A SCRIPT: the scripts are arrays of longs pointing INTO "
+        "blocks like this one, and this is the twelve bytes a long "
+        "names. Its bounds are the referenced frames' own: consecutive, "
+        "twelve apart, and cut where a named cell begins.",
+    ),
+    (
+        "sis_frames_220fa",
+        0x220FA,
+        12,
+        ROM,
+        "1 struct sis_frame, read by sis_anim_2222e. A FRAME BLOCK AND "
+        "NOT A SCRIPT: the scripts are arrays of longs pointing INTO "
+        "blocks like this one, and this is the twelve bytes a long "
+        "names. Its bounds are the referenced frames' own: consecutive, "
+        "twelve apart, and cut where a named cell begins.",
+    ),
+    (
+        "sis_frames_2212a",
+        0x2212A,
+        12,
+        ROM,
+        "1 struct sis_frame, read by sis_anim_22266. A FRAME BLOCK AND "
+        "NOT A SCRIPT: the scripts are arrays of longs pointing INTO "
+        "blocks like this one, and this is the twelve bytes a long "
+        "names. Its bounds are the referenced frames' own: consecutive, "
+        "twelve apart, and cut where a named cell begins.",
+    ),
+    (
+        "sis_frames_222da",
+        0x222DA,
+        108,
+        ROM,
+        "9 struct sis_frame, read by sis_anim_22346. A FRAME BLOCK AND "
+        "NOT A SCRIPT: the scripts are arrays of longs pointing INTO "
+        "blocks like this one, and this is the twelve bytes a long "
+        "names. Its bounds are the referenced frames' own: consecutive, "
+        "twelve apart, and cut where a named cell begins.",
+    ),
+    (
+        "sis_frames_22386",
+        0x22386,
+        204,
+        ROM,
+        "17 struct sis_frame, read by sis_awardlong. A FRAME BLOCK AND "
+        "NOT A SCRIPT: the scripts are arrays of longs pointing INTO "
+        "blocks like this one, and this is the twelve bytes a long "
+        "names. Its bounds are the referenced frames' own: consecutive, "
+        "twelve apart, and cut where a named cell begins.",
+    ),
+    (
         "sis_acidsolo",
         0x23D62,
         8,
@@ -8750,6 +8930,134 @@ ROMDATA = [
         "uint8_t",
         240,
         "20 animation frames. uint8_t BECAUSE TWELVE IS NOT A SCALAR "
+        "WIDTH and a row has to claim one; the SHAPE is struct "
+        "sis_frame, in src/mobrec.h, which asserts the $0C itself.",
+    ),
+    (
+        "sis_anim_212fe",
+        "uint32_t",
+        5,
+        "4 frame pointers and the $FFFFFFFF terminator. The C "
+        "type is const struct sis_frame *const [5], with the last "
+        "entry the terminator rather than a frame.",
+    ),
+    (
+        "sis_anim_21fc2",
+        "uint32_t",
+        9,
+        "8 frame pointers and the $FFFFFFFF terminator. The C "
+        "type is const struct sis_frame *const [9], with the last "
+        "entry the terminator rather than a frame.",
+    ),
+    (
+        "sis_anim_21fe6",
+        "uint32_t",
+        9,
+        "8 frame pointers and the $FFFFFFFF terminator. The C "
+        "type is const struct sis_frame *const [9], with the last "
+        "entry the terminator rather than a frame.",
+    ),
+    (
+        "sis_anim_22052",
+        "uint32_t",
+        9,
+        "8 frame pointers and the $FFFFFFFF terminator. The C "
+        "type is const struct sis_frame *const [9], with the last "
+        "entry the terminator rather than a frame.",
+    ),
+    (
+        "sis_anim_22076",
+        "uint32_t",
+        9,
+        "8 frame pointers and the $FFFFFFFF terminator. The C "
+        "type is const struct sis_frame *const [9], with the last "
+        "entry the terminator rather than a frame.",
+    ),
+    (
+        "sis_anim_2222e",
+        "uint32_t",
+        14,
+        "13 frame pointers and the $FFFFFFFF terminator. The C "
+        "type is const struct sis_frame *const [14], with the last "
+        "entry the terminator rather than a frame.",
+    ),
+    (
+        "sis_anim_22266",
+        "uint32_t",
+        5,
+        "4 frame pointers and the $FFFFFFFF terminator. The C "
+        "type is const struct sis_frame *const [5], with the last "
+        "entry the terminator rather than a frame.",
+    ),
+    (
+        "sis_anim_22346",
+        "uint32_t",
+        16,
+        "15 frame pointers and the $FFFFFFFF terminator. The C "
+        "type is const struct sis_frame *const [16], with the last "
+        "entry the terminator rather than a frame.",
+    ),
+    (
+        "sis_frames_212ce",
+        "uint8_t",
+        48,
+        "4 animation frames. uint8_t BECAUSE TWELVE IS NOT A SCALAR "
+        "WIDTH and a row has to claim one; the SHAPE is struct "
+        "sis_frame, in src/mobrec.h, which asserts the $0C itself.",
+    ),
+    (
+        "sis_frames_21f92",
+        "uint8_t",
+        36,
+        "3 animation frames. uint8_t BECAUSE TWELVE IS NOT A SCALAR "
+        "WIDTH and a row has to claim one; the SHAPE is struct "
+        "sis_frame, in src/mobrec.h, which asserts the $0C itself.",
+    ),
+    (
+        "sis_frames_22022",
+        "uint8_t",
+        36,
+        "3 animation frames. uint8_t BECAUSE TWELVE IS NOT A SCALAR "
+        "WIDTH and a row has to claim one; the SHAPE is struct "
+        "sis_frame, in src/mobrec.h, which asserts the $0C itself.",
+    ),
+    (
+        "sis_frames_220b2",
+        "uint8_t",
+        60,
+        "5 animation frames. uint8_t BECAUSE TWELVE IS NOT A SCALAR "
+        "WIDTH and a row has to claim one; the SHAPE is struct "
+        "sis_frame, in src/mobrec.h, which asserts the $0C itself.",
+    ),
+    (
+        "sis_frames_220fa",
+        "uint8_t",
+        12,
+        "1 animation frames. uint8_t BECAUSE TWELVE IS NOT A SCALAR "
+        "WIDTH and a row has to claim one; the SHAPE is struct "
+        "sis_frame, in src/mobrec.h, which asserts the $0C itself.",
+    ),
+    (
+        "sis_frames_2212a",
+        "uint8_t",
+        12,
+        "1 animation frames. uint8_t BECAUSE TWELVE IS NOT A SCALAR "
+        "WIDTH and a row has to claim one; the SHAPE is struct "
+        "sis_frame, in src/mobrec.h, which asserts the $0C itself.",
+    ),
+    (
+        "sis_frames_222da",
+        "uint8_t",
+        108,
+        "9 animation frames. uint8_t BECAUSE TWELVE IS NOT A SCALAR "
+        "WIDTH and a row has to claim one; the SHAPE is struct "
+        "sis_frame, in src/mobrec.h, which asserts the $0C itself.",
+    ),
+    (
+        "sis_frames_22386",
+        "uint8_t",
+        204,
+        "17 animation frames. uint8_t BECAUSE TWELVE IS NOT A SCALAR "
         "WIDTH and a row has to claim one; the SHAPE is struct "
         "sis_frame, in src/mobrec.h, which asserts the $0C itself.",
     ),
