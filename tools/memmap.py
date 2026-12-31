@@ -4937,6 +4937,1968 @@ CELLS = [
         "check first used and nothing had reported them.",
     ),
     (
+        "sis_mobparts_29014",
+        0x29014,
+        6,
+        ROM,
+        "ONE SPRITE GROUP, format A, 1 cell. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_2901a",
+        0x2901A,
+        8,
+        ROM,
+        "ONE SPRITE GROUP, format A, 2 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29022",
+        0x29022,
+        20,
+        ROM,
+        "ONE SPRITE GROUP, format B, 4 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29036",
+        0x29036,
+        20,
+        ROM,
+        "ONE SPRITE GROUP, format B, 4 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_2904a",
+        0x2904A,
+        20,
+        ROM,
+        "ONE SPRITE GROUP, format B, 4 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_2905e",
+        0x2905E,
+        20,
+        ROM,
+        "ONE SPRITE GROUP, format B, 4 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29072",
+        0x29072,
+        20,
+        ROM,
+        "ONE SPRITE GROUP, format B, 4 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29086",
+        0x29086,
+        20,
+        ROM,
+        "ONE SPRITE GROUP, format B, 4 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_2909a",
+        0x2909A,
+        20,
+        ROM,
+        "ONE SPRITE GROUP, format B, 4 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_290ae",
+        0x290AE,
+        12,
+        ROM,
+        "ONE SPRITE GROUP, format A, 4 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_290ba",
+        0x290BA,
+        20,
+        ROM,
+        "ONE SPRITE GROUP, format B, 4 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_290ce",
+        0x290CE,
+        20,
+        ROM,
+        "ONE SPRITE GROUP, format B, 4 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_290e2",
+        0x290E2,
+        8,
+        ROM,
+        "ONE SPRITE GROUP, format A, 2 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_290ea",
+        0x290EA,
+        8,
+        ROM,
+        "ONE SPRITE GROUP, format A, 2 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_290f2",
+        0x290F2,
+        8,
+        ROM,
+        "ONE SPRITE GROUP, format A, 2 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_290fa",
+        0x290FA,
+        8,
+        ROM,
+        "ONE SPRITE GROUP, format A, 2 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29102",
+        0x29102,
+        16,
+        ROM,
+        "ONE SPRITE GROUP, format B, 3 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29112",
+        0x29112,
+        16,
+        ROM,
+        "ONE SPRITE GROUP, format B, 3 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29122",
+        0x29122,
+        16,
+        ROM,
+        "ONE SPRITE GROUP, format B, 3 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29132",
+        0x29132,
+        16,
+        ROM,
+        "ONE SPRITE GROUP, format B, 3 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29142",
+        0x29142,
+        10,
+        ROM,
+        "ONE SPRITE GROUP, format A, 3 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_2914c",
+        0x2914C,
+        10,
+        ROM,
+        "ONE SPRITE GROUP, format A, 3 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29156",
+        0x29156,
+        8,
+        ROM,
+        "ONE SPRITE GROUP, format A, 2 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_2915e",
+        0x2915E,
+        16,
+        ROM,
+        "ONE SPRITE GROUP, format B, 3 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_2916e",
+        0x2916E,
+        10,
+        ROM,
+        "ONE SPRITE GROUP, format A, 3 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29178",
+        0x29178,
+        16,
+        ROM,
+        "ONE SPRITE GROUP, format B, 3 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29188",
+        0x29188,
+        10,
+        ROM,
+        "ONE SPRITE GROUP, format A, 3 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29192",
+        0x29192,
+        16,
+        ROM,
+        "ONE SPRITE GROUP, format B, 3 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_291a2",
+        0x291A2,
+        8,
+        ROM,
+        "ONE SPRITE GROUP, format A, 2 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_291aa",
+        0x291AA,
+        8,
+        ROM,
+        "ONE SPRITE GROUP, format A, 2 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_291b2",
+        0x291B2,
+        6,
+        ROM,
+        "ONE SPRITE GROUP, format A, 1 cell. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_291b8",
+        0x291B8,
+        8,
+        ROM,
+        "ONE SPRITE GROUP, format A, 2 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_291c0",
+        0x291C0,
+        12,
+        ROM,
+        "ONE SPRITE GROUP, format B, 2 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_291cc",
+        0x291CC,
+        8,
+        ROM,
+        "ONE SPRITE GROUP, format A, 2 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_291d4",
+        0x291D4,
+        12,
+        ROM,
+        "ONE SPRITE GROUP, format B, 2 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_291e0",
+        0x291E0,
+        24,
+        ROM,
+        "ONE SPRITE GROUP, format B, 5 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_291f8",
+        0x291F8,
+        24,
+        ROM,
+        "ONE SPRITE GROUP, format B, 5 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29210",
+        0x29210,
+        24,
+        ROM,
+        "ONE SPRITE GROUP, format B, 5 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29228",
+        0x29228,
+        20,
+        ROM,
+        "ONE SPRITE GROUP, format B, 4 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_2923c",
+        0x2923C,
+        16,
+        ROM,
+        "ONE SPRITE GROUP, format B, 3 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_2924c",
+        0x2924C,
+        24,
+        ROM,
+        "ONE SPRITE GROUP, format B, 5 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29264",
+        0x29264,
+        20,
+        ROM,
+        "ONE SPRITE GROUP, format B, 4 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29278",
+        0x29278,
+        20,
+        ROM,
+        "ONE SPRITE GROUP, format B, 4 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_2928c",
+        0x2928C,
+        20,
+        ROM,
+        "ONE SPRITE GROUP, format B, 4 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_292a0",
+        0x292A0,
+        20,
+        ROM,
+        "ONE SPRITE GROUP, format B, 4 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_292b4",
+        0x292B4,
+        20,
+        ROM,
+        "ONE SPRITE GROUP, format B, 4 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_292c8",
+        0x292C8,
+        16,
+        ROM,
+        "ONE SPRITE GROUP, format B, 3 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_292d8",
+        0x292D8,
+        16,
+        ROM,
+        "ONE SPRITE GROUP, format B, 3 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_292e8",
+        0x292E8,
+        16,
+        ROM,
+        "ONE SPRITE GROUP, format B, 3 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_292f8",
+        0x292F8,
+        12,
+        ROM,
+        "ONE SPRITE GROUP, format B, 2 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29304",
+        0x29304,
+        8,
+        ROM,
+        "ONE SPRITE GROUP, format A, 2 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_2930c",
+        0x2930C,
+        12,
+        ROM,
+        "ONE SPRITE GROUP, format B, 2 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29318",
+        0x29318,
+        12,
+        ROM,
+        "ONE SPRITE GROUP, format B, 2 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29324",
+        0x29324,
+        36,
+        ROM,
+        "ONE SPRITE GROUP, format B, 8 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29348",
+        0x29348,
+        36,
+        ROM,
+        "ONE SPRITE GROUP, format B, 8 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_2936c",
+        0x2936C,
+        36,
+        ROM,
+        "ONE SPRITE GROUP, format B, 8 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29390",
+        0x29390,
+        36,
+        ROM,
+        "ONE SPRITE GROUP, format B, 8 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_293b4",
+        0x293B4,
+        20,
+        ROM,
+        "ONE SPRITE GROUP, format B, 4 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_293c8",
+        0x293C8,
+        20,
+        ROM,
+        "ONE SPRITE GROUP, format B, 4 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_293dc",
+        0x293DC,
+        20,
+        ROM,
+        "ONE SPRITE GROUP, format B, 4 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack. NOTHING POINTS AT IT, and it tiles anyway.",
+    ),
+    (
+        "sis_mobparts_293f0",
+        0x293F0,
+        20,
+        ROM,
+        "ONE SPRITE GROUP, format B, 4 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29404",
+        0x29404,
+        20,
+        ROM,
+        "ONE SPRITE GROUP, format B, 4 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29418",
+        0x29418,
+        20,
+        ROM,
+        "ONE SPRITE GROUP, format B, 4 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack. NOTHING POINTS AT IT, and it tiles anyway.",
+    ),
+    (
+        "sis_mobparts_2942c",
+        0x2942C,
+        6,
+        ROM,
+        "ONE SPRITE GROUP, format A, 1 cell. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29432",
+        0x29432,
+        6,
+        ROM,
+        "ONE SPRITE GROUP, format A, 1 cell. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29438",
+        0x29438,
+        6,
+        ROM,
+        "ONE SPRITE GROUP, format A, 1 cell. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_2943e",
+        0x2943E,
+        6,
+        ROM,
+        "ONE SPRITE GROUP, format A, 1 cell. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29444",
+        0x29444,
+        36,
+        ROM,
+        "ONE SPRITE GROUP, format B, 8 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29468",
+        0x29468,
+        40,
+        ROM,
+        "ONE SPRITE GROUP, format B, 9 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29490",
+        0x29490,
+        40,
+        ROM,
+        "ONE SPRITE GROUP, format B, 9 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_294b8",
+        0x294B8,
+        40,
+        ROM,
+        "ONE SPRITE GROUP, format B, 9 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_294e0",
+        0x294E0,
+        40,
+        ROM,
+        "ONE SPRITE GROUP, format B, 9 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29508",
+        0x29508,
+        44,
+        ROM,
+        "ONE SPRITE GROUP, format B, 10 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29534",
+        0x29534,
+        40,
+        ROM,
+        "ONE SPRITE GROUP, format B, 9 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_2955c",
+        0x2955C,
+        44,
+        ROM,
+        "ONE SPRITE GROUP, format B, 10 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29588",
+        0x29588,
+        40,
+        ROM,
+        "ONE SPRITE GROUP, format B, 9 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_295b0",
+        0x295B0,
+        36,
+        ROM,
+        "ONE SPRITE GROUP, format B, 8 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_295d4",
+        0x295D4,
+        32,
+        ROM,
+        "ONE SPRITE GROUP, format B, 7 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_295f4",
+        0x295F4,
+        28,
+        ROM,
+        "ONE SPRITE GROUP, format B, 6 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29610",
+        0x29610,
+        24,
+        ROM,
+        "ONE SPRITE GROUP, format B, 5 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29628",
+        0x29628,
+        44,
+        ROM,
+        "ONE SPRITE GROUP, format B, 10 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29654",
+        0x29654,
+        40,
+        ROM,
+        "ONE SPRITE GROUP, format B, 9 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_2967c",
+        0x2967C,
+        36,
+        ROM,
+        "ONE SPRITE GROUP, format B, 8 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_296a0",
+        0x296A0,
+        32,
+        ROM,
+        "ONE SPRITE GROUP, format B, 7 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_296c0",
+        0x296C0,
+        28,
+        ROM,
+        "ONE SPRITE GROUP, format B, 6 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_296dc",
+        0x296DC,
+        24,
+        ROM,
+        "ONE SPRITE GROUP, format B, 5 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_296f4",
+        0x296F4,
+        44,
+        ROM,
+        "ONE SPRITE GROUP, format B, 10 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29720",
+        0x29720,
+        40,
+        ROM,
+        "ONE SPRITE GROUP, format B, 9 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29748",
+        0x29748,
+        36,
+        ROM,
+        "ONE SPRITE GROUP, format B, 8 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_2976c",
+        0x2976C,
+        32,
+        ROM,
+        "ONE SPRITE GROUP, format B, 7 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_2978c",
+        0x2978C,
+        28,
+        ROM,
+        "ONE SPRITE GROUP, format B, 6 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_297a8",
+        0x297A8,
+        24,
+        ROM,
+        "ONE SPRITE GROUP, format B, 5 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_297c0",
+        0x297C0,
+        44,
+        ROM,
+        "ONE SPRITE GROUP, format B, 10 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_297ec",
+        0x297EC,
+        40,
+        ROM,
+        "ONE SPRITE GROUP, format B, 9 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29814",
+        0x29814,
+        36,
+        ROM,
+        "ONE SPRITE GROUP, format B, 8 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29838",
+        0x29838,
+        32,
+        ROM,
+        "ONE SPRITE GROUP, format B, 7 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29858",
+        0x29858,
+        28,
+        ROM,
+        "ONE SPRITE GROUP, format B, 6 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29874",
+        0x29874,
+        24,
+        ROM,
+        "ONE SPRITE GROUP, format B, 5 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_2988c",
+        0x2988C,
+        8,
+        ROM,
+        "ONE SPRITE GROUP, format A, 2 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29894",
+        0x29894,
+        8,
+        ROM,
+        "ONE SPRITE GROUP, format A, 2 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_2989c",
+        0x2989C,
+        16,
+        ROM,
+        "ONE SPRITE GROUP, format B, 3 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_298ac",
+        0x298AC,
+        16,
+        ROM,
+        "ONE SPRITE GROUP, format B, 3 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_298bc",
+        0x298BC,
+        20,
+        ROM,
+        "ONE SPRITE GROUP, format B, 4 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_298d0",
+        0x298D0,
+        20,
+        ROM,
+        "ONE SPRITE GROUP, format B, 4 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_298e4",
+        0x298E4,
+        20,
+        ROM,
+        "ONE SPRITE GROUP, format B, 4 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_298f8",
+        0x298F8,
+        16,
+        ROM,
+        "ONE SPRITE GROUP, format B, 3 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29908",
+        0x29908,
+        8,
+        ROM,
+        "ONE SPRITE GROUP, format A, 2 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29910",
+        0x29910,
+        12,
+        ROM,
+        "ONE SPRITE GROUP, format B, 2 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_2991c",
+        0x2991C,
+        16,
+        ROM,
+        "ONE SPRITE GROUP, format B, 3 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_2992c",
+        0x2992C,
+        16,
+        ROM,
+        "ONE SPRITE GROUP, format B, 3 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_2993c",
+        0x2993C,
+        8,
+        ROM,
+        "ONE SPRITE GROUP, format A, 2 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29944",
+        0x29944,
+        8,
+        ROM,
+        "ONE SPRITE GROUP, format A, 2 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_2994c",
+        0x2994C,
+        8,
+        ROM,
+        "ONE SPRITE GROUP, format A, 2 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29954",
+        0x29954,
+        16,
+        ROM,
+        "ONE SPRITE GROUP, format B, 3 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29964",
+        0x29964,
+        16,
+        ROM,
+        "ONE SPRITE GROUP, format B, 3 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29974",
+        0x29974,
+        8,
+        ROM,
+        "ONE SPRITE GROUP, format A, 2 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_2997c",
+        0x2997C,
+        8,
+        ROM,
+        "ONE SPRITE GROUP, format A, 2 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29984",
+        0x29984,
+        8,
+        ROM,
+        "ONE SPRITE GROUP, format A, 2 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_2998c",
+        0x2998C,
+        8,
+        ROM,
+        "ONE SPRITE GROUP, format A, 2 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29994",
+        0x29994,
+        8,
+        ROM,
+        "ONE SPRITE GROUP, format A, 2 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_2999c",
+        0x2999C,
+        16,
+        ROM,
+        "ONE SPRITE GROUP, format B, 3 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_299ac",
+        0x299AC,
+        16,
+        ROM,
+        "ONE SPRITE GROUP, format B, 3 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_299bc",
+        0x299BC,
+        8,
+        ROM,
+        "ONE SPRITE GROUP, format A, 2 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_299c4",
+        0x299C4,
+        8,
+        ROM,
+        "ONE SPRITE GROUP, format A, 2 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_299cc",
+        0x299CC,
+        8,
+        ROM,
+        "ONE SPRITE GROUP, format A, 2 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_299d4",
+        0x299D4,
+        8,
+        ROM,
+        "ONE SPRITE GROUP, format A, 2 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_299dc",
+        0x299DC,
+        8,
+        ROM,
+        "ONE SPRITE GROUP, format A, 2 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_299e4",
+        0x299E4,
+        8,
+        ROM,
+        "ONE SPRITE GROUP, format A, 2 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_299ec",
+        0x299EC,
+        8,
+        ROM,
+        "ONE SPRITE GROUP, format A, 2 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_299f4",
+        0x299F4,
+        8,
+        ROM,
+        "ONE SPRITE GROUP, format A, 2 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_299fc",
+        0x299FC,
+        16,
+        ROM,
+        "ONE SPRITE GROUP, format B, 3 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29a0c",
+        0x29A0C,
+        10,
+        ROM,
+        "ONE SPRITE GROUP, format A, 3 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29a16",
+        0x29A16,
+        10,
+        ROM,
+        "ONE SPRITE GROUP, format A, 3 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29a20",
+        0x29A20,
+        10,
+        ROM,
+        "ONE SPRITE GROUP, format A, 3 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29a2a",
+        0x29A2A,
+        10,
+        ROM,
+        "ONE SPRITE GROUP, format A, 3 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29a34",
+        0x29A34,
+        16,
+        ROM,
+        "ONE SPRITE GROUP, format B, 3 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29a44",
+        0x29A44,
+        8,
+        ROM,
+        "ONE SPRITE GROUP, format A, 2 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29a4c",
+        0x29A4C,
+        8,
+        ROM,
+        "ONE SPRITE GROUP, format A, 2 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29a54",
+        0x29A54,
+        8,
+        ROM,
+        "ONE SPRITE GROUP, format A, 2 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29a5c",
+        0x29A5C,
+        8,
+        ROM,
+        "ONE SPRITE GROUP, format A, 2 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29a64",
+        0x29A64,
+        8,
+        ROM,
+        "ONE SPRITE GROUP, format A, 2 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29a6c",
+        0x29A6C,
+        8,
+        ROM,
+        "ONE SPRITE GROUP, format A, 2 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29a74",
+        0x29A74,
+        10,
+        ROM,
+        "ONE SPRITE GROUP, format A, 3 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29a7e",
+        0x29A7E,
+        10,
+        ROM,
+        "ONE SPRITE GROUP, format A, 3 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29a88",
+        0x29A88,
+        10,
+        ROM,
+        "ONE SPRITE GROUP, format A, 3 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29a92",
+        0x29A92,
+        16,
+        ROM,
+        "ONE SPRITE GROUP, format B, 3 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29aa2",
+        0x29AA2,
+        10,
+        ROM,
+        "ONE SPRITE GROUP, format A, 3 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29aac",
+        0x29AAC,
+        10,
+        ROM,
+        "ONE SPRITE GROUP, format A, 3 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29ab6",
+        0x29AB6,
+        10,
+        ROM,
+        "ONE SPRITE GROUP, format A, 3 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29ac0",
+        0x29AC0,
+        10,
+        ROM,
+        "ONE SPRITE GROUP, format A, 3 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29aca",
+        0x29ACA,
+        10,
+        ROM,
+        "ONE SPRITE GROUP, format A, 3 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29ad4",
+        0x29AD4,
+        10,
+        ROM,
+        "ONE SPRITE GROUP, format A, 3 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29ade",
+        0x29ADE,
+        10,
+        ROM,
+        "ONE SPRITE GROUP, format A, 3 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29ae8",
+        0x29AE8,
+        10,
+        ROM,
+        "ONE SPRITE GROUP, format A, 3 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29af2",
+        0x29AF2,
+        6,
+        ROM,
+        "ONE SPRITE GROUP, format A, 1 cell. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29af8",
+        0x29AF8,
+        6,
+        ROM,
+        "ONE SPRITE GROUP, format A, 1 cell. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29afe",
+        0x29AFE,
+        8,
+        ROM,
+        "ONE SPRITE GROUP, format A, 2 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29b06",
+        0x29B06,
+        8,
+        ROM,
+        "ONE SPRITE GROUP, format A, 2 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29b0e",
+        0x29B0E,
+        6,
+        ROM,
+        "ONE SPRITE GROUP, format A, 1 cell. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29b14",
+        0x29B14,
+        6,
+        ROM,
+        "ONE SPRITE GROUP, format A, 1 cell. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29b1a",
+        0x29B1A,
+        6,
+        ROM,
+        "ONE SPRITE GROUP, format A, 1 cell. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29b20",
+        0x29B20,
+        6,
+        ROM,
+        "ONE SPRITE GROUP, format A, 1 cell. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29b26",
+        0x29B26,
+        6,
+        ROM,
+        "ONE SPRITE GROUP, format A, 1 cell. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29b2c",
+        0x29B2C,
+        6,
+        ROM,
+        "ONE SPRITE GROUP, format A, 1 cell. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29b32",
+        0x29B32,
+        6,
+        ROM,
+        "ONE SPRITE GROUP, format A, 1 cell. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29b38",
+        0x29B38,
+        6,
+        ROM,
+        "ONE SPRITE GROUP, format A, 1 cell. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29b3e",
+        0x29B3E,
+        6,
+        ROM,
+        "ONE SPRITE GROUP, format A, 1 cell. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29b44",
+        0x29B44,
+        6,
+        ROM,
+        "ONE SPRITE GROUP, format A, 1 cell. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29b4a",
+        0x29B4A,
+        6,
+        ROM,
+        "ONE SPRITE GROUP, format A, 1 cell. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29b50",
+        0x29B50,
+        6,
+        ROM,
+        "ONE SPRITE GROUP, format A, 1 cell. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29b56",
+        0x29B56,
+        6,
+        ROM,
+        "ONE SPRITE GROUP, format A, 1 cell. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29b5c",
+        0x29B5C,
+        6,
+        ROM,
+        "ONE SPRITE GROUP, format A, 1 cell. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29b62",
+        0x29B62,
+        6,
+        ROM,
+        "ONE SPRITE GROUP, format A, 1 cell. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29b68",
+        0x29B68,
+        6,
+        ROM,
+        "ONE SPRITE GROUP, format A, 1 cell. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29b6e",
+        0x29B6E,
+        6,
+        ROM,
+        "ONE SPRITE GROUP, format A, 1 cell. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29b74",
+        0x29B74,
+        6,
+        ROM,
+        "ONE SPRITE GROUP, format A, 1 cell. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29b7a",
+        0x29B7A,
+        8,
+        ROM,
+        "ONE SPRITE GROUP, format A, 2 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29b82",
+        0x29B82,
+        6,
+        ROM,
+        "ONE SPRITE GROUP, format A, 1 cell. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29b88",
+        0x29B88,
+        6,
+        ROM,
+        "ONE SPRITE GROUP, format A, 1 cell. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29b8e",
+        0x29B8E,
+        6,
+        ROM,
+        "ONE SPRITE GROUP, format A, 1 cell. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29b94",
+        0x29B94,
+        6,
+        ROM,
+        "ONE SPRITE GROUP, format A, 1 cell. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29b9a",
+        0x29B9A,
+        8,
+        ROM,
+        "ONE SPRITE GROUP, format A, 2 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack. NOTHING POINTS AT IT, and it tiles anyway.",
+    ),
+    (
+        "sis_mobparts_29ba2",
+        0x29BA2,
+        8,
+        ROM,
+        "ONE SPRITE GROUP, format A, 2 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29baa",
+        0x29BAA,
+        6,
+        ROM,
+        "ONE SPRITE GROUP, format A, 1 cell. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29bb0",
+        0x29BB0,
+        6,
+        ROM,
+        "ONE SPRITE GROUP, format A, 1 cell. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29bb6",
+        0x29BB6,
+        6,
+        ROM,
+        "ONE SPRITE GROUP, format A, 1 cell. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29bbc",
+        0x29BBC,
+        6,
+        ROM,
+        "ONE SPRITE GROUP, format A, 1 cell. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29bc2",
+        0x29BC2,
+        8,
+        ROM,
+        "ONE SPRITE GROUP, format A, 2 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29bca",
+        0x29BCA,
+        8,
+        ROM,
+        "ONE SPRITE GROUP, format A, 2 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29bd2",
+        0x29BD2,
+        12,
+        ROM,
+        "ONE SPRITE GROUP, format B, 2 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29bde",
+        0x29BDE,
+        12,
+        ROM,
+        "ONE SPRITE GROUP, format B, 2 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29bea",
+        0x29BEA,
+        8,
+        ROM,
+        "ONE SPRITE GROUP, format A, 2 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29bf2",
+        0x29BF2,
+        8,
+        ROM,
+        "ONE SPRITE GROUP, format A, 2 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29bfa",
+        0x29BFA,
+        8,
+        ROM,
+        "ONE SPRITE GROUP, format A, 2 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29c02",
+        0x29C02,
+        8,
+        ROM,
+        "ONE SPRITE GROUP, format A, 2 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29c0a",
+        0x29C0A,
+        8,
+        ROM,
+        "ONE SPRITE GROUP, format A, 2 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29c12",
+        0x29C12,
+        8,
+        ROM,
+        "ONE SPRITE GROUP, format A, 2 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29c1a",
+        0x29C1A,
+        8,
+        ROM,
+        "ONE SPRITE GROUP, format A, 2 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29c22",
+        0x29C22,
+        8,
+        ROM,
+        "ONE SPRITE GROUP, format A, 2 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29c2a",
+        0x29C2A,
+        8,
+        ROM,
+        "ONE SPRITE GROUP, format A, 2 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29c32",
+        0x29C32,
+        8,
+        ROM,
+        "ONE SPRITE GROUP, format A, 2 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29c3a",
+        0x29C3A,
+        8,
+        ROM,
+        "ONE SPRITE GROUP, format A, 2 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29c42",
+        0x29C42,
+        8,
+        ROM,
+        "ONE SPRITE GROUP, format A, 2 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29c4a",
+        0x29C4A,
+        8,
+        ROM,
+        "ONE SPRITE GROUP, format A, 2 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29c52",
+        0x29C52,
+        8,
+        ROM,
+        "ONE SPRITE GROUP, format A, 2 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29c5a",
+        0x29C5A,
+        8,
+        ROM,
+        "ONE SPRITE GROUP, format A, 2 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29c62",
+        0x29C62,
+        8,
+        ROM,
+        "ONE SPRITE GROUP, format A, 2 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29c6a",
+        0x29C6A,
+        8,
+        ROM,
+        "ONE SPRITE GROUP, format A, 2 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29c72",
+        0x29C72,
+        8,
+        ROM,
+        "ONE SPRITE GROUP, format A, 2 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29c7a",
+        0x29C7A,
+        8,
+        ROM,
+        "ONE SPRITE GROUP, format A, 2 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29c82",
+        0x29C82,
+        12,
+        ROM,
+        "ONE SPRITE GROUP, format B, 2 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29c8e",
+        0x29C8E,
+        12,
+        ROM,
+        "ONE SPRITE GROUP, format B, 2 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29c9a",
+        0x29C9A,
+        8,
+        ROM,
+        "ONE SPRITE GROUP, format A, 2 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29ca2",
+        0x29CA2,
+        8,
+        ROM,
+        "ONE SPRITE GROUP, format A, 2 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29caa",
+        0x29CAA,
+        12,
+        ROM,
+        "ONE SPRITE GROUP, format B, 2 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29cb6",
+        0x29CB6,
+        8,
+        ROM,
+        "ONE SPRITE GROUP, format A, 2 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29cbe",
+        0x29CBE,
+        8,
+        ROM,
+        "ONE SPRITE GROUP, format A, 2 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
+        "sis_mobparts_29cc6",
+        0x29CC6,
+        8,
+        ROM,
+        "ONE SPRITE GROUP, format A, 2 cells. The byte stream "
+        "$1A8D2 walks from a frame's +$8; its length is the count "
+        "byte's, and the region tiles with no slack.",
+    ),
+    (
         "sis_acidsolo",
         0x23D62,
         8,

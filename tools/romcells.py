@@ -770,6 +770,84 @@ ANIM_AREA_LO = 0x20000
 ANIM_AREA_HI = 0x23000
 
 
+ANIM_PART_HEADER = 4
+ANIM_PART_B = 0xFF
+ANIM_PART_CELL_A = 2
+ANIM_PART_CELL_B = 4
+
+
+def anim_part_len(img, at):
+    """One sprite group's length, the way $1A8D2 decides it.
+
+    Format A opens with the cell count; format B opens with $FF, skips a
+    byte and takes the count from +$2. A's cells are two bytes, the
+    attribute word the emitter ors the caller's attr into; B's are four,
+    an attribute byte and a y offset ahead of that word.
+    """
+    if img[at] != ANIM_PART_B:
+        return ANIM_PART_HEADER + ANIM_PART_CELL_A * img[at]
+    return ANIM_PART_HEADER + ANIM_PART_CELL_B * img[at + 2]
+
+
+def check_animparts(img):
+    """The sprite groups tile their region, each one a cell.
+
+    WHY TILING IS THE CHECK. A group's length is not in the map and not
+    in a header: it is the count byte, read the way the emitter reads
+    it. If that reading were wrong the groups would not abut, so walking
+    the region group by group and landing exactly on the end is what
+    says the reading is right. 218 groups over 3258 bytes, no slack.
+
+    Three of them are pointed at by no frame and tile anyway, which is
+    the useful kind of leftover: the walk found them rather than a guess
+    about where the data stops.
+    """
+    bad = 0
+    starts = sorted(
+        a
+        for _n, a, _l, kind, *_ in memmap.CELLS
+        for _n2 in [0]
+        if kind == memmap.ROM and _n.startswith("sis_mobparts_")
+    )
+    if not starts:
+        print("romcells: no sis_mobparts_ cells, so nothing tiles")
+        return 1
+
+    byaddr = {
+        a: (name, length)
+        for name, a, length, kind, *_ in memmap.CELLS
+        if kind == memmap.ROM and name.startswith("sis_mobparts_")
+    }
+    at = starts[0]
+    end = max(a + n for a, (_nm, n) in byaddr.items())
+    while at < end:
+        want = anim_part_len(img, at)
+        if at not in byaddr:
+            print(
+                f"romcells: the sprite group at ${at:05X} has no cell, so "
+                f"the groups do not tile their region"
+            )
+            bad += 1
+            break
+        name, have = byaddr[at]
+        if have != want:
+            print(
+                f"romcells: {name} is {have} bytes and its count byte makes "
+                f"it {want}, so the groups after it do not tile"
+            )
+            bad += 1
+            break
+        at += want
+
+    if bad == 0:
+        print(
+            f"romcells: sprite groups ok, {len(byaddr)} tiling "
+            f"${starts[0]:05X}..${end:05X} with no slack, each length the "
+            f"count byte's"
+        )
+    return bad
+
+
 def anim_frames_by_signature(img):
     """Every frame in the area, found by what a frame IS.
 
@@ -1093,6 +1171,7 @@ def main():
             + check_strtabs(img, args.elf)
             + check_coverage()
             + check_animgraph(img)
+            + check_animparts(img)
             else 0
         )
 
