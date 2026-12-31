@@ -155,7 +155,7 @@ The block above is `br`-managed; keep repo rules outside it so
 ### Every check must be able to fail
 
 Before adding an assert, a test, a fixture, a map note, a
-wirecheck entry or an A/B row, NAME THE EDIT THAT MAKES IT
+map note, an A/B row or an exemption entry, NAME THE EDIT THAT MAKES IT
 FAIL. If you cannot name one, delete it. A check that cannot
 fail is worse than no check, because it reports green and buys
 trust it has not earned.
@@ -241,10 +241,13 @@ suite after the last edit.
 Makefile retired the target rather than stubbing it, because a
 target that prints and passes is worse than none, so a command
 copied from here with that name in it dies on "No rule to make
-target". `coverage` and `wirecheck` are legacy and unmaintained
-for the same reason they are absent: both broke when the ports
-moved to `old-ports/` and neither is being fixed, so a failure
-from either is the expected state rather than a regression.
+target". The `coverage` and `wirecheck` targets are gone for
+the same reason, removed on 2026-12-31: both failed by design
+after the ports moved to `old-ports/`, and a target that fails
+by design teaches a reader to ignore a failure.
+`tools/coverage.py` itself stays, because `audit` runs it with
+`--ports-only` for the duplicate-port check and
+`tools/candidates.py` imports it.
 
 THAT IS THE PRE-COMMIT SET, NOT THE EDIT LOOP. While
 iterating, run only what the change can reach, and while

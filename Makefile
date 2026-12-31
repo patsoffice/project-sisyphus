@@ -1594,24 +1594,18 @@ timeline:
 		--machine marblemadness $(MAME_ROMS) \
 		--define spec=$(MOVIE):$(FRAMES):$(STEP):$(SET)
 
-# ROM port coverage: live Ghidra inventory as the denominator,
-# ported-% from the FUN_ citations in src/, ROM-verified-%
-# from the differential tests. Report-only: prints numbers
-# for the README, never fails the build.
-coverage:
-	python3 tools/coverage.py
-
-# Board wiring audit: every address a context in src/board.c and
-# src/board_rsp.c declares, checked against the operands the ROM
-# routine that reads it actually names. Report-only for now, and
-# deliberately so: three absent addresses and seven near misses on the
-# current tree need adjudicating one way or the other before a gate
-# that fails on them is honest. `--check` fails on an absent address
-# or an unbound context; `--strict` also fails on a near miss, which
-# is the goal state. See tools/wirecheck.py's header for what the
-# tiers mean and why a near miss is not a clearance.
-wirecheck:
-	python3 tools/wirecheck.py
+# THE `coverage` AND `wirecheck` TARGETS ARE GONE, 2026-12-31, and the
+# reason is this file's own rule: a target that fails by design teaches
+# a reader to ignore a failure. `make coverage` died on a traceback for
+# a tests/oracle directory that no longer exists, and wirecheck audited
+# src/board.c, src/board_rsp.c, src/boardsight.c and src/boardrespawn.c,
+# all four of which moved to old-ports/ in 8afed6e. Context structs were
+# what it checked for drift, and typed globals replaced them, so its
+# subject is gone and not merely relocated.
+#
+# tools/coverage.py SURVIVED THE TARGET: `audit` runs it with
+# --ports-only for the ONE ROUTINE, ONE PORT duplicate check, which
+# gates, and tools/candidates.py imports it as a library.
 
 # GCC static analyzer over the game sources with the
 # cross compiler: path-sensitive null, uninitialized,
@@ -2033,6 +2027,6 @@ world: check check-effects check-phosphor check-sub lint-c lint-python \
 # a matching file, so make treats them as always out of date
 # without the .PHONY marking.
 .PHONY: all check check-snapshot check-effects check-phosphor check-sub check-cycles callmap ramaudit rom3 check-roms \
-	check-membus clean-tests callsites candidates census timeline wirecheck \
+	check-membus clean-tests callsites candidates census timeline \
 	clean lint-python romelf romelf-code romset-mod romset-stock \
 	lint-c lint-cppcheck lint-tidy analyze audit world check-editor

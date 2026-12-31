@@ -617,9 +617,11 @@ Three names that used to be in that line are not, and each for a
 different reason. `check-oracle` **does not exist**: the Makefile
 retired it rather than stubbing it, because a target that prints
 and passes is worse than no target. `coverage` and `wirecheck`
-are legacy and unmaintained; both broke when the ports moved to
-`old-ports/` and neither is being fixed, so a run of either fails
-by design rather than reporting a regression. Keeping dead names
+were removed on 2026-12-31 for the mirror of that reason: both
+failed by design once the ports moved to `old-ports/`, and
+`wirecheck.py` went with its target, having audited four
+`src/board*.c` files that no longer exist. `tools/coverage.py`
+stays: `audit` runs it with `--ports-only`. Keeping dead names
 in a documented command is how a reader learns to ignore a
 failure, which is the habit every gate here exists to prevent.
 
