@@ -269,14 +269,14 @@ void sis_pulse_slow_step(void)
 
     while ((int16_t)i != (int16_t)sis_nslots) {
         if (rec->pulse_slow != 0xFFu && rec->flag_d8 == 0u) {
-            const uint32_t tab =
-                rec->index != 0u ? SIS_PULSETAB1_ADDR : SIS_PULSETAB0_ADDR;
+            const uint16_t *tab =
+                rec->index != 0u ? sis_pulsetab1 : sis_pulsetab0;
             const uint32_t dst =
                 rec->index != 0u ? SIS_PALETTE_ADDR + 0x0Eu
                                  : SIS_PALETTE_ADDR + 0x06u;
-            const int32_t word = ((int32_t)(int8_t)rec->pulse_slow >> 2) * 2;
+            const int32_t word = (int32_t)(int8_t)rec->pulse_slow >> 2;
 
-            at_put16(dst, at_u16(tab + (uint32_t)word));
+            at_put16(dst, tab[word]);
 
             rec->pulse_slow++;
             if ((int8_t)rec->pulse_slow > 0x3F) {
@@ -327,14 +327,14 @@ void sis_pulse_fast_step(void)
 
     while ((int16_t)i != (int16_t)sis_nslots) {
         if (rec->pulse_fast != 0xFFu) {
-            const uint32_t tab =
-                rec->index != 0u ? SIS_PULSETAB3_ADDR : SIS_PULSETAB2_ADDR;
+            const uint16_t *tab =
+                rec->index != 0u ? sis_pulsetab3 : sis_pulsetab2;
             const uint32_t dst =
                 rec->index != 0u ? SIS_PALETTE_ADDR + 0x1Eu
                                  : SIS_PALETTE_ADDR + 0x16u;
-            const int32_t word = ((int32_t)(int8_t)rec->pulse_fast >> 1) * 2;
+            const int32_t word = (int32_t)(int8_t)rec->pulse_fast >> 1;
 
-            at_put16(dst, at_u16(tab + (uint32_t)word));
+            at_put16(dst, tab[word]);
 
             rec->pulse_fast++;
             if ((int8_t)rec->pulse_fast > 0x1F) {

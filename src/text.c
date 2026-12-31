@@ -264,8 +264,7 @@ void sis_timer_show(const struct sis_timer *t, int32_t slot)
     }
 
     /* $28746: the column from the table, and row 0 for the clock. */
-    bios_desc(SIS_BLITDESC_ADDR,
-              *SIS_AT(SIS_TIMERCOL_ADDR + (uint32_t)sel),
+    bios_desc(SIS_BLITDESC_ADDR, sis_timercol[sel],
               (uint8_t)(sel == 3u ? 0u : 1u));
 
     bios_stage_blit(&timer_blit, BIOS_BLIT_GLYPH, SIS_BLITDESC_ADDR, attr);

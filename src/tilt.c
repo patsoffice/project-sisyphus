@@ -18,15 +18,24 @@
  * axis, then four CORNER gates off a bitmask, each adding two deltas to
  * both axes. One call site, in sis_marble_roll.
  *
- * ALL FOUR TABLE ENTRIES ARE READ BEFORE ANY GATE IS TESTED, and that
- * is Atari's order rather than a convenience here: $170A6 through
- * $170E2 do the four loads and $170E6 is the first `tst.b`. The map's
- * note on sis_tilttab is why it matters. The table is five words and
- * the four indices are SIGNED BYTES that the gates below admit only at
- * 0 to 3, so an index of 4 is loaded and discarded and anything above
- * reads into the long pointers at $23D4A that $17360 owns. The ROM
- * makes those reads; moving a load inside its gate would stop making
- * them, which a read trace would see even though no value changes.
+ * ATARI READS ALL FOUR TABLE ENTRIES BEFORE ANY GATE IS TESTED, and
+ * THIS PORT NO LONGER DOES. $170A6 through $170E2 do the four loads and
+ * $170E6 is the first `tst.b`. The table is five words and the four
+ * indices are SIGNED BYTES that the gates admit only at 0 to 3, so on
+ * the board an index of 4 is loaded and discarded and anything above
+ * reads into the long pointers at $23D4A that $17360 owns.
+ *
+ * WHY THE ORDER WENT. The entries used to be read from the image, where
+ * any index is just an address; they are sis_tilttab now, and an index
+ * of -120 into a five-word array is undefined in C whatever the board
+ * would have done with it. Bounding the index is what makes the read
+ * legal, and a bounded read has to sit inside the gate that bounds it.
+ *
+ * SO THE DIVERGENCE IS IN THE ACCESSES, NOT THE VALUES: every value a
+ * reachable index yields is unchanged, and no gate here compares access
+ * sequences - ab_sub's `inputs` compares contents. A read trace over
+ * $170A6 would see it, and if one is ever written this is the routine
+ * it will name first.
  *
  * THAT IS NOT A LICENSE TO PRECOMPUTE THE GATES. The four direction
  * bytes and the four heights are read INSIDE their arms, where the ROM
@@ -75,13 +84,57 @@ void sis_tilt_apply(struct sis_player_rec *rec)
     int16_t d_ix;
     int16_t d_sy;
 
-    /* $170A6-$170E2, all four before any gate. */
-    d_sx = at_s16(SIS_TILTTAB_ADDR + (uint32_t)(int32_t)(sub_x * 2));
-    d_iy = (int16_t)-at_s16(SIS_TILTTAB_ADDR
-                            + (uint32_t)(int32_t)(inv_y * 2));
-    d_ix = (int16_t)-at_s16(SIS_TILTTAB_ADDR
-                            + (uint32_t)(int32_t)(inv_x * 2));
-    d_sy = at_s16(SIS_TILTTAB_ADDR + (uint32_t)(int32_t)(sub_y * 2));
+    /* $170A6-$170E2, all four before any gate.
+     *
+     * THE ROM READS PAST THE TABLE AND THROWS THE ANSWER AWAY. A
+     * sub-tile byte runs 0 to 7 and sis_tilttab holds five words, so
+     * $170A6 can read three entries beyond it, into sis_acidlevtab;
+     * every use below is gated on that same index being under 4, so
+     * nothing it fetched past index 3 is ever added to a velocity.
+     *
+     * READ UNDER THE SAME GATE, THEN, rather than indexed past the end:
+     * one read each, as the ROM has it, and the zero an out-of-range
+     * index leaves behind is a value no branch below can consume. An
+     * array of eight here would be the acid table's first words wearing
+     * this table's name.
+     *
+     * AND THE GATE BOUNDS THE INDEX ONLY ABOVE. The sub-tile byte is
+     * read SIGNED, so $88 is -120 and `under 4` lets it through: the ROM
+     * then reads 240 bytes BELOW the table. A sub-tile is 0 to 7 in
+     * play, so no such index arises in the game, and the lower bound
+     * here is what keeps a test that feeds $88 - to pin down $17092's
+     * byte arithmetic - from indexing outside the array.
+     *
+     * THE OUT-OF-RANGE VALUE IS NOT DISCARDED, and a first version of
+     * this comment said it was. diff_1706c's wide8x0 vector disproved
+     * it: a sub-tile of 8 makes the complement -1, the dir gate opens
+     * because -1 is under 4, and the board adds the word at $23D3E -
+     * the second half of sis_timercol, $1913. The row's eight
+     * out-of-range vectors were retired for this, because the indices
+     * they reach run from -128 to +3 and cross five declarations, so
+     * they pinned Atari's data order rather than this routine, and our
+     * .rodata order is the linker's to choose.
+     *
+     * SO OUR PORT DIVERGES OUT OF RANGE, deliberately: zero where the
+     * board hands back a neighbor's bytes. In range it agrees, which
+     * is every index the game can produce.
+     */
+    d_sx = 0;
+    d_iy = 0;
+    d_ix = 0;
+    d_sy = 0;
+    if (sub_x >= 0 && sub_x < 4) {
+        d_sx = sis_tilttab[sub_x];
+    }
+    if (inv_y >= 0 && inv_y < 4) {
+        d_iy = (int16_t)-sis_tilttab[inv_y];
+    }
+    if (inv_x >= 0 && inv_x < 4) {
+        d_ix = (int16_t)-sis_tilttab[inv_x];
+    }
+    if (sub_y >= 0 && sub_y < 4) {
+        d_sy = sis_tilttab[sub_y];
+    }
 
     /* $170E6-$1710C. */
     if (sis_dir0 != 0u && (int8_t)sis_dir0 < 3 && sub_x < 4

@@ -296,6 +296,62 @@ extern const int16_t sis_stepy[SIS_STEP_COUNT];
 SIS_CT_ASSERT(sizeof(sis_stepx) == SIS_STEP_COUNT * 2);
 SIS_CT_ASSERT(sizeof(sis_stepy) == SIS_STEP_COUNT * 2);
 
+/* $1BBAA'S REGION MARKING, three tables that only mean anything
+ * together: the per-level threshold, the six region lists in one block,
+ * and the six pointers that name them.
+ *
+ * THE BLOCK HAS NO MACRO SITE AND IS READ EVERY FRAME. src/region.c
+ * pulled a long out of sis_markregtab and walked whatever it pointed
+ * at, so tools/romcells.py counted no reference to sis_markregion while
+ * our own code was walking it. A cell with no site is not a cell
+ * nothing reads: it is a cell our code reaches by some path other than
+ * its own macro, and dropping this one while the table still yielded
+ * Atari's addresses would have taken bytes we read out of the image.
+ *
+ * NAME THE EDIT THAT MAKES IT FAIL: give sis_markregion 19 entries,
+ * which cuts the last list's terminator and leaves level 6 walking into
+ * sis_markregtab. */
+extern const uint8_t sis_markodds[SIS_MARKODDS_COUNT];
+extern const uint8_t sis_markregion[SIS_MARKREGION_COUNT];
+extern const uint8_t *const sis_markregtab[SIS_MARKREGTAB_COUNT];
+
+SIS_CT_ASSERT(sizeof(sis_markodds) == SIS_MARKODDS_LEN);
+SIS_CT_ASSERT(sizeof(sis_markregion) == SIS_MARKREGION_LEN);
+
+/* $2875E's four column bytes and $1706C's five slope magnitudes, which
+ * abut at $23D40. Selectors 0 and 3 share a column and the slopes
+ * descend from $3000 by $400 a step; tools/romdata.py checks both. */
+extern const uint8_t sis_timercol[SIS_TIMERCOL_COUNT];
+extern const int16_t sis_tilttab[SIS_TILTTAB_COUNT];
+
+SIS_CT_ASSERT(sizeof(sis_timercol) == SIS_TIMERCOL_LEN);
+SIS_CT_ASSERT(sizeof(sis_tilttab) == SIS_TILTTAB_LEN);
+
+/* THE FOUR MARBLE COLOR PULSE RAMPS, $20B34 and up. $26BEE walks the
+ * first pair and $26C78 the second, each picking its table by the
+ * slot's index: the ROM holds two literal bases per routine rather than
+ * indexing one shaped table, so these are four arrays and not a
+ * [2][16] or a [4][16]. Shaping them would invite the port to multiply
+ * where Atari compares.
+ *
+ * tab2 IS tab0 AND tab3 IS tab1, byte for byte. Atari duplicated the
+ * pair rather than pointing both routines at one copy; what differs
+ * between the routines is the rate and the destination, not the data.
+ * tools/romdata.py checks that duplication rather than assuming it.
+ *
+ * NAME THE EDIT THAT MAKES IT FAIL: give one of them 8 entries, which
+ * covers half the cursor's range, and the assert below stops matching
+ * the cell. */
+extern const uint16_t sis_pulsetab0[SIS_PULSETAB0_COUNT];
+extern const uint16_t sis_pulsetab1[SIS_PULSETAB1_COUNT];
+extern const uint16_t sis_pulsetab2[SIS_PULSETAB2_COUNT];
+extern const uint16_t sis_pulsetab3[SIS_PULSETAB3_COUNT];
+
+SIS_CT_ASSERT(sizeof(sis_pulsetab0) == SIS_PULSETAB0_LEN);
+SIS_CT_ASSERT(sizeof(sis_pulsetab1) == SIS_PULSETAB1_LEN);
+SIS_CT_ASSERT(sizeof(sis_pulsetab2) == SIS_PULSETAB2_LEN);
+SIS_CT_ASSERT(sizeof(sis_pulsetab3) == SIS_PULSETAB3_LEN);
+
 /* $13334's cue ramp at $1DF18, TWO PARITY ARMS OF SEVEN. The column is
  * the frame cursor's distance from its sequence over eight; $13424 adds
  * seven when the sequence is the one at $21192, and that seven is this
@@ -363,7 +419,7 @@ SIS_CT_ASSERT(sizeof(sis_scenepal)
 #define SIS_BUMP_PUSH_SHIFT 12
 #define SIS_BUMP_PUSH_SHIFT_MIXED 14
 
-extern const uint8_t sis_bump_push[SIS_BUMP_PUSH_COUNT];
+extern const int8_t sis_bump_push[SIS_BUMP_PUSH_COUNT];
 
 SIS_CT_ASSERT(sizeof(sis_bump_push) == SIS_BUMP_PUSH_COUNT);
 

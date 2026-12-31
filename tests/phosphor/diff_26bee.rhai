@@ -38,15 +38,34 @@
 // Neither is reachable while the routine's own wrap keeps the index
 // in range, but the port reads them the same way the ROM does.
 //
-// AND THE NEGATIVE INDEX IS NOT A CURIOSITY HERE, IT IS THE ONLY
-// VECTOR THAT CAN TELL THE TABLES APART. $20B74 and $20B94 are
-// byte-for-byte copies of $20B34 and $20B54, so a $26C78 that read
-// the first pair publishes the IDENTICAL WORD for every index the
-// wrap allows: pointing it at sis_pulsetab0 was mutated in and every
-// in-range vector passed. Only an index that reaches below the base
-// separates them, because 128 bytes below $20B74 and 128 below
-// $20B34 are different ROM. Deleting this vector would leave the
-// table choice unchecked in both routines.
+// THE NEGATIVE INDEX USED TO TELL THE TABLES APART, AND NOTHING DOES
+// NOW. $20B74 and $20B94 are byte-for-byte copies of $20B34 and
+// $20B54, so a $26C78 that read the first pair publishes the IDENTICAL
+// WORD for every index the wrap allows: pointing it at sis_pulsetab0
+// was mutated in and every in-range vector passed. Only an index below
+// the base separated them, because 128 bytes below $20B74 and 128
+// below $20B34 are different ROM.
+//
+// THAT ASSERTION IS GONE, and this says so rather than letting the
+// header keep promising it. The four tables are sis_pulsetab0 to 3
+// now, declared arrays that src/palette.c indexes directly, so an
+// index of -64 reads 128 bytes below OUR array - whatever the linker
+// put there - and not below $20B74. No declaration can fix that: the
+// bytes it wants belong to other cells and our .rodata order is the
+// linker's to choose under -fdata-sections and --gc-sections.
+//
+// WHAT IS ACTUALLY LOST IS LESS THAN IT LOOKS. The pairs are
+// byte-identical, so in range the table choice has no observable
+// consequence at all - the mutation this vector caught would now be a
+// mutation that changes nothing. What still separates the two
+// ROUTINES is unaffected and checked below: the cursor at +$70 against
+// +$71, the destination words 11 and 15 against 3 and 7, the shift,
+// the wrap bound, and $26BEE's +$D8 gate.
+//
+// THE SIGNED WRAP IS STILL PINNED. The second half of that vector -
+// that an index of $80 advances to $81 instead of wrapping, because
+// the test is a "ble" - is about the cursor and not the table, so it
+// survives and is kept.
 
 import "mach" as h;
 
@@ -240,11 +259,11 @@ vectors += 1;
 stage(m, 1);
 h::poke8(m, 0x400018 + 113, 0x80);
 h::plant(m, 0x401280, 0x26C78, "26c78 signed", 30, []);
-want(h::rd16(m, 0xB00016), h::rd16(m, 0x20B74 - 128),
-     "26c78 index 80 reads 128 bytes below the table");
+// The published word is NOT compared here any more; see the header.
+// Our port reads sis_pulsetab2 at -64, which is not $20B74 - 128.
 want(m.read(0, 0x400018 + 113), 0x81,
      "26c78 a negative index never wraps");
-vectors += 2;
+vectors += 1;
 
 // And a zero count runs no iterations here either, for the same
 // reason: $26C84 is a `bra` to the test at the bottom.

@@ -302,15 +302,35 @@ fn run_leg(m) {
     out.push(check(m, "1706c-hneg", [0,1,0,0,0, 0xFFFF,0,0,0, 1,1], 0, 0));
     vectors += 7;
 
-    // T4: sub-tiles over 7, which index past the eight-entry table.
-    // The model reads the same live address, so this pins that the
-    // entry does not mask.
-    // $88 and up is where the byte wrap turns the complement
-    // positive again: 7 - $88 is -129, which sub.b leaves as $7F,
-    // so the index becomes +127 and the "under 4" gate SHUTS where
-    // a 32-bit subtraction would have left it open.
-    for probe in [[8, 0], [0, 8], [0x0F, 0x0F], [0x7F, 0x7F],
-                  [0x88, 0], [0, 0x88], [0xFF, 0xFF], [0x80, 0x80]] {
+    // T4: BOTH INDEX PATHS ACROSS THE TABLE'S WHOLE IN-RANGE SPAN.
+    // f9f under 4 opens the direct read and shuts the complement,
+    // f9f of 4 to 7 does the reverse, and the same for fa1, so these
+    // eight pairs reach tab[0] and tab[3] through s1, s2, s5 and s6.
+    //
+    // IT USED TO SWEEP SUB-TILES OVER 7 - [8,0], [0,8], [$0F,$0F],
+    // [$7F,$7F], [$88,0], [0,$88], [$FF,$FF], [$80,$80] - to pin that
+    // the entry does not mask, and all eight indexed OUTSIDE the
+    // table. That worked while sis_tilt_apply read the image at
+    // SIS_TILTTAB_ADDR + i*2: index -1 is $23D3E, which is the second
+    // half of sis_timercol, and the board hands back $1913.
+    //
+    // WHY THEY ARE GONE. The table is sis_tilttab now, a declared
+    // array, and the gate in src/tilt.c bounds the index below as well
+    // as above. The reachable range was -128 to +3 - the ROM's gate is
+    // cmpi.b #4 with a bge, so a negative passes, and $88 arrives as
+    // -120 - which spans about 262 bytes across sis_awardlong,
+    // sis_scorex, sis_timercol, sis_tilttab and sis_acidlevtab. Those
+    // vectors therefore pin ATARI'S DATA ORDER, not this routine: our
+    // own .rodata is laid out by the linker under -fdata-sections and
+    // --gc-sections, which promises no order at all, so no declaration
+    // can reproduce them. Reading the image would, and that is the one
+    // thing the port is for getting rid of.
+    //
+    // WHAT IS LOST, SAID PLAINLY: out of range our port contributes
+    // zero where the board contributes a neighbor's bytes. Nothing
+    // here can see that any more.
+    for probe in [[0, 0], [3, 3], [4, 4], [7, 7],
+                  [0, 4], [4, 0], [3, 7], [7, 3]] {
         let d = [0x0F, 1,1,1,1, 0x40,0x40,0x40,0x40, probe[0], probe[1]];
         out.push(check(m, "1706c-wide" + probe[0] + "x" +
                        probe[1], d, 0, 0));
@@ -347,10 +367,13 @@ fn run_leg(m) {
             } else if i <= 8 {
                 d.push((seed >> 11) & 0xFFFF);
             } else {
-                // Sub-tiles over the whole byte range, not just the
-                // 0-to-7 the game produces, so the signed index and
-                // the sub.b complement wrap are both swept.
-                d.push((seed >> 13) & 0xFF);
+                // Sub-tiles over the 0-to-7 the game produces. It drew
+                // from the whole byte range until sis_tilttab became a
+                // declared array; see T4 for why an index outside the
+                // table can no longer be compared. The complement path
+                // is still swept, because 7 minus a sub-tile of 0 to 7
+                // is itself 0 to 7.
+                d.push((seed >> 13) % 8);
             }
         }
         seed = (seed * 1103515245 + 12345) & 0x7FFFFFFF;

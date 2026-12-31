@@ -544,7 +544,7 @@ CELLS = [
     # $0FD0, and two $0000 blanks sit inside rows 3 and 4. A port that
     # GENERATED the run would be wrong from word three.
     (
-        "sis_spawndir",
+        "sis_script_levels",
         0x1DEC0,
         24,
         ROM,
@@ -561,7 +561,7 @@ CELLS = [
         "reads instead of them.",
     ),
     (
-        "sis_spawnroll",
+        "sis_script_subtabs",
         0x1DED8,
         64,
         ROM,
@@ -3122,8 +3122,13 @@ CELLS = [
         "Five is what fits, and the run of $400 steps stopping at "
         "$2000 agrees with it. The gates that follow each load admit "
         "only indices 0 to 3; index 4 is loaded and then discarded; "
-        "anything above reads into those pointers, which the ROM does "
-        "and the port must do the same way.",
+        "anything above reads into those pointers. THE PORT NO LONGER "
+        "DOES THE SAME: carrying the table made an out-of-range index "
+        "undefined in C, so src/tilt.c bounds it and reads inside the "
+        "gate. diff_1706c retired eight vectors for this, and its own "
+        "note says why they could not survive - the indices they "
+        "reached spanned five declarations, so they pinned Atari's "
+        "data order and not the routine.",
     ),
     (
         "sis_score_request",
@@ -4147,7 +4152,7 @@ CELLS = [
     # the bytes that generator reads; there is no PORTED_ROMDATA row
     # because that table pairs a cell with an array romdata.py emits.
     (
-        "sis_spawn1",
+        "sis_script_level1",
         0x1DF26,
         84,
         ROM,
@@ -4157,10 +4162,17 @@ CELLS = [
         "position before and after a move and plants the record whose "
         "row the course has just come into, retiring it at the other. "
         "sis_script_levels[0] names the list; a record whose script "
-        "is null rolls one out of sis_script_subtabs instead.",
+        "is null rolls one out of sis_script_subtabs instead.\n"
+        "THE CELL IS NAMED FOR THE ARRAY, and that is what makes it "
+        "recovered rather than merely transcribed: extents.py matches "
+        "a cell against the extern declarations in src/, so a cell "
+        "called sis_spawn1 could never match an array called "
+        "sis_script_level1 however completely scriptgen generated it. "
+        "All six lists, the directory above and the sub-tables were "
+        "generated and linked for as long as they were misnamed.",
     ),
     (
-        "sis_spawn2",
+        "sis_script_level2",
         0x1DF7A,
         60,
         ROM,
@@ -4173,7 +4185,7 @@ CELLS = [
         "is null rolls one out of sis_script_subtabs instead.",
     ),
     (
-        "sis_spawn3",
+        "sis_script_level3",
         0x1DFB6,
         30,
         ROM,
@@ -4186,7 +4198,7 @@ CELLS = [
         "is null rolls one out of sis_script_subtabs instead.",
     ),
     (
-        "sis_spawn4",
+        "sis_script_level4",
         0x1DFD4,
         78,
         ROM,
@@ -4199,7 +4211,7 @@ CELLS = [
         "is null rolls one out of sis_script_subtabs instead.",
     ),
     (
-        "sis_spawn5",
+        "sis_script_level5",
         0x1E022,
         36,
         ROM,
@@ -4212,7 +4224,7 @@ CELLS = [
         "is null rolls one out of sis_script_subtabs instead.",
     ),
     (
-        "sis_spawn6",
+        "sis_script_level6",
         0x1E046,
         144,
         ROM,
@@ -6770,6 +6782,74 @@ ROMDATA = [
         "The y half of the pair above, read in the same loop and bounded the same way.",
     ),
     (
+        "sis_scorex",
+        "uint8_t",
+        2,
+        "The two score columns, carried as sis_scorecol. Named for its "
+        "address when nothing had been read; the array it feeds was "
+        "found by searching romdata.py for THIS ADDRESS and not for the "
+        "cell's name.",
+    ),
+    (
+        "sis_markodds",
+        "uint8_t",
+        6,
+        "One threshold byte per level, compared unsigned against "
+        "sis_markroll. Level 1's is zero, which is what makes the "
+        "marking never fire there.",
+    ),
+    (
+        "sis_markregion",
+        "uint8_t",
+        20,
+        "Six $FF-terminated region lists in one block. NO MACRO SITE AND "
+        "READ EVERY FRAME: region.c walked it through the pointer it "
+        "took out of sis_markregtab, so it had to be carried in the same "
+        "commit as that table or the image would drop bytes our code "
+        "reads.",
+    ),
+    (
+        "sis_markregtab",
+        "uint32_t",
+        6,
+        "Six pointers into sis_markregion, one per level. COUNTED AS "
+        "LONGS BECAUSE ROMDATA_WIDTH TAKES SCALARS ONLY: the array is "
+        "const uint8_t *const [6], declared in src/romdata.h, which is "
+        "the sis_oritab pattern and why there is no PORTED_ROMDATA row.",
+    ),
+    (
+        "sis_timercol",
+        "uint8_t",
+        4,
+        "The column each $286EE selector paints its box at. Selectors 0 "
+        "and 3 share one, which is what romdata.py checks.",
+    ),
+    (
+        "sis_pulsetab0",
+        "uint16_t",
+        16,
+        "The slow pulse ramp for the slot whose index is zero: 16 words, "
+        "a palindrome about a two-entry plateau at 0xFFFF.",
+    ),
+    (
+        "sis_pulsetab1",
+        "uint16_t",
+        16,
+        "The slow ramp for the other slot, the same shape in a different hue.",
+    ),
+    (
+        "sis_pulsetab2",
+        "uint16_t",
+        16,
+        "The fast ramp for index zero, byte for byte sis_pulsetab0.",
+    ),
+    (
+        "sis_pulsetab3",
+        "uint16_t",
+        16,
+        "The fast ramp for the other slot, byte for byte sis_pulsetab1.",
+    ),
+    (
         "sis_projcue",
         "uint8_t",
         14,
@@ -6957,7 +7037,12 @@ ROMDATA = [
         "sis_proxvel",
         "int8_t",
         8,
-        "Eight bytes, named as such by the cell's own SHAPE line.",
+        "Eight bytes, named as such by the cell's own SHAPE line. SIGNED "
+        "BECAUSE THE ROM SIGN-EXTENDS IT: $1BC88 reads each byte with "
+        "`move.b` and follows it with ext.w and ext.l. Every value is "
+        "positive, so the port read the same answers through a uint8_t "
+        "sis_bump_push until the PORTED_ROMDATA row made the map emit a "
+        "declaration beside that one and the two types had to agree.",
     ),
     # THE SIX RESPAWN LISTS, which romdata.py has carried since before the
     # map had a cell for any of them. No PORTED_ROMDATA row for any of the
@@ -7153,6 +7238,16 @@ PORTED_ROMDATA = {
     "sis_classcue": ("sis_classcue", "transcribed"),
     "sis_regioncue": ("sis_regioncue", "transcribed"),
     "sis_playercue": ("sis_playercue", "transcribed"),
+    "sis_markodds": ("sis_markodds", "transcribed"),
+    "sis_markregion": ("sis_markregion", "transcribed"),
+    "sis_timercol": ("sis_timercol", "transcribed"),
+    "sis_tilttab": ("sis_tilttab", "transcribed"),
+    "sis_pulsetab0": ("sis_pulsetab0", "transcribed"),
+    "sis_pulsetab1": ("sis_pulsetab1", "transcribed"),
+    "sis_pulsetab2": ("sis_pulsetab2", "transcribed"),
+    "sis_pulsetab3": ("sis_pulsetab3", "transcribed"),
+    "sis_proxvel": ("sis_bump_push", "transcribed"),
+    "sis_scorex": ("sis_scorecol", "transcribed"),
     "sis_rshift": ("sis_pf_extract", "transcribed"),
     "sis_rescale_curve": ("sis_drag", "transcribed"),
     "sis_awardlong": ("sis_awardanim", "transcribed"),

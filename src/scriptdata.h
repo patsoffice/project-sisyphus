@@ -293,6 +293,29 @@ extern const struct sis_script_entry *const
 extern const uint16_t *const
     sis_script_subtabs[SIS_SCRIPT_SUBTABS][SIS_SCRIPT_SUBTAB_LEN];
 
+/* THE SIX LISTS THEMSELVES, declared so that something names them. They
+ * were static in the generated file and reached only through
+ * sis_script_levels, which is fine for the code and wrong for the map:
+ * tools/extents.py decides a cell is recovered by matching its name
+ * against the extern declarations in src/, so six arrays that nothing
+ * declared left six cells looking unconverted and kept 432 bytes of
+ * them in the extent.
+ *
+ * THE COUNTS ARE ATARI'S. Each list is its spawn points and the $FF
+ * entry that ends them, and the asserts below tie that count back to
+ * the cell length: the ROM entry is six bytes, two for the row pair and
+ * four for the script pointer, which is what struct sis_script_entry is
+ * packed to on the board. The host's pointer is wider, so the assert
+ * divides the cell by the ROM's six rather than comparing sizeof with
+ * it. */
+#define SIS_SCRIPT_ENTRY_ROM 6u
+extern const struct sis_script_entry sis_script_level1[];
+extern const struct sis_script_entry sis_script_level2[];
+extern const struct sis_script_entry sis_script_level3[];
+extern const struct sis_script_entry sis_script_level4[];
+extern const struct sis_script_entry sis_script_level5[];
+extern const struct sis_script_entry sis_script_level6[];
+
 /* THE SIX ENTRY POINTS ONLY THE PORT NAMES. No table entry reaches
  * any of them, so following the tables cannot find them: region.c
  * plants four by flavor, proxwalk.c one at the goal and drive.c the

@@ -513,7 +513,7 @@ def emit_stream(e, img, lay):
 def emit_tables(e, levels, subs, lay):
     """The six per-level spawn lists and the four random sub-tables."""
     for lvl, entries in enumerate(levels):
-        e.line(f"static const struct sis_script_entry sis_script_level{lvl + 1}[] = {{")
+        e.line(f"const struct sis_script_entry sis_script_level{lvl + 1}[] = {{")
         for lo, hi, ptr in entries:
             tgt = "NULL" if not ptr else lay.entry_expr(ptr - LO)
             e.line(f"    {{ {lo}, {hi}, {tgt} }},")

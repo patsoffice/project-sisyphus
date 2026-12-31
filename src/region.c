@@ -489,17 +489,13 @@ void sis_mark_regions(void)
     int8_t s;
 
     /* $1BBB4-$1BBBC. Before the gates, as the ROM has it. */
-    list = SIS_AS_CONST(uint8_t,
-                        rd_be32(SIS_AT(SIS_MARKREGTAB_ADDR
-                                       + (uint32_t)(uint16_t)
-                                         (uint16_t)(sis_level * 4u))));
+    list = sis_markregtab[sis_level];
 
     /* $1BBC0, $1BBDA and $1BBE4. */
     if (sis_markarm[0] == 0u) {
         return;
     }
-    if (at_b(SIS_MARKODDS_ADDR + (uint32_t)(uint16_t)sis_level)
-        <= sis_markroll[0]) {
+    if (sis_markodds[sis_level] <= sis_markroll[0]) {
         return;
     }
     if (list[0] == 0xFFu) {

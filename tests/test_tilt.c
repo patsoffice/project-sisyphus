@@ -14,37 +14,35 @@
 #include "players.h"
 #include "recmap.h"
 
-/* THE WHOLE ADDRESS SPACE, as a host image the cells and the table both
- * live in. sis_host_image is what SIS_AT adds to off the 68010, so a
- * write to SIS_TILTTAB_ADDR lands in this array rather than in a ROM
- * that is not there: without it the first staging SEGVs at $23D40.
+/* THE WHOLE ADDRESS SPACE, as a host image the cells live in.
+ * sis_host_image is what SIS_AT adds to off the 68010, so a write to a
+ * cell lands in this array rather than in a ROM that is not there.
  *
- * THE TABLE IS STAGED, NOT ATARI'S. These five words are distinct powers
- * of two, so a delta landing on the wrong axis or coming from the wrong
- * index shows up in the sum as a bit rather than as a number that has to
- * be worked out. The board's own values are what
- * tests/phosphor/diff_1706c.rhai reads, live, and nothing here is a
- * second opinion about them. */
-/* Far enough past the table to hold the whole range a SIGNED byte
- * index reaches, $23C40 to $23E3E, which case E1 below walks to. */
+ * THE TABLE IS ATARI'S NOW, not staged. It used to be five distinct
+ * powers of two written over $23D40, so a delta landing on the wrong
+ * axis showed up in the sum as a bit; sis_tilttab is a C array since
+ * the cell was converted, the staging wrote where nothing reads, and
+ * every assertion below went on passing against values the routine no
+ * longer loaded. The real five descend from $3000 by $400 and are
+ * distinct, so a wrong index still shows, and the sums two corners add
+ * stay distinct from one another.
+ *
+ * AND E1 NO LONGER READS PAST ANYTHING. The image was sized to $24000
+ * to cover the range a signed byte index reaches, because the routine
+ * loaded all four deltas before testing any gate and E1's complement
+ * of $88 indexed far outside the table. src/tilt.c reads each delta
+ * under the gate that consumes it, so that read is gone; the size is
+ * left as it is because the cells this test writes are spread over the
+ * same span. */
 #define IMAGE_LEN 0x24000
 static uint8_t image[IMAGE_LEN];
 extern uint8_t *sis_host_image;
 
-#define T0 0x0100
-#define T1 0x0200
-#define T2 0x0400
-#define T3 0x0800
-#define T4 0x1000
-
-static void stage_table(void)
-{
-    at_put16(SIS_TILTTAB_ADDR + 0, T0);
-    at_put16(SIS_TILTTAB_ADDR + 2, T1);
-    at_put16(SIS_TILTTAB_ADDR + 4, T2);
-    at_put16(SIS_TILTTAB_ADDR + 6, T3);
-    at_put16(SIS_TILTTAB_ADDR + 8, T4);
-}
+#define T0 sis_tilttab[0]
+#define T1 sis_tilttab[1]
+#define T2 sis_tilttab[2]
+#define T3 sis_tilttab[3]
+#define T4 sis_tilttab[4]
 
 static struct sis_player_rec *reset(void)
 {
@@ -52,7 +50,6 @@ static struct sis_player_rec *reset(void)
 
     sis_host_image = image;
     memset(sis_slots, 0, sizeof sis_slots);
-    stage_table();
     sis_supmask = 0u;
     sis_dir0 = 0u;
     sis_dir1 = 0u;
@@ -336,7 +333,7 @@ int main(void)
         sis_sub_x = 1u;
         rec->vel_x.all = 0x0000FF00u;
         sis_tilt_apply(rec);
-        assert(rec->vel_x.all == 0x0000FF00u + T1);
+        assert(rec->vel_x.all == 0x0000FF00u + (uint32_t)(int32_t)T1);
     }
 
     printf("test_tilt: ok\n");
