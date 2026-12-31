@@ -338,6 +338,38 @@ fn seq_out(st, rec, offs, ours) {
     st
 }
 
+// A CELL WHOSE VALUE IS A POINTER INTO OUR IMAGE CANNOT BE COMPARED.
+// The planted leg is Atari's code and stores Atari's address; ours
+// stores our array's, so the cell disagrees in exactly the way carrying
+// the table was meant to produce. That is not a divergence and no
+// window can be chosen to avoid it: the only question is whether the
+// row compares the cell at all.
+//
+// `except` IS A ROW'S OWN SUBTRACTION, the counterpart `also` never
+// had. project-sisyphus-az3t records what its absence cost: $1365C's
+// row stops at 20 probes instead of 40 "to stay green" and loses the
+// level 3 arm, because three drive records differ at +$37 where the ROM
+// holds $0001D772 and ours $000380FE. $13966's row hit the same thing
+// at $400764, the enemy delay cursor, which is a pointer into
+// sis_enemy_delaypick: Atari's $243CE against our array's address.
+//
+// IT SUBTRACTS BYTES, NOT WRITES, because a `move.l` to a cursor is one
+// write covering four bytes and a row has to be able to keep the three
+// that agree. comparable() still decides the write; this decides each
+// byte of it.
+//
+// WHAT IT COSTS: a real divergence in an excepted cell goes unseen by
+// this row. The cursor's correctness is covered by what it PRODUCES
+// instead - the delays $1844A reloads through it, which that row and
+// tests/phosphor/diff_1844a.rhai both compare - so excepting the
+// pointer is not excepting the behavior.
+fn excluded(addr, except) {
+    for rng in except {
+        if addr >= rng[0] && addr < rng[1] { return true; }
+    }
+    false
+}
+
 fn comparable(addr, also) {
     if addr >= global::WINDOW_LO && addr < global::WINDOW_HI {
         return false;
@@ -2877,13 +2909,35 @@ let rows = [
         // $13A5A: no record this window reaches carries flavor $0B or
         // $0D. Those two arms are group E's in tests/test_region.c, and
         // a window that reaches one would be worth finding.
+        // AND IT REACHES THE ENEMY ARM, whose cursor is a pointer into
+        // our image. $400764 holds the long $186AC stores to say which
+        // half of sis_enemy_delaypick the tick reloads through: Atari's
+        // code stores $243CE and ours stores our array's address, so
+        // probes 2 and 4 reported three bytes differing there - the low
+        // three of the pointer, the high one agreeing at zero.
+        //
+        // IT FAILED BEFORE THE CELL CAME BACK TOO, with FOUR bytes
+        // differing rather than three. 1149d92 had made the cursor a
+        // free-standing C variable, so our leg wrote $400764 not at all
+        // while the planted leg wrote Atari's address over whatever was
+        // there; 0a77260 put the cell back and the high byte started
+        // agreeing. Neither state was green, and $1844A's own failure
+        // was what the gate reported first, which is why this row's
+        // finding went unseen until that one was fixed.
         "name": "13966",
         "at": 0x13966,
         "port": "sis_region_entered",
         "nargs": 1,
+        // FOUR PROBES IS THE SUPPLY AND THE ROW NOW SAYS SO. It asked
+        // for 14 and got 4 in every run of it, before and after the
+        // except: the scan gives up at 2000 frames and reports what it
+        // found, which is the "fewer probes, still reported ok" loss
+        // this file warns about above $1C5F2. Three more calls in the
+        // window write nothing at all.
         "movie": "full_playthrough",
         "from": 5990,
-        "probes": 14,
+        "probes": 4,
+        "except": [[0x400764, 0x400768]],
         "density": "bit 0 at frame 6009, bit 1 and the delay at 6297",
     },
     #{
@@ -4095,7 +4149,7 @@ fn belong(v) {
 // The PC is not part of the key either - the two routines are different
 // code at different addresses - and is used only to drop the interrupt
 // handler's own writes.
-fn final_state(outcome, also) {
+fn final_state(outcome, also, except) {
     let st = #{};
     for w in outcome.writes() {
         if comparable(w.addr, also) &&
@@ -4106,7 +4160,9 @@ fn final_state(outcome, also) {
             while i < w.width {
                 let shift = (w.width - 1 - i) * 8;
                 let byte = (w.value >> shift) & 0xFF;
-                st["$" + (w.addr + i).to_hex()] = byte;
+                if !excluded(w.addr + i, except) {
+                    st["$" + (w.addr + i).to_hex()] = byte;
+                }
                 i += 1;
             }
         }
@@ -4116,11 +4172,38 @@ fn final_state(outcome, also) {
 
 // The number of comparable writes, kept apart from the state so a probe
 // that wrote nothing cannot pass as agreement.
-fn witness(outcome, also) {
+//
+// IT COUNTS BYTES THAT SURVIVE `except`, NOT WRITES THAT REACH IT. A
+// call whose only comparable write is an excepted pointer has nothing
+// left to compare, and counting it as a probe would let it agree with
+// anything: both sides reduce to an empty state. Counting it as nothing
+// instead makes the scan rewind and look for a call that writes
+// something a row can check, which is the same treatment a call that
+// wrote nothing at all gets.
+//
+// NAME THE EDIT THAT MAKES IT FAIL, and it was run rather than argued:
+// widening $13966's `except` to the whole RAM band [$400000, $402000)
+// empties every probe's state. With this test here all seven calls
+// count as writing nothing and the row FAILS "no probe ran". With it
+// dropped and kept only in final_state, the same seven become four
+// probes agreeing on an empty state against an empty state, and the row
+// prints ok. Narrowing the range back to the four cursor bytes restores
+// 4 probes agreeing.
+//
+// IT CHANGES NOTHING AT THE RANGE THE ROW ACTUALLY USES: no call in
+// that window writes the cursor and nothing else, so the count is 4
+// either way. The stricter rule is here for the row that does.
+fn witness(outcome, also, except) {
     let n = 0;
     for w in outcome.writes() {
         if comparable(w.addr, also) &&
-           !(w.pc >= global::IRQ_LO && w.pc < global::IRQ_HI) { n += 1; }
+           !(w.pc >= global::IRQ_LO && w.pc < global::IRQ_HI) {
+            let i = 0;
+            while i < w.width {
+                if !excluded(w.addr + i, except) { n += 1; }
+                i += 1;
+            }
+        }
     }
     n
 }
@@ -4211,6 +4294,8 @@ for r in rows {
     // comparable().
     let ALSO = [];
     if r.also != () { ALSO = r.also; }
+    let EXCEPT = [];
+    if r.except != () { EXCEPT = r.except; }
     let m = open_lenient("marblemadness", SET);
     m.load_elf(ELF);
     // THE WITNESS IS BUILT ON THE TRACE, so this is not optional:
@@ -4375,8 +4460,8 @@ for r in rows {
             continue;
         }
 
-        let rom_fx = final_state(w, ALSO);
-        let rom_n = witness(w, ALSO);
+        let rom_fx = final_state(w, ALSO, EXCEPT);
+        let rom_n = witness(w, ALSO, EXCEPT);
         // THE ANSWER, FOR ROWS THAT DECLARE ONE. The run stopped AT the
         // return address, so D0 holds what the routine is handing back.
         // Captured before the rewind below, which discards it.
@@ -4423,7 +4508,7 @@ for r in rows {
             "sentinel": SENTINEL,
             "max_frames": 300,
         });
-        let our_fx = final_state(c, ALSO);
+        let our_fx = final_state(c, ALSO, EXCEPT);
         if r.seqptr != () {
             for rec in seq_bases(r, args) {
                 our_fx = seq_out(our_fx, rec, r.seqptr, SEQ_OURS);
