@@ -122,32 +122,6 @@ PORT_ENTRIES = {
 # that plants +$26/+$28 and a head pointer and calls sis_pubreq.
 SHAPES = {
     (("SPAWN_PUB",), 0x03): "SCR_SHAPE_SPAWN_PUB_WAIT",
-    (("SPAWN",), 0x0C, 0x02): "SCR_SHAPE_SPAWN_FRAMES_ANIM",
-    (("SPAWN",), 0x03, 0x0C, 0x02): "SCR_SHAPE_SPAWN_WAIT_FRAMES_ANIM",
-    (("SPAWN",), 0x0C, 0x11): "SCR_SHAPE_SPAWN_FRAMES_SLEEP",
-    (
-        ("SPAWN",),
-        0x0C,
-        0x11,
-        0x04,
-        0x0C,
-        0x02,
-        0x0C,
-        0x03,
-        0x05,
-    ): "SCR_SHAPE_SPAWN_SLEEP_CYCLE",
-    (
-        ("SPAWN",),
-        0x0C,
-        0x11,
-        0x03,
-        0x04,
-        0x0C,
-        0x02,
-        0x0C,
-        0x03,
-        0x05,
-    ): "SCR_SHAPE_SPAWN_SLEEP_WAIT_CYCLE",
 }
 
 
@@ -329,10 +303,11 @@ def insn_args(img, a, op, w):
         i, kind = LONG_AT[op]
         v = (w[i] << 16) | w[i + 1]
         pre = [str(x) for x in w[:i]]
+        # EITHER KIND OF LONG IS A POINTER, and the caller places it:
+        # a script target points back into the stream, a frames operand
+        # at a frame list. Neither is two words of a word run.
         if kind == "frames":
             frames_cell(v, a)
-            return pre + [f"0x{v:05X}U"], [op] + w
-        # a script long is a pointer; the caller places it
         return pre, [op] + w[:i]
     return [str(x) for x in w], [op] + w
 
@@ -365,7 +340,7 @@ class Layout:
     cut falls inside.
     """
 
-    def __init__(self, byaddr, roots, relocs):
+    def __init__(self, byaddr, roots, relocs, fcuts=()):
         # byaddr belongs here rather than being threaded alongside: it is
         # the same description of the decoded stream that the runs and
         # bounds are, and the emitters all need both.
@@ -379,19 +354,32 @@ class Layout:
         }
         self.reloc_by_off = {r[0]: r for r in relocs}
         self.targets = {r[1] for r in relocs}
+        self.fcuts = list(fcuts)
 
-        # The word runs: everything between one relocating long and the
+        # EVERY CUT, IN STREAM ORDER. Both kinds of long are a pointer
+        # member, so both cut the word runs: "t" is a script target,
+        # which points back into the stream, and "f" is a frames
+        # operand, which points at a frame list outside it. The pair
+        # (kind, index) is the member's name.
+        self.cuts = sorted(
+            [(r[0], "t", i) for i, r in enumerate(relocs)]
+            + [(f[0], "f", i) for i, f in enumerate(self.fcuts)]
+        )
+
+        # The word runs: everything between one pointer member and the
         # next, in stream offsets.
         self.runs, prev = [], 0
-        for off, _tgt, _a, _op in relocs:
+        for off, _kind, _i in self.cuts:
             self.runs.append((prev, off))
             prev = off + 4
         self.runs.append((prev, HI - LO))
 
         # A script STRADDLES when a cut falls strictly inside it, so its
         # words land in more than one struct member and no single macro
-        # invocation can emit it. Two scripts do: $1D70E and $1DE9E.
-        cut_at = {r[0] for r in relocs}
+        # invocation can emit it. Two did when the only cuts were the
+        # three script targets; 41 do now that a frames operand is a
+        # pointer member too.
+        cut_at = {c[0] for c in self.cuts}
         self.straddles = {
             a
             for a in self.order
@@ -500,7 +488,7 @@ def emit_insn(e, img, p, lay):
     # Same split as the shape key: the nine-word spawn is its own macro,
     # not SCR_SPAWN with extra arguments.
     name = "SPAWN_PUB" if is_pub(op, w) else OPS[op][1]
-    if op in LONG_AT and LONG_AT[op][1] == "script":
+    if op in LONG_AT:
         # Opcode and any leading operands only: the long that follows is
         # the next struct member, emitted by the caller as a pointer.
         e.line(
@@ -529,17 +517,117 @@ def emit_stream(e, img, lay):
         e.line("    },")
 
         # Between two runs sits the long that cut them apart, emitted as
-        # a pointer member. The four placeholder bytes keep the byte
-        # count in step; the linker supplies the value.
-        if k < len(lay.relocs):
-            _off, tgt, a, op = lay.relocs[k]
-            e.long(0)
-            e.line(
-                f"    .t{k} = {lay.entry_expr(tgt)},"
-                f"  /* ${a:05X} {OPS[op][1]} -> ${LO + tgt:05X} */"
-            )
+        # a pointer member.
+        if k < len(lay.cuts):
+            _off, kind, i = lay.cuts[k]
+            if kind == "t":
+                # A SCRIPT TARGET: four placeholder bytes keep the byte
+                # count in step and the linker supplies the value, which
+                # is why verify_emission excludes these by position.
+                _o, tgt, a, op = lay.relocs[i]
+                e.long(0)
+                e.line(
+                    f"    .t{i} = {lay.entry_expr(tgt)},"
+                    f"  /* ${a:05X} {OPS[op][1]} -> ${LO + tgt:05X} */"
+                )
+            else:
+                # A FRAME LIST: an absolute address, so the value IS
+                # known here and goes into the reconstruction. That
+                # keeps these four bytes under the ordinary byte
+                # comparison rather than an exemption, and it is what
+                # changes the day the entry becomes &sis_frames_x.
+                _o, v, a, op = lay.fcuts[i]
+                e.long(v)
+                e.line(
+                    f"    .f{i} = (const uint16_t *)0x{v:05X}U,"
+                    f"  /* ${a:05X} {OPS[op][1]} -> {frames_cell(v, a)} */"
+                )
     e.line("};")
     e.line("")
+
+
+LAYOUT_BEGIN = "/* BEGIN GENERATED LAYOUT - tools/scriptgen.py --layout */"
+LAYOUT_END = "/* END GENERATED LAYOUT */"
+
+
+def layout_lines(lay):
+    """The stream's struct and its offset asserts, as C.
+
+    WHY THIS IS GENERATED AND STILL LIVES IN src/. Three pointer members
+    could be spelled out by hand with their offsets asserted by hand;
+    ninety-three cannot, because every offset is a sum over everything
+    before it and the struct is 94 word runs and 93 pointers. But the
+    layout is SOURCE, not data: it is the shape of our own object, so it
+    belongs in a committed header rather than in gitignored output.
+    Both are had by generating it from the same cut list that places the
+    data and checking the header against that, so a drift fails
+    `make check-scriptdata` instead of quietly moving a byte.
+
+    THE OFFSETS ARE IN POINTER WIDTHS, NOT BYTES, for the reason
+    src/scriptdata.h gives: only the m68k build has 2740 bytes here,
+    because a host pointer is eight.
+    """
+    out = [LAYOUT_BEGIN, "struct __attribute__((packed)) sis_script_stream {"]
+    words = 0
+    ptrs = 0
+    offs = []
+    for k, (s, en) in enumerate(lay.runs):
+        n = (en - s) // 2
+        offs.append((f"s{k}", words, ptrs))
+        out.append(f"    uint16_t s{k}[{n}];")
+        words += n * 2
+        if k < len(lay.cuts):
+            _off, kind, i = lay.cuts[k]
+            offs.append((f"{kind}{i}", words, ptrs))
+            out.append(f"    const uint16_t *{kind}{i};")
+            ptrs += 1
+    out += ["};", ""]
+    for name, byts, np in offs:
+        term = f"{byts}" if not np else f"{byts} + {np} * SIS_SCRIPT_P"
+        out.append(
+            f"SIS_CT_ASSERT(offsetof(struct sis_script_stream, {name}) == {term});"
+        )
+    out.append(
+        f"SIS_CT_ASSERT(sizeof(struct sis_script_stream)"
+        f" == {words} + {ptrs} * SIS_SCRIPT_P);"
+    )
+    out.append(LAYOUT_END)
+    return out
+
+
+def verify_layout(lay):
+    """src/scriptdata.h's layout block against the one the cut list wants.
+
+    THE HEADER IS WHAT THE COMPILER READS, so a stale block there would
+    place the data one way and describe it another. Changing a single
+    run length in the header fails this.
+    """
+    path = os.path.join(REPO, "src", "scriptdata.h")
+    with open(path, encoding="utf-8") as fh:
+        text = fh.read().splitlines()
+    if LAYOUT_BEGIN not in text or LAYOUT_END not in text:
+        fail(
+            "src/scriptdata.h has no generated layout block: it must carry "
+            "the BEGIN and END marker lines around the struct, so this can "
+            "check it"
+        )
+    got = text[text.index(LAYOUT_BEGIN) : text.index(LAYOUT_END) + 1]
+    want = layout_lines(lay)
+    for k in range(max(len(got), len(want))):
+        g = got[k] if k < len(got) else "(nothing)"
+        w = want[k] if k < len(want) else "(nothing)"
+        if g != w:
+            fail(
+                f"src/scriptdata.h's layout block differs from the cut list "
+                f"at line {k} of the block: the header says {g.strip()!r} "
+                f"and the data wants {w.strip()!r}. Run `python3 "
+                f"tools/scriptgen.py --layout` and paste it in"
+            )
+    print(
+        f"scriptgen.py: the header's layout matches the cut list, "
+        f"{len(lay.runs)} word runs and {len(lay.cuts)} pointers",
+        file=sys.stderr,
+    )
 
 
 def emit_tables(e, levels, subs, lay):
@@ -762,6 +850,35 @@ def check_spawn_high_bytes(insns):
             )
 
 
+def find_frames_cuts(insns):
+    """Every frames operand, as a cut in the word runs.
+
+    THE SAME TREATMENT THE THREE SCRIPT TARGETS GET, and for the same
+    reason: a frame list's address is a POINTER, so it belongs in a
+    pointer member and not in two words of a uint16_t run. While it sat
+    in the run, no frame list could ever become a C array, because the
+    only way to write one there is SCR_LONG, which splits its argument
+    with a shift, and the address of a C object is not a constant
+    expression. A pointer member takes `&sis_frames_x` the moment the
+    array exists; until then it holds Atari's address, which is a
+    constant and so compiles to the same four bytes the run used to.
+
+    AN INDEX WAS TRIED FIRST AND WAS WRONG. It made the interpreter
+    resolve the operand through a table, which diff_12896 rejects on
+    the board's own evidence: $0C and $0D take the long AT FACE VALUE.
+    A pointer member keeps that true.
+    """
+    cuts = []
+    for a, op, w in insns:
+        if op not in LONG_AT or LONG_AT[op][1] != "frames":
+            continue
+        i = LONG_AT[op][0]
+        v = (w[i] << 16) | w[i + 1]
+        frames_cell(v, a)
+        cuts.append((a + 2 + i * 2 - LO, v, a, op))
+    return cuts
+
+
 def find_relocs(insns, byaddr):
     """The longs that point back into the region, as stream offsets.
 
@@ -851,6 +968,12 @@ def parse_args():
     )
     ap.add_argument("--check", action="store_true", help="verify only; write nothing")
     ap.add_argument(
+        "--layout",
+        action="store_true",
+        help="print the stream's struct and offset asserts, to paste "
+        "into src/scriptdata.h between its two marker lines",
+    )
+    ap.add_argument(
         "--verify-binary",
         metavar="FILE",
         help="compare FILE, a raw dump of the compiled stream linked at "
@@ -864,10 +987,6 @@ def main():
     args = parse_args()
     img = Image(args.image)
 
-    if args.verify_binary:
-        verify_binary(img, args.verify_binary)
-        return 0
-
     insns = decode(img)
     levels, subs, roots = read_tables(img)
     byaddr = {a: (op, w) for a, op, w in insns}
@@ -880,7 +999,27 @@ def main():
         file=sys.stderr,
     )
 
-    lay = Layout(byaddr, roots, relocs)
+    fcuts = find_frames_cuts(insns)
+    print(
+        f"scriptgen.py: {len(fcuts)} frames operands become pointer "
+        f"members, over {len({f[1] for f in fcuts})} frame lists",
+        file=sys.stderr,
+    )
+    lay = Layout(byaddr, roots, relocs, fcuts)
+
+    if args.layout:
+        print("\n".join(layout_lines(lay)))
+        return 0
+
+    # THE HEADER IS WHAT THE COMPILER SEES, so a stale block there would
+    # place the data one way and describe it another. Checked before the
+    # bytes, since every offset below depends on the same cut list.
+    verify_layout(lay)
+
+    if args.verify_binary:
+        verify_binary(img, args.verify_binary)
+        return 0
+
     text, emitted = emit(img, levels, subs, lay)
     verify_emission(img, byaddr, text, emitted, relocs)
     verify_tables(img, text, lay)
