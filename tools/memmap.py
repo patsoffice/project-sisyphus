@@ -752,15 +752,22 @@ CELLS = [
     (
         "sis_awardlong",
         0x23CF6,
-        0x40,
+        0x44,
         ROM,
         "The award longs $285B0 copies to a player's +$D4, one per award "
-        "index, from $285DE's `movea.l #$00023CF6,a0`. Sixteen longs "
-        "because the indexing reaches 15 and no further: 3 from "
-        "sis_killslot, $E and $F from sis_253ec, up to $D from sis_121b8, "
-        "and state*2+3 from the text path, where state is the level word "
-        "and so tops out at 13. The length is that reach, not a measured "
-        "extent.",
+        "index, from $285DE's `movea.l #$00023CF6,a0`. SEVENTEEN LONGS, "
+        "WHICH IS THE EXTENT AND NOT THE REACH. The indexing reaches 15 "
+        "and no further - 3 from sis_killslot, $E and $F from sis_253ec, "
+        "up to $D from sis_121b8, and state*2+3 from the text path, where "
+        "state is the level word and so tops out at 13 - and this row was "
+        "16 longs on that reach for as long as nothing had to carry the "
+        "bytes. THREE WITNESSES SAY 17: $23CF6 + 17 * 4 is $23D3A, which "
+        "is exactly where sis_scorex starts and what tools/romdata.py "
+        "asserts; sis_awarddelta holds seventeen words on the same index; "
+        "and at 16 this cell ended at $23D35 and left $23D36-$23D39 in no "
+        "cell and no array, so the extent kept four bytes nothing claimed. "
+        "The seventeenth entry is still reached by nothing ported, which "
+        "is a fact about the REACH and does not shorten the table.",
     ),
     (
         "sis_identity",
@@ -6752,8 +6759,8 @@ ROMDATA = [
     (
         "sis_awardlong",
         "uint32_t",
-        16,
-        "Sixteen longs, one per award index. SEVENTEEN words in sis_awarddelta against sixteen longs here, on what both notes call the award index: the two counts disagree and neither this row nor that one can say which is right.",
+        17,
+        "Seventeen longs, one per award index, which sis_awardanim carries. THE DISAGREEMENT THIS NOTE USED TO RECORD IS SETTLED: it read seventeen words in sis_awarddelta against sixteen longs here and said neither row could say which was right. Registering the pair settled it, because the compiler then compared this count against sis_awardanim's bound and stopped the build. 17 is the extent, 16 was the index reach; see the cell.",
     ),
     (
         "sis_tilttab",
@@ -6762,6 +6769,24 @@ ROMDATA = [
         "Five words descending, the slope magnitudes $1706C adds.",
     ),
     ("sis_solidmap", "uint16_t", 16, "The 16 words $19460 tests a map point against."),
+    (
+        "sis_rshift",
+        "uint8_t",
+        88,
+        "The playfield column shifts $17828 halves to reach. A ROW HERE "
+        "ONLY BECAUSE THE CELL HAD NONE: sis_pf_extract has carried these "
+        "88 bytes all along, and with no row there was no _COUNT to size a "
+        "PORTED_ROMDATA declaration with, so nothing tied array to cell "
+        "and the image carried both.",
+    ),
+    (
+        "sis_rescale_curve",
+        "uint16_t",
+        17,
+        "The 17 words of the drag curve, which sis_drag carries. Same "
+        "reason for the row as sis_rshift above: the cell had none, so "
+        "the pair could not be registered.",
+    ),
     (
         "sis_stepx",
         "int16_t",
@@ -6972,6 +6997,30 @@ PORTED_ROMDATA = {
     # src/romdata.h and asserted back from there - the same division
     # sis_gridstep and sis_pf_rowbase already make.
     "sis_oribias": ("sis_oribias", "computed"),
+    # FOUR TABLES THAT WERE CARRIED UNDER A SECOND NAME. Each of these
+    # arrays was transcribed from the cell's own address and had been in
+    # the image for weeks, but the ARRAY's name is not the CELL's, so
+    # nothing matched them up: tools/extents.py kept Atari's copy because
+    # no row said the bytes were already recovered, and the cartridge
+    # carried both. sis_sinetab -> sis_sine above is the same shape of
+    # pair and was registered from the start, which is why it never
+    # duplicated.
+    #
+    # HOW THEY WERE FOUND, since a name search cannot: search the linked
+    # image for the cell's bytes and look at where the hit lands. A hit
+    # at the cell's own address means the extent still carries Atari's
+    # copy. Then grep tools/romdata.py for the ADDRESS, not the name -
+    # $1ED0A finds PFSHIFT_ADDR, $24496 finds MAZE_ADDR.
+    #
+    # Each array keeps the hand declaration it already had in
+    # src/romdata.h, so the shape macros there and the _COUNT emitted
+    # here are two authorings of one bound and the compiler reconciles
+    # them. NAME THE EDIT THAT MAKES IT FAIL: change SIS_MAZE_ROWS to 15
+    # and the two declarations of sis_maze conflict.
+    "sis_rshift": ("sis_pf_extract", "transcribed"),
+    "sis_rescale_curve": ("sis_drag", "transcribed"),
+    "sis_awardlong": ("sis_awardanim", "transcribed"),
+    "sis_solidmap": ("sis_maze", "transcribed"),
 }
 
 # STRUCTS THAT MIRROR ATARI'S LAYOUT AND STILL HAVE NO ROW, each with
