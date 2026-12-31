@@ -762,6 +762,7 @@ ANIM_NOT_A_SCRIPT = "sis_drawreq_"
 
 ANIM_END = 0xFFFFFFFF
 ANIM_FRAME_SIZE = 0x0C
+ANIM_LIST_TERM = 0xFFFFFFFF
 ANIM_MAX_FRAMES = 512
 ANIM_LONG = 4
 
@@ -926,7 +927,8 @@ def anim_frames_by_signature(img):
     only ever going to look where it had been told to.
 
     A neighbor twelve away is required so that a lone long that
-    happens to name the part region is not read as a frame.
+    happens to name the part region is not read as a frame. A frame a
+    list NAMES is kept whatever sits beside it: see anim_frames_named.
     """
     cand = {
         a
@@ -935,11 +937,42 @@ def anim_frames_by_signature(img):
         <= (int.from_bytes(img[a + 8 : a + 12], "big") & ~1)
         < ANIM_PART_HI
     }
-    return {
+    paired = {
         a
         for a in cand
         if (a + ANIM_FRAME_SIZE) in cand or (a - ANIM_FRAME_SIZE) in cand
     }
+    return paired | (cand & anim_frames_named(img))
+
+
+def anim_frames_named(img):
+    """Every frame pointer a carried frame list holds.
+
+    ADJACENCY IS NOT THE ONLY EVIDENCE, and it is not the best. The
+    neighbor test keeps a lone long from being read as a frame, and it
+    costs the frames that stand alone: $2200A and $2209A are each twelve
+    bytes from $22016 and $220A6, which are their OWN lists, so the long
+    at the neighbor's +$8 is the $FFFFFFFF terminator and never a part
+    pointer. Both are real, both are entry 1 of the list that abuts
+    them, and the scan returned neither.
+
+    A LIST IS THE AUTHORITY. These cells are typed `struct sis_frame
+    *const` in the map and tools/romdata.py checks every entry against
+    the part region before transcribing it, so an address one of them
+    holds is a frame on better grounds than what happens to lie twelve
+    bytes away.
+    """
+    rows = {r[0]: r[1] for r in memmap.ROMDATA}
+    out = set()
+    for cell in memmap.PORTED_ROMDATA:
+        if rows.get(cell) != "struct sis_frame *const":
+            continue
+        at = memmap.addr(cell)
+        for a in range(at, at + memmap.length(cell), 4):
+            v = int.from_bytes(img[a : a + 4], "big")
+            if v != ANIM_LIST_TERM:
+                out.add(v)
+    return out
 
 
 def anim_cell_of(addr):
