@@ -238,6 +238,22 @@ SIS_CT_ASSERT(sizeof(sis_gridstep) == SIS_GRIDSTEP_LEN);
 SIS_CT_ASSERT(sizeof(sis_pf_extract) == SIS_RSHIFT_LEN);
 SIS_CT_ASSERT(SIS_PF_SHIFT_OFF == SIS_GRIDSTEP_PHASES * SIS_PF_COLS);
 
+/* $1AE64'S PER-DIRECTION STEP, a column word and a row word. The strip
+ * walk reaches a direction with `asl.l #2` and reads one at 0 and the
+ * other at 2, so four bytes is a stride and two words are a pair.
+ *
+ * SHAPED HERE, the sis_oritab pattern: the map's own count is sixteen
+ * words, which is true and loses the pairing, so the shape lives with
+ * the declaration and the assert ties it back to the cell's length.
+ * COMPUTED, not transcribed - see DERIVED in tools/romdata.py for the
+ * two rules and why the wind rose next to it is not computed. */
+#define SIS_STEPS_DIRS 8
+#define SIS_STEPS_PARTS 2
+
+extern const int16_t sis_steps[SIS_STEPS_DIRS][SIS_STEPS_PARTS];
+
+SIS_CT_ASSERT(sizeof(sis_steps) == SIS_STEPS_LEN);
+
 /* THE PROBE DIRECTION'S CORNER PAIRS, shaped for the same reason
  * sis_gridstep is: $178A6 reaches a direction with `asl.l #3` and then
  * takes one long at 0 and the other at 4, so eight bytes is a stride

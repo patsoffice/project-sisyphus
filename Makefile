@@ -341,6 +341,7 @@ ROMDATA_SRC = $(ATARI_ASSETS)/romdata_respawn.h \
               $(ATARI_ASSETS)/romdata_titletiles.h \
              $(ATARI_ASSETS)/romdata_anim.h \
              $(ATARI_ASSETS)/romdata_acidseq.h \
+              $(BUILD)/romdata_steps.h \
               $(BUILD)/romdata_sine.h \
               $(BUILD)/romdata_sqrttab.h \
               $(BUILD)/romdata_oritab.h \

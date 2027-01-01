@@ -121,6 +121,11 @@
 /* $285B0's seventeen awards: what each pays and what it draws. */
 #include "../atari-assets/romdata_award.h"
 
+/* The eight direction steps $1AE64 reads, on the same footing as the
+ * trig tables below: two rules over the four unit diagonals, checked
+ * against the cartridge rather than read out of it, so build/. */
+#include "romdata_steps.h"
+
 /* The trig table, computed rather than copied: see src/romdata.h. Same
  * .h-not-.c reasoning as above, and it includes romdata.h itself so it
  * stands alone on a host link line.

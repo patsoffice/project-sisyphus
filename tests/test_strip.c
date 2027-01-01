@@ -81,12 +81,6 @@ void sis_tclassify(int32_t flag, int32_t refs, struct sis_tilegroup *grp)
     assert(0 && "the strip painter does not classify");
 }
 
-/* The eight direction entries of sis_steps, read from $1ECEA. */
-static const int8_t STEPS[8][2] = {
-    { 1, 1 }, { 1, -1 }, { -1, 1 }, { -1, -1 },
-    { 1, 1 }, { -1, 1 }, { -1, -1 }, { 1, -1 }
-};
-
 static struct sis_tilegroup *group(int32_t diag, int32_t srow)
 {
     return &((struct sis_tilegroup *)(void *)SIS_AT(SIS_DRIVEREC_ADDR))
@@ -112,21 +106,6 @@ static void stage(int8_t col0, uint8_t row0, int8_t cspan, uint8_t rspan,
     at_put16(REC_ADDR + 4u, (uint16_t)base);
     SIS_AT(REC_ADDR)[6] = (uint8_t)top;
     SIS_AT(REC_ADDR)[7] = dir;
-
-    /* THE STEP TABLE HAS TO BE STAGED, because the host image holds no
-     * ROM at $1ECEA and an unstaged table reads as zeros - which is not
-     * a wrong answer but a HANG, the walk stepping by zero and never
-     * reaching its end. These are the genuine bytes at that address,
-     * 00 01 00 01 / 00 01 FF FF / FF FF 00 01 / FF FF FF FF then
-     * 00 01 00 01 / FF FF 00 01 / FF FF FF FF / 00 01 FF FF, and the
-     * board differential is what checks the table itself: this only
-     * needs the walk to move. */
-    for (i = 0; i < 8; i++) {
-        at_put16(SIS_STEPS_ADDR + (uint32_t)i * 4u,
-                 (uint16_t)(int16_t)STEPS[i][0]);
-        at_put16(SIS_STEPS_ADDR + (uint32_t)i * 4u + 2u,
-                 (uint16_t)(int16_t)STEPS[i][1]);
-    }
 
     /* sis_lvlrec IS A LINKED VARIABLE, not an image read: rom3.ld puts
      * it at $400474 on the board, and on the host it is a plain pointer

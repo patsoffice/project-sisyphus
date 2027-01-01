@@ -68,6 +68,9 @@ BYTE_SIGN_MAX = 0x7F
 BYTE_WRAP = 0x100
 PARTOFFS_ADDR = 0x1EF32
 PARTOFFS_LEN = 16
+
+# Where sis_steps stops counting and starts turning.
+STEPS_TURN = 4
 PARTOFFS_NAME = "sis_partoffs"
 
 # THE WIND ROSE SEEDS, $25B40's two tables. Eight signed bytes each,
@@ -462,6 +465,42 @@ DERIVED = [
         "argument in the 23rd interval blends toward, and is never "
         "itself the entry an argument selects. src/orient.c says what "
         "the ROM does to an argument that selects it anyway.",
+    ),
+    (
+        "sis_steps",
+        "sis_steps",
+        0x1ECEA,
+        (8, 2),
+        "int16_t",
+        lambda d, part: (
+            (1 - 2 * (d >> 1) if part == 0 else 1 - 2 * (d & 1))
+            if d < STEPS_TURN
+            else (
+                1 - 2 * (((d - STEPS_TURN) & 1) ^ ((d - STEPS_TURN) >> 1))
+                if part == 0
+                else 1 - 2 * ((d - STEPS_TURN) >> 1)
+            )
+        ),
+        "the four unit diagonals, by bit pair below 4 and in turn order above",
+        "ONE COLUMN STEP AND ONE ROW STEP PER DIRECTION, which $1AE64 "
+        "reaches with `asl.l #2` and reads at 0 and 2. Every entry is one "
+        "tile either way, so the table is sixteen signs and the only "
+        "question is their order.\n"
+        "\n"
+        "TWO RULES AND NOT ONE, which is the whole of the derivation. "
+        "Directions 0 to 3 take the column from bit 1 and the row from "
+        "bit 0, counting through the four diagonals. Directions 4 to 7 "
+        "hold those same four pairs in TURN ORDER instead, each a quarter "
+        "turn on from the last, which is bit 1 for the row and bit 0 "
+        "exclusive-or bit 1 for the column.\n"
+        "\n"
+        "WHY THAT IS A FORMULA AND THE WIND ROSE IS NOT. ROSE_SEED above "
+        "is transcribed because its order is a permutation that would "
+        "cost more to spell than to copy. This order is a counter and a "
+        "rotation, one line each, and the cartridge checks all sixteen "
+        "words against them. Any formula over dir & 3 alone fails at "
+        "direction 5, where 1 and 5 share their low bits and hold "
+        "(1, -1) and (-1, 1).",
     ),
     (
         "sis_oritab",

@@ -453,9 +453,12 @@ def recovered_cells():
 # THE NUMBERS ARE THE POINT. check_spans fails when a span not listed
 # here is doubled, when a listed one changes size, or when a listed one
 # stops being doubled - that last is a claim landing, and the entry goes.
+# It has already earned its keep: sis_crossing's reported range covers
+# $1ECEA, so converting sis_steps took 32 bytes off its count and the
+# check failed with both numbers rather than quietly agreeing.
 UNCLAIMED = {
     "sis_scenepal": 96,
-    "sis_crossing": 68,
+    "sis_crossing": 36,
     "sis_birdspawn": 30,
     "sis_gridstep": 28,
     "sis_actspawn": 24,

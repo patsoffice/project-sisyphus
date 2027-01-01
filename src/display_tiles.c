@@ -639,11 +639,9 @@ void sis_strip_paint(const struct sis_strip_rec *rec, int32_t diag0,
     if ((int16_t)visible != 0) {
         const uint16_t dir = (uint16_t)(rec->dir & 7u);
         /* $1AE64: the direction indexes sis_steps by four, as a pair of
-         * words. READ, NOT DERIVED: directions 1 and 5 share their low
-         * two bits and hold different pairs. */
-        const int16_t stepc = at_s16(SIS_STEPS_ADDR + (uint32_t)dir * 4u);
-        const int16_t stepr = at_s16(SIS_STEPS_ADDR + (uint32_t)dir * 4u
-                                     + 2u);
+         * words. */
+        const int16_t stepc = sis_steps[dir][0];
+        const int16_t stepr = sis_steps[dir][1];
         /* $1AE3E: two dereferences, the header's +$20 table and then the
          * entry `top & $1F` picks out of it. */
         const uint32_t tab = sis_lvlrec->streams_ptr;
