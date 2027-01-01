@@ -32,10 +32,13 @@ extern volatile unsigned char tick_flag;
 /* Written by crt0.S's trap park only; stays zero on a clean boot. */
 extern volatile unsigned short trap_marker;
 
-/* $100A8's prologue: the cell writes the entry makes before the cold
- * boot. The stack pointer is passed in because it is the one value
- * only the assembly side knows. */
-void sis_board_entry(uint32_t sp);
+/* $100B0, the tail both ways in share: the cell writes the entry makes
+ * before the cold boot. The stack pointer is passed in because it is
+ * the one value only the assembly side knows, and `code` because the
+ * two entries differ in nothing else - crt0.S's _reset passes -1 for
+ * the ordinary boot, _faultgate passes the BIOS stub's D0 for a
+ * fault, and src/boot.c reads the byte back three ways. */
+void sis_board_entry(uint32_t sp, uint32_t code);
 
 /* The VBLANK body, after crt0.S has counted the frame, set the tick,
  * pet the watchdog and acked the latch. */

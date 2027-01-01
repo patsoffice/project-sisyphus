@@ -26,7 +26,7 @@ volatile uint32_t vblank_count = 0;
 volatile unsigned char tick_flag = 0;
 volatile unsigned short trap_marker = 0;
 
-void sis_board_entry(uint32_t sp)
+void sis_board_entry(uint32_t sp, uint32_t code)
 {
     /* Written through direct volatile casts rather than the membus
      * accessors. On this target each of these IS the single
@@ -34,7 +34,16 @@ void sis_board_entry(uint32_t sp)
      * uint32_t store a move.l, both big-endian by the CPU - and going
      * through the accessors would index a base this translation unit
      * can see is a literal, which cppcheck is right to object to. */
-    *(volatile uint8_t *)SIS_FAULTCODE_ADDR = 0xFFu;
+
+    /* THE CODE IS THE CALLER'S, because there are two ways in and the
+     * byte is the only thing that tells them apart. $100A8 stores -1
+     * for the ordinary boot and $100D8 stores whatever D0 held for a
+     * fault, and both fall into this same tail at $100B0; crt0.S's
+     * _reset and _faultgate are those two entries. Atari writes the
+     * cell twice, once per entry, which is the same single
+     * instruction either way - here it is one store and two callers,
+     * because a C function cannot be entered in the middle. */
+    *(volatile uint8_t *)SIS_FAULTCODE_ADDR = (uint8_t)code;
     *(volatile uint32_t *)SIS_STACKFLOOR_ADDR = sp;
     *(volatile uint16_t *)SIS_HW_840000_ADDR = 0;
     *(volatile uint16_t *)SIS_RAM_3B6_ADDR = 0xFFFFu;

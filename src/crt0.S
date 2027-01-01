@@ -58,6 +58,37 @@ _cart_entry:
     .word 0x4EF9                | jmp absolute long
     .long 0x0000017E            | $1001E -> BIOS $17E -> $4D1A
 
+    | $10024, THE EXCEPTION GATE, AND EVERY CPU FAULT ARRIVES HERE.
+    |
+    | The vector table at $8 through $3C is one address repeated: bus
+    | error, address error, illegal instruction, zero divide, CHK,
+    | TRAPV, privilege violation and trace all enter the BIOS stub at
+    | $300, which is
+    |
+    |     000300  tst.w   $10024
+    |     000306  beq     $312
+    |     00030A  clr.w   %d0
+    |     00030C  jmp     $10024
+    |     000312  rte
+    |
+    | so a ZERO SLOT IS NOT A DECLINE. The rte returns to the faulting
+    | instruction, which faults again: one recoverable fault became 225
+    | of them and the dog reset the board in seven frames. That is what
+    | made the frame-308 stack bug and the frame-327 class-search fault
+    | both present as a hang rather than as themselves.
+    |
+    | The real cartridge puts `jmp $100D8` here. $100D8 stores D0 in
+    | sis_faultcode and falls into the entry's own tail at $100B0, so a
+    | fault RESTARTS the cartridge with a reason code - and src/boot.c
+    | already reads that byte and branches three ways on it ($14774,
+    | $14794, $147EA). Until this slot existed nothing could ever write
+    | a non-negative code, so that reader was unreachable.
+    |
+    | The stub clears D0 before jumping, so every exception that comes
+    | through $300 leaves a code of zero, which is exactly the value
+    | $14794 puts the banner up for.
+    jmp _faultgate              | $10024
+
     | Checksum directory the BIOS walks at $10080: one entry
     | covering the whole 128KB program region in 32KB passes,
     | then a zero second long as terminator.
@@ -163,8 +194,27 @@ _cart_cfg:                  | $1006C
 
     .text
     .align 2
+
+    | $100D8's half of the pair. D0 is the BIOS stub's reason code and
+    | the init below clobbers it, so it moves to D1 first; D1 survives
+    | because neither the .data copy nor the .bss zero touches it.
+    |
+    | THE STACK IS NOT UNWOUND BY THE STUB. $300 reached here with a
+    | `jmp`, so the exception frame is still on the faulting stack.
+    | Atari's gate leaves it there and lets $100B0 record that A7 as
+    | the stack floor; ours falls into the reset's own `move.l` below
+    | instead, which discards the frame rather than leaking one per
+    | fault. A restart wants a clean stack more than it wants the
+    | frame.
+    .global _faultgate
+_faultgate:
+    move.l %d0,%d1             | the reason code, before the init lands
+    bra.s reset_common
+
     .global _reset
 _reset:
+    moveq #-1,%d1              | $100A8's own store: the ordinary boot
+reset_common:
     move.w #0x2700,%sr         | supervisor, mask everything during init
     move.l #_stack_top,%a7    | explicit stack, as a program would
     move.b #0,0x880001        | pet the watchdog: any write clears it
@@ -197,9 +247,10 @@ zero_done:
     | Before the unmask, as the ROM has it - $1464A does its own
     | unmasking partway through.
     move.l %a7,%d0
+    move.l %d1,%sp@-            | the reason code: -1 here, D0 at the gate
     move.l %d0,%sp@-
     jsr sis_board_entry
-    addq.l #4,%sp
+    addq.l #8,%sp
 
     | NO UNMASK HERE. $1464A does its own, partway through, and this
     | used to do it first - which opened VBLANK before the cold boot
