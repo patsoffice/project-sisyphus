@@ -8733,33 +8733,16 @@ CELLS = [
         "to $B0001E, and byte for byte sis_pulsetab1. The same "
         "duplication as sis_pulsetab2 above.",
     ),
-    (
-        "sis_access_seq",
-        0x2BC5C,
-        6,
-        ROM,
-        "A guarded sequence of window accesses, chosen by a flag word: "
-        "masks interrupts through $10110, then reads $080000 and "
-        "$086984 according to the bits. The painter asks for this one. "
-        "NOTHING IS BANKED - it was SIS_BANK_MULTI, which named a "
-        "mechanism that does not exist on this machine; MULTI meant "
-        "'several accesses', against the one and the two below.",
-    ),
-    (
-        "sis_access_fixed",
-        0x2FF28,
-        6,
-        ROM,
-        "One fixed window copy: ($87A48) = ($87A28). Was SIS_BANK_FIXED.",
-    ),
-    (
-        "sis_access_idx",
-        0x2FFB8,
-        6,
-        ROM,
-        "A guarded read of $080000 followed by an indexed read at "
-        "$080080 + n*32. Was SIS_BANK_ARM.",
-    ),
+    # THE THREE WINDOW-ACCESS ROWS ARE GONE, and they were never data.
+    # $2BC5C, $2FF28 and $2FFB8 are the ENTRY POINTS of three routines:
+    # $2BC5C opens `move.l %d2,-(%sp)` and ends `rts`, and all three are
+    # ported and tagged, as sis_bank_select in src/sysctl.c and
+    # FUN_0002ff28 and FUN_0002ffb8 in src/slapstic.c. The rows named
+    # their first six bytes with a length that was the reader's guess,
+    # so romcells listed 18 bytes of code as data still to recover and
+    # every session that read the worklist had to rediscover that they
+    # were not. What each routine does is written where it is ported,
+    # which is also where diff_2bc5c can fail about it.
     (
         "sis_tsearch_bounds",
         0x40065A,
