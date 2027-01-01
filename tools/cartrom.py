@@ -105,6 +105,51 @@ def add_program(chunks, program):
         chunks[even] = bytes(image[base + i * 2 + 1] for i in range(0x4000))
 
 
+def verify_program(out_path, program):
+    """Re-interleave the eight chips just written and compare them back.
+
+    THE INVERSE IS WRITTEN OUT ON PURPOSE. Calling add_program again and
+    comparing its answer would check the loop against itself; undoing the
+    split by hand is what makes a wrong window base or a swapped odd and
+    even pair fail here. The comment in add_program records the build
+    where every pair de-interleaved the first 32KB, so the cartridge was
+    its first 32KB four times over and a boot trace is what caught it.
+
+    AND IT READS THE ZIP, not the chunks in memory, so the bytes it
+    checks are the bytes that were stored.
+
+    NAME THE EDIT THAT MAKES IT FAIL: drop the `base` from add_program's
+    offsets, swap `odd` and `even` there, or take the chip size as
+    anything but a quarter of the image.
+    """
+    chip = roms.PROGRAM_SIZE // (2 * len(roms.PAIRS))
+    with open(program, "rb") as f:
+        want = f.read()
+    got = bytearray(len(want))
+    with zipfile.ZipFile(out_path) as back:
+        for n, ((odd, _), (even, _)) in enumerate(roms.PAIRS):
+            base = n * chip * 2
+            lo = back.read(odd)
+            hi = back.read(even)
+            if len(lo) != chip or len(hi) != chip:
+                fail(
+                    f"{odd} is {len(lo)} bytes and {even} is {len(hi)}, "
+                    f"want {chip} each"
+                )
+            for i in range(chip):
+                got[base + i * 2] = lo[i]
+                got[base + i * 2 + 1] = hi[i]
+    if bytes(got) != want:
+        for i, (a, b) in enumerate(zip(want, got)):
+            if a != b:
+                fail(
+                    f"the chips rebuild ${i:05X} as ${b:02X} and "
+                    f"{program} has ${a:02X}, so the split and this "
+                    f"do not agree"
+                )
+    print(f"{out_path}: the eight chips rebuild {program} exactly")
+
+
 def add_rom3(chunks, path):
     """Split a ROM3 image into the four 17/18 socket parts.
 
@@ -175,6 +220,7 @@ def main():
         for name, data in chunks.items():
             out.writestr(name, data)
     print(f"wrote {args.out} ({len(chunks)} entries)")
+    verify_program(args.out, args.program)
 
 
 main()

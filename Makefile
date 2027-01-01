@@ -1168,14 +1168,40 @@ $(GAME_ELF): $(CART_OBJS) sys1.ld $(MEMMAP_LD) $(MEMMAP_ASSERT_LD) \
 	$(CC) $(CFLAGS) -T sys1.ld -nostdlib -nostartfiles \
 		-o $@ $(CART_OBJS) -lgcc -Wl,-Map,$(BUILD)/game.map
 
+# AND THE BIOS CHECKSUM, which nothing ran until now. The BIOS walks the
+# directory at sis_cartdir and sums each 32KB pass; tools/checksum.py
+# solves the two fixup bytes per pass so both accumulators end in $FF.
+# Every game.bin built before this carried those bytes as the zeroes
+# objcopy left, so the self-test failed on a cartridge that was
+# otherwise correct - which is why it has to run HERE, on the image
+# itself, rather than in whatever packs a romset out of it.
+#
+# IT REFUSES AN IMAGE THAT IS NOT FRESH, by design: a fixup byte that
+# does not read zero means it would be overwriting something, so
+# patching twice fails instead of compounding.
 $(GAME_BIN): $(GAME_ELF)
 	$(OBJCOPY) -O binary $< $@
+	python3 tools/checksum.py $@
 
 .PHONY: game
 game: $(GAME_BIN)
 	@m68k-none-elf-size $(GAME_ELF)
 	@python3 tools/holes.py $(BUILD)/game.map
 	@python3 tools/extents.py --verify $(GAME_BIN)
+
+# A PLAYABLE SET OF OUR OWN CARTRIDGE. No --rom3: the eight program
+# chips are ours and the 17/18 sockets stay empty, which is the whole
+# point of this one as against romset-mod.
+ROMSET_GAME = $(BUILD)/romset/marble.zip
+
+.PHONY: romset
+romset: $(ROMSET_GAME)
+
+$(ROMSET_GAME): $(GAME_BIN) tools/cartrom.py tools/roms.py $(MAKEDEPS)
+	$(need_roms)
+	mkdir -p $(BUILD)/romset
+	python3 tools/cartrom.py --mame-roms $(MAME_ROMS) --out $@ \
+		--program $(GAME_BIN)
 
 # WHAT ONE NAME OR ADDRESS ALREADY IS, from every registry at once.
 # SEVEN PLACES ANSWER "is this recovered?" - CELLS, ROMDATA,
