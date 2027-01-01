@@ -1164,7 +1164,7 @@ $(CARTFILL_LD): tools/cartpack.py tools/extents.py sys1.ld $(CART_OBJS) \
 	python3 tools/cartpack.py --out $@
 
 $(GAME_ELF): $(CART_OBJS) sys1.ld $(MEMMAP_LD) $(MEMMAP_ASSERT_LD) \
-		$(EXTENT_LD) $(CARTFILL_LD) $(MAKEDEPS)
+		$(MEMMAP_FREE_LD) $(EXTENT_LD) $(CARTFILL_LD) $(MAKEDEPS)
 	$(CC) $(CFLAGS) -T sys1.ld -nostdlib -nostartfiles \
 		-o $@ $(CART_OBJS) -lgcc -Wl,-Map,$(BUILD)/game.map
 

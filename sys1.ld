@@ -333,12 +333,19 @@ SECTIONS
   INCLUDE build/memmap_assert.ld
 
   /* The stack comes down from the top of the slack, which is where
-     sis_work_free ends - taken from the map rather than spelled. */
-  _stack_top = sis_work_free_end;
+     sis_work_free ends - LESS THE OPERATOR BLOCK. $4F80 carves that
+     block out of the stack pointer it is handed and leaves
+     sis_bios_hictl pointing into it, so a cartridge that starts its
+     stack at the cell's end is handing the BIOS its own live frames;
+     the real cartridge never reloads A7 at all. Both the length and
+     the reasoning come from the map. */
+  _stack_top = sis_work_free_end - _bios_opblock;
 
-  /* Leave the stack at least $200 to come down into. If this ever
-     trips, the answer is to make more of the port's context tables
-     const so they land in ROM, not to move the stack. */
-  ASSERT(_bss_end <= _stack_top - 0x200,
-         "RAM: .bss has grown into the stack's headroom")
+  /* How far the stack may then DESCEND is the other reservation, and
+     it is the generated one rom3.ld already includes: 0x1BE, measured
+     off the genuine cartridge rather than guessed. This script used to
+     assert its own 0x200 instead, which was both a magic number and,
+     once _stack_top moved down, a stricter bound than the measurement
+     - it would have failed a layout that is fine. */
+  INCLUDE build/memmap_free.ld
 }

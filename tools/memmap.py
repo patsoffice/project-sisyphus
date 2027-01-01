@@ -16431,6 +16431,17 @@ def emit_ld(path):
         lines.append(f"{name} = 0x{addr:06X};  /* -> ${target:04X} */")
     for name, addr, _ in BIOS_ROM:
         lines.append(f"{name} = 0x{addr:06X};")
+    lines.extend(
+        [
+            "",
+            "/* A LENGTH AND NOT AN ADDRESS: the operator block $4F80",
+            "   carves out of whatever stack pointer it is handed, which",
+            "   is why a script that sets A7 has to subtract it. See the",
+            "   BIOS_OPBLOCK note in tools/memmap.py for the derivation",
+            "   and for what taking the cell's end instead cost. */",
+            f"_bios_opblock = 0x{BIOS_OPBLOCK:X};",
+        ]
+    )
     with open(path, "w", encoding="utf-8") as fh:
         fh.write("\n".join(lines) + "\n")
 
@@ -16737,6 +16748,32 @@ SCRIPT_SCRATCH = 0x100
 # reproduce it exactly, and 12 bytes of nops do not, so it is
 # allocation and not placement or timing.
 STACK_FLOOR = 0x1BE
+
+
+# A THIRD CLAIM ON THE TOP OF THE CELL, and this one is the BIOS's own.
+# $4F80 reads the cartridge config byte at $1006F, masks it to three
+# bits - src/crt0.S declares $E3, so rows = 3 - and computes
+# 20*rows + 80 = 140 bytes. It then SUBTRACTS that from the stack
+# pointer it is holding and stores the result at sis_bios_hictl
+# ($401FFC); $41D6 chases that long and $41DE adds $1E to reach the
+# stored high scores, five bytes an entry. Called with A7 = $401F00 the
+# block is [$401E74, $401F00).
+#
+# SO IT COMES OUT OF THE STACK, not out of anything the linker places,
+# and it is why the real cartridge never reloads A7: $100A8 only
+# records the BIOS's stack pointer with `move.l %a7,$400440` at $100B0,
+# so its stack is already below the block. Stock runs the attract loop
+# at A7 = $401E38.
+#
+# WHAT IT COST TO FIND: sys1.ld took _stack_top from sis_work_free_end,
+# so our cartridge put its whole stack on top of the block. The BIOS's
+# own high-score shift loop at $4362 then wrote 5-byte records over our
+# live frames, the return address came back as $AE004056, and the board
+# faulted at frame 308 and reset. Stock takes no fault in 400 frames.
+# This is a separate reservation from STACK_FLOOR above because it is
+# measured from the other end: STACK_FLOOR says how far the stack
+# DESCENDS, this says where it may begin.
+BIOS_OPBLOCK = 20 * 3 + 80
 
 
 def emit_free_ld(path):
