@@ -63,12 +63,12 @@ fn want(got, exp, what) {
 // index the routine derives, half the biased row plus 2, not
 // the row argument itself.
 fn spot(m, lane, idx) {
-    let col = h::rd16(m, 0x1EB3A + (lane & 0xFE));
+    let col = h::rd16(m, m.address(0, "sis_pf_rowbase") + (lane & 0xFE));
     let r = idx;
 
     if lane % 2 == 1 { r += 0x16; }
-    [0xA00000 + col + m.read(0, 0x1ED0A + r) - 2,
-     m.read(0, 0x1ED36 + r)]
+    [0xA00000 + col + m.read(0, m.address(0, "sis_pf_extract") + r) - 2,
+     m.read(0, m.address(0, "sis_pf_extract") + 0x2C + r)]
 }
 
 fn stage(m, count) {
@@ -97,6 +97,7 @@ fn probe(m, lane, row, dir, label) {
 // never made. See beads project-sisyphus-8mvb; tools/audit.py keeps it
 // true from here on.
 let m = open_lenient("marblemadness", "build/romset-mod");
+m.load_elf("build/rom3.elf");
 
 h::arm_trap(m);
 

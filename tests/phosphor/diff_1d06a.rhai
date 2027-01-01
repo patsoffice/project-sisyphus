@@ -41,9 +41,13 @@ import "mach" as h;
 // the entry patch is absent and both sides of the comparison are
 // the ROM's own code.
 let m = open_lenient("marblemadness", "build/romset-mod");
+// FOR THE TWO TABLES OUR CODE CARRIES. sis_rlink_op and
+// sis_rlink_remap are C arrays in the ROM3 socket, so the expected
+// triplets have to come from there and not from Atari's $24C7A and
+// $24E1A, which the substituted entry never reads.
+m.load_elf("build/rom3.elf");
 
 const OUT = 0x40076E;
-const STATE = 0x24C7A;
 const COL = 0x24C98;
 const T_B0 = 0x24CC4;
 const T_B1 = 0x24CEA;
@@ -54,7 +58,6 @@ const T_C1 = 0x24D82;
 const T_C2 = 0x24DA8;
 const T_C3 = 0x24DCE;
 const T_C4 = 0x24DF4;
-const REMAP = 0x24E1A;
 
 fn s8(v) {
     if v > 0x7F { return v - 0x100; }
@@ -66,13 +69,13 @@ fn s8(v) {
 fn expect(m, arg) {
     let v = arg;
     if v < 0x0D {
-        v = s8(m.read(0, 0x24E1A + v));
+        v = s8(m.read(0, m.address(0, "sis_rlink_remap") + v));
     } else {
         v = v - 6;
     }
     let col = 0x24C98 + ((((v - 7) & 3) + 7) * 4);
     let out = 0x40076E + ((v >> 2) & 0xFFFF) * 6;
-    let st = 0x24C7A + (v >> 2);
+    let st = m.address(0, "sis_rlink_op") + (v >> 2);
     let want = [];
     let n = 0;
     while n < 4 {

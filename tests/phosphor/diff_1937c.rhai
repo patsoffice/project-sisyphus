@@ -32,7 +32,6 @@ import "mach" as h;
 
 const SLOT = 0x400900;
 const MINIRECS = 0x401890;
-const TABLE = 0x24496;
 
 // Clear the nine stride-$28 mini records, then optionally make
 // record `k` a live non-mode-2 record sitting on the point.
@@ -63,7 +62,7 @@ fn solid(m, x, y) {
     if col > 0x0F || row > 0x0F {
         return 1;
     }
-    if (h::rd16(m, 0x24496 + row * 2) & (1 << col)) != 0 {
+    if (h::rd16(m, m.address(0, "sis_maze") + row * 2) & (1 << col)) != 0 {
         return 1;
     }
     0
@@ -81,6 +80,7 @@ fn check(m, label, k, x, y, want) {
 // diff_19460.rhai for why: the set --machine loads is Atari's own,
 // so without this the whole file answers for the ROM.
 let m = open_lenient("marblemadness", "build/romset-mod");
+m.load_elf("build/rom3.elf");
 
 h::arm_trap(m);
 

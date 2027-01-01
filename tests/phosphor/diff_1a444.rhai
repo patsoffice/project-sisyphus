@@ -222,7 +222,7 @@ vectors += 1;
 // $24994, indexed by the word at $400394. Read the table from ROM
 // rather than assuming it.
 h::budget(m, 1);
-let t0 = m.read(0, 0x24994);
+let t0 = m.read(0, m.address(0, "sis_terrainbank"));
 if t0 > 127 { t0 = t0 - 256; }
 // Find an index whose entry DIFFERS from the first, so that the
 // indexing vector below can actually tell them apart.
@@ -230,7 +230,7 @@ let idx = 0;
 let tn = t0;
 for j in 1..32 {
     if idx == 0 {
-        let v = m.read(0, 0x24994 + j);
+        let v = m.read(0, m.address(0, "sis_terrainbank") + j);
         if v > 127 { v = v - 256; }
         if v != t0 { idx = j; tn = v; }
     }
@@ -483,12 +483,12 @@ stage(m, 24, 0, 2, [0xFFFF]);
 m.run_until(0, SYM_PAINT, 60);
 let p0 = args_over(m, 2);
 want(p0[1], 0x400A9C, "1a444 the painter starts at the block");
-want(p0[0], 0xA00000 + h::rd16(m, 0x1EB3A),
+want(p0[0], 0xA00000 + h::rd16(m, m.address(0, "sis_pf_rowbase")),
      "1a444 and takes the first row base");
 m.run_until(0, SYM_PAINT, 60);
 let p1 = args_over(m, 2);
 want(p1[1], 0x400A9C + 2 * 22 * 8, "1a444 and strides two rows");
-want(p1[0], 0xA00000 + h::rd16(m, 0x1EB3A + 2),
+want(p1[0], 0xA00000 + h::rd16(m, m.address(0, "sis_pf_rowbase") + 2),
      "1a444 and the next row base with it");
 vectors += 4;
 
@@ -514,7 +514,7 @@ for j in 0..12 {
 }
 m.run_until(0, SYM_PAINT, 60);
 let p2 = args_over(m, 2);
-want(p2[0], 0xA00000 + h::rd16(m, 0x1EB3A + 12 * 2),
+want(p2[0], 0xA00000 + h::rd16(m, m.address(0, "sis_pf_rowbase") + 12 * 2),
      "1a444 band 1 paints from pair 12 of the row bases");
 vectors += 1;
 print("k3 ok");

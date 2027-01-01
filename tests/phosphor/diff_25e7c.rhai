@@ -44,13 +44,14 @@ fn call_25e7c(m, slot, mode) {
 }
 
 let m = open_lenient("marblemadness", "build/romset-mod");
+m.load_elf("build/rom3.elf");
 
 h::arm_trap(m);
 
 // Pin the live $1EEF8 curve words first.
 let want = [512, 1024, 1792, 3072, 4096, 8192, 12288, 16384, 20480, 20480, 20480, 20480, 20480, 20480, 20480, 20480, 20480, 1];
 for i in 0..18 {
-    if h::rd16(m, 0x1EEF8 + i * 2) != want[i] {
+    if h::rd16(m, m.address(0, "sis_drag") + i * 2) != want[i] {
         throw "eef8: word " + i + " mismatch";
     }
 }

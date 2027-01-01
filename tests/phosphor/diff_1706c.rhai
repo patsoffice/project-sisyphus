@@ -62,8 +62,19 @@
 import "mach" as h;
 
 const DISP = 0x40066A;
-const T0 = 0x23D40;
 const SLOT = 0x400900;
+
+// THE ORDER TABLE, IN WHICHEVER LEG IS ASKING. The ported leg loads
+// rom3.elf and reads our sis_tilttab; the stock leg has no ELF of ours,
+// so address() throws there and the literal below is Atari's own
+// address. One helper
+// rather than a flag threaded through, because the reads below are four
+// levels down from leg().
+fn tilttab(m) {
+    let a = ();
+    try { a = m.address(0, "sis_tilttab"); } catch { a = (); }
+    if a == () { 0x23D40 } else { a }
+}
 
 fn s8(v) {
     let b = v & 0xFF;
@@ -141,14 +152,15 @@ fn model(m, d, vx, vy) {
     // Read the order table live at exactly the addresses the
     // entry reads, complements included, so an index past the
     // eight entries follows the board rather than a guess.
-    let s1 = s16(h::rd16(m, 0x23D40 + f9f * 2));
-    let s2 = s16(h::rd16(m, 0x23D40 + fa1 * 2));
+    let t0 = tilttab(m);
+    let s1 = s16(h::rd16(m, t0 + f9f * 2));
+    let s2 = s16(h::rd16(m, t0 + fa1 * 2));
     // A negative complement indexes BACKWARD from the table,
     // because the 68k sign-extends the word index: c4 of -1
     // reads $23D3E. The entry does not range-check, and neither
     // does the model.
-    let s5 = -s16(h::rd16(m, 0x23D40 + c3 * 2));
-    let s6 = -s16(h::rd16(m, 0x23D40 + c4 * 2));
+    let s5 = -s16(h::rd16(m, t0 + c3 * 2));
+    let s6 = -s16(h::rd16(m, t0 + c4 * 2));
 
     let x = s32(vx);
     let y = s32(vy);

@@ -23,7 +23,6 @@
 
 import "mach" as h;
 
-const TABLE = 0x24496;
 
 fn expect(m, x, y) {
     // The ROM's own cell arithmetic, in bytes.
@@ -34,7 +33,7 @@ fn expect(m, x, y) {
     if col > 0x0F || row > 0x0F {
         return 1;
     }
-    let w = h::rd16(m, 0x24496 + row * 2);
+    let w = h::rd16(m, m.address(0, "sis_maze") + row * 2);
     if (w & (1 << col)) != 0 {
         return 1;
     }
@@ -58,6 +57,7 @@ fn check(m, label, x, y) {
 // Every other diff_*.rhai whose routine is substituted has the same
 // hole; see beads project-sisyphus for the sweep.
 let m = open_lenient("marblemadness", "build/romset-mod");
+m.load_elf("build/rom3.elf");
 
 h::arm_trap(m);
 

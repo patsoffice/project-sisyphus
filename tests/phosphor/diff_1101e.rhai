@@ -314,8 +314,14 @@ for ported in [false, true] {
     want(m.read(0, F86), 0xFF, "1101e state 5 sets 400086 to FF");
     want(m.read(0, F3E2), 0, "1101e state 5 clears 4003E2");
     want(h::rd16(m, MASTER), 0, "1101e state 5 falls to state 0");
-    // $400394 takes the SIGN-EXTENDED byte from ROM $1F1C8.
-    let rom = m.read(0, 0x1F1C8);
+    // $400394 takes the SIGN-EXTENDED byte from sis_startlevel. The
+    // ported leg reads our array; the stock leg has no ELF of ours, so
+    // it keeps Atari's $1F1C8.
+    let rom = m.read(0, if ported {
+        m.address(0, "sis_startlevel")
+    } else {
+        0x1F1C8
+    });
     let expect = rom;
     if rom > 0x7F {
         expect = 0x10000 - (0x100 - rom);

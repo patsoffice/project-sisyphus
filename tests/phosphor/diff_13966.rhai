@@ -65,7 +65,6 @@ const TIMER = 0x400768;
 const REC = 0x400A9C;
 const SCR0B = 0x1D766;
 const SCR0D = 0x1D7AC;
-const RSTAB = 0x1EF42;
 const SLOT = 0x400900;
 const STRIDE = 0x56;
 

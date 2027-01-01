@@ -24,8 +24,6 @@
 import "mach" as h;
 
 const REC = 0x401E00;
-const TAB0 = 0x1D3F4;
-const TAB1 = 0x1D3FC;
 
 let vectors = 0;
 
@@ -49,6 +47,11 @@ fn scaled(b) {
 // never made. See beads project-sisyphus-8mvb; tools/audit.py keeps it
 // true from here on.
 let m = open_lenient("marblemadness", "build/romset-mod");
+m.load_elf("build/rom3.elf");
+// THE TWO WIND TABLES OUR CODE CARRIES, resolved rather than spelled:
+// these moved below the open because they now come from the ELF.
+let TAB0 = m.address(0, "sis_windrose_x");
+let TAB1 = m.address(0, "sis_windrose_y");
 
 h::arm_trap(m);
 

@@ -36,10 +36,11 @@ import "mach" as h;
 // builds is Atari's own chips. NAME THE EDIT: drop this and every
 // vector below passes with sis_ring_step deleted.
 let m = open_lenient("marblemadness", "build/romset-mod");
+m.load_elf("build/rom3.elf");
 
 const REC = 0x401E00;
-const SINE = 0x1EDA2;
-const OFFS = 0x1EF32;
+let SINE = m.address(0, "sis_sine");
+let OFFS = m.address(0, "sis_partoffs");
 
 let vectors = 0;
 

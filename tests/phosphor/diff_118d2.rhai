@@ -178,7 +178,7 @@ let held = pop_here(m, 1);
 want(held[0], 0x28, "j1 the panel holds for $28 frames");
 vectors += 1;
 let snd = pop_over(m, SYM_SOUND, 1);
-want(snd[0], h::rd32(m, 0x1EF92), "j1 level 1 takes the table's first long");
+want(snd[0], h::rd32(m, m.address(0, "sis_levelcue")), "j1 level 1 takes the table's first long");
 m.run_until(0, [SYM_TERRAIN, SYM_ADD, 0x400160], 200000);
 want(m.pc(0), SYM_TERRAIN, "j1 a level under 6 rebuilds the terrain");
 vectors += 1;
@@ -233,7 +233,7 @@ want(b0[2], 0x2000, "j2 with attribute $2000");
 let f0 = pop_over(m, SYM_FMT, 6);
 want(f0[0], 0x63 * 0x64, "j2 the score clamps at $63 and scales by $64");
 want(f0[1], 0, "j2 the formatter's flags are zero");
-want(f0[2], m.read(0, 0x1D36E), "j2 the column comes from $1D36E");
+want(f0[2], m.read(0, m.address(0, "sis_bonuscol")), "j2 the column comes from sis_bonuscol");
 want(f0[3], 4, "j2 the row is 4");
 want(f0[4], 5, "j2 the width is 5");
 want(f0[5], 0x2000, "j2 and the attribute again");
@@ -257,7 +257,7 @@ want(b1[0], m.address(0, "sis_bonuspanel") + 0x18,
 want(b1[1], 0x2400, "j3 with attribute $2400");
 let f1 = pop_over(m, SYM_FMT, 6);
 want(f1[0], 5 * 0x64, "j3 its own score is scaled");
-want(f1[2], m.read(0, 0x1D36E + 1), "j3 and its own column");
+want(f1[2], m.read(0, m.address(0, "sis_bonuscol") + 1), "j3 and its own column");
 want(f1[5], 0x2400, "j3 and its own attribute");
 want(h::rd16(m, P0 + 0x71) / 0x100, 0, "j3 an unfinished player is skipped");
 vectors += 1;
@@ -289,7 +289,7 @@ pop_here(m, 0);
 pop_over(m, SYM_FMT, 0);
 pop_over(m, SYM_HOLD, 0);
 let snd6 = pop_over(m, SYM_SOUND, 1);
-want(snd6[0], h::rd32(m, 0x1EF92 + 5 * 4),
+want(snd6[0], h::rd32(m, m.address(0, "sis_levelcue") + 5 * 4),
      "j6 race 6 takes the table's sixth long");
 m.run_until(0, [SYM_TERRAIN, SYM_ADD, 0x400160], 200000);
 want(m.pc(0), SYM_ADD, "j6 race 6 rebuilds no terrain");

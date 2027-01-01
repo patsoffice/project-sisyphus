@@ -350,7 +350,7 @@ want(h::rd16(m, TIMER), 300, "11452 the jingle path still arms 300");
 // kind of check: green most of the time.
 let ids = [];
 for q in 0..4 {
-    ids.push(h::rd32(m, 0x1EFAA + q * 4));
+    ids.push(h::rd32(m, m.address(0, "sis_levelcue") + 0x18 + q * 4));
 }
 let seen = false;
 for q in 0..4 {

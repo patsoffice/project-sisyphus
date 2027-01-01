@@ -73,6 +73,21 @@ import "mach" as h;
 // $26C78 half below is still Atari's code either way.
 let m = open_lenient("marblemadness", "build/romset-mod");
 
+// THE EXPECTED VALUE COMES FROM THE TABLE THE ROUTINE ACTUALLY READ, and
+// since $26BEE is substituted that is OUR array: src/palette.c picks
+// sis_pulsetab0 or sis_pulsetab1 by rec->index, and the linker puts them
+// in the ROM3 socket. Reading Atari's $20B34 here instead asked a weaker
+// question than it looked: the two agree only because the transcription
+// is byte identical, so a wrong array would have passed. The ELF is
+// loaded for the addresses and the symbols are resolved once.
+m.load_elf("build/rom3.elf");
+let pulse = [
+    m.address(0, "sis_pulsetab0"),
+    m.address(0, "sis_pulsetab1"),
+    m.address(0, "sis_pulsetab2"),
+    m.address(0, "sis_pulsetab3")
+];
+
 const REC = 0x400018;
 const STRIDE = 226;
 const NPLAY = 0x400396;
@@ -122,8 +137,8 @@ vectors += 2;
 stage(m, 1);
 h::poke8(m, 0x400018 + 112, 4);
 h::plant(m, 0x401280, 0x26BEE, "26bee low", 30, []);
-want(h::rd16(m, 0xB00006), h::rd16(m, 0x20B34 + 2),
-     "26bee publishes 20B34 at offset 2 for index 4");
+want(h::rd16(m, 0xB00006), h::rd16(m, pulse[0] + 2),
+     "26bee publishes sis_pulsetab0 at offset 2 for index 4");
 want(m.read(0, 0x400018 + 112), 5, "26bee advances the index");
 vectors += 2;
 
@@ -132,8 +147,8 @@ stage(m, 1);
 h::poke8(m, 0x400018 + 112, 4);
 h::poke8(m, 0x400018 + 25, 1);
 h::plant(m, 0x401280, 0x26BEE, "26bee high", 30, []);
-want(h::rd16(m, 0xB0000E), h::rd16(m, 0x20B54 + 2),
-     "26bee flag picks 20B54 and B0000E");
+want(h::rd16(m, 0xB0000E), h::rd16(m, pulse[1] + 2),
+     "26bee flag picks sis_pulsetab1 and B0000E");
 want(h::rd16(m, 0xB00006), 0, "26bee flag leaves B00006 alone");
 vectors += 2;
 
@@ -141,7 +156,7 @@ vectors += 2;
 stage(m, 1);
 h::poke8(m, 0x400018 + 112, 7);
 h::plant(m, 0x401280, 0x26BEE, "26bee shift", 30, []);
-want(h::rd16(m, 0xB00006), h::rd16(m, 0x20B34 + 2),
+want(h::rd16(m, 0xB00006), h::rd16(m, pulse[0] + 2),
      "26bee index 7 still lands on offset 2");
 vectors += 1;
 
@@ -204,8 +219,8 @@ vectors += 1;
 stage(m, 1);
 h::poke8(m, 0x400018 + 113, 4);
 h::plant(m, 0x401280, 0x26C78, "26c78 low", 30, []);
-want(h::rd16(m, 0xB00016), h::rd16(m, 0x20B74 + 4),
-     "26c78 publishes 20B74 at offset 4 for index 4");
+want(h::rd16(m, 0xB00016), h::rd16(m, pulse[2] + 4),
+     "26c78 publishes sis_pulsetab2 at offset 4 for index 4");
 want(m.read(0, 0x400018 + 113), 5, "26c78 advances the index");
 vectors += 2;
 
@@ -214,22 +229,22 @@ stage(m, 1);
 h::poke8(m, 0x400018 + 113, 4);
 h::poke8(m, 0x400018 + 25, 1);
 h::plant(m, 0x401280, 0x26C78, "26c78 high", 30, []);
-want(h::rd16(m, 0xB0001E), h::rd16(m, 0x20B94 + 4),
-     "26c78 flag picks 20B94 and B0001E");
+want(h::rd16(m, 0xB0001E), h::rd16(m, pulse[3] + 4),
+     "26c78 flag picks sis_pulsetab3 and B0001E");
 vectors += 1;
 
 // The shift is by 1, so 4 and 5 share an offset but 4 and 6 do not.
 stage(m, 1);
 h::poke8(m, 0x400018 + 113, 5);
 h::plant(m, 0x401280, 0x26C78, "26c78 shift5", 30, []);
-want(h::rd16(m, 0xB00016), h::rd16(m, 0x20B74 + 4),
+want(h::rd16(m, 0xB00016), h::rd16(m, pulse[2] + 4),
      "26c78 index 5 shares offset 4");
 vectors += 1;
 
 stage(m, 1);
 h::poke8(m, 0x400018 + 113, 6);
 h::plant(m, 0x401280, 0x26C78, "26c78 shift6", 30, []);
-want(h::rd16(m, 0xB00016), h::rd16(m, 0x20B74 + 6),
+want(h::rd16(m, 0xB00016), h::rd16(m, pulse[2] + 6),
      "26c78 index 6 moves to offset 6");
 vectors += 1;
 
@@ -284,9 +299,9 @@ h::poke8(m, 0x400018 + 113, 4);
 h::poke8(m, 0x400018 + 226 + 113, 6);
 h::poke8(m, 0x400018 + 226 + 25, 1);
 h::plant(m, 0x401280, 0x26C78, "26c78 two arms", 30, []);
-want(h::rd16(m, 0xB00016), h::rd16(m, 0x20B74 + 4),
+want(h::rd16(m, 0xB00016), h::rd16(m, pulse[2] + 4),
      "26c78 slot 0 took the clear arm");
-want(h::rd16(m, 0xB0001E), h::rd16(m, 0x20B94 + 6),
+want(h::rd16(m, 0xB0001E), h::rd16(m, pulse[3] + 6),
      "26c78 slot 1 took the set arm in the same call");
 want(m.read(0, 0x400018 + 113), 5, "26c78 slot 0 advanced");
 want(m.read(0, 0x400018 + 226 + 113), 7, "26c78 slot 1 advanced");

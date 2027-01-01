@@ -48,8 +48,9 @@ import "mach" as h;
 // $13D38 was ported: its differential passed green with a deliberate bug
 // in the port, which is how the omission came to light.
 let m = open_lenient("marblemadness", "build/romset-mod");
+m.load_elf("build/rom3.elf");
 
-const TAB = 0x1EE6E;
+let TAB = m.address(0, "sis_sqrttab");
 
 let vectors = 0;
 

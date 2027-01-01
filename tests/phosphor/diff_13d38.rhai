@@ -30,7 +30,6 @@
 import "mach" as h;
 
 const REC = 0x401E00;
-const OFFS = 0x1EF32;
 const PTRS = 0x1F016;
 
 let vectors = 0;
@@ -143,6 +142,9 @@ fn check_trail(m, rec, offs, ptrs, seed, sub, kind, pos, label) {
 // port, which is how the omission was found.
 let m = open_lenient("marblemadness", "build/romset-mod");
 m.load_elf("build/rom3.elf");
+// sis_ringoffs is carried as sis_partoffs, so the trail offsets
+// come from our array; this moved below the open to resolve it.
+let OFFS = m.address(0, "sis_partoffs");
 
 h::arm_trap(m);
 

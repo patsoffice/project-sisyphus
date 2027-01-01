@@ -1195,7 +1195,8 @@ for sel in [0, 1, 3, 0xFF] {
     h::poke16(m, 0x400406, 0);
     h::arm_trap(m);
     h::plant(m, 0x401280, 0x1A8D2, "26f3e-t2const", 7,
-             [0x21F36, 0x20 + 0x18, 0x20 + 0x10, 0x2800]);
+             [m.address(0, "sis_frame_21f36"), 0x20 + 0x18,
+              0x20 + 0x10, 0x2800]);
     let want = snap29(m, 3);
     if !same29(got, want) {
         throw "26f3e-t2c" + sel + ": $26F3E gave " + got +
