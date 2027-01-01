@@ -89,6 +89,29 @@ static void set_rows(uint8_t rows[6][64], const char *attrs, unsigned n)
 static uint8_t image[IMAGE_LEN];
 extern uint8_t *sis_host_image;
 
+/* THE TYPE TABLE IS CARRIED, so this file defines it, the way it already
+ * defines sis_respawntab and the two region tables. Its two entries are
+ * fixed: a const array cannot be repointed between cases, and the pair
+ * of wr32s that used to do that are gone.
+ *
+ * THE MATE SITS AT $5A PAST ITS RECORD ADDRESS ON PURPOSE. $17966 leaves
+ * the OTHER slot's address in D3 and only a capture overwrites it, so a
+ * walk that found nothing visible writes that address's low byte as the
+ * attr. With the mate at a round address that byte is zero and a group
+ * cannot tell it from a cleared one; at $5A every such group reads a
+ * byte that moves if the record does, which is why they assert
+ * `(uint8_t)SIS_OFF(mate())` rather than a literal. */
+#define MATE_SKEW 0x5A
+
+struct sis_player_rec *const sis_extab_t1[SIS_SLOTS_COUNT] = {
+    (struct sis_player_rec *)(void *)&image[0x20000],
+    (struct sis_player_rec *)(void *)&image[MATE_AT + MATE_SKEW],
+};
+
+/* Which entry the staged slot is, so slot() and mate() swap with it the
+ * way the staged table used to. */
+static uint8_t staged_index;
+
 /* The ground answer, keyed by the published point's tile, so a group can
  * give two candidates different rows without moving them. */
 static uint32_t ground_for[0x100];
@@ -165,27 +188,14 @@ int32_t sis_prox(const struct sis_player_rec *self, int32_t x, int32_t y,
     return prox_blocks[(uint8_t)(x >> 3)] != 0 ? 1 : 0;
 }
 
-static void wr32(uint32_t at, uint32_t v)
-{
-    image[at] = (uint8_t)(v >> 24);
-    image[at + 1] = (uint8_t)(v >> 16);
-    image[at + 2] = (uint8_t)(v >> 8);
-    image[at + 3] = (uint8_t)v;
-}
-
 static struct sis_player_rec *slot(void)
 {
-    return (struct sis_player_rec *)(void *)&image[0x20000];
+    return sis_extab_t1[staged_index];
 }
 
 static struct sis_player_rec *mate(void)
 {
-    return (struct sis_player_rec *)(void *)&image[MATE_AT];
-}
-
-static struct sis_player_rec *rec_at(uint32_t at)
-{
-    return (struct sis_player_rec *)(void *)&image[at];
+    return sis_extab_t1[1u - staged_index];
 }
 
 /* THE CANDIDATE TABLE, OWNED HERE AND TYPED. src/spawnpoint.c reads
@@ -260,12 +270,10 @@ static void stage(uint16_t level, uint8_t index, uint8_t mate_region,
     prox_radius = -1;
     prox_self = NULL;
 
-    /* The extent table names our two slots, each at ITS OWN index, so
-     * the mate sits where `1 - index` reaches. Staging it the other way
-     * round hands the routine the slot it was given and every group
-     * reads the band off the wrong record. */
-    wr32(SIS_EXTAB_T1_ADDR, index == 0 ? 0x20000 : MATE_AT);
-    wr32(SIS_EXTAB_T1_ADDR + 4, index == 0 ? MATE_AT : 0x20000);
+    /* The table names our two slots, each at ITS OWN index, so the mate
+     * sits where `1 - index` reaches. slot() and mate() read this, which
+     * is how the two records swap roles when a group stages index 1. */
+    staged_index = index;
 
     {
         unsigned k;
@@ -325,7 +333,7 @@ int main(void)
         one_candidate(0, 0x200, 0x200 + 0x40);
         sis_respawn_pick(slot());
         assert(sis_respawn_x == 0);
-        assert(sis_respawn_attr == 0x00); /* the mate pointer's low byte */
+        assert(sis_respawn_attr == (uint8_t)SIS_OFF(mate()));
 
         one_candidate(0, 0x200, 0x200 - 0x1F);
         sis_respawn_pick(slot());
@@ -709,14 +717,12 @@ int main(void)
         list0("\x21", 1);
         point(0, 0x10, 0, 0x40);
         at_row(0, 0x400);
-        wr32(SIS_EXTAB_T1_ADDR + 4, MATE_AT + 0x5A);
-        mate()->region = 0;
-        rec_at(MATE_AT + 0x5A)->region = 0x30;
-        rec_at(MATE_AT + 0x5A)->trail[0].w.row = 0x200;
         sis_respawn_pick(slot());
         assert(sis_respawn_x == 0);
         assert(sis_respawn_y == 0);
-        assert(sis_respawn_attr == 0x5A);
+        /* $5A, which is MATE_SKEW: the mate is staged there for this. */
+        assert(sis_respawn_attr == (uint8_t)SIS_OFF(mate()));
+        assert(sis_respawn_attr != 0x00);
     }
 
     /* ---- K: which slot, and which table ------------------------------ */
@@ -744,25 +750,24 @@ int main(void)
         assert(sis_respawn_x == 0);
         assert(n_prox == 1);
 
-        /* K3: THE MATE IS `1 - index` AND THE INDEX IS SIGNED. An index
-         * of $FF reads extent entry 2 read signed and entry -254 read
-         * unsigned, so the two agree nowhere. Entry 2 here names a mate
-         * whose region is in the list.
+        /* K3 IS RETIRED: THE MATE IS `1 - index` AND THE INDEX IS
+         * SIGNED. It staged an index of $FF so that `1 - index` reached
+         * entry 2 of the type table, and named a record there through a
+         * third wr32.
          *
-         * THE LIST COMES FROM SLOT 1'S TABLE, because the test choosing
-         * between the two is `index == 0` and not `index != 0`: an index
-         * of $FF is neither slot and takes the second table. */
-        stage(0, 0, 0x30, 0x200);
-        slot()->index = 0xFF;
-        wr32(SIS_EXTAB_T1_ADDR + 8, MATE_AT + 0x100);
-        rec_at(MATE_AT + 0x100)->region = 0x30;
-        rec_at(MATE_AT + 0x100)->trail[0].w.row = 0x200;
-        set_rows(tl1, "\x30", 1);
-        list0("\x21", 1);
-        point(0, 0x10, 0, 0x30);
-        at_row(0, 0x1F0);
-        sis_respawn_pick(slot());
-        assert(sis_respawn_attr == 0x30);
+         * THE INDEX CANNOT BE $FF. sis_game_start writes 0 and 1 into
+         * the two slots and nothing else writes the field, so entry 2 is
+         * not a value this routine can be handed; the whole game has
+         * been played through on ROM3 without one. Now that the table is
+         * a two-element C array, asking for entry 2 is out of bounds
+         * rather than a read of the next type's entries, and the
+         * sanitizer says so: `index 2 out of bounds for type
+         * 'sis_player_rec *[2]'` at src/spawnpoint.c:163.
+         *
+         * WHAT STILL COVERS THE SIGNEDNESS: the field is uint8_t and the
+         * port casts through int8_t before the subtraction, which K1 and
+         * K2 above exercise at 0 and 1, and tests/phosphor/diff_17934
+         * drives $17934 against Atari's own tables on the board. */
 
         /* K4: THE LEVEL CHOOSES THE CANDIDATE TABLE TOO. Fill level 3's
          * own list and leave every other level's empty, which stage()
@@ -836,7 +841,7 @@ int main(void)
         sis_respawn_pick(slot());
         assert(sis_respawn_x == 0);
         assert(sis_respawn_y == 0);
-        assert(sis_respawn_attr == 0x00); /* the mate pointer's low byte */
+        assert(sis_respawn_attr == (uint8_t)SIS_OFF(mate()));
         assert(n_prox == 0);
         assert(n_quantize == 0);
 

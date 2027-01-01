@@ -286,9 +286,17 @@ for cut in [0, 1, 2, 15, 30] {
 // which stages a fixture that does not fault and asserts EMISSION
 // instead of completion.
 //
+// AND $7F LEFT THE SWEEP THE SAME WAY, one array later. Carrying
+// sis_extab_t1 and sis_extab_t2 put them at $41B54 and $41B5C, which
+// moved sis_idmap's neighbors along: id $7F resolves to $419FC +
+// $1FC = $41BF8, four bytes inside sis_sightshape, and the long there
+// is $75007507. Odd, so the same argument retires it, and $22 takes
+// its place - measured, not derived. Ids 31, 32 and 33 were not
+// touched: they still land on $400A9C, $400AF2 and $400B48.
+//
 // The parity is re-read here rather than trusted, so putting an
 // odd id back in the list fails loudly instead of intermittently.
-for id in [31, 32, 33, 0x7F] {
+for id in [31, 32, 33, 0x22] {
     let rec = h::rd32(m, 0x1F0E2 + id * 4);
     if (rec & 1) != 0 {
         throw "26f3e-wideid" + id + ": $1F0E2 resolves it to the " +
@@ -350,7 +358,16 @@ fn emit_at(m, q, which) {
 // decides which arm runs. An id that starts faulting here is
 // reporting that something moved behind our .rodata arrays, the
 // way sis_lvltab landing behind sis_sightent once did.
-for bad in [0x7F, 0x3A, 0x4B, 0x62] {
+//
+// $7F IS GONE FOR THAT REASON, and it is the second time this note
+// has been earned. sis_extab_t1 and sis_extab_t2 became carried
+// arrays and landed at $41B54 and $41B5C; $7F resolves to $41BF8,
+// inside sis_sightshape, where the long is the odd $75007507, and
+// the walk faulted in sis_mob_box writing through the entry pointer
+// it was handed. $22 replaces it, measured the same way: it resolves
+// to $400B9E here and $2298A on Atari's side, emits nothing alone
+// and still lets the emitter behind it through.
+for bad in [0x22, 0x3A, 0x4B, 0x62] {
     let alone = emit_at(m, [bad, 0xFF], 1);
     let both = emit_at(m, [bad, 1, 0xFF], 1);
     if alone != 0 {

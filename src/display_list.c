@@ -82,14 +82,6 @@ static void dl_parts(const struct sis_sight_tri *t, int32_t max)
     }
 }
 
-/* A record address out of one of Atari's pointer tables. The index is
- * SIGNED, as display_mob.c's twin of this says: the byte comes out of
- * the display list with `move.b` and nothing clamps it. */
-static sis_ptr dl_rec(uint32_t table, int8_t index)
-{
-    return at_u32(table + (uint32_t)((int32_t)index * 4));
-}
-
 /* The two mode groups kind 1 tests, named for what they share rather
  * than listed twice. $27356 skips the ball-and-shadow pair, the lone
  * code 7 and nothing else for the flat set; $273D0 skips the segment
@@ -113,7 +105,7 @@ static int dl_mode_flat(uint8_t mode)
 static void dl_kind01(int8_t index)
 {
     const struct sis_player_rec *r =
-        SIS_AS_CONST(struct sis_player_rec, dl_rec(SIS_EXTAB_T1_ADDR, index));
+        sis_extab_t1[index];
     uint8_t mode;
     int16_t col;
     int16_t row;
@@ -251,7 +243,7 @@ static void dl_kind01(int8_t index)
 static void dl_kind02(int8_t index)
 {
     const struct sis_marble_rec *r =
-        SIS_AS_CONST(struct sis_marble_rec, dl_rec(SIS_EXTAB_T2_ADDR, index));
+        sis_extab_t2[index];
     int16_t dx;
     int16_t dy;
 

@@ -63,10 +63,11 @@
  * keeps it. */
 int32_t sis_waypick(const struct sis_marble_rec *rec)
 {
-    const struct sis_mob_head *const t =
-        SIS_AS_CONST(struct sis_mob_head,
-                     rd_be32(SIS_AT(SIS_EXTAB_T1_ADDR
-                                    + (uint32_t)((int32_t)rec->target * 4))));
+    /* THE TARGET IS A PLAYER SLOT. It was read through
+     * struct sis_mob_head for the three fields below; the slot's own
+     * type carries them at the same offsets, which SIS_MOB_HEAD_AGREES
+     * in src/mobrec.h asserts. */
+    const struct sis_player_rec *const t = sis_extab_t1[rec->target];
     const struct sis_spawn_node *const cur = rec->path;
     const int16_t tx = (int16_t)((int32_t)t->pos_x.all >> 19);
     const int16_t ty = (int16_t)((int32_t)t->pos_y.all >> 19);
@@ -587,10 +588,9 @@ void sis_roll_steer(struct sis_marble_rec *rec)
             z = -0x50000;
         rec->vel_z.all = (uint32_t)z;
     } else {
-        const struct sis_marble_rec *tab = SIS_AS_CONST(
-            struct sis_marble_rec,
-            rd_be32(SIS_AT(SIS_EXTAB_T1_ADDR
-                           + (uint32_t)((int32_t)rec->target * 4))));
+        /* A PLAYER SLOT AGAIN, read for `mode` alone: it is +$1A in
+         * both records, which each one records beside the field. */
+        const struct sis_player_rec *const tab = sis_extab_t1[rec->target];
         const uint8_t tmode = tab->mode;
         int32_t dx;
         int32_t dy;

@@ -236,18 +236,11 @@ void sis_proxwalk(struct sis_player_rec *rec)
             if (dx > -8 && dx < 8 && dy > -8 && dy < 8
                 && rec->unk_08.all == 0u) {
                 if (d->anim == d->anim_a && d->delay == 0) {
-                    const struct sis_player_rec *other;
-                    uint32_t at;
-
-                    /* $29E78 reads the pointer out of ROM rather than
-                     * indexing sis_slots: the table is the same two
-                     * addresses, and reading it is what the ROM does. */
-                    at = rd_be32(SIS_AT(SIS_EXTAB_T1_ADDR
-                                       + (uint32_t)asl_l(
-                                           (uint32_t)(1
-                                                      - (int32_t)(int8_t)
-                                                        rec->index), 2u)));
-                    other = SIS_AS_CONST(struct sis_player_rec, at);
+                    /* $29E78 reads the OTHER slot out of the type
+                     * table rather than indexing sis_slots, which is
+                     * what the ROM does and what this now says. */
+                    const struct sis_player_rec *const other =
+                        sis_extab_t1[1 - (int32_t)(int8_t)rec->index];
 
                     if (sis_nslots == 2u && other->status == 1u
                         && other->cls == 0x0Au) {

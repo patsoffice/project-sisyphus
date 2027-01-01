@@ -56,11 +56,12 @@ uint32_t sis_marble_free(void)
     uint8_t i;
 
     for (i = 0; i != SIS_MARBREC_COUNT; i++) {
-        uint32_t at = rd_be32(SIS_AT(SIS_EXTAB_T2_ADDR
-                                     + (uint32_t)i * 4u));
+        const struct sis_marble_rec *const r = sis_extab_t2[i];
 
-        if (SIS_AS_CONST(struct sis_marble_rec, at)->status == 0) {
-            answer = at;
+        /* THE ADDRESS AND NOT THE POINTER: the caller compares this
+         * answer against -1, which the note above the routine has. */
+        if (r->status == 0) {
+            answer = SIS_OFF(r);
         }
     }
 

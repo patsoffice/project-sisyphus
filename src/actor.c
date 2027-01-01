@@ -130,10 +130,7 @@ void sis_actor_tick(struct sis_actor_rec *rec)
             rec->ground.all = (uint32_t)(((int32_t)hop << 16)
                                          + (int32_t)arc);
 
-            t = SIS_AS_CONST(struct sis_player_rec,
-                             rd_be32(SIS_AT(SIS_EXTAB_T1_ADDR
-                                            + (uint32_t)((int32_t)
-                                                         rec->target * 4))));
+            t = sis_extab_t1[rec->target];
 
             if (t->status == 1
                 && rec->region == t->region
@@ -939,10 +936,7 @@ void sis_actor_state(struct sis_actor_rec *rec)
         break;
 
     case 1:
-        target = SIS_AS(struct sis_player_rec,
-                        rd_be32(SIS_AT(SIS_EXTAB_T1_ADDR
-                                       + (uint32_t)((int32_t)rec->target
-                                                    * 4))));
+        target = sis_extab_t1[rec->target];
         {
             int32_t dx = (int32_t)target->pos_x.all - (int32_t)rec->pos_x.all;
             int32_t dy = (int32_t)target->pos_y.all - (int32_t)rec->pos_y.all;
@@ -1034,10 +1028,7 @@ void sis_actor_state(struct sis_actor_rec *rec)
         rec->pos_y.all = (rec->pos_y.all & 0xFFF80000u) + 0x40000u;
 
         if (rec->mode == 5) {
-            target = SIS_AS(struct sis_player_rec,
-                            rd_be32(SIS_AT(SIS_EXTAB_T1_ADDR
-                                           + (uint32_t)((int32_t)rec->target
-                                                        * 4))));
+            target = sis_extab_t1[rec->target];
             sis_15884();
             target->countdown = 0x65;
             sis_rspawn(target, 4);

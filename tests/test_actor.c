@@ -229,22 +229,18 @@ uint32_t sis_ground(int32_t rebuild)
     return n_ground == 1 ? ground_first : ground_second;
 }
 
-static void wr32(uint32_t at, uint32_t v)
-{
-    image[at] = (uint8_t)(v >> 24);
-    image[at + 1] = (uint8_t)(v >> 16);
-    image[at + 2] = (uint8_t)(v >> 8);
-    image[at + 3] = (uint8_t)v;
-}
-
 static struct sis_actor_rec *actor(void)
 {
     return (struct sis_actor_rec *)(void *)&image[0x20000];
 }
 
+/* THE RECORD THE ACTOR CHASES, which is entry 0 of type $01's table.
+ * That table is carried now and names sis_slots, so the target is
+ * sis_slots[0] rather than a record staged in the image: pointing the
+ * table at image[TGT_AT] is no longer something a test can do. */
 static struct sis_player_rec *target(void)
 {
-    return (struct sis_player_rec *)(void *)&image[TGT_AT];
+    return sis_extab_t1[0];
 }
 
 /* diff_14966.rhai's stage_foe: a live actor with the pacing block
@@ -276,7 +272,6 @@ static void stage(uint8_t mode)
         seq_list[k] = &seq_frames[k];
     }
     /* sis_extab_t1[0] names our target. */
-    wr32(SIS_EXTAB_T1_ADDR, TGT_AT);
     /* AND A PATH WHOSE FIRST STOP IS NOWHERE NEAR. With the image zero
      * the path pointer was zero too, which pointed the state machine's
      * walk at a stop in cell (0, 0) - the cell an actor at the staged
@@ -819,26 +814,33 @@ int main(void)
         assert(actor()->ground.all
                == (uint32_t)((int32_t)sis_acthop[2] << 16) + 0x30000u);
 
-        /* K4: AND THE TARGET COMES THROUGH THE EXTENT TABLE at the word
-         * index in +$56. Entry 1 names a record that is dead, so the
-         * chase fails where entry 0's would have succeeded. */
+        /* K4: AND THE TARGET COMES THROUGH THE TYPE TABLE at the word
+         * index in +$56. Entry 1 is sis_slots[1], which reset() leaves
+         * dead, so the chase fails where entry 0's would have
+         * succeeded. */
         stage_chase(1);
         stage_target(0x10000, 0x8000);
-        wr32(SIS_EXTAB_T1_ADDR + 4u, TGT_AT + 0x200u);
         actor()->target = 1;
         sis_actor_tick(actor());
         assert(actor()->vel_x.all == 0);
 
-        /* K5: THE INDEX IS A WHOLE WORD. An index of $100 reads entry
-         * 256, far past the table, where nothing matches; read as a byte
-         * it would be entry 0, which is the live target staged above.
-         * Nothing else here can tell the two readings apart, every other
-         * index being 0 or 1. */
-        stage_chase(1);
-        stage_target(0x10000, 0x8000);
-        actor()->target = 0x100;
-        sis_actor_tick(actor());
-        assert(actor()->vel_x.all == 0);
+        /* K5 IS RETIRED: THE INDEX IS A WHOLE WORD. It set the index to
+         * $100 so the read landed on entry 256, far past the table,
+         * where nothing matches; read as a byte it would have been entry
+         * 0 and the chase would have succeeded.
+         *
+         * THE INDEX CANNOT BE $100. Both writers of the field copy a
+         * slot's own `index`, which sis_game_start sets to 0 and 1
+         * (src/actor.c:613 and :1202), and the game has been played
+         * through on ROM3 without another value. Entry 256 of a
+         * two-element C array is out of bounds rather than a read of
+         * whatever follows, so this vector is gone.
+         *
+         * WHAT STILL HOLDS THE WIDTH: the field is declared
+         * `int16_t target SIS_BE` at +$56 under SIS_LAYOUT_ASSERT in
+         * src/mobrec.h, so a port that read a byte would have to change
+         * the declaration, and K4 above still distinguishes entry 0 from
+         * entry 1. */
     }
 
     /* ---- L: the provisional move -------------------------------------- */

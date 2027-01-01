@@ -385,16 +385,6 @@ static void sis_mob_frame(const struct sis_frame *frame, int16_t *dx, int16_t *d
     *ey = (int16_t)f->ext_y;
 }
 
-/* ONE TABLE FETCH, as $1B170 through $1B178 spells it: sign-extend the
- * index byte, scale it by four, and read a long out of the kind's
- * pointer table. The sign extension is the ROM's (`ext.w` then `ext.l`)
- * and costs nothing here; it is written down because a negative index
- * would read BEFORE the table, which an unsigned index could not. */
-static sis_ptr sis_mob_rec(uint32_t table, int8_t index)
-{
-    return at_u32(table + (uint32_t)((int32_t)index * 4));
-}
-
 /* $28CA6, tagged for tools/audit.py (FUN_00028ca6).
  *
  * THE RESET BOTH LISTS GET BETWEEN SCENES. Thirty-one object slots are
@@ -506,17 +496,13 @@ void sis_mob_box(struct sis_mob *e)
          * handed. Writing both is what keeps the stride assertions in
          * mobrec.h attached to the kinds that use them. */
         if (e->kind == 0x01) {
-            const struct sis_player_rec *r = SIS_AS_CONST(
-                struct sis_player_rec,
-                sis_mob_rec(SIS_EXTAB_T1_ADDR, index));
+            const struct sis_player_rec *r = sis_extab_t1[index];
 
             lo_x = (int16_t)(r->pos_x.w.whole - 3);
             lo_y = (int16_t)(r->pos_y.w.whole - 3);
             lo_z = (int16_t)(r->ground.w.whole + 1);
         } else {
-            const struct sis_marble_rec *r = SIS_AS_CONST(
-                struct sis_marble_rec,
-                sis_mob_rec(SIS_EXTAB_T2_ADDR, index));
+            const struct sis_marble_rec *r = sis_extab_t2[index];
 
             lo_x = (int16_t)(r->pos_x.w.whole - 3);
             lo_y = (int16_t)(r->pos_y.w.whole - 3);

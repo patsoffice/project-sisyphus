@@ -93,39 +93,13 @@ static void put_level(uint32_t index, uint32_t addr)
     sis_level_data[index] = (struct sis_level_header *)&image[addr];
 }
 
-static void put_ptr(uint32_t table, uint32_t index, uint32_t addr)
-{
-    uint8_t *p = &image[table + index * 4u];
-
-    p[0] = (uint8_t)(addr >> 24);
-    p[1] = (uint8_t)(addr >> 16);
-    p[2] = (uint8_t)(addr >> 8);
-    p[3] = (uint8_t)addr;
-}
-
-/* Stage a record's position triple, which every table-driven arm reads
- * as the HIGH WORD of a long at +$0C, +$10 and +$14. The low halves are
- * left zero: no arm of $1B12A reads them, and a nonzero fraction here
- * would be a number the assertions could not explain. */
-static void put_pos(uint32_t rec, int16_t x, int16_t y, int16_t z)
-{
-    static const uint32_t off[3] = { 0x0Cu, 0x10u, 0x14u };
-    const int16_t v[3] = { x, y, z };
-    unsigned i;
-
-    for (i = 0; i < 3; i++) {
-        image[rec + off[i]] = (uint8_t)((uint16_t)v[i] >> 8);
-        image[rec + off[i] + 1] = (uint8_t)v[i];
-    }
-}
-
 /* STAGE A RECORD OF A CARRIED TABLE, in the typed array and not in the
- * image. sis_extab_t4, _t0e, _mini, _t0f and sis_drivetab are our own
- * .rodata now, one `&array[i]` per entry, so the arms that follow them
- * reach memmap.c's objects. put_ptr onto one of those tables would be
- * writing cartridge bytes nothing reads, and put_pos behind it would be
- * staging a record at an address no arm visits: the note above, seen
- * from the other side.
+ * image. EVERY type table is carried now, _t1 and _t2 included, one
+ * `&array[i]` per entry, so the arms that follow them reach memmap.c's
+ * objects. A put_ptr onto one of those tables would be writing cartridge
+ * bytes nothing reads, and a put_pos behind it would be staging a record
+ * at an address no arm visits: the note above, seen from the other side.
+ * That is what took the last two callers off both helpers.
  *
  * AND THE CURSOR IS AN ARRAY. `anim` held a board address while a frame
  * was bytes at one; it is a pointer into a list of frame pointers now,
@@ -1436,8 +1410,7 @@ static void group_m_mob_box(void)
     /* M3: THE PLAYER SLOT, through sis_extab_t1. Index 1, so a port
      * that ignored the index and always read entry 0 fails here. */
     reset(1, 1);
-    put_ptr(SIS_EXTAB_T1_ADDR, 1, 0x400200);
-    put_pos(0x400200, 50, 60, 70);
+    STAGE_POS(sis_slots, 1, 50, 60, 70);
     e.kind = 0x01;
     e.index = 1;
     sis_mob_box(&e);
@@ -1451,8 +1424,7 @@ static void group_m_mob_box(void)
      * would read t1 entry 2 here and find the zero this vector never
      * staged. */
     reset(1, 1);
-    put_ptr(SIS_EXTAB_T2_ADDR, 0, 0x400300);
-    put_pos(0x400300, -20, -30, -40);
+    STAGE_POS(sis_marbrec, 0, -20, -30, -40);
     e.kind = 0x02;
     e.index = 0;
     sis_mob_box(&e);

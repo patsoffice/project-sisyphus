@@ -36,6 +36,14 @@
  * first pass's writes from the second pass's reads. */
 #define IMAGE_LEN 0x30000
 #define REC_AT 0x2F000   /* two records the allocator can answer with */
+/* WHERE THE SECOND RECORD SITS, AND IT IS NOT ON THE $7C STRIDE. The
+ * allocator reads both records out of type $02's entry table rather than
+ * walking $4009A4 by $7C, and an off-stride second entry is what makes
+ * the two readings answer differently: a port that walked the base
+ * answers REC_AT + $7C in group H, which is staged in play. H4 used to
+ * make this point by repointing the entry mid-case; the table is a
+ * carried const array now, so every group carries it instead. */
+#define REC1_OFF 0x400u
 #define LIST_AT 0x28000  /* a spawn list of our own */
 static uint8_t image[IMAGE_LEN];
 extern uint8_t *sis_host_image;
@@ -263,10 +271,16 @@ static void endlist(int i)
     entry(i, 0xFF, 0xFF, NULL, 0);
 }
 
+/* TYPE $02'S ENTRY TABLE IS CARRIED, so this file defines it: two
+ * records staged in the image, the second off the stride. */
+struct sis_marble_rec *const sis_extab_t2[SIS_MARBREC_COUNT] = {
+    (struct sis_marble_rec *)(void *)&image[REC_AT],
+    (struct sis_marble_rec *)(void *)&image[REC_AT + REC1_OFF],
+};
+
 static struct sis_marble_rec *imgrec(int i)
 {
-    return (struct sis_marble_rec *)(void *)
-           &image[REC_AT + (unsigned)i * 0x7Cu];
+    return sis_extab_t2[i];
 }
 
 static void reset(void)
@@ -280,12 +294,9 @@ static void reset(void)
     /* A path whose leading pair is identifiable. */
     path_nodes[0].cell_x = 0x14;
     path_nodes[0].cell_y = 0x22;
-    /* TYPE $02'S ENTRY TABLE POINTS AT OUR TWO RECORDS, because that is
-     * where the allocator reads them from, and record 1 is staged in
-     * play so that the free one it answers with is record 0. Both free
-     * and it answers the SECOND, which group F is about. */
-    wr32(SIS_EXTAB_T2_ADDR, REC_AT);
-    wr32(SIS_EXTAB_T2_ADDR + 4u, REC_AT + 0x7Cu);
+    /* Record 1 is staged in play, so the free one the allocator answers
+     * with is record 0. Both free and it answers the SECOND, which group
+     * F is about. */
     imgrec(1)->status = 1;
     ground_answer = 0x1234ABCDu;
     /* THE RECORDS CARRY DISTINCT INDEX BYTES, so a call that names one
@@ -680,7 +691,7 @@ int main(void)
          * port that broke out of the loop returns REC_AT here. */
         reset();
         imgrec(1)->status = 0;
-        assert(sis_marble_free() == REC_AT + 0x7Cu);
+        assert(sis_marble_free() == REC_AT + REC1_OFF);
 
         /* H2: with the second in play it is the first. */
         reset();
@@ -691,15 +702,16 @@ int main(void)
         imgrec(0)->status = 1;
         assert(sis_marble_free() == 0xFFFFFFFFu);
 
-        /* H4: THE RECORDS COME OUT OF THE ENTRY TABLE, not off a stride
-         * from $4009A4. Point entry 1 somewhere else entirely and the
-         * answer follows the pointer: a port that walked the base by
-         * $7C answers REC_AT + $7C here, which is in play. */
-        reset();
-        wr32(SIS_EXTAB_T2_ADDR + 4u, REC_AT + 0x400u);
-        imgrec(1)->status = 1;
-        image[REC_AT + 0x400u + 0x18u] = 0;
-        assert(sis_marble_free() == REC_AT + 0x400u);
+        /* H4 IS RETIRED, into every group above it. It pointed entry 1
+         * away from the $7C stride mid-case to show that the records
+         * come out of the entry table rather than off a stride from
+         * $4009A4. The table is a carried const array now and cannot be
+         * repointed, so REC1_OFF puts entry 1 off the stride for EVERY
+         * group instead.
+         *
+         * IT CAN STILL FAIL: rewrite sis_marble_free to walk
+         * &sis_marbrec[i] rather than sis_extab_t2[i] and H1 answers
+         * REC_AT + $7C against an expectation of REC_AT + $400. */
 
         /* H5: ONLY THE LIVENESS BYTE DECIDES IT. A record full of
          * nonzero bytes with that one clear is free. */

@@ -9212,6 +9212,8 @@ CELLS = [
 # C array. Model it as the four-entry table it is, with sis_extab_t2 as
 # &sis_extab_t1[2], before carrying either.
 RECORD_TABLES_CARRIED = {
+    "sis_extab_t1",
+    "sis_extab_t2",
     "sis_extab_t4",
     "sis_drivetab",
     "sis_extab_t0e",

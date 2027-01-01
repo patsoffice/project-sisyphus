@@ -216,10 +216,11 @@ static void reset(void)
     last_impact = -1;
     last_subop = -1;
     last_script = NULL;
-    /* The two entries of $1EFF6, pointing at the live slot and at a
-     * record staged in the image for the other player. */
-    at_put32(SIS_EXTAB_T1_ADDR, (uint32_t)SIS_OFF(&sis_slots[0]));
-    at_put32(SIS_EXTAB_T1_ADDR + 4u, OTHER_AT);
+    /* $1EFF6's two entries are sis_slots[0] and [1] and the table is
+     * carried, so there is nothing to stage: the other player IS
+     * sis_slots[1]. The group below used to point entry 1 at a record
+     * in the image instead. */
+    memset(sis_slots, 0, sizeof sis_slots);
 }
 
 static const char *logs(void)
@@ -255,7 +256,7 @@ int main(void)
 
         reset();
         sis_nslots = 2u;
-        other = SIS_AS(struct sis_player_rec, OTHER_AT);
+        other = &sis_slots[1];
         other->status = 1u;
         other->cls = 0x0Au;
         d = arm(0, 0x0Au, 0, 0);

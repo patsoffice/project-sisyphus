@@ -45,12 +45,28 @@ const STOCK_SET = "build/romset-stock";
 const SUB_SET = "build/romset-mod";
 
 // The record under test sits at $4001DC, past the last record of the
-// marble and drive arrays and clear of the pools $26196 scans. The
-// target records are the two real marble slots, which the extent
-// tables name as indices 2 and 3.
+// marble and drive arrays and clear of the pools $26196 scans.
+//
+// THE TARGET IS A PLAYER SLOT, and it used to be staged as index 3.
+// $1EFF6 and $1EFFE are adjacent in the cartridge, so index 3 read off
+// the first table lands on the second table's second entry, $400A20,
+// which is marble 1 - and that is what this row staged, on the reading
+// that the two tables are one flat directory.
+//
+// THE FIELD CANNOT HOLD 3. Both writers of +$7A copy a slot's own
+// `index` off a struct sis_player_rec * (src/actor.c:613 and :1202),
+// sis_game_start writes 0 and 1 into those two slots, and the game has
+// been played through on ROM3 without another value. sis_extab_t1 is a
+// two-element C array now, so index 3 is out of bounds rather than a
+// read of the next table, and every case here stages index 1: slot 1,
+// at $4000FA, whose record ends at $4001DB, just under the one under
+// test.
+//
+// A RHAI FN CANNOT SEE A CONST, so stage() and blank() below spell
+// $4000FA and 1 rather than reading these two.
 const SLOT = 0x4001DC;
-const TGT = 0x400A20;
-const TGT_IDX = 3;
+const TGT = 0x4000FA;
+const TGT_IDX = 1;
 const SP = 0x401280;
 const RECLEN = 0x7C;
 
@@ -85,13 +101,13 @@ fn stage(m, c) {
 
     // The target record, whatever this case does with it.
     for i in 0..0x7C {
-        m.poke(0, 0x400A20 + i, 0);
+        m.poke(0, 0x4000FA + i, 0);
     }
-    h::poke8(m, 0x400A20 + 0x18, c.t_status);
-    h::poke8(m, 0x400A20 + 0x1A, c.t_mode);
-    h::poke8(m, 0x400A20 + 0x1B, c.t_region);
-    h::poke32(m, 0x400A20 + 0x0C, c.t_px);
-    h::poke32(m, 0x400A20 + 0x10, c.t_py);
+    h::poke8(m, 0x4000FA + 0x18, c.t_status);
+    h::poke8(m, 0x4000FA + 0x1A, c.t_mode);
+    h::poke8(m, 0x4000FA + 0x1B, c.t_region);
+    h::poke32(m, 0x4000FA + 0x0C, c.t_px);
+    h::poke32(m, 0x4000FA + 0x10, c.t_py);
 }
 
 fn snap(m) {
@@ -107,7 +123,7 @@ fn blank() {
     return #{
         "vx": 0, "vy": 0, "vz": 0, "px": 0, "py": 0,
         "mode": 0x20, "region": 5, "sup": 0, "drag": 0,
-        "speed": 0x12345678, "target": 3,
+        "speed": 0x12345678, "target": 1,
         "path_x": 0, "path_y": 0,
         "t_status": 0, "t_mode": 0, "t_region": 5,
         "t_px": 0, "t_py": 0,

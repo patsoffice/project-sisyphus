@@ -160,10 +160,7 @@ void sis_respawn_pick(const struct sis_player_rec *rec)
     int16_t lo;
     int matched;
 
-    mate = SIS_AS_CONST(
-        struct sis_player_rec,
-        rd_be32(SIS_AT(SIS_EXTAB_T1_ADDR
-                       + (uint32_t)((1 - (int32_t)(int8_t)rec->index) * 4))));
+    mate = sis_extab_t1[1 - (int32_t)(int8_t)rec->index];
 
     hi = (int16_t)mate->trail[0].w.row;
     if (hi > sis_rowbound[1]) {
