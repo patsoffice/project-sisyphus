@@ -603,7 +603,7 @@ SIS_CT_ASSERT(sizeof(sis_enemy_snd)
  * row's length. OP_LIVE is not a length at all; it is where the
  * terminators start. */
 #define SIS_RLINK_OP_LIVE 22
-#define SIS_RLINK_SEL_GROUPS 4
+#define SIS_RLINK_SEL_GROUPS 11
 #define SIS_RLINK_SEL_WIDTH 4
 #define SIS_RLINK_WORD_ROWS 9
 #define SIS_RLINK_WORD_COLS 19

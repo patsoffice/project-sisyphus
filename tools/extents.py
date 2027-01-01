@@ -460,7 +460,6 @@ UNCLAIMED = {
     "sis_scenepal": 96,
     "sis_crossing": 36,
     "sis_birdspawn": 30,
-    "sis_gridstep": 28,
     "sis_actspawn": 24,
     "sis_rlink_word": 3,
 }

@@ -73,7 +73,11 @@
 void sis_rlink_fill(int16_t n)
 {
     int16_t idx = (int16_t)(n > 12 ? n - 6 : (int16_t)sis_rlink_remap[n]);
-    const int8_t *sel = sis_rlink_sel[(uint16_t)(idx - 7) & 3u];
+    /* $1D09A..$1D0A2 compute `(((n - 7) & 3) + 7) * 4`, and the
+     * `+ 7` is in the index rather than in the array's base now
+     * that sis_rlink_sel carries all eleven groups. */
+    const int8_t *sel =
+        sis_rlink_sel[((uint16_t)(idx - 7) & 3u) + 7u];
     const int8_t *op = &sis_rlink_op[idx >> 2];
     /* $1D0B6's `mulu.w #3` takes a SIXTEEN-bit operand and leaves a
      * thirty-two bit product, so the widening belongs before the

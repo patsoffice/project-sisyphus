@@ -132,22 +132,26 @@ int main(void)
      * that is what gives this group teeth. Asserting only that the two
      * calls differ is not enough: `n & 3` picks groups 0 and 1, which
      * also differ from each other, so that weaker form passed the break
-     * it was written for. MEASURED. */
+     * it was written for. MEASURED.
+     *
+     * THEY ARE 8 AND 9 NOW, and they were 1 and 2: sis_rlink_sel used
+     * to begin at the first reachable group and carries all eleven, so
+     * every group number here is the ROM's own plus nothing. */
     fill_window();
     sis_rlink_fill(0);
     n = touched(&first);
     assert(n == 12u);
     assert(first == 0u);
-    assert(sis_rlinks[0] == sis_rlink_word[2][sis_rlink_sel[1][0]]);
-    assert(sis_rlinks[1] == sis_rlink_word[0][sis_rlink_sel[1][0]]);
+    assert(sis_rlinks[0] == sis_rlink_word[2][sis_rlink_sel[8][0]]);
+    assert(sis_rlinks[1] == sis_rlink_word[0][sis_rlink_sel[8][0]]);
 
     fill_window();
     sis_rlink_fill(3);
     n = touched(&first);
     assert(n == 12u);
     assert(first == 0u);
-    assert(sis_rlinks[0] == sis_rlink_word[2][sis_rlink_sel[2][0]]);
-    assert(sis_rlinks[1] == sis_rlink_word[0][sis_rlink_sel[2][0]]);
+    assert(sis_rlinks[0] == sis_rlink_word[2][sis_rlink_sel[9][0]]);
+    assert(sis_rlinks[1] == sis_rlink_word[0][sis_rlink_sel[9][0]]);
 
     /* E: WHY ONE BREAK IS INVISIBLE, said once where it can fail. The
      * remap's thirteenth entry is 6, which is exactly 12 - 6, so both

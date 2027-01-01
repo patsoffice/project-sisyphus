@@ -1685,30 +1685,22 @@ CELLS = [
         "four steps stops. Carried by sis_rlink_op.",
     ),
     (
-        "sis_rlink_selbase",
-        0x24C98,
-        28,
-        ROM,
-        "THE 28 BYTES NOTHING CAN REACH. $1D0A6 loads $24C98 as the "
-        "selector's base and $1D09A..$1D0A2 compute "
-        "`(((n - 7) & 3) + 7) * 4`, which for EVERY n is 28, 32, 36 or "
-        "40, so the first 28 bytes are below every reachable offset. "
-        "They are transcribed NOWHERE on purpose: a transcription "
-        "nothing reads cannot be caught being wrong. That is also why "
-        "this is its own cell rather than part of sis_rlink_sel - the "
-        "array carries 16 bytes and a cell has to match what carries "
-        "it. These stay in the extent because nothing recovers them.",
-    ),
-    (
         "sis_rlink_sel",
-        0x24CB4,
-        16,
+        0x24C98,
+        44,
         ROM,
-        "The four reachable selector groups, four bytes each, which "
-        "$1D0A6 indexes at 28, 32, 36 and 40 off $24C98. Carried by "
-        "sis_rlink_sel as [4][4]; romdata.py checks each group against "
-        "spot values so a base off by one group fails by value and not "
-        "only by arithmetic.",
+        "ELEVEN SELECTOR GROUPS, four bytes each, based at $24C98. "
+        "$1D0A6 indexes it at 28, 32, 36 and 40, so only groups 7 "
+        "through 10 are reachable, and the `+ 7` that puts them there "
+        "is the ROM's own: a table indexed from 7 has eleven groups. "
+        "Carried by sis_rlink_sel as [11][4]; romdata.py checks groups "
+        "0, 7 and 10 against spot values so a base off by one group "
+        "fails by value and not only by arithmetic.\n"
+        "THIS WAS TWO CELLS. sis_rlink_selbase named the first 28 "
+        "bytes and argued they should stay in the extent because "
+        "nothing reads them and a transcription nothing reads cannot "
+        "be caught being wrong. The generator's verify against the "
+        "cartridge is that check, and it runs on every build.",
     ),
     (
         "sis_rlink_word",
@@ -11010,13 +11002,12 @@ ROMDATA = [
     (
         "sis_rlink_sel",
         "int8_t",
-        16,
-        "The four reachable selector groups. int8_t with a count of 16 "
-        "because a row claims a byte extent; the SHAPE is [4][4], "
-        "declared in src/romdata.h and asserted there, which is the "
-        "sis_oritab pattern. SIS_RLINK_SEL_GROUPS and _WIDTH stay "
-        "hand-written for that reason: a row cannot carry two "
-        "dimensions.",
+        44,
+        "All eleven selector groups. int8_t with a count of 44 because "
+        "a row claims a byte extent; the SHAPE is [11][4], declared in "
+        "src/romdata.h and asserted there, which is the sis_oritab "
+        "pattern. SIS_RLINK_SEL_GROUPS and _WIDTH stay hand-written "
+        "for that reason: a row cannot carry two dimensions.",
     ),
     (
         "sis_rlink_word",

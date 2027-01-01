@@ -6435,13 +6435,24 @@ RLINK_OP_MAX = 4
 
 # The selector. $1D0A6 loads $24C98 and $1D09A..$1D0A2 compute
 # `(((n - 7) & 3) + 7) * 4`, which for EVERY n is one of 28, 32, 36 and
-# 40: the four groups transcribed here, and no other. The 28 bytes
-# before them are read by nothing, so they are not transcribed: a
-# transcription nothing reads cannot be wrong in a way anything notices.
+# 40, so only groups 7 through 10 are ever read.
+#
+# ALL ELEVEN GROUPS ARE TRANSCRIBED ANYWAY, and the arithmetic is why: a
+# table whose reachable groups start at 7 is a table with eleven groups.
+# The `+ 7` is in the ROM's own expression, not in ours, and the seven
+# groups below it are the rest of what Atari declared. They read
+# (1,2,1,0), (2,5,3,0), (2,6,8,4), (1,9,12,7), (9,14,11,1), (8,15,13,4)
+# and (5,14,16,9): a rising run in every column, which is one authored
+# table and not padding.
+#
+# THE OLD NOTE SAID A TRANSCRIPTION NOTHING READS CANNOT BE WRONG IN A
+# WAY ANYTHING NOTICES, and that is answered rather than ignored. This
+# emitter verifies all 44 bytes against the cartridge on every build,
+# which is the check that stands in for a carried cell everywhere else
+# here, and emitting them is what takes them out of the extent.
 RLINK_SEL_BASE = 0x24C98
-RLINK_SEL_FIRST = 28
-RLINK_SEL_ADDR = RLINK_SEL_BASE + RLINK_SEL_FIRST
-RLINK_SEL_GROUPS = 4
+RLINK_SEL_ADDR = RLINK_SEL_BASE
+RLINK_SEL_GROUPS = 11
 RLINK_SEL_WIDTH = 4
 
 # The nine word rows. $1D072 and $1D078 hold rows 0 and 2 in registers
@@ -6472,8 +6483,9 @@ RLINK_WORD_NAME = "sis_rlink_word"
 # Spot values, so a base off by one group or one row is caught by value
 # and not only by the arithmetic above.
 RLINK_SEL_EXPECT = {
-    0: (2, 13, 18, 12),
-    3: (6, 15, 17, 10),
+    0: (1, 2, 1, 0),
+    7: (2, 13, 18, 12),
+    10: (6, 15, 17, 10),
 }
 # Four spots across three rows. Row 4 runs consecutively, so its two
 # ends catch a column shift as well as a row one; row 8 is the only row
