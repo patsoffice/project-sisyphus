@@ -121,9 +121,14 @@ PORT_ENTRIES = {
 # THE KEY TAGS SPAWN'S FORM, because opcode 0 takes five words or nine
 # and the two cannot share a macro. "PUB" is the nine-word form, the one
 # that plants +$26/+$28 and a head pointer and calls sis_pubreq.
-SHAPES = {
-    (("SPAWN_PUB",), 0x03): "SCR_SHAPE_SPAWN_PUB_WAIT",
-}
+#
+# AND THE LAST SHAPE IS GONE WITH THE REST, for the reason the other six
+# went: its only instruction is a nine-word SPAWN, whose head pointer is
+# now a pointer member, so the WAIT that followed it lands on the far
+# side of a cut and no single macro invocation can reach both. All 38 of
+# those scripts straddle and are emitted instruction by instruction.
+# Keeping the entry would name a macro nothing can use.
+SHAPES = {}
 
 
 def frames_cell(v, at):
@@ -279,9 +284,15 @@ def spawn_args(img, a, w):
         w[4] & 0xFF,
     ]
     if len(w) > SPAWN_WORDS:
-        head = (w[7] << 16) | w[8]
-        args += [f"0x{w[5]:04X}", f"0x{w[6]:04X}", f"0x{head:05X}U"]
-        words += [w[5], w[6], head >> 16, head & 0xFFFF]
+        # THE HEAD POINTER IS NOT AMONG THESE ARGUMENTS. It is a frame
+        # list, so find_frames_cuts makes it a pointer member and
+        # emit_stream writes it; the macro stops at w28, exactly as
+        # SCR_FRAMES stops before its own long. Emitting it here as
+        # SCR_LONG(0x20C14U) is what carried Atari's address into our own
+        # data and made sis_drive_project read $20C14 instead of
+        # sis_animempty.
+        args += [f"0x{w[5]:04X}", f"0x{w[6]:04X}"]
+        words += [w[5], w[6]]
     return args, words
 
 
@@ -933,6 +944,18 @@ def find_frames_cuts(insns):
     """
     cuts = []
     for a, op, w in insns:
+        # OPCODE 0'S HEAD POINTER IS A FRAME LIST TOO, and was the last
+        # place one hid. The nine-word form plants it straight into the
+        # record's +$3E, which is the member SCR_FRAMES writes, so it is
+        # the same kind of pointer at the same destination and earns the
+        # same treatment. It is keyed off the form rather than LONG_AT
+        # because opcode 0 has two forms and only the long one carries it.
+        if is_pub(op, w):
+            i = SPAWN_WORDS + 2
+            v = (w[i] << 16) | w[i + 1]
+            frames_cell(v, a)
+            cuts.append((a + 2 + i * 2 - LO, v, a, op))
+            continue
         if op not in LONG_AT or LONG_AT[op][1] != "frames":
             continue
         i = LONG_AT[op][0]

@@ -58,9 +58,18 @@
 
 /* The flag1e == 1 form: two words opcode 0 plants at +$26 and +$28,
  * then a long into head and frame_cur. */
-#define SCR_SPAWN_PUB(x, y, z, flag, flavor, w26, w28, head)          \
+/* NO head ARGUMENT, AND THAT IS THE WHOLE POINT. The nine-word form
+ * ends with a pointer to a frame list, which goes into the record's
+ * +$3E - the member SCR_FRAMES writes - so it is a pointer member of
+ * the stream and tools/scriptgen.py emits it after this macro's words.
+ * It could not stay here: SCR_LONG splits its argument with a shift,
+ * and the address of a C array is not a constant expression, so the
+ * only thing this macro could ever hold was Atari's own address. It
+ * held $20C14 for sis_animempty and $16658 for sis_drawreq_16658, both
+ * of which we carry as C arrays, and our code read Atari's copies. */
+#define SCR_SPAWN_PUB(x, y, z, flag, flavor, w26, w28)                \
     SCR_SPAWN(x, y, z, flag, flavor), (uint16_t)(w26),                \
-        (uint16_t)(w28), SCR_LONG(head)
+        (uint16_t)(w28)
 
 /* A long operand, high word first, as the 68010 stores it. */
 #define SCR_LONG(a)                                                   \
@@ -150,15 +159,13 @@
  * are different instructions with different operand counts, so they
  * cannot share a shape - conflating them is how the first draft of this
  * header passed nine arguments to a six-argument macro. */
-#define SCR_SHAPE_SPAWN_PUB_WAIT(x, y, z, f, fl, w26, w28, head, w)    \
-    SCR_SPAWN_PUB(x, y, z, f, fl, w26, w28, head), SCR_WAIT(w)
-
-/* THE OTHER FIVE SHAPES ARE GONE, every one of which contained a
- * SCR_FRAMES. A frames operand is a pointer member now, so a script
- * holding one straddles a cut and cannot be written as a single macro
- * invocation: 41 of the 81 do. tools/scriptgen.py emits those
- * instruction by instruction, and SHAPES there lists only what
- * survives. Leaving the macros behind would have left five
+/* EVERY SHAPE IS GONE NOW, and all six went the same way. Each held a
+ * pointer to a frame list - five through SCR_FRAMES, the last through
+ * opcode 0's head - and a pointer is a member of the stream, not two
+ * words of a uint16_t run. A script holding one straddles a cut, so no
+ * single macro invocation can write it: 79 of the 81 do.
+ * tools/scriptgen.py emits those instruction by instruction and its
+ * SHAPES is empty. Leaving the macros behind would have left six
  * descriptions of the data that nothing emits. */
 
 /* ---- the stream -------------------------------------------------
@@ -397,25 +404,111 @@ struct __attribute__((packed)) sis_script_stream {
     const struct sis_frame *const *f80;
     uint16_t s83[12];
     const struct sis_frame *const *f81;
-    uint16_t s84[132];
-    const uint8_t *const *f82;
-    uint16_t s85[4];
-    const uint8_t *const *f83;
-    uint16_t s86[6];
-    const uint8_t *const *f84;
-    uint16_t s87[14];
-    const uint8_t *const *f85;
+    uint16_t s84[11];
+    const struct sis_frame *const *f82;
+    uint16_t s85[10];
+    const struct sis_frame *const *f83;
+    uint16_t s86[10];
+    const struct sis_frame *const *f84;
+    uint16_t s87[10];
+    const struct sis_frame *const *f85;
     uint16_t s88[10];
     const struct sis_frame *const *f86;
-    uint16_t s89[5];
+    uint16_t s89[10];
     const struct sis_frame *const *f87;
-    uint16_t s90[378];
-    const uint8_t *const *f88;
-    uint16_t s91[6];
-    const uint8_t *const *f89;
-    uint16_t s92[20];
+    uint16_t s90[10];
+    const struct sis_frame *const *f88;
+    uint16_t s91[10];
+    const struct sis_frame *const *f89;
+    uint16_t s92[10];
+    const struct sis_frame *const *f90;
+    uint16_t s93[10];
+    const struct sis_frame *const *f91;
+    uint16_t s94[11];
+    const uint8_t *const *f92;
+    uint16_t s95[4];
+    const uint8_t *const *f93;
+    uint16_t s96[6];
+    const uint8_t *const *f94;
+    uint16_t s97[11];
+    const uint8_t *const *f95;
+    uint16_t s98[1];
+    const uint8_t *const *f96;
+    uint16_t s99[10];
+    const struct sis_frame *const *f97;
+    uint16_t s100[5];
+    const struct sis_frame *const *f98;
+    uint16_t s101[13];
+    const struct sis_frame *const *f99;
+    uint16_t s102[10];
+    const struct sis_frame *const *f100;
+    uint16_t s103[10];
+    const struct sis_frame *const *f101;
+    uint16_t s104[10];
+    const struct sis_frame *const *f102;
+    uint16_t s105[10];
+    const struct sis_frame *const *f103;
+    uint16_t s106[10];
+    const struct sis_frame *const *f104;
+    uint16_t s107[10];
+    const struct sis_frame *const *f105;
+    uint16_t s108[10];
+    const struct sis_frame *const *f106;
+    uint16_t s109[10];
+    const struct sis_frame *const *f107;
+    uint16_t s110[10];
+    const struct sis_frame *const *f108;
+    uint16_t s111[10];
+    const struct sis_frame *const *f109;
+    uint16_t s112[10];
+    const struct sis_frame *const *f110;
+    uint16_t s113[10];
+    const struct sis_frame *const *f111;
+    uint16_t s114[10];
+    const struct sis_frame *const *f112;
+    uint16_t s115[10];
+    const struct sis_frame *const *f113;
+    uint16_t s116[10];
+    const struct sis_frame *const *f114;
+    uint16_t s117[10];
+    const struct sis_frame *const *f115;
+    uint16_t s118[10];
+    const struct sis_frame *const *f116;
+    uint16_t s119[10];
+    const struct sis_frame *const *f117;
+    uint16_t s120[10];
+    const struct sis_frame *const *f118;
+    uint16_t s121[10];
+    const struct sis_frame *const *f119;
+    uint16_t s122[10];
+    const struct sis_frame *const *f120;
+    uint16_t s123[10];
+    const struct sis_frame *const *f121;
+    uint16_t s124[10];
+    const struct sis_frame *const *f122;
+    uint16_t s125[10];
+    const struct sis_frame *const *f123;
+    uint16_t s126[10];
+    const struct sis_frame *const *f124;
+    uint16_t s127[10];
+    const struct sis_frame *const *f125;
+    uint16_t s128[10];
+    const struct sis_frame *const *f126;
+    uint16_t s129[10];
+    const struct sis_frame *const *f127;
+    uint16_t s130[10];
+    const struct sis_frame *const *f128;
+    uint16_t s131[10];
+    const struct sis_frame *const *f129;
+    uint16_t s132[3];
+    const uint8_t *const *f130;
+    uint16_t s133[6];
+    const uint8_t *const *f131;
+    uint16_t s134[14];
+    const uint8_t *const *f132;
+    uint16_t s135[4];
     const uint16_t *t2;
-    uint16_t s93[1];
+    uint16_t s136[1];
 };
 
 SIS_CT_ASSERT(offsetof(struct sis_script_stream, s0) == 0);
@@ -587,25 +680,111 @@ SIS_CT_ASSERT(offsetof(struct sis_script_stream, f80) == 1192 + 82 * SIS_SCRIPT_
 SIS_CT_ASSERT(offsetof(struct sis_script_stream, s83) == 1192 + 83 * SIS_SCRIPT_P);
 SIS_CT_ASSERT(offsetof(struct sis_script_stream, f81) == 1216 + 83 * SIS_SCRIPT_P);
 SIS_CT_ASSERT(offsetof(struct sis_script_stream, s84) == 1216 + 84 * SIS_SCRIPT_P);
-SIS_CT_ASSERT(offsetof(struct sis_script_stream, f82) == 1480 + 84 * SIS_SCRIPT_P);
-SIS_CT_ASSERT(offsetof(struct sis_script_stream, s85) == 1480 + 85 * SIS_SCRIPT_P);
-SIS_CT_ASSERT(offsetof(struct sis_script_stream, f83) == 1488 + 85 * SIS_SCRIPT_P);
-SIS_CT_ASSERT(offsetof(struct sis_script_stream, s86) == 1488 + 86 * SIS_SCRIPT_P);
-SIS_CT_ASSERT(offsetof(struct sis_script_stream, f84) == 1500 + 86 * SIS_SCRIPT_P);
-SIS_CT_ASSERT(offsetof(struct sis_script_stream, s87) == 1500 + 87 * SIS_SCRIPT_P);
-SIS_CT_ASSERT(offsetof(struct sis_script_stream, f85) == 1528 + 87 * SIS_SCRIPT_P);
-SIS_CT_ASSERT(offsetof(struct sis_script_stream, s88) == 1528 + 88 * SIS_SCRIPT_P);
-SIS_CT_ASSERT(offsetof(struct sis_script_stream, f86) == 1548 + 88 * SIS_SCRIPT_P);
-SIS_CT_ASSERT(offsetof(struct sis_script_stream, s89) == 1548 + 89 * SIS_SCRIPT_P);
-SIS_CT_ASSERT(offsetof(struct sis_script_stream, f87) == 1558 + 89 * SIS_SCRIPT_P);
-SIS_CT_ASSERT(offsetof(struct sis_script_stream, s90) == 1558 + 90 * SIS_SCRIPT_P);
-SIS_CT_ASSERT(offsetof(struct sis_script_stream, f88) == 2314 + 90 * SIS_SCRIPT_P);
-SIS_CT_ASSERT(offsetof(struct sis_script_stream, s91) == 2314 + 91 * SIS_SCRIPT_P);
-SIS_CT_ASSERT(offsetof(struct sis_script_stream, f89) == 2326 + 91 * SIS_SCRIPT_P);
-SIS_CT_ASSERT(offsetof(struct sis_script_stream, s92) == 2326 + 92 * SIS_SCRIPT_P);
-SIS_CT_ASSERT(offsetof(struct sis_script_stream, t2) == 2366 + 92 * SIS_SCRIPT_P);
-SIS_CT_ASSERT(offsetof(struct sis_script_stream, s93) == 2366 + 93 * SIS_SCRIPT_P);
-SIS_CT_ASSERT(sizeof(struct sis_script_stream) == 2368 + 93 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, f82) == 1238 + 84 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, s85) == 1238 + 85 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, f83) == 1258 + 85 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, s86) == 1258 + 86 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, f84) == 1278 + 86 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, s87) == 1278 + 87 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, f85) == 1298 + 87 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, s88) == 1298 + 88 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, f86) == 1318 + 88 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, s89) == 1318 + 89 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, f87) == 1338 + 89 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, s90) == 1338 + 90 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, f88) == 1358 + 90 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, s91) == 1358 + 91 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, f89) == 1378 + 91 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, s92) == 1378 + 92 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, f90) == 1398 + 92 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, s93) == 1398 + 93 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, f91) == 1418 + 93 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, s94) == 1418 + 94 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, f92) == 1440 + 94 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, s95) == 1440 + 95 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, f93) == 1448 + 95 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, s96) == 1448 + 96 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, f94) == 1460 + 96 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, s97) == 1460 + 97 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, f95) == 1482 + 97 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, s98) == 1482 + 98 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, f96) == 1484 + 98 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, s99) == 1484 + 99 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, f97) == 1504 + 99 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, s100) == 1504 + 100 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, f98) == 1514 + 100 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, s101) == 1514 + 101 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, f99) == 1540 + 101 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, s102) == 1540 + 102 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, f100) == 1560 + 102 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, s103) == 1560 + 103 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, f101) == 1580 + 103 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, s104) == 1580 + 104 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, f102) == 1600 + 104 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, s105) == 1600 + 105 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, f103) == 1620 + 105 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, s106) == 1620 + 106 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, f104) == 1640 + 106 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, s107) == 1640 + 107 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, f105) == 1660 + 107 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, s108) == 1660 + 108 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, f106) == 1680 + 108 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, s109) == 1680 + 109 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, f107) == 1700 + 109 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, s110) == 1700 + 110 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, f108) == 1720 + 110 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, s111) == 1720 + 111 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, f109) == 1740 + 111 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, s112) == 1740 + 112 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, f110) == 1760 + 112 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, s113) == 1760 + 113 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, f111) == 1780 + 113 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, s114) == 1780 + 114 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, f112) == 1800 + 114 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, s115) == 1800 + 115 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, f113) == 1820 + 115 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, s116) == 1820 + 116 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, f114) == 1840 + 116 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, s117) == 1840 + 117 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, f115) == 1860 + 117 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, s118) == 1860 + 118 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, f116) == 1880 + 118 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, s119) == 1880 + 119 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, f117) == 1900 + 119 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, s120) == 1900 + 120 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, f118) == 1920 + 120 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, s121) == 1920 + 121 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, f119) == 1940 + 121 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, s122) == 1940 + 122 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, f120) == 1960 + 122 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, s123) == 1960 + 123 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, f121) == 1980 + 123 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, s124) == 1980 + 124 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, f122) == 2000 + 124 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, s125) == 2000 + 125 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, f123) == 2020 + 125 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, s126) == 2020 + 126 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, f124) == 2040 + 126 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, s127) == 2040 + 127 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, f125) == 2060 + 127 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, s128) == 2060 + 128 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, f126) == 2080 + 128 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, s129) == 2080 + 129 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, f127) == 2100 + 129 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, s130) == 2100 + 130 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, f128) == 2120 + 130 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, s131) == 2120 + 131 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, f129) == 2140 + 131 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, s132) == 2140 + 132 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, f130) == 2146 + 132 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, s133) == 2146 + 133 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, f131) == 2158 + 133 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, s134) == 2158 + 134 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, f132) == 2186 + 134 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, s135) == 2186 + 135 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, t2) == 2194 + 135 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(offsetof(struct sis_script_stream, s136) == 2194 + 136 * SIS_SCRIPT_P);
+SIS_CT_ASSERT(sizeof(struct sis_script_stream) == 2196 + 136 * SIS_SCRIPT_P);
 /* END GENERATED LAYOUT */
 
 /* THE GENERATED OFFSETS ARE ASSERTED IN POINTER WIDTHS, NOT IN BYTES,
