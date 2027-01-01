@@ -24,6 +24,8 @@ Needs atari-assets/marble_program.bin, which tools/roms.py writes.
 """
 
 import argparse
+import glob
+import json
 import os
 import pathlib
 import re
@@ -440,6 +442,134 @@ def recovered_cells():
     return out
 
 
+# SPANS A GENERATOR EMITS AND THE CARTRIDGE STILL CARRIES, with the
+# bytes each one doubles. Every entry here is a generator whose total is
+# spread over regions it does not state separately: sis_crossing reports
+# 600 bytes from $1EB16, but sis_pf_rowbase sits at $1EB3A inside that
+# range, so the lists are placed apart and the base plus the total is
+# not the span. Claiming one of these means going to the emitter for its
+# real regions, not arithmetic on the report.
+#
+# THE NUMBERS ARE THE POINT. check_spans fails when a span not listed
+# here is doubled, when a listed one changes size, or when a listed one
+# stops being doubled - that last is a claim landing, and the entry goes.
+UNCLAIMED = {
+    "sis_scenepal": 96,
+    "sis_crossing": 68,
+    "sis_birdspawn": 30,
+    "sis_gridstep": 28,
+    "sis_actspawn": 24,
+    "sis_rlink_word": 3,
+}
+
+
+def check_spans(runs):
+    """Every generated span the image still carries, against UNCLAIMED.
+
+    WHY THE PROSE AND NOT THE MANIFEST. The manifest says what a
+    generator claimed; this has to catch the spans it did not, and the
+    only other place an emitter states its range is the line it prints
+    under --check. Parsing that is too weak to carve by - a generator
+    that fails prints nothing - but it is exactly strong enough to
+    notice a span nobody claimed. So this is a gate leg and the image
+    build does not depend on it.
+    """
+    import whatis
+
+    got = whatis.generator_spans()
+    spans = got[0] if isinstance(got, tuple) else got
+    if not spans:
+        fail("no generator reported a span, so this check proves nothing")
+
+    carried = set()
+    for lo, hi in runs:
+        carried.update(range(lo, hi + 1))
+
+    doubled = {}
+    for name, _lo, _hi, line in spans:
+        rng = re.search(r"\$([0-9A-F]{4,5})\.\.\$([0-9A-F]{4,5})", line)
+        if rng:
+            lo, hi = int(rng.group(1), 16), int(rng.group(2), 16)
+        else:
+            base = re.search(r"\$([0-9A-F]{4,5})", line)
+            count = re.search(r"(\d+) bytes", line)
+            if not base or not count:
+                continue
+            lo = int(base.group(1), 16)
+            hi = lo + int(count.group(1)) - 1
+        n = len(set(range(lo, hi + 1)) & carried)
+        if n:
+            doubled[name] = max(doubled.get(name, 0), n)
+
+    bad = []
+    for name, n in sorted(doubled.items()):
+        if name not in UNCLAIMED:
+            bad.append(
+                f"{name} emits {n} byte(s) the cartridge also carries as "
+                f"Atari's, so the image holds both copies; claim the span "
+                f"in the emitter or add it to UNCLAIMED"
+            )
+        elif UNCLAIMED[name] != n:
+            bad.append(f"{name} doubles {n} byte(s), UNCLAIMED says {UNCLAIMED[name]}")
+    for name in sorted(set(UNCLAIMED) - set(doubled)):
+        bad.append(
+            f"{name} is in UNCLAIMED but doubles nothing now, so the entry "
+            f"is stale and should go"
+        )
+    if bad:
+        fail("; ".join(bad))
+    total = sum(doubled.values())
+    print(
+        f"extents: {len(doubled)} generated span(s) still doubled, "
+        f"{total} byte(s), all of them listed"
+    )
+
+
+def recovered_spans():
+    """The bytes a generator says its C replaces; (lo, hi, name).
+
+    WHY A MANIFEST AND NOT A CELL ROW. A generator is the only thing
+    that knows which of Atari's bytes its array stands for, and plenty
+    of those spans have no cell row: sis_sightcol covers $1E0D6..$1EA29
+    and is named by no row at all, and sis_rectab's row covers the
+    80-byte table at $20AE4 while the emitter also tiles the 408 bytes
+    of records below it. recovered_cells() asks the map, so it could not
+    see either, and the cartridge shipped both copies - 5785 bytes of
+    the 9689 it carried, measured before this existed.
+
+    THE SAME TWO CONDITIONS STILL APPLY. The generator's own verify
+    stands in for "carried": it ran before it wrote the manifest, and
+    romdata.py and scriptgen.py both fail rather than write a span they
+    could not reproduce. "Unread" is checked here, against every cell a
+    claimed span contains, so claiming a span src/ still reads through
+    SIS_*_ADDR carves nothing and says why.
+    """
+    macros = src_macros()
+    read_at = {row[1] for row in memmap.CELLS if (row[0].upper() + "_ADDR") in macros}
+    lo, hi = EXTENT
+    out = []
+    for path in sorted(glob.glob(os.path.join(REPO, "build", "spans_*.json"))):
+        with open(path, encoding="utf-8") as fh:
+            doc = json.load(fh)
+        for span in doc.get("spans", []):
+            s_lo, s_hi, name = span["lo"], span["hi"], span["name"]
+            if not (lo <= s_lo and s_hi <= hi):
+                continue
+            still = sorted(a for a in read_at if s_lo <= a <= s_hi)
+            if still:
+                where = ", ".join(f"${a:05X}" for a in still)
+                print(
+                    f"extents: {name} claims ${s_lo:05X}..${s_hi:05X} but src/ "
+                    f"still reads {where} through a SIS_*_ADDR macro, so the "
+                    f"bytes stay",
+                    file=sys.stderr,
+                )
+                continue
+            out.append((s_lo, s_hi, name))
+    out.sort()
+    return out
+
+
 def derive_runs():
     """The extent minus its recovered cells; (runs, dead spans).
 
@@ -450,7 +580,7 @@ def derive_runs():
     is, and a hole is bytes the image no longer carries.
     """
     dead = []
-    for addr, end, name in recovered_cells():
+    for addr, end, name in sorted(recovered_cells() + recovered_spans()):
         if dead and addr <= dead[-1][1] + 1:
             dead[-1][1] = max(dead[-1][1], end)
             dead[-1][2].append(name)
@@ -654,6 +784,11 @@ def main():
         metavar="GAME_BIN",
         help="check a linked flat image carries each run at its address",
     )
+    ap.add_argument(
+        "--check-spans",
+        action="store_true",
+        help="fail on a generated span the cartridge also carries",
+    )
     args = ap.parse_args()
 
     if not os.path.exists(args.image):
@@ -663,6 +798,9 @@ def main():
     if len(img) != IMAGE_SIZE:
         fail(f"{args.image} is {len(img)} bytes, want {IMAGE_SIZE}")
 
+    if args.check_spans:
+        check_spans(derive_runs()[0])
+        return
     if args.verify:
         verify_image(img, args.verify)
         return

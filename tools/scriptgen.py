@@ -20,6 +20,7 @@ Needs atari-assets/marble_program.bin, which tools/roms.py writes.
 """
 
 import argparse
+import json
 import os
 import re
 import sys
@@ -1032,6 +1033,11 @@ def parse_args():
     ap.add_argument(
         "--out", default=os.path.join(REPO, "atari-assets", "romdata_script.h")
     )
+    ap.add_argument(
+        "--spans",
+        default=os.path.join(REPO, "build", "spans_scriptgen.json"),
+        help="where to record the ROM bytes this recovers",
+    )
     ap.add_argument("--check", action="store_true", help="verify only; write nothing")
     ap.add_argument(
         "--carried-syms",
@@ -1115,6 +1121,20 @@ def main():
     with open(args.out, "w") as fh:
         fh.write(text)
     print(f"scriptgen.py: wrote {args.out}", file=sys.stderr)
+    # WHICH OF ATARI'S BYTES THIS REPLACES, for tools/extents.py. The
+    # region has no cell row naming it, so without this the cartridge
+    # carried the stream twice: once as sis_scripts and once as the
+    # 2740 bytes of $1D40C..$1DEBF that verify_emission just proved our
+    # C reproduces. The tables above $1DEC0 are left out on purpose;
+    # this claims the stream and nothing else.
+    spans = {
+        "by": "tools/scriptgen.py",
+        "spans": [{"name": "sis_scripts", "lo": LO, "hi": HI - 1}],
+    }
+    with open(args.spans, "w", encoding="utf-8") as fh:
+        json.dump(spans, fh, indent=1)
+        fh.write("\n")
+    print(f"scriptgen.py: wrote {args.spans}", file=sys.stderr)
     return 0
 
 

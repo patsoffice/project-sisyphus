@@ -40,6 +40,7 @@ Needs atari-assets/marble_program.bin, which tools/roms.py writes.
 """
 
 import argparse
+import json
 import math
 import os
 import struct
@@ -2907,6 +2908,10 @@ def emit_rectab(img, out, check):
     """$26B88's patch records, indexed by the byte it pops."""
     at, count = _rectab_cell()
     _check_rectab(img, at, count)
+    # THE RECORDS BELOW THE TABLE, which the cell row does not cover:
+    # it names the 20 entries at `at` and these are the records they
+    # point into, bounded by _check_rectab above.
+    claim("sis_rectab_records", RECTAB_REC_LO, at - 1)
     recs = _read_patch_records(img, at)
     byaddr = {a: i for i, (a, _c, _s, _w) in enumerate(recs)}
     lines = [
@@ -3760,6 +3765,10 @@ def emit_sightcol(img, out, check):
 
     nlists = sum(1 for c in index for v in c if v is not None)
     nents = len(flat) - nlists
+    # THE WALK TILES THIS EXACTLY, which read_sightcol fails on if it
+    # does not, so the span is safe to claim whole: no byte of it is
+    # left for the cartridge to carry.
+    claim("sis_sightcol", SIGHTCOL_DATA, SIGHTCOL_BASE - 1)
 
     if check:
         print(
@@ -7388,6 +7397,41 @@ def emit_animseq(img, out, check):
     return sum(emit_seq_family(img, out, check, fam) for fam in SEQ_FAMILIES)
 
 
+# WHAT THIS RECOVERS, BY ADDRESS. An emitter is the only thing that
+# knows which of Atari's bytes its array replaces: the cell rows in
+# tools/memmap.py name some of those spans and not others, and a span
+# with no row is invisible to tools/extents.py, which decides what the
+# cartridge still has to carry. The two copies then ship side by side.
+#
+# MEASURED BEFORE THIS EXISTED: 5785 of the 9689 Atari bytes in
+# build/game.bin were bytes a generator already emits as C. sis_sightcol
+# alone was 2388 of them, the script stream 2740, and sis_rectab 408
+# because its cell row covers the 80-byte table at $20AE4 and not the
+# 408 bytes of records the emitter tiles before it.
+#
+# A CLAIM IS NOT A CARVE. extents.py still refuses to drop a span any
+# SIS_*_ADDR macro in src/ still points into, so claiming a span our own
+# code still reads raw changes nothing and fails loudly there.
+SPANS = []
+
+
+def claim(name, lo, hi):
+    """Record that $lo..$hi is recovered as `name`; answers its size."""
+    if hi < lo:
+        fail(f"{name} claims ${lo:05X}..${hi:05X}, which runs backwards")
+    SPANS.append({"name": name, "lo": lo, "hi": hi})
+    return hi - lo + 1
+
+
+def write_spans(path):
+    """The manifest extents.py reads, newest run wins."""
+    rows = sorted(SPANS, key=lambda s: (s["lo"], s["name"]))
+    with open(path, "w", encoding="utf-8") as fh:
+        json.dump({"by": "tools/romdata.py", "spans": rows}, fh, indent=1)
+        fh.write("\n")
+    print(f"romdata: wrote {path}, {len(rows)} span(s)")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument(
@@ -7479,6 +7523,11 @@ def main():
         emit_animseq,
     ):
         emit_one(img, args.out, args.check)
+    # THE MANIFEST LAST, so it names what this run actually walked. It
+    # goes to --derived-out because it is a statement about our own C and
+    # not a transcription of Atari's bytes.
+    if not args.check:
+        write_spans(os.path.join(args.derived_out, "spans_romdata.json"))
 
 
 if __name__ == "__main__":

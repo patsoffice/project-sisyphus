@@ -56,9 +56,23 @@ TEXT_PATS = (".text", ".text.setup", ".text.atl", ".text.startup")
 HDR_FIELDS = 7
 ALIGN_RE = re.compile(r"2\*\*(\d+)")
 
-# Spare bytes left unassigned in every stretch, for an alignment
-# between input sections that an object's own size does not show.
-SLACK = 16
+
+# Spare bytes left unassigned in every stretch, for the one alignment
+# boundary this cannot model: a hole begins wherever Atari's dead bytes
+# begin, so its base can be ODD, and `ld` aligns an input section to an
+# absolute address while pack() counts offsets from that base. Every
+# other boundary IS modeled, because roundup() uses each section's own
+# recorded alignment, which is what ld aligns to.
+#
+# IT IS THE LARGEST ALIGNMENT IN PLAY AND NOT A ROUND NUMBER. A flat 16
+# held back 528 bytes across 33 stretches where the holes have 398 of
+# real headroom, so the carry that brought the frames and the mob parts
+# failed to place by 68 bytes with the space sitting in the guard. All
+# 614 arrays ask for 1 or 2, measured, so one boundary is two bytes; an
+# array that ever asks for more raises this with it.
+def slack_for(arrays):
+    return max((align for _s, _sec, _o, align in arrays), default=2)
+
 
 # A tail is anchored at the TOP of its code hole, and its base is
 # aligned down to this so the offsets packed into it keep the alignment
@@ -208,7 +222,7 @@ def roundup(value, align):
     return (value + align - 1) // align * align
 
 
-def pack(arrays, slots, a2_room):
+def pack(arrays, slots, a2_room, slack):
     """Move the fewest arrays that make .rodata fit; (placed, spare).
 
     MOVE BY BYTES, NOT BY COUNT. Only the overflow has to leave A2, and
@@ -221,13 +235,13 @@ def pack(arrays, slots, a2_room):
     the way the linker will align it.
     """
     total = sum(a for a, _, _, _ in arrays)
-    need = total - (a2_room - SLACK)
+    need = total - (a2_room - slack)
     if need <= 0:
         return {}, a2_room - total
     room = {}
     at = {}
     for i, (lo, hi, _) in enumerate(slots):
-        room[i] = hi - lo + 1 - SLACK
+        room[i] = hi - lo + 1 - slack
         at[i] = 0
     placed = {}
     moved = 0
@@ -298,7 +312,8 @@ def main():
     slots, rodata_at = bins_for(objs, script)
     a2_room = A2[1] - rodata_at + 1
     arrays = rodata_sections(objs)
-    placed, a2_left = pack(arrays, slots, a2_room)
+    slack = slack_for(arrays)
+    placed, a2_left = pack(arrays, slots, a2_room, slack)
 
     moved = sum(len(v) for v in placed.values())
     bytes_moved = sum(size for secs in placed.values() for _, size, _, _ in secs)
@@ -307,7 +322,8 @@ def main():
         f"cartpack: {len(arrays)} array(s), "
         f"{sum(a for a, _, _, _ in arrays)} bytes; {moved} array(s) "
         f"({bytes_moved} bytes) placed in {len(placed)} stretch(es); "
-        f".rodata at ${rodata_at:05X} with {a2_left} of {a2_room} spare"
+        f".rodata at ${rodata_at:05X} with {a2_left} of {a2_room} "
+        f"spare, {slack} held back per stretch"
     )
 
 

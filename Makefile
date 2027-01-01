@@ -344,7 +344,8 @@ ROMDATA_SRC = $(ATARI_ASSETS)/romdata_respawn.h \
               $(BUILD)/romdata_sine.h \
               $(BUILD)/romdata_sqrttab.h \
               $(BUILD)/romdata_oritab.h \
-              $(BUILD)/romdata_oribias.h
+              $(BUILD)/romdata_oribias.h \
+              $(BUILD)/spans_romdata.json
 
 # A GROUPED TARGET (`&:`), AND IT HAS TO BE. One run of the script
 # writes BOTH of these, and an ordinary rule with two targets is two
@@ -384,7 +385,10 @@ $(BUILD)/test_%: | $(ROMDATA_SRC)
 # so no grouped target is needed here.
 SCRIPTDATA_SRC = $(ATARI_ASSETS)/romdata_script.h
 
-$(SCRIPTDATA_SRC): tools/scriptgen.py src/scriptdata.h \
+# TWO TARGETS NOW, so the group is needed after all: the same run writes
+# the header and the manifest saying which of Atari's bytes it replaces.
+$(SCRIPTDATA_SRC) $(BUILD)/spans_scriptgen.json &: tools/scriptgen.py \
+		src/scriptdata.h \
 		$(ATARI_ASSETS)/marble_program.bin | $(BUILD)
 	python3 tools/scriptgen.py
 
@@ -1098,8 +1102,14 @@ EXTENT_SRC = $(EXTENT_ASM) $(EXTENT_LD)
 # happily keep a hole where the new read points, and nothing would say
 # so until the game followed it. tools/extents.py refuses that case,
 # but only when it runs.
+# THE SPAN MANIFESTS ARE PREREQUISITES, not an afterthought: extents.py
+# drops a generator's bytes only if it can read the generator's claim,
+# and on a clean tree make is free to carve before either generator has
+# run. That ordering would quietly ship 5785 bytes twice and nothing
+# would fail, because the image would still be correct.
 $(EXTENT_ASM) $(EXTENT_LD) &: tools/extents.py tools/memmap.py \
 		$(ATARI_ASSETS)/marble_program.bin \
+		$(BUILD)/spans_romdata.json $(BUILD)/spans_scriptgen.json \
 		$(wildcard src/*.c) $(wildcard src/*.h) $(MAKEDEPS) | $(BUILD)
 	python3 tools/extents.py
 
@@ -1223,6 +1233,20 @@ check-desc: $(BUILD)/rom3.elf
 check-invariants: $(BUILD)/rom3.elf
 	@python3 tools/romcells.py --invariants --elf $(BUILD)/rom3.elf
 
+# WHETHER ANY OF ATARI'S BYTES ARE IN THE IMAGE TWICE. A generator that
+# turns a ROM table into C is the only thing that knows which bytes its
+# array stands for, and tools/extents.py drops those bytes only when the
+# generator says so in build/spans_*.json. A span nobody claims stays in
+# the cartridge beside the C that replaced it, and the image is correct
+# either way, so nothing else would notice: this is what notices.
+#
+# NOT PART OF THE IMAGE BUILD, deliberately. It reads the lines the
+# generators print under --check, which is too weak to carve by and
+# strong enough to spot a span the manifests missed.
+.PHONY: check-spans
+check-spans:
+	@python3 tools/extents.py --check-spans
+
 # THE WORKING TREE ITSELF. A file sync runs over this checkout and is
 # staying, so a tracked file can be rewritten from another machine at
 # any moment. A revert looks exactly like an edit to `git status`, and
@@ -1240,7 +1264,8 @@ check-tree:
 # to bracket the run, which is why this recurses rather than listing the
 # suites as prerequisites.
 GATE_TARGETS = all check check-snapshot check-effects check-grid \
-               check-desc check-invariants check-scriptdata audit analyze lint-c \
+               check-desc check-invariants check-scriptdata check-spans \
+               audit analyze lint-c \
                lint-python check-phosphor check-sub check-cycles \
                check-cycles-planted check-tree
 
