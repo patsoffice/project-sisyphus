@@ -15947,6 +15947,126 @@ def check_carried_rhai_pokes():
                         )
 
 
+# tests/, for the host-side C tests. tests/phosphor is SCRIPT_DIR above.
+HOST_TEST_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tests")
+
+
+def carried_rom_macros():
+    """Every SIS_*_ADDR macro naming a ROM cell our own C defines.
+
+    Split out of check_carried_host_tests to keep that function under
+    the branch cap; the reasoning for the criterion is inline below.
+    """
+    import re
+
+    # CARRIED IS WIDER THAN PORTED_ROMDATA, and narrowing it to that set
+    # is how the first cut of this check passed the very bug it was
+    # written for. sis_extab_t0f is in RECORD_TABLES_CARRIED and
+    # sis_marbspawn in neither set, yet src/ defines both as C arrays
+    # and reads them as sis_extab_t0f[first] and
+    # sis_marbspawn[sis_level]. What matters to a host test is whether
+    # our code has an object of that name at all, so the declaration in
+    # src/ is the question, and the three sets only shortcut it.
+    declared = set()
+    srcdir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src")
+    decl = re.compile(r"\b(sis_\w+)\s*(?:\[|;|\)|=)")
+    for fn in sorted(os.listdir(srcdir)):
+        if not (fn.endswith(".h") or fn.endswith(".c")):
+            continue
+        with open(os.path.join(srcdir, fn), encoding="utf-8") as fh:
+            for raw in fh:
+                if "extern" not in raw and "const " not in raw:
+                    continue
+                declared.update(decl.findall(raw))
+    out = {}
+    for nm, _lo, _ln, kind, _ in CELLS:
+        if kind != "ROM" or nm in CONVERTED:
+            continue
+        ours = PORTED_ROMDATA.get(nm)
+        if ours is not None:
+            ours = ours[0] if isinstance(ours, (tuple, list)) else ours
+        elif nm in RECORD_TABLES_CARRIED or nm in declared:
+            ours = nm
+        else:
+            continue
+        tail = nm[len("sis_") :].upper()
+        out[f"SIS_{tail}_ADDR"] = (nm, ours)
+    return out
+
+
+def check_carried_host_tests():
+    """That no host test reaches a carried cell by its address.
+
+    WHY THE RHAI POKE GUARD IS NOT ENOUGH. check_carried_rhai_pokes bars
+    this for phosphor scripts and its reasoning stops at
+    tests/phosphor/. A host test has an `image[]` of its own, and
+    naming Atari's address in it is the same mistake with none of the
+    same excuses: a script on romset-mod can at least READ Atari's
+    genuine bytes there to derive an answer key, which that guard's own
+    note calls exactly right, but a host test's image holds only what
+    the test itself staged, so a carried cell's address reads back the
+    test's own poke or a zero.
+
+    THREE TESTS DID IT, and none of them noticed. test_birds staged ten
+    longs at SIS_EXTAB_T0F_ADDR, test_marble level 3's directory long at
+    SIS_MARBSPAWN_ADDR, test_gamestate the start byte at
+    SIS_STARTLEVEL_ADDR. src/ reads sis_extab_t0f[], sis_marbspawn[] and
+    sis_startlevel[0], all C arrays, so every one of those writes landed
+    where nothing looks: each test passed unchanged with 0xDEADBEEF
+    staged in place of the value. In test_birds and test_marble that
+    write was wr32's only caller, so removing it left the helper unused
+    and -Werror found the rest. test_gamestate's own note had already
+    retired the negative twin of its poke for reaching nothing.
+
+    WHAT THIS CANNOT SEE is a bare 0x1EFF6 in place of the macro.
+    Matching hex by value was tried and is not worth it here: these
+    tests write 0x10000 for a velocity of one and 0x22000 for a length,
+    both of which land inside a carried cell by arithmetic coincidence,
+    so the value pass reports four of those for every real hit. The
+    macro is the spelling the tests actually use.
+
+    NAME THE EDIT THAT MAKES IT FAIL: put the
+    `wr32(SIS_EXTAB_T0F_ADDR + (uint32_t)i * 4u, ...)` loop back into
+    test_birds.c's stage_extab, or the `at_put16(SIS_STARTLEVEL_ADDR,
+    0x0000u)` back above test_gamestate.c's state 5 step.
+    """
+    import re
+
+    carried = carried_rom_macros()
+    mac = re.compile(r"\bSIS_[A-Z0-9_]+_ADDR\b")
+    names = sorted(os.listdir(HOST_TEST_DIR))
+    for path in names:
+        if not (path.endswith(".c") or path.endswith(".h")):
+            continue
+        with open(os.path.join(HOST_TEST_DIR, path), encoding="utf-8") as fh:
+            body = fh.read()
+        # A COMMENT SPANS LINES HERE. These files explain themselves in
+        # block comments that name the very macros this bars, including
+        # the note retiring one of them, so stripping only a leading /*
+        # reports the explanation as the offence.
+        code = re.sub(
+            r"/\*.*?\*/", lambda m: "\n" * m.group(0).count("\n"), body, flags=re.S
+        )
+        for lineno, raw in enumerate(code.splitlines(), 1):
+            line = raw.split("//", 1)[0]
+            for m in mac.finditer(line):
+                hit = carried.get(m.group(0))
+                if hit is None:
+                    continue
+                cell, ours = hit
+                # The carrier often has the cell's own name, and saying
+                # it twice reads as a tautology rather than a fact.
+                as_what = "a C array of that name" if ours == cell else f"{ours}"
+                fail(
+                    f"tests/{path}:{lineno} spells {m.group(0)}, the "
+                    f"address of {cell}, which our code carries as "
+                    f"{as_what}. A host test's image holds only what it "
+                    f"staged there, and the port reads the C array, so "
+                    f"this reaches nothing either way: name {ours} "
+                    f"instead"
+                )
+
+
 def check_converted_rhai():
     """That no phosphor script keys an answer on a CONVERTED cell.
 
@@ -16943,6 +17063,7 @@ def main():
     check_converted()
     check_converted_rhai()
     check_carried_rhai_pokes()
+    check_carried_host_tests()
     check_pointer_table_rhai()
     check_seq_lists()
     check_legacy_counts()
