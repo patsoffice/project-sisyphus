@@ -212,9 +212,7 @@ int32_t sis_marble_bump(struct sis_player_rec *rec)
     int16_t i;
 
     for (i = 0; i != pairs; i++) {
-        struct sis_player_rec *other =
-            i < 2 ? &sis_slots[i]
-                  : (struct sis_player_rec *)(void *)&sis_marbrec[i - 2];
+        struct sis_player_rec *other = sis_proxrecs[i];
         int16_t dx;
         int16_t dy;
         int16_t dgnd;

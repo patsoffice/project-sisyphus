@@ -14616,6 +14616,19 @@ ROMDATA = [
         "them. The different pair at $1F1D4 is not in this cell.",
     ),
     (
+        "sis_proxrecs",
+        "struct sis_player_rec *const",
+        4,
+        "$1BC88's directory: the two player slots and the two marble "
+        "records, as POINTERS and not longs, which is what the walk "
+        "reads them as. The two marble entries are cast to the player "
+        "type, the one place that cast now lives: src/bump.c holds ten "
+        "layout asserts saying every field this walk touches is at the "
+        "same offset in both records, and the port used to rebuild the "
+        "directory with `i < 2 ? &sis_slots[i] : ...` at the use "
+        "instead.",
+    ),
+    (
         "sis_roundcue",
         "uint32_t",
         6,
@@ -14721,6 +14734,21 @@ ROMDATA = [
 # The widths a ROMDATA row may claim. Spelled out rather than taken from
 # a struct module format, so the table cannot quietly accept a type
 # whose width this script is guessing at.
+# A CARRIED TABLE WHOSE TARGETS ARE NOT READ-ONLY. The declaration
+# below opens `extern const`, which is right for every table of values
+# and for a table of pointers into ROM, and wrong for a table of
+# pointers into RAM: sis_proxrecs names two player slots and two marble
+# records, and $1BC88 is physics - it writes velocities and positions
+# through exactly these pointers. `const` on the pointee would not
+# compile against the generated definition, which is the check that
+# found this rather than a reviewer.
+#
+# THE POINTER ITSELF STAYS CONST either way, because the table is in our
+# .rodata: the `*const` is in the row's own type.
+ROMDATA_MUTABLE_TARGET = {
+    "sis_proxrecs",
+}
+
 ROMDATA_WIDTH = {
     # A FRAME POINTER IS FOUR BYTES ON THE BOARD, which is all this table
     # is asked for: the check is width times count against the cell's
@@ -14730,6 +14758,7 @@ ROMDATA_WIDTH = {
     # addresses is not what Atari wrote.
     "struct sis_frame *const": 4,
     "uint8_t *const": 4,
+    "struct sis_player_rec *const": 4,
     "struct sis_frame": 12,
     "int8_t": 1,
     "uint8_t": 1,
@@ -15172,6 +15201,7 @@ PORTED_ROMDATA = {
     "sis_level_dir": ("sis_level_dir", "transcribed"),
     "sis_startlevel": ("sis_startlevel", "transcribed"),
     "sis_rowbound": ("sis_rowbound", "transcribed"),
+    "sis_proxrecs": ("sis_proxrecs", "transcribed"),
     "sis_roundcue": ("sis_roundcue", "transcribed"),
     "sis_levelcue": ("sis_levelcue", "transcribed"),
     "sis_bonusrow": ("sis_bonusrow", "transcribed"),
@@ -16311,7 +16341,8 @@ def emit_header(path):
             " * cell's element count are one fact; the generator's own count goes"
         )
         lines.append(" * into the definition, and the compiler compares the two. */")
-        lines.append(f"extern const {romtype[cell]} {ours}[{cell.upper()}_COUNT];")
+        lead = "" if ours in ROMDATA_MUTABLE_TARGET else "const "
+        lines.append(f"extern {lead}{romtype[cell]} {ours}[{cell.upper()}_COUNT];")
         lines.append("")
 
     lines.append("#endif /* !__ASSEMBLER__ */")

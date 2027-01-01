@@ -273,7 +273,13 @@ m.poke(0, BASE0 + 0x19, 5);
 h::poke32(m, BASE0 + 0xBC, 0);
 h::poke16(m, 0x400396, 1);
 h::poke32(m, 0x40039C, 0);
-let c2 = h::rd32(m, 0x24AC6 + 8);
+// Entry 2 of $1BC88's directory, which is &sis_marbrec[0] at $4009A4.
+// THE RECORD AND NOT THE TABLE: sis_proxrecs is carried now, so the
+// longs at $24AC6 are our own pointers rather than Atari's and the
+// cartridge no longer carries that stretch at all. The record's own
+// address is RAM and the same in both images, and it is spelled rather
+// than resolved because this row opens no ELF.
+let c2 = 0x4009A4;
 h::poke32(m, c2, 7);
 h::poke32(m, c2 + 4, 8);
 m.poke(0, c2 + 0x18, 1);

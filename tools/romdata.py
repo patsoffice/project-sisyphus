@@ -631,11 +631,16 @@ CROSSING_SPAWN_Y_EXPECT = (0x00, 0x02, 0x02, 0x02, 0x02, 0x00)
 
 # $1BC88'S TWO TABLES, which sit next to each other.
 #
-# $24AC6 IS FOUR RAM ADDRESSES and is NOT transcribed: they are the two
-# player slots and the two marble records, which the map already names,
-# so the port indexes those arrays and a check below compares the ROM's
-# four longs against the map's own addresses. That is two independent
-# sources rather than a table copied and then read back.
+# $24AC6 IS FOUR RAM ADDRESSES and is now EMITTED AS FOUR POINTERS:
+# the two player slots and the two marble records, which the map already
+# names. The check below still compares the ROM's four longs against the
+# map's own addresses, so the emission and the verify remain two
+# independent sources rather than a table copied and then read back.
+#
+# IT USED TO BE LEFT OUT, and the note said the port indexes those arrays
+# instead. It did, with `i < 2 ? &sis_slots[i] : &sis_marbrec[i - 2]` at
+# the use, which is the directory rebuilt by hand at the one place the
+# ROM reads it as a table through one address register.
 #
 # $24AD6 IS THE SEPARATION PUSH, eight bytes indexed by the INTEGER PART
 # of a velocity. Eight is where the table ends: $24ADE begins a run of
@@ -5329,7 +5334,9 @@ def emit_bump_table(img, out, check):
                 f"{push[i - 1]}: this table should not fall"
             )
 
-    total = BUMP_PUSH_COUNT
+    claim("sis_proxrecs", BUMP_SLOTS_ADDR, BUMP_PUSH_ADDR - 1)
+
+    total = BUMP_PUSH_COUNT + BUMP_SLOTS_COUNT * 4
     if check:
         print(
             f"romdata: sis_bump_push ${BUMP_PUSH_ADDR:05X}, "
@@ -5349,6 +5356,17 @@ def emit_bump_table(img, out, check):
         " * SPDX-License-Identifier: GPL-2.0-or-later",
         " */",
         '#include "../src/romdata.h"',
+        '#include "recmap.h"',
+        "",
+        "/* $24AC6: the four records the walk steps through, in the ROM's",
+        " * own order. The two marble entries carry the cast; src/bump.c",
+        " * has the asserts that make it safe. */",
+        f"struct sis_player_rec *const sis_proxrecs[{BUMP_SLOTS_COUNT}] = {{",
+        "    &sis_slots[0],",
+        "    &sis_slots[1],",
+        "    (struct sis_player_rec *)(void *)&sis_marbrec[0],",
+        "    (struct sis_player_rec *)(void *)&sis_marbrec[1],",
+        "};",
         "",
         f"const int8_t sis_bump_push[{BUMP_PUSH_COUNT}] = {{",
         "    " + ", ".join(str(v) for v in push) + ",",
