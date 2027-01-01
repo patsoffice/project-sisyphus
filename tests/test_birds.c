@@ -135,23 +135,14 @@ uint32_t sis_ground(int32_t rebuild)
     return stub_ground;
 }
 
-static void wr32(uint32_t at, uint32_t v)
-{
-    image[at] = (uint8_t)(v >> 24);
-    image[at + 1] = (uint8_t)(v >> 16);
-    image[at + 2] = (uint8_t)(v >> 8);
-    image[at + 3] = (uint8_t)v;
-}
-
-/* The table, pointing at the image's ten copies. */
-static void stage_extab(void)
-{
-    int i;
-
-    for (i = 0; i < SIS_BIRDREC_COUNT; i++)
-        wr32(SIS_EXTAB_T0F_ADDR + (uint32_t)i * 4u,
-             (uint32_t)(IMGREC_AT + (unsigned)i * SIS_BIRDREC_STRIDE));
-}
+/* NO STAGED TABLE ANY MORE, AND THE TEST NEVER NOTICED. This wrote ten
+ * longs at SIS_EXTAB_T0F_ADDR so the entry would find the image's copies,
+ * but src/birds.c reads sis_extab_t0f[first], a C pointer array, so the
+ * writes landed where nothing looks: the test passed unchanged with
+ * 0xDEADBEEF in every slot. The records the port walks are the
+ * transcribed ones the array names, and the image copies below are what
+ * the helpers read back.
+ */
 
 static void reset(void)
 {
@@ -169,7 +160,6 @@ static void reset(void)
         sis_birdrec[i].index = (uint8_t)(0xB0 + i);
         sis_birdrec[i].anim = sis_birdflap;
     }
-    stage_extab();
     n_19e42 = 0;
     n_add = 0;
     n_sound = 0;

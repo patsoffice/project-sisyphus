@@ -458,7 +458,9 @@ int main(void)
     {
         reset(5);
         sis_nslots = 1u;
-        at_put16(SIS_STARTLEVEL_ADDR, 0x0000u);
+        /* NO POKE OF THE START BYTE: the note below retired its negative
+         * twin for reaching nothing, and this one reached nothing either.
+         * sis_level comes from sis_startlevel[0], which is 0. */
         sis_game_step();
         assert(arg_of("cue", 0) == 2);
         assert(arg_of("cue", 1) == 0);

@@ -215,14 +215,6 @@ void sis_mob_add(int32_t type, int32_t index)
     n_add++;
 }
 
-static void wr32(uint32_t at, uint32_t v)
-{
-    image[at] = (uint8_t)(v >> 24);
-    image[at + 1] = (uint8_t)(v >> 16);
-    image[at + 2] = (uint8_t)(v >> 8);
-    image[at + 3] = (uint8_t)v;
-}
-
 /* THE SPAWN TABLE IS THE FIXTURE'S, as test_spawnpoint's region tables
  * are: this binary links src/marble.c alone, so it has to define what
  * the port reads. The cartridge's own six lists and four graphs are
@@ -566,12 +558,17 @@ int main(void)
         assert(n_add == 1);
         assert(imgrec(0)->path_start == PATH);
 
-        /* E3: THE LEVEL CHOOSES THE LIST, by four times the level word.
-         * Level 3's long points somewhere else, which is empty. */
+        /* E3: THE LEVEL CHOOSES THE LIST, and it is sis_marbspawn[3].
+         * This used to stage a directory long at SIS_MARBSPAWN_ADDR
+         * pointing at an empty list, but src/marble.c reads the C pointer
+         * array, so that write reached nothing: the vector passed
+         * unchanged with 0xDEADBEEF staged there. What it proves now is
+         * the real list's gate. sis_marblist3 holds one entry spanning
+         * $0C..$23, and $15A42 skips an entry whose bounds the
+         * destination does not name, so a spawn to $10 adds nothing. The
+         * list staged below is level 0's and the entry never reads it. */
         reset();
         sis_level = 3;
-        wr32(SIS_MARBSPAWN_ADDR + 3u * 4u, LIST_AT + 0x100u);
-        image[LIST_AT + 0x100u] = 0xFF;
         entry(0, 0x10, 0x20, PATH, 0x07);
         endlist(1);
         sis_marble_spawn(0x05, 0x10);
