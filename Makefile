@@ -938,6 +938,25 @@ slapswitch-regen:
 		--out-code $(BUILD)/slapswitch.bin
 	@echo "wrote src/slapswitch.S.new; rename selN_alt_select to"
 	@echo "sis_slap_selN and set sis_slapswitch_org to $(SLAPSWITCH_ORG)"
+
+# The cartridge needs its own copy of the same four fragments: the chip
+# decodes the addresses our code is FETCHED FROM, $49800 is outside the
+# cartridge's $10000-$2FFFF, and the bytes are unproven anywhere but the
+# org they were generated for, so the two links cannot share one file.
+# The matcher geometry pins sel1-sel3 and the block ends at $2FF5B
+# whatever the org; $2FC40 is the highest org still in that phase.
+SLAPSWITCH_CART_ORG = 0x2FC40
+
+.PHONY: slapswitch-cart-regen
+slapswitch-cart-regen:
+	disasm slapstic-encode --chip 103 \
+		--switch sel0=0:alt:select --switch sel1=1:alt:select \
+		--switch sel2=2:alt:select --switch sel3=3:alt:select \
+		--org $(SLAPSWITCH_CART_ORG) \
+		--out-source src/slapswitch_cart.S.new \
+		--out-code $(BUILD)/slapswitch_cart.bin
+	@echo "wrote src/slapswitch_cart.S.new; rename selN_alt_select to"
+	@echo "sis_slap_selN and set sis_slapswitch_org to $(SLAPSWITCH_CART_ORG)"
 ROM3_ELF = $(BUILD)/rom3.elf
 ROM3_BIN = $(BUILD)/rom3.bin
 
@@ -1124,7 +1143,7 @@ CART_OBJS = $(patsubst src/%.c,$(BUILD)/cart/%.o,$(CART_SRCS)) \
             $(BUILD)/cart/crt0.o \
             $(BUILD)/cart/cartdata.o \
             $(BUILD)/cart/biosabi.o \
-            $(BUILD)/cart/slapswitch.o
+            $(BUILD)/cart/slapswitch_cart.o
 
 $(BUILD)/cart:
 	mkdir -p $@

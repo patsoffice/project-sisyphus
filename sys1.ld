@@ -265,10 +265,12 @@ SECTIONS
      `disasm slapstic-encode`, so this placement and
      sis_slapswitch_org have to agree; the ASSERT below is what says
      so out loud rather than letting a stale org run. */
-  .slapswitch :
+  .slapswitch sis_slapswitch_org :
   {
-    KEEP(*slapswitch.o(.slapswitch))
+    KEEP(*slapswitch_cart.o(.slapswitch))
   } > CART
+  ASSERT(ADDR(.slapswitch) == sis_slapswitch_org,
+         "CART: .slapswitch is not at the org src/slapswitch_cart.S was proven at; regenerate with make slapswitch-cart-regen")
 
   .fixup3 sis_fixup3 :
   {
