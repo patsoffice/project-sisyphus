@@ -921,6 +921,14 @@ ROM3_SRCS = src/rom3.c src/tile.c src/upload.c src/roll.c src/framescroll.c src/
 # off the alternate-address matchers, so the block only holds at the org
 # it was proven at and rom3.ld asserts it lands there. Change
 # SLAPSWITCH_ORG and regenerate together; the link insists on it.
+#
+# ONLY ROM3 STILL NEEDS IT. The cartridge dropped its copy on 2027-01-01
+# for Atari's own thirty bytes at $2FF40, which ROM3 cannot do:
+# tools/substitute.py writes a six-byte entry JMP over $2FF40 itself and
+# ROM3's code lives in the $48000 socket, so there is nowhere in its
+# window to put a routine whose first chip transition is a prefetch of
+# its own penultimate instruction. See the note on sis_bank_write_at in
+# src/slapstic.c. When ROM3 retires, this file retires with it.
 SLAPSWITCH_ORG = 0x49800
 ROM3_OBJS = $(patsubst src/%.c,$(BUILD)/rom3/%.o,$(ROM3_SRCS)) \
             $(BUILD)/rom3/biosabi.o $(BUILD)/rom3/rom3asm.o \
@@ -939,24 +947,6 @@ slapswitch-regen:
 	@echo "wrote src/slapswitch.S.new; rename selN_alt_select to"
 	@echo "sis_slap_selN and set sis_slapswitch_org to $(SLAPSWITCH_ORG)"
 
-# The cartridge needs its own copy of the same four fragments: the chip
-# decodes the addresses our code is FETCHED FROM, $49800 is outside the
-# cartridge's $10000-$2FFFF, and the bytes are unproven anywhere but the
-# org they were generated for, so the two links cannot share one file.
-# The matcher geometry pins sel1-sel3 and the block ends at $2FF5B
-# whatever the org; $2FC40 is the highest org still in that phase.
-SLAPSWITCH_CART_ORG = 0x2FC40
-
-.PHONY: slapswitch-cart-regen
-slapswitch-cart-regen:
-	disasm slapstic-encode --chip 103 \
-		--switch sel0=0:alt:select --switch sel1=1:alt:select \
-		--switch sel2=2:alt:select --switch sel3=3:alt:select \
-		--org $(SLAPSWITCH_CART_ORG) \
-		--out-source src/slapswitch_cart.S.new \
-		--out-code $(BUILD)/slapswitch_cart.bin
-	@echo "wrote src/slapswitch_cart.S.new; rename selN_alt_select to"
-	@echo "sis_slap_selN and set sis_slapswitch_org to $(SLAPSWITCH_CART_ORG)"
 ROM3_ELF = $(BUILD)/rom3.elf
 ROM3_BIN = $(BUILD)/rom3.bin
 
@@ -1142,8 +1132,7 @@ CART_SRCS = $(filter-out src/rom3.c,$(wildcard src/*.c))
 CART_OBJS = $(patsubst src/%.c,$(BUILD)/cart/%.o,$(CART_SRCS)) \
             $(BUILD)/cart/crt0.o \
             $(BUILD)/cart/cartdata.o \
-            $(BUILD)/cart/biosabi.o \
-            $(BUILD)/cart/slapswitch_cart.o
+            $(BUILD)/cart/biosabi.o
 
 $(BUILD)/cart:
 	mkdir -p $@
@@ -1221,6 +1210,30 @@ $(ROMSET_GAME): $(GAME_BIN) tools/cartrom.py tools/roms.py $(MAKEDEPS)
 	mkdir -p $(BUILD)/romset
 	python3 tools/cartrom.py --mame-roms $(MAME_ROMS) --out $@ \
 		--program $(GAME_BIN)
+
+# IS THE CHIP BEING DRIVEN THE WAY ATARI DRIVES IT? Nothing else asks.
+# Every other check watches what the program COMPUTES, and the slapstic
+# is driven by ADDRESSES, instruction fetches included: a build can walk
+# the chip through the wrong states and still compute right answers,
+# because the bank it leaves pending gets committed by whoever touches
+# the window next.
+#
+# THIS CHECK EXISTS BECAUSE TWO BREAKS GOT PAST A GREEN GATE. The
+# frame-327 fault relinked the fragments to an unproven org and committed
+# selects Atari leaves pending, 41 bank changes against 27. The $28040
+# org kept stock's bank sequence EXACTLY and still put an ordinary
+# routine on a matcher-aliasing address. tools/slapcensus.py has both
+# stories and the reasoning for keying on `addr` rather than `pc`.
+#
+# BOTH LEGS ARE TRACED, so the answer key cannot go stale and does not
+# come from our own copy. That is two slapstic-trace runs, about a minute
+# each, which is why this is its own target rather than part of
+# check-phosphor.
+.PHONY: check-slapstic
+check-slapstic: $(ROMSET_GAME) $(ROMSET_STOCK) tools/slapcensus.py
+	$(need_roms)
+	python3 tools/slapcensus.py --stock $(ROMSET_STOCK) \
+		--ours $(ROMSET_GAME) --out $(BUILD)/slapcensus
 
 # WHAT ONE NAME OR ADDRESS ALREADY IS, from every registry at once.
 # SEVEN PLACES ANSWER "is this recovered?" - CELLS, ROMDATA,
@@ -1313,7 +1326,7 @@ GATE_TARGETS = all check check-snapshot check-effects check-grid \
                check-desc check-invariants check-scriptdata check-spans \
                audit analyze lint-c \
                lint-python check-phosphor check-sub check-cycles \
-               check-cycles-planted check-tree
+               check-cycles-planted check-slapstic check-tree
 
 .PHONY: gate
 gate:

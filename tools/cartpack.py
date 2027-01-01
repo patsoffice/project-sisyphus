@@ -43,6 +43,19 @@ A2 = (0x18000, 0x1D35B)
 B1 = (0x251DE, 0x27FFD)
 B2 = (0x28000, 0x2FFFD)
 
+# sis_bank_write_at, Atari's thirty bytes, at Atari's address. It is the
+# one thing in the cartridge whose address is NOT negotiable: its first
+# slapstic transition is a prefetch of its own $2FF5A, so it selects
+# nothing anywhere else. sys1.ld places it and asserts both the address
+# and the size.
+#
+# IT IS A CEILING ON B2 AND NOT A SIZE ADDED TO .text_b2, which is the
+# distinction this constant exists to hold. The section it replaced,
+# .slapswitch, was modeled as a size because it sat immediately above
+# the text; this one sits at a fixed address with a gap below it, so
+# modeling it as a size would hand the packer the bytes it occupies.
+SLAPSTIC_AT = 0x2FF40
+
 # The sections whose bodies name objects one at a time. .text_b2 is the
 # catch-all and is measured as the remainder, which is why it is not
 # here: parsing `*(.text)` would mean re-deciding what the linker has
@@ -183,12 +196,15 @@ def bins_for(objs, script):
     """
     a1, a2, b1, b2 = text_sizes(objs, script)
     level = sum(size_of(per, ".leveldata") for per in objs.values())
-    slap = sum(size_of(per, ".slapswitch") for per in objs.values())
     out = []
     for lo, hi, used, label in (
         (A1[0], A1[1], a1 + level, "a1"),
         (B1[0], B1[1], b1, "b1"),
-        (B2[0], B2[1], b2 + slap, "b2"),
+        # B2 STOPS BELOW sis_bank_write_at rather than at the hole's
+        # top. The routine is pinned at SLAPSTIC_AT with a gap under it,
+        # so the bytes between there and $2FFFD are not the packer's to
+        # give away even though the text ends far below them.
+        (B2[0], SLAPSTIC_AT - 1, b2, "b2"),
     ):
         if lo + used + TAIL_MARGIN <= hi:
             out.append((lo + used + TAIL_MARGIN, hi, label))

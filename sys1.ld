@@ -261,16 +261,34 @@ SECTIONS
     *(.text.*)
   } > CART
 
-  /* The slapstic select fragments. GENERATED at an org by
-     `disasm slapstic-encode`, so this placement and
-     sis_slapswitch_org have to agree; the ASSERT below is what says
-     so out loud rather than letting a stale org run. */
-  .slapswitch sis_slapswitch_org :
+  /* $2FF40, AND THE ADDRESS IS NOT A PREFERENCE. sis_bank_write_at is
+     Atari's own thirty bytes, and selecting a bank needs the chip taken
+     through three states:
+
+       fetch of $2FF5A   active     -> alt-valid
+       read  of $87A28   alt-valid  -> alt-select
+       write of $87A48+n alt-select -> alt-commit
+
+     The FIRST of those is a prefetch of the routine's own penultimate
+     instruction. $2FF5A is the only address that reaches the alt-valid
+     matcher at all, so the thirty bytes work at $2FF40 and nowhere
+     else: built at $2ECD4 on 2027-01-01 and traced, the other two steps
+     still ran and slapstic-trace found zero of all three transitions
+     against stock's 24 of each, with 41 bank changes against 27.
+
+     SO THE ASSERT IS THE WHOLE POINT OF THIS SECTION. It replaces the
+     796 bytes of generated constant-bank fragments this file used to
+     place at an org, and unlike that org this address is Atari's,
+     derived rather than searched for. The four holes report gains the
+     difference. */
+  .slapstic_at 0x2FF40 :
   {
-    KEEP(*slapswitch_cart.o(.slapswitch))
+    KEEP(*slapstic.o(.slapstic_at))
   } > CART
-  ASSERT(ADDR(.slapswitch) == sis_slapswitch_org,
-         "CART: .slapswitch is not at the org src/slapswitch_cart.S was proven at; regenerate with make slapswitch-cart-regen")
+  ASSERT(ADDR(.slapstic_at) == 0x2FF40,
+         "CART: sis_bank_write_at is not at $2FF40; its first chip transition is a prefetch of its own $2FF5A and it selects nothing anywhere else")
+  ASSERT(SIZEOF(.slapstic_at) == 30,
+         "CART: sis_bank_write_at is not Atari's 30 bytes; the prefetch only lands on $2FF5A if every instruction before it is the length Atari made it")
 
   .fixup3 sis_fixup3 :
   {
