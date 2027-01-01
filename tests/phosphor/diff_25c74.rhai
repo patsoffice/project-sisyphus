@@ -52,9 +52,6 @@
 
 import "mach" as h;
 
-const ANIM0 = 0x20FDE;
-const SCRFAA = 0x20FAA;
-const SCRFD2 = 0x20FD2;
 const P0 = 0x400018;
 const P1 = 0x4000FA;
 const NPC = 0x400900;
@@ -90,7 +87,7 @@ fn stage(m, slot, st) {
 
 // [mode, f18, f56, f57, c5f, p60, p5a, opaque]
 // opaque marks the arms where a callee other than $25BAE runs.
-fn model(slot, st, d) {
+fn model(m, slot, st, d) {
     let saved = s8(st[0]);
     let player = slot == 0x400018 || slot == 0x4000FA;
     let mode = st[0] & 0xFF;
@@ -117,7 +114,7 @@ fn model(slot, st, d) {
         if s8(mode) == 6 { f18 = 3; }
         c5f = 0;
         p60 = 2;
-        p5a = 0x20FDE;
+        p5a = m.address(0, "sis_anim_break");
         f56 = 2;
         mode = 2;
     };
@@ -130,11 +127,11 @@ fn model(slot, st, d) {
                 c5f = 0;
                 f56 = 1;
                 p60 = 2;
-                p5a = 0x20FD2;
+                p5a = m.address(0, "sis_anim_short");
                 if w > -16 && w < 0xF0 {
                     // rspawn 2 on top of the above.
                     if s8(mode) == 6 { f18 = 3; }
-                    c5f = 0; p60 = 2; p5a = 0x20FDE; f56 = 2;
+                    c5f = 0; p60 = 2; p5a = m.address(0, "sis_anim_break"); f56 = 2;
                     mode = 2;
                     return [mode, f18, f56, f57, c5f, p60, p5a, false];
                 }
@@ -148,7 +145,7 @@ fn model(slot, st, d) {
             }
             if w > -16 && w < 0xF0 {
                 if s8(mode) == 6 { f18 = 3; }
-                c5f = 0; p60 = 2; p5a = 0x20FDE; f56 = 2;
+                c5f = 0; p60 = 2; p5a = m.address(0, "sis_anim_break"); f56 = 2;
                 mode = 2;
                 return [mode, f18, f56, f57, c5f, p60, p5a, false];
             }
@@ -162,7 +159,7 @@ fn model(slot, st, d) {
         }
         c5f = 0;
         p60 = 2;
-        p5a = 0x20FAA;
+        p5a = m.address(0, "sis_anim_caught");
         return [mode, f18, f56, f57, c5f, p60, p5a, false];
     }
 
@@ -172,7 +169,7 @@ fn model(slot, st, d) {
         // $15BD0 then +$18 of 2 then rspawn 2.
         f18 = 2;
         if s8(mode) == 6 { f18 = 3; }
-        c5f = 0; p60 = 2; p5a = 0x20FDE; f56 = 2;
+        c5f = 0; p60 = 2; p5a = m.address(0, "sis_anim_break"); f56 = 2;
         mode = 2;
         return [mode, f18, f56, f57, c5f, p60, p5a, true];
     }
@@ -180,7 +177,7 @@ fn model(slot, st, d) {
 }
 
 fn check(m, label, slot, st, d) {
-    let want = model(slot, st, d);
+    let want = model(m, slot, st, d);
     stage(m, slot, st);
     h::plant(m, 0x401280, 0x25C74, label, 8, [slot, d]);
 
@@ -210,6 +207,9 @@ fn check(m, label, slot, st, d) {
 // never made. See beads project-sisyphus-8mvb; tools/audit.py keeps it
 // true from here on.
 let m = open_lenient("marblemadness", "build/romset-mod");
+// THE LISTS THESE CASES NAME ARE CARRIED, so their addresses come
+// from the ELF and not from Atari's ROM.
+m.load_elf("build/rom3.elf");
 
 h::arm_trap(m);
 
@@ -354,7 +354,7 @@ if q1[6] != 0x1234 || q1[4] != 7 {
 for mode in [0, 2, 4, 5, 6] {
     let s = check(m, "25c74-quiet" + mode, 0x400018,
                   [mode, 0, 0, 0, 7, 9, 0x1234, 0], 0);
-    if s[6] != 0x20FAA || s[5] != 2 {
+    if s[6] != m.address(0, "sis_anim_caught") || s[5] != 2 {
         throw "entry mode " + mode + " did not plant $20FAA: " + s;
     }
     vectors += 1;

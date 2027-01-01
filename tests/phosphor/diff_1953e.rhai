@@ -46,7 +46,7 @@ fn s8(v) {
     b
 }
 
-fn want_ptr(sub, v0, v4) {
+fn want_ptr(m, sub, v0, v4) {
     let s1 = s16(v0 >> 16);
     let s2 = s16(v4 >> 16);
     let c = s8(sub);
@@ -54,29 +54,29 @@ fn want_ptr(sub, v0, v4) {
         return -1;
     }
     if c < 8 {
-        return 0x21F72;
+        return m.address(0, "sis_mini_face7");
     }
     if c == 8 {
         if s2 < 1 {
-            if s2 < 0 { return 0x21A32; }
+            if s2 < 0 { return m.address(0, "sis_mini_face8_up"); }
             if s1 < 1 {
-                if s1 < 0 { return 0x219EA; }
-                return 0x2194E;
+                if s1 < 0 { return m.address(0, "sis_mini_face8_left"); }
+                return m.address(0, "sis_mini_face8_still");
             }
-            return 0x2197A;
+            return m.address(0, "sis_mini_face8_right");
         }
-        return 0x219B2;
+        return m.address(0, "sis_mini_face8_down");
     }
     if c == 9 {
         if s2 < 1 {
-            if s2 < 0 { return 0x21EB6; }
+            if s2 < 0 { return m.address(0, "sis_mini_face9_up"); }
             if s1 < 1 {
-                if s1 < 0 { return 0x21DC6; }
-                return 0x21F06;
+                if s1 < 0 { return m.address(0, "sis_mini_face9_left"); }
+                return m.address(0, "sis_mini_face9_still");
             }
-            return 0x21D4E;
+            return m.address(0, "sis_mini_face9_right");
         }
-        return 0x21E3E;
+        return m.address(0, "sis_mini_face9_down");
     }
     -1
 }
@@ -92,7 +92,7 @@ fn check(m, label, sub, v0, v4) {
     h::poke32(m, 0x400900 + 0x1C, 0x5A5A5A5A);
     h::arm_trap(m);
 
-    let want = want_ptr(sub, v0, v4);
+    let want = want_ptr(m, sub, v0, v4);
     h::plant(m, 0x401280, 0x1953E, label, 6, [0x400900]);
 
     let got = h::rd32(m, 0x400900 + 0x1C);
@@ -116,6 +116,9 @@ fn check(m, label, sub, v0, v4) {
 // never made. See beads project-sisyphus-8mvb; tools/audit.py keeps it
 // true from here on.
 let m = open_lenient("marblemadness", "build/romset-mod");
+// THE LISTS THESE CASES NAME ARE CARRIED, so their addresses come
+// from the ELF and not from Atari's ROM.
+m.load_elf("build/rom3.elf");
 
 h::arm_trap(m);
 

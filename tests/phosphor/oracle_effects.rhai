@@ -237,70 +237,166 @@ const WINDOW_HI = 0x088000;
 // src/romdata.c, so a record's +$58 and +$5C hold a different number in
 // each image while naming the same object.
 //
+// THE MAP NAMES EVERY CELL THIS FILE REACHES. A range spelled $4018AC
+// says nothing about which record that is; build/memmap.rhai is the
+// CELLS table's own face.
+//
+// IT IS IMPORTED HERE AND NOT FURTHER DOWN because rhai runs the top
+// level in order and a fn called from a `const` below sees only the
+// imports already made: with this at the foot of the preamble, the
+// SEQ_ROM_ADDRS initializer failed with "Module not found: mm".
+import "../../build/memmap" as mm;
+
 // THIS ORACLE RUNS ON THE STOCK SET, so the state a probe captures
 // holds Atari's address. A row that declares `seqptr` has those fields
 // translated to ours before our run and back again before the compare:
 // without it $15148 reports forty findings, every one of them the two
 // pointers and the velocity the reset arm clears when the comparison at
 // $151C6 stops matching.
-const SEQ_ROM_ADDRS = [
-    0x20C18, 0x20C48, 0x20C6C, 0x20C90, 0x20CB4, 0x20CD8, 0x20D64,
-    0x20D6C, 0x20DD8, 0x20DEC, 0x20E00, 0x20E14, 0x20E28,
-    // AND THE FOURTEEN A SCRIPT LOADS, carried as pointer arrays by the
-    // commit that made a SCR_FRAMES operand a pointer member. A record
-    // field holding one of these differs by our address, which is not a
-    // divergence: without the translation $12896 reports 18 findings,
-    // each three bytes of $020C14 against our $042F98.
-    0x20C14, 0x210CA, 0x2111E, 0x212FE, 0x21FC2, 0x21FE6, 0x22016, 0x22052, 0x22076, 0x220A6, 0x2222E, 0x22266, 0x2227A, 0x22346,
-    // AND THE FIVE DRAWREQ TABLES, carried with their strips and
-    // tails. A record field holding one is translated for the same
-    // reason: $13424 adds 7 to the award index only when +$46 is
-    // sis_drawreq_21192, so an untranslated field takes the other
-    // arm and $13334 reads 28 findings, one byte of ramp apiece.
-    0x16658, 0x1668C, 0x21156, 0x21192, 0x24E2A,
-];
+// AND THE ADDRESSES AND LENGTHS COME FROM THE MAP. SEQ_SYMS below names
+// the cells; a row that also spelled $20C18 and 48 beside each name was
+// keeping three lists in step by hand, and the map already holds two of
+// them. Verified before the lists were deleted: all 32 agreed with
+// mm::at() and mm::len() exactly.
+//
+// A CURSOR IS WHY THE LENGTH MATTERS. $13068 advances a field through a
+// list one entry at a time, so it holds start+4k rather than a start,
+// and a translation that only matched starts left three bytes of every
+// $1493C probe differing while fixing +$5C beside it.
+fn seq_rom_addrs() {
+    let out = [];
+    for s in global::SEQ_SYMS { out.push(mm::at()[s]); }
+    out
+}
+
+fn seq_lens() {
+    let out = [];
+    for s in global::SEQ_SYMS { out.push(mm::len()[s]); }
+    out
+}
+
 // THE FOUR ACTOR RECORDS, for a row that sweeps them instead of being
 // handed one: sis_actorrec is $401302 and 384 bytes, four records of
 // $60. A sweeper takes no arguments, so `seqptr` has no base to work
 // from and the row names these instead.
-const SEQ_ACTORRECS = [0x401302, 0x401362, 0x4013C2, 0x401422];
+fn actor_recs() {
+    let out = [];
+    for i in 0..4 { out.push(mm::at().sis_actorrec + i * 0x60); }
+    out
+}
+const SEQ_ACTORRECS = actor_recs();
 
-// THE LENGTH OF EACH, in bytes, from the map's own cells: a sequence is
-// its frames and the $FFFFFFFF that ends them, so these are (frames+1)
-// times four and they abut across $20C18-$20EA3.
+// THE THIRTY-SIX ENEMY RECORDS. sis_enemyrec is 576 bytes of $10 each,
+// and $1844A sweeps them: the probe that found this wrote records 0 and
+// 8, which is why the row names all of them rather than the first.
+fn enemy_recs() {
+    let out = [];
+    for i in 0..36 { out.push(mm::at().sis_enemyrec + i * 0x10); }
+    out
+}
+
+// EVERY CARRIED FRAME LIST AND FRAME CELL, in address order. A record
+// field that holds one of these holds OUR address on our leg and
+// Atari's on the stock one, and the oracle compares state byte for
+// byte, so each has to be translatable or the row reports a
+// relocation as a divergence.
 //
-// NEEDED BECAUSE +$58 IS A CURSOR. $13068 advances it through the run
-// one long at a time, so the field holds start+4k rather than a start,
-// and a translation that only matched starts left three bytes of every
-// $1493C probe differing while fixing +$5C beside it.
-const SEQ_LENS = [48, 36, 36, 36, 36, 140, 8, 108, 20, 20, 20, 20, 124,
-    4, 84, 8, 20, 36, 36, 12, 36, 36, 12, 56, 20, 96, 64,
-    52, 52, 60, 60, 36];
+// THE WHOLE CLASS AND NOT THE ROWS' OWN NEEDS. Adding them one row at
+// a time cost six gate runs in a row tonight, each one finding the
+// next field that happened to hold a list: $1912C and $1953E on the
+// mini cursor, $285B0 and $1365C on the award frame, $1844A on the
+// enemy sequence, then three more on script_5A. tools/memmap.py's
+// check_seq_lists fails when this list and the map's carried cells
+// disagree, so a cell carried later cannot quietly stay out of it.
 const SEQ_SYMS = [
-    "sis_anim_rest", "sis_anim_x_pos", "sis_anim_y_pos", "sis_anim_y_neg",
-    "sis_anim_x_neg", "sis_anim_mode1", "sis_anim_mode2", "sis_anim_mode6",
-    "sis_anim_m4_x_pos", "sis_anim_m4_y_pos", "sis_anim_m4_y_neg",
-    "sis_anim_m4_x_neg", "sis_anim_mode5",
+    "sis_drawreq_16658",
+    "sis_drawreq_1668c",
     "sis_animempty",
+    "sis_anim_rest",
+    "sis_anim_x_pos",
+    "sis_anim_y_pos",
+    "sis_anim_y_neg",
+    "sis_anim_x_neg",
+    "sis_anim_mode1",
+    "sis_anim_mode2",
+    "sis_anim_mode6",
+    "sis_anim_m4_x_pos",
+    "sis_anim_m4_y_pos",
+    "sis_anim_m4_y_neg",
+    "sis_anim_m4_x_neg",
+    "sis_anim_mode5",
+    "sis_anim_caught",
+    "sis_anim_long",
+    "sis_anim_short",
+    "sis_anim_break",
+    "sis_anim_mode9",
+    "sis_frames_21082",
     "sis_anim_210ca",
     "sis_anim_2111e",
+    "sis_frames_21126",
+    "sis_drawreq_21156",
+    "sis_drawreq_21192",
+    "sis_driveanim1",
+    "sis_driveanim2",
+    "sis_driveanim3",
+    "sis_frames_212ce",
     "sis_anim_212fe",
+    "sis_enemy_seq",
+    "sis_frames_2137a",
+    "sis_frames_215d2",
+    "sis_anim_aux",
+    "sis_anim_mode8",
+    "sis_mini_face8_still",
+    "sis_mini_face8_right",
+    "sis_mini_face8_down",
+    "sis_mini_face8_left",
+    "sis_mini_face8_up",
+    "sis_mini_anim8",
+    "sis_frames_21a6a",
+    "sis_mini_face9_right",
+    "sis_mini_face9_left",
+    "sis_mini_face9_down",
+    "sis_mini_face9_up",
+    "sis_frames_21eda",
+    "sis_anim_21ef2",
+    "sis_mini_anim9",
+    "sis_mini_face9_still",
+    "sis_mini_face7",
+    "sis_squash_anim7",
+    "sis_mini_anim7",
+    "sis_frames_21f92",
+    "sis_frames_21fb6",
     "sis_anim_21fc2",
     "sis_anim_21fe6",
+    "sis_frames_2200a",
     "sis_anim_22016",
+    "sis_frames_22022",
+    "sis_frames_22046",
     "sis_anim_22052",
     "sis_anim_22076",
+    "sis_frames_2209a",
     "sis_anim_220a6",
+    "sis_frames_220b2",
+    "sis_frames_220fa",
+    "sis_frames_22106",
+    "sis_frames_2212a",
+    "sis_frames_22136",
     "sis_anim_2222e",
     "sis_anim_22266",
     "sis_anim_2227a",
+    "sis_frames_222da",
     "sis_anim_22346",
-    "sis_drawreq_16658",
-    "sis_drawreq_1668c",
-    "sis_drawreq_21156",
-    "sis_drawreq_21192",
+    "sis_frames_22386",
+    "sis_birdframes",
+    "sis_birdanim",
+    "sis_birdflap",
+    "sis_birdburst",
+    "sis_bird_catch_anim",
     "sis_drawreq_24e2a",
 ];
+
+const SEQ_ROM_ADDRS = seq_rom_addrs();
+const SEQ_LENS = seq_lens();
 
 // OUR ADDRESS FOR EACH OF ATARI'S, resolved from the ELF. A symbol the
 // link dropped throws rather than being skipped: a missing one would
@@ -396,6 +492,15 @@ fn seq_out(st, rec, offs, ours) {
 // instead - the delays $1844A reloads through it, which that row and
 // tests/phosphor/diff_1844a.rhai both compare - so excepting the
 // pointer is not excepting the behavior.
+// THE NINE MINI RECORDS. sis_minirec is 360 bytes of $28 each, and
+// $1912C sweeps them rather than being handed one, so the row names
+// their bases the way SEQ_ACTORRECS does.
+fn mini_recs() {
+    let out = [];
+    for i in 0..9 { out.push(mm::at().sis_minirec + i * 0x28); }
+    out
+}
+
 fn excluded(addr, except) {
     for rng in except {
         if addr >= rng[0] && addr < rng[1] { return true; }
@@ -1590,6 +1695,12 @@ let rows = [
         // inside the transition.
         "name": "1912C",
         "at": 0x1912C,
+        // THE CURSOR MOVED WITH ITS LIST, so it is TRANSLATED and not
+        // subtracted: each mini record's +$1C names a list our image
+        // carries, and the row still compares which list and how far in.
+        // This routine takes no argument, so it names the nine records.
+        "seqptr": [0x1C],
+        "seqrecs": mini_recs(),
         "port": "sis_mini_tick",
         "nargs": 0,
         // TEETH-TESTED ON THE TYPE TEST, which is the arm worth
@@ -1624,6 +1735,10 @@ let rows = [
         // outside 7..9 writes nothing and is skipped as silent.
         "name": "1953E",
         "at": 0x1953E,
+        // THE SAME CURSOR, TRANSLATED. This routine is handed the record
+        // it works on, so seq_bases takes it from the argument and each
+        // probe translates its own.
+        "seqptr": [0x1C],
         "port": "sis_mini_face",
         "nargs": 1,
         "movie": "all_levels",
@@ -1675,6 +1790,11 @@ let rows = [
         "name": "285B0",
         "at": 0x285B0,
         "port": "sis_award",
+        // THE AWARD ANIMATION IS A FRAME IN OUR IMAGE, and translating
+        // it keeps the comparison: the row is handed the slot, so +$D4
+        // is read from the argument and mapped back through
+        // sis_frames_22386.
+        "seqptr": [0xD4],
         "nargs": 2,
         "movie": "all_levels",
         "from": 1100,
@@ -1847,6 +1967,10 @@ let rows = [
         "name": "1365C",
         "at": 0x1365C,
         "port": "sis_region_update",
+        // THE AWARD ANIMATION AGAIN, slot 0's +$D4: this row is handed
+        // the slot, so the field translates from the argument. Before
+        // this, probe 13 read three bytes of Atari's frame against ours.
+        "seqptr": [0xD4],
         "nargs": 1,
         "movie": "full_playthrough",
         "from": 1200,
@@ -1985,6 +2109,11 @@ let rows = [
         "name": "1844A",
         "at": 0x1844A,
         "port": "sis_enemy_tick",
+        // THE ENEMY SEQUENCE CURSOR, +$8 in each record. The routine
+        // sweeps them and takes no argument, so the row names the
+        // records the way the actor sweeper does.
+        "seqptr": [0x8],
+        "seqrecs": enemy_recs(),
         "nargs": 0,
         "movie": "all_levels",
         "from": 6200,
@@ -2345,6 +2474,10 @@ let rows = [
         "name": "194BA",
         "at": 0x194BA,
         "port": "sis_mini_anim",
+        // THE MINI CURSOR, +$1C, handed the record it advances: the same
+        // field $1912C and $1953E write, and all forty of this row's
+        // findings were that one pointer.
+        "seqptr": [0x1C],
         "nargs": 1,
         "movie": "all_levels",
         "from": 9040,
@@ -4254,8 +4387,28 @@ fn belong(v) {
 // The PC is not part of the key either - the two routines are different
 // code at different addresses - and is used only to drop the interrupt
 // handler's own writes.
-fn final_state(outcome, also, except) {
+// A POINTER IS TRANSLATED WHEREVER IT IS WRITTEN, and not only in the
+// fields a row declares. `seqptr` names a field because seq_in has to
+// write one back into memory before our run; the comparison needs no
+// name, because a long whose VALUE lands inside one of our carried
+// arrays can only be a pointer into it, and Atari's leg never writes a
+// value in that range at all.
+//
+// WHY IT IS NOT LEFT TO THE ROWS: six gate runs in one night each found
+// the next field that happened to hold a list, in a row that had no
+// reason to declare anything - the mini cursor, the award frame, the
+// enemy sequence, then script_5A in three more. The declaration was
+// never the thing being tested.
+//
+// IT WORKS ON THE ASSEMBLED LONG AND NOT ON EACH WRITE, because a
+// cursor is often stored as TWO WORD WRITES: the field carries SIS_BE, so
+// gcc splits the store, and $14E92 kept reporting three bytes of
+// $020FAA against our $04564A while a value-level translation saw only
+// two halves. Assembling each even four-byte run puts the two shapes
+// back together.
+fn final_state(outcome, also, except, ours) {
     let st = #{};
+    let starts = [];
     for w in outcome.writes() {
         if comparable(w.addr, also) &&
            !(w.pc >= global::IRQ_LO && w.pc < global::IRQ_HI) {
@@ -4268,6 +4421,28 @@ fn final_state(outcome, also, except) {
                 if !excluded(w.addr + i, except) {
                     st["$" + (w.addr + i).to_hex()] = byte;
                 }
+                i += 1;
+            }
+            if w.addr % 2 == 0 { starts.push(w.addr); }
+        }
+    }
+    for at in starts {
+        let v = 0;
+        let whole = true;
+        let i = 0;
+        while i < 4 {
+            let k = "$" + (at + i).to_hex();
+            if !st.contains(k) { whole = false; break; }
+            v = (v << 8) | st[k];
+            i += 1;
+        }
+        if !whole { continue; }
+        let tv = seq_xlate(v, ours, global::SEQ_ROM_ADDRS);
+        if tv != v {
+            let b = belong(tv);
+            i = 0;
+            while i < 4 {
+                st["$" + (at + i).to_hex()] = b[i];
                 i += 1;
             }
         }
@@ -4438,7 +4613,9 @@ for r in rows {
     // attract and from a recorded game, which reach different arms.
     // Such a row names its shim with `shim`, since `rom3_1b12a_movie`
     // is not a symbol and the skip above would hide the row forever.
-    let SEQ_OURS = if r.seqptr != () { seq_ours(m) } else { [] };
+    // EVERY ROW NEEDS THESE NOW, because final_state translates a
+    // written pointer whether or not the row declares the field.
+    let SEQ_OURS = seq_ours(m);
     let shim_name = if r.shim != () { r.shim } else { "rom3_" + r.name.to_lower() };
     let shim = ();
     try { shim = m.address(0, shim_name); } catch { shim = (); }
@@ -4565,7 +4742,7 @@ for r in rows {
             continue;
         }
 
-        let rom_fx = final_state(w, ALSO, EXCEPT);
+        let rom_fx = final_state(w, ALSO, EXCEPT, SEQ_OURS);
         let rom_n = witness(w, ALSO, EXCEPT);
         // THE ANSWER, FOR ROWS THAT DECLARE ONE. The run stopped AT the
         // return address, so D0 holds what the routine is handing back.
@@ -4621,7 +4798,7 @@ for r in rows {
             "sentinel": SENTINEL,
             "max_frames": 300,
         });
-        let our_fx = final_state(c, ALSO, EXCEPT);
+        let our_fx = final_state(c, ALSO, EXCEPT, SEQ_OURS);
         if r.seqptr != () {
             for rec in seq_bases(r, args) {
                 our_fx = seq_out(our_fx, rec, r.seqptr, SEQ_OURS);

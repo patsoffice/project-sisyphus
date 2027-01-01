@@ -42,6 +42,13 @@ fn call_19baa(m) {
 // true from here on.
 let m = open_lenient("marblemadness", "build/romset-mod");
 
+// THE LIST THIS ROUTINE PLANTS IS OURS NOW. sis_birdflap is a C array
+// of frame pointers that the linker placed in ROM3, so the cursor the
+// routine writes names OUR copy and not the address Atari's ROM had.
+// The ELF is the only thing that knows where it went.
+m.load_elf("build/rom3.elf");
+let want_link = m.address(0, "sis_birdflap");
+
 h::arm_trap(m);
 
 // Countdown tick only: mode held, sight heads zeroed.
@@ -110,7 +117,7 @@ if m.read(0, REC + 0x25) != 1 {
 if h::rd32(m, REC + 0x04) != 0 {
     throw "F2: want vel kept";
 }
-if h::rd32(m, REC + 0x1C) != 0x000224D6 {
+if h::rd32(m, REC + 0x1C) != want_link {
     throw "F2: want link";
 }
 if h::rd32(m, REC + 0x20) != 0x00888013 {

@@ -134,7 +134,7 @@ void sis_drive_project(struct sis_drive_rec *rec)
 
     if (rec->draw_as == 1u || rec->draw_as == 2u) {
         /* $13360: the frame table's first long, not the record's. */
-        if (rd_be32(SIS_AT(rec->anim)) == 0xFFFFFFFFu) {
+        if (*rec->anim == SIS_FRAME_END) {
             return;
         }
 
@@ -142,7 +142,9 @@ void sis_drive_project(struct sis_drive_rec *rec)
          * mode 2. $1337C falls past the registration entirely for a 2 in
          * any other mode and projects anyway. */
         if (rec->draw_as != 2u || rec->mode == 2u || rec->mode == 1u) {
-            wr_be32(sis_draw_frame, rec->anim);
+            /* The cell holds a cursor; writing one needs no byte
+             * order, only the pointer. */
+            wr_be32(sis_draw_frame, SIS_OFF(rec->anim));
             wr_be32(sis_draw_rec, SIS_OFF(rec));
             if (rec->draw_as != 2u) {
                 return;
@@ -173,8 +175,14 @@ void sis_drive_project(struct sis_drive_rec *rec)
      * sis_projcue[arm][at] would cost a multiply by seven, where the
      * two arms as pointers are a compare and a lea. */
     if (rec->flavor == 3u) {
-        const int16_t at = (int16_t)((rec->anim - rec->anim_a) >> 3);
-        const uint8_t *arm = (rec->anim_a == SIS_OFF(sis_drawreq_21192))
+        /* A DRAWREQ ROW IS TWO LONGS, which is why the ROM shifted a
+         * byte difference by three: anim_a names a drawreq table, so one
+         * row is two of this cursor's entries. The cast compares the two
+         * tables as addresses because their element types differ, a
+         * drawreq entry being a part pointer and not a frame. */
+        const int16_t at = (int16_t)((rec->anim - rec->anim_a) / 2);
+        const uint8_t *arm = ((const void *)rec->anim_a
+                              == (const void *)sis_drawreq_21192)
                                  ? sis_projcue[1]
                                  : sis_projcue[0];
 
@@ -428,28 +436,26 @@ void sis_drive_scroll(int32_t from, int32_t to)
  * fourth frame of sis_driveframes is what tells the ping-pong's two
  * halves apart, so the address is spelled as that frame rather than as
  * a literal. */
-#define SIS_DRIVE_SWEEP_FAR \
-    (SIS_DRIVEFRAMES_ADDR + 3u * sizeof(struct sis_frame))
+#define SIS_DRIVE_SWEEP_FAR (&sis_driveframes[3])
 
 /* STEP ONE CURSOR OF THE FLAVOR-3 TRIPLE, the shape $130D6 and $1310C
  * share: count down, and on reaching zero reload the count, advance the
  * cursor by a long, and restart the list if the new entry is the
  * terminator. The two flat lists restart unconditionally; the first one
  * does not, which is why it is written out above instead. */
-static void sis_drive_cursor_step(uint8_t *count, uint8_t *cursor,
-                                  uint8_t reload, uint32_t restart)
+static void sis_drive_cursor_step(uint8_t *count,
+                                  const struct sis_frame *const **cursor,
+                                  uint8_t reload,
+                                  const struct sis_frame *const *restart)
 {
-    uint32_t at;
-
     count[0]--;
     if (count[0] != 0u) {
         return;
     }
     count[0] = reload;
-    at = rd_be32(cursor) + 4u;
-    wr_be32(cursor, at);
-    if (rd_be32(SIS_AT(at)) == 0xFFFFFFFFu) {
-        wr_be32(cursor, restart);
+    ++*cursor;
+    if (**cursor == SIS_FRAME_END) {
+        *cursor = restart;
     }
 }
 
@@ -503,25 +509,26 @@ void sis_drive_step(struct sis_drive_rec *rec)
          * restart is chosen from is the one just left behind. */
         sis_drive_counts[0]--;
         if (sis_drive_counts[0] == 0u) {
-            uint32_t at;
-
             sis_drive_counts[0] = 2;
-            at = rd_be32(sis_drive_cursors) + 4u;
-            wr_be32(sis_drive_cursors, at);
-            if (rd_be32(SIS_AT(at)) == 0xFFFFFFFFu) {
-                if (rd_be32(SIS_AT(at - 4u)) == SIS_DRIVE_SWEEP_FAR) {
-                    wr_be32(sis_drive_cursors, SIS_DRIVEANIM1_ADDR + 0x20u);
+            /* One entry on, and then read it: the ROM's +4 and its
+             * reload through the address are both the cursor itself. */
+            sis_drive_cursors[0]++;
+            if (*sis_drive_cursors[0] == SIS_FRAME_END) {
+                if (*(sis_drive_cursors[0] - 1) == SIS_DRIVE_SWEEP_FAR) {
+                    /* EIGHT ENTRIES ON IS THE REVERSE WALK, the second
+                     * list sis_driveanim1 holds, at $2121E. */
+                    sis_drive_cursors[0] = sis_driveanim1 + 8;
                     sis_drive_counts[0] = (uint8_t)(sis_drive_counts[0] + 0x0Fu);
                 } else {
-                    wr_be32(sis_drive_cursors, SIS_DRIVEANIM1_ADDR);
+                    sis_drive_cursors[0] = sis_driveanim1;
                     sis_drive_counts[0] = (uint8_t)(sis_drive_counts[0] + 0x1Eu);
                 }
             }
         }
-        sis_drive_cursor_step(&sis_drive_counts[2], sis_drive_cursors + 4, 3,
-                              SIS_DRIVEANIM2_ADDR);
-        sis_drive_cursor_step(&sis_drive_counts[4], sis_drive_cursors + 8, 3,
-                              SIS_DRIVEANIM3_ADDR);
+        sis_drive_cursor_step(&sis_drive_counts[2], &sis_drive_cursors[1], 3,
+                              sis_driveanim2);
+        sis_drive_cursor_step(&sis_drive_counts[4], &sis_drive_cursors[2], 3,
+                              sis_driveanim3);
     }
 
     for (;;) {
@@ -576,13 +583,15 @@ void sis_drive_step(struct sis_drive_rec *rec)
                 }
                 if (rec->flavor == 0x19u) {
                     /* $13262: HOW FAR INTO SEQUENCE A THE CURSOR IS,
-                     * scaled by $90. The long difference is shifted
-                     * right twice and then once more, both LOGICAL, and
-                     * $13272 stores the result as a WORD before $1327E
+                     * scaled by $90. The ROM shifted a BYTE difference
+                     * right by three, which is a drawreq row: two of
+                     * this cursor's entries to the row, so subtracting
+                     * the pointers and halving is the same index. The
+                     * ROM stores it as a WORD at $13272 before $1327E
                      * multiplies, so the product is of a truncated
                      * index and not of the long. */
                     uint32_t step =
-                        (uint32_t)(rec->anim - rec->anim_a) >> 3;
+                        (uint32_t)(rec->anim - rec->anim_a) / 2u;
 
                     sis_ram_45c = (int16_t)muls_w((int16_t)step, 0x90);
                 }
@@ -601,16 +610,16 @@ void sis_drive_step(struct sis_drive_rec *rec)
              * the rest frame, so nothing is drawn until the script
              * loads a sequence of its own. */
             rec->script_pc = rec->script_park;
-            rec->anim_b = SIS_OFF(sis_animempty);
-            rec->anim_a = SIS_OFF(sis_animempty);
-            rec->anim = SIS_OFF(sis_animempty);
+            rec->anim_b = sis_animempty;
+            rec->anim_a = sis_animempty;
+            rec->anim = sis_animempty;
             sis_script_run(rec);
             break;
 
         case 4:
             /* $131C8: REST. The sequence alone goes to the rest frame,
              * and the record keeps waiting in this mode. */
-            rec->anim = SIS_OFF(sis_animempty);
+            rec->anim = sis_animempty;
             publish = 1;
             break;
 
@@ -711,12 +720,12 @@ int32_t sis_drive_advance(struct sis_drive_rec *rec)
 {
     int32_t spent = 0;
 
-    rec->anim += 4u;
+    rec->anim++;
     if (rec->draw_as != 0u) {
-        rec->anim += 4u;
+        rec->anim++;
     }
 
-    if (at_u32(rec->anim) == 0xFFFFFFFFu) {
+    if (*rec->anim == SIS_FRAME_END) {
         spent = 1;
         rec->anim = (rec->mode == 2u) ? rec->anim_a : rec->anim_b;
 

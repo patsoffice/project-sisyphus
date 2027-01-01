@@ -12,7 +12,12 @@
 // the loop counter never advanced and every case timed
 // out mid-loop.
 
+// THIS ROW RUNS ON ATARI'S OWN CHIPS, the set --machine binds, so
+// the addresses it checks are Atari's. They come from the map all
+// the same: a row that spells $20FDE says nothing about which cell
+// that is.
 import "mach" as h;
+import "../../build/memmap" as mm;
 
 // Usage:
 //   phosphor-script run tests/phosphor/diff_bc88.rhai \
@@ -237,7 +242,7 @@ if h::rd32(m, BASE0) != 0 || h::rd32(m, BASE0 + 4) != 0 {
 if m.read(0, BASE0 + 0x1A) != 2 || m.read(0, BASE0 + 0x56) != 2 {
     throw "b3: cand plant mode wrong";
 }
-if h::rd32(m, BASE0 + 0x5A) != 0x20FDE {
+if h::rd32(m, BASE0 + 0x5A) != mm::at().sis_anim_break {
     throw "b3: cand setup block wrong";
 }
 if m.read(0, BASE0 + 0x18) != 1 {
@@ -288,7 +293,7 @@ if call_bc88(m, BASE0) != 1 {
     throw "b4: want D0 1";
 }
 let t2v = h::rd16(m, 0x23CD4 + 6);
-let t3v = h::rd32(m, 0x23CF6 + 12);
+let t3v = h::rd32(m, mm::at().sis_awardlong + 12);
 if h::rd32(m, BASE0 + 0xBC) != t2v {
     throw "b4: grant score wrong";
 }
@@ -307,7 +312,7 @@ if m.read(0, c2 + 0x18) != 2 {
 if m.read(0, c2 + 0x1A) != 2 || m.read(0, c2 + 0x56) != 2 {
     throw "b4: cand plant mode wrong";
 }
-if h::rd32(m, c2 + 0x5A) != 0x20FDE {
+if h::rd32(m, c2 + 0x5A) != mm::at().sis_anim_break {
     throw "b4: cand setup block wrong";
 }
 if h::rd32(m, c2 + 0x68) != 0x70000 || h::rd32(m, c2 + 0x6E) != TAB {

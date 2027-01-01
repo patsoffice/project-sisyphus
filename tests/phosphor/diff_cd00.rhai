@@ -24,7 +24,12 @@
 // live $400018 record with the t2/t3 ROM tables read live
 // at $23CD4/$23CF6.
 
+// THIS ROW RUNS ON ATARI'S OWN CHIPS, the set --machine binds, so
+// the addresses it checks are Atari's. They come from the map all
+// the same: a row that spells $20FDE says nothing about which cell
+// that is.
 import "mach" as h;
+import "../../build/memmap" as mm;
 
 const TRAP = 0x400160;
 const STK = 0x400190;
@@ -298,7 +303,7 @@ if h::rd32(m, 0x400018 + 0xBC) != h::rd16(m, 0x23CD4 + 6) {
 if m.read(0, 0x40039C) != 0x20 {
     throw "f5c: grant flag wrong";
 }
-if h::rd32(m, 0x400018 + 0xD4) != h::rd32(m, 0x23CF6 + 12) {
+if h::rd32(m, 0x400018 + 0xD4) != h::rd32(m, mm::at().sis_awardlong + 12) {
     throw "f5c: grant addr wrong";
 }
 if m.read(0, 0x400018 + 0x70) != 0 || m.read(0, 0x400018 + 0x68) != 0 ||

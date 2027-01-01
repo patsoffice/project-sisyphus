@@ -95,9 +95,12 @@ void sis_actor_tick(struct sis_actor_rec *rec)
         }
     } else {
         rec->tick = 0;
-        rec->anim += (uint32_t)((int32_t)(int8_t)rec->step * 4);
+        /* THE STEP IS SIGNED AND COUNTS ENTRIES: the ROM's multiply by
+         * four was turning entries into bytes, and a negative one walks
+         * the list backwards. */
+        rec->anim += (int8_t)rec->step;
 
-        if (rd_be32(SIS_AT(rec->anim)) == 0xFFFFFFFFu
+        if (*rec->anim == SIS_FRAME_END
             || rec->anim_home == rec->anim) {
             rec->anim = rec->anim_home;
             if ((int8_t)rec->step > 0
@@ -396,8 +399,8 @@ void sis_actor_spawn(int32_t from, int32_t to)
         for (i = 0; i != 5u; i++) {
             rec->sight[i].first = 0;
         }
-        rec->anim_home = SIS_OFF(sis_anim_rest);
-        rec->anim = SIS_OFF(sis_anim_rest);
+        rec->anim_home = sis_anim_rest;
+        rec->anim = sis_anim_rest;
         rec->step = 1;
         rec->tick = 0u;
         rec->rate = 2u;
@@ -900,7 +903,7 @@ void sis_actor_state(struct sis_actor_rec *rec)
         at = rec->path;
 
         if ((int16_t)at->cell_x == cx && (int16_t)at->cell_y == cy
-            && rec->anim_home != SIS_OFF(sis_anim_rest)) {
+            && rec->anim_home != sis_anim_rest) {
             /* $151D2: THE REWIND. A mode 3 becomes a mode 0 here and in
              * the arm below, so the two differ only in what they do
              * about the sequence. */
@@ -908,7 +911,7 @@ void sis_actor_state(struct sis_actor_rec *rec)
                 rec->mode = 0;
             }
 
-            rec->anim_home = SIS_OFF(sis_anim_rest);
+            rec->anim_home = sis_anim_rest;
             rec->vel_y.all = 0;
             rec->vel_x.all = 0;
             rec->step = 1;
@@ -1119,16 +1122,15 @@ int32_t sis_caught(struct sis_player_rec *marble)
         }
 
         {
-            const uint32_t frame = rd_be32(SIS_AT(rec->anim));
+            const struct sis_frame *const frame = *rec->anim;
 
-            if (frame == 0xFFFFFFFFu) {
+            if (frame == SIS_FRAME_END) {
                 off_x = -4;
                 off_y = -4;
                 ext_x = 8;
                 ext_y = 8;
             } else {
-                const struct sis_frame *f = SIS_AS_CONST(struct sis_frame,
-                                                         frame);
+                const struct sis_frame *f = frame;
 
                 /* WRITTEN OUT, as sis_acid_pools and sis_publish_enemy
                  * write them and for the same reason: clang-tidy's
@@ -1208,12 +1210,12 @@ int32_t sis_caught(struct sis_player_rec *marble)
         if (marble->mode == 1u) {
             marble->anim_tick = 0;
             marble->anim_rate = 2;
-            marble->script_5A = SIS_ANIM_LONG_ADDR;
+            marble->script_5A = sis_anim_long;
         } else if (marble->mode != 5u) {
             sis_sound_request(0x39);
             marble->anim_tick = 0;
             marble->anim_rate = 2;
-            marble->script_5A = SIS_ANIM_CAUGHT_ADDR;
+            marble->script_5A = sis_anim_caught;
         }
 
         if (marble->mode != 5u && marble->mode != 7u) {

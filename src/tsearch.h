@@ -34,7 +34,7 @@ struct sis_tilegroup {
     int16_t corner[4] SIS_BE; /* +$00..$07 */
 } SIS_BE_STRUCT;
 
-SIS_CT_ASSERT(sizeof(struct sis_tilegroup) == 8);
+SIS_LAYOUT_ASSERT(sizeof(struct sis_tilegroup) == 8);
 
 /* $1AA4C's `move.w #0x16,D2w`. The twenty-second is conditional: see
  * the flag argument below. $1A5A2's caller strides whole rows of them,

@@ -48,12 +48,29 @@ static uint8_t sis_script_byte(struct sis_drive_rec *rec)
     return b;
 }
 
-static uint32_t sis_script_long(struct sis_drive_rec *rec)
-{
-    uint32_t v = rd_be32(SIS_AT(rec->script_pc));
+/* A FRAMES OPERAND IS A POINTER IN THE STREAM, not a long. scriptgen
+ * emits those members as `const struct sis_frame *const *` and the
+ * linker relocates them, so the stream holds OUR list's address rather
+ * than four bytes to call an address. On the board that is the same
+ * four bytes $1293C loaded.
+ *
+ * AND THE STREAM IS ALIGNED TO A WORD, which is why the operand is read
+ * through a packed member: a script is a run of words with pointers cut
+ * into it, so a pointer in one sits wherever the words before it leave
+ * it. SIS_BE says exactly that, and on the 68010, where a long needs
+ * only an even address, it is still one move.l. */
+struct sis_script_frames_at {
+    const struct sis_frame *const *v SIS_BE;
+};
 
-    rec->script_pc += 4;
-    return v;
+static const struct sis_frame *const *sis_script_frames(
+    struct sis_drive_rec *rec)
+{
+    const struct sis_script_frames_at *const at =
+        SIS_AS_CONST(struct sis_script_frames_at, rec->script_pc);
+
+    rec->script_pc += (sis_ptr)sizeof at->v;
+    return at->v;
 }
 
 /* THE SCRIPT'S UNIT FOR A POSITION IS A CELL. $1290A shifts the word
@@ -132,7 +149,7 @@ void sis_script_run(struct sis_drive_rec *rec)
                 sis_script_word(rec) << 16;
             rec->draw_as = sis_script_byte(rec);
             rec->flavor = sis_script_byte(rec);
-            rec->anim_shown = SIS_OFF(sis_animempty);
+            rec->anim_shown = sis_animempty;
 
             if (rec->draw_as == 1u) {
                 /* $12964: A SINGLE-RECORD DRAW TAKES THREE MORE
@@ -141,11 +158,11 @@ void sis_script_run(struct sis_drive_rec *rec)
                  * selects. */
                 rec->draw_col = (int16_t)sis_script_word(rec);
                 rec->draw_rowoff = (int16_t)sis_script_word(rec);
-                rec->anim_a = sis_script_long(rec);
+                rec->anim_a = sis_script_frames(rec);
                 rec->anim = rec->anim_a;
                 sis_drive_project(rec);
             } else {
-                rec->anim = SIS_OFF(sis_animempty);
+                rec->anim = sis_animempty;
                 /* $129A2 PUSHES +$19 AND $129AC +$1F, and the last push
                  * lands first, so $18E6C is handed (flavor, index): the
                  * pair sis_mob_add takes. Both are sign-extended twice
@@ -172,11 +189,11 @@ void sis_script_run(struct sis_drive_rec *rec)
                  * one byte every two addresses, which is why these are
                  * indices 0, 2 and 4. */
                 rec->screen.all = 0xFFFFFE00u;
-                wr_be32(sis_drive_cursors, SIS_DRIVEANIM1_ADDR);
+                sis_drive_cursors[0] = sis_driveanim1;
                 sis_drive_counts[0] = 2;
-                wr_be32(sis_drive_cursors + 4, SIS_DRIVEANIM2_ADDR);
+                sis_drive_cursors[1] = sis_driveanim2;
                 sis_drive_counts[2] = 3;
-                wr_be32(sis_drive_cursors + 8, SIS_DRIVEANIM3_ADDR);
+                sis_drive_cursors[2] = sis_driveanim3;
                 sis_drive_counts[4] = 3;
             }
             again = 1;
@@ -324,13 +341,13 @@ void sis_script_run(struct sis_drive_rec *rec)
             /* $12C14 and $12C2C: LOAD A SEQUENCE. Each points `anim` at
              * what it loaded as well, so the switch shows on the frame
              * it is read rather than the next time a mode starts. */
-            rec->anim_a = sis_script_long(rec);
+            rec->anim_a = sis_script_frames(rec);
             rec->anim = rec->anim_a;
             again = 1;
             break;
 
         case 13:
-            rec->anim_b = sis_script_long(rec);
+            rec->anim_b = sis_script_frames(rec);
             rec->anim = rec->anim_b;
             again = 1;
             break;

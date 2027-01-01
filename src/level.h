@@ -278,19 +278,19 @@ struct sis_level_header {
 } __attribute__((packed, aligned(2),
                  scalar_storage_order("big-endian")));
 
-SIS_CT_ASSERT(offsetof(struct sis_level_header, keytab_ptr) == 0x00);
-SIS_CT_ASSERT(offsetof(struct sis_level_header, refs_ptr) == 0x0C);
-SIS_CT_ASSERT(offsetof(struct sis_level_header, start) == 0x14);
-SIS_CT_ASSERT(offsetof(struct sis_level_header, rows) == 0x18);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_level_header, keytab_ptr) == 0x00);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_level_header, refs_ptr) == 0x0C);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_level_header, start) == 0x14);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_level_header, rows) == 0x18);
 /* THE TWO FIELDS $16EC6 READS, and each sits where a miscounted filler
  * would move it: `extra` is two bytes past `origin` and classtab_ptr
  * twelve past `rows`, so an res_1A of $0B or $0D puts the pointer where
  * nothing else asserts and the struct's size still agrees. */
-SIS_CT_ASSERT(offsetof(struct sis_level_header, extra) == 0x12);
-SIS_CT_ASSERT(offsetof(struct sis_level_header, classtab_ptr) == 0x26);
-SIS_CT_ASSERT(offsetof(struct sis_level_header, tilesrc_ptr) == 0x04);
-SIS_CT_ASSERT(offsetof(struct sis_level_header, pensrc_ptr) == 0x2A);
-SIS_CT_ASSERT(offsetof(struct sis_level_header, colbits) == 0x2E);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_level_header, extra) == 0x12);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_level_header, classtab_ptr) == 0x26);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_level_header, tilesrc_ptr) == 0x04);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_level_header, pensrc_ptr) == 0x2A);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_level_header, colbits) == 0x2E);
 
 /* THE 8-BYTE STRIP RECORD the header's +$1C points at, one per painter
  * call. IT WAS DELETED FROM HERE once, with the note that not one of its
@@ -328,9 +328,9 @@ struct sis_strip_rec {
     uint8_t dir;            /* +$07 */
 };
 
-SIS_CT_ASSERT(sizeof(struct sis_strip_rec) == 8);
-SIS_CT_ASSERT(offsetof(struct sis_strip_rec, base) == 0x04);
-SIS_CT_ASSERT(offsetof(struct sis_strip_rec, dir) == 0x07);
+SIS_LAYOUT_ASSERT(sizeof(struct sis_strip_rec) == 8);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_strip_rec, base) == 0x04);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_strip_rec, dir) == 0x07);
 
 /* THE SPAWN DIRECTORY, the same shape as the level directory: six
  * pointers, one per race, each to that race's spawn-point list, and in

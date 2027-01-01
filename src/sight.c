@@ -148,13 +148,11 @@ void sis_sight(struct sis_mob_head *rec, int16_t mode)
          * points at. The four bytes this reads out of it are the frame's
          * leading run, which had no reader until now. */
         const struct sis_actor_rec *a = (const struct sis_actor_rec *)rec;
-        /* THE INNER LONG IS READ BIG-ENDIAN, not as a native sis_ptr.
-         * On the 68010 the two are the same load; on a host a native
-         * read would byte-swap a pointer the board stores the other way
-         * round, so a fixture staging one would have to stage it
-         * backwards to agree. */
-        const struct sis_frame *f =
-            SIS_AS_CONST(struct sis_frame, rd_be32(SIS_AT(a->anim)));
+        /* AND THE CURSOR IS DEREFERENCED, nothing more: anim names a
+         * position in a frame list, so one indirection is the frame it
+         * is parked on. The field carries SIS_BE, which is what keeps
+         * the load a single move.l on the board. */
+        const struct sis_frame *f = *a->anim;
 
         span = (f->unk_02 > 2) ? 5 : 3;
         ybound = (int16_t)((int16_t)f->unk_03 << 3);

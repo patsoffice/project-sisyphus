@@ -28,8 +28,14 @@
  * $400 every one of those reads ran off the end. The pool tests below
  * use the first page and nothing in between is touched. */
 #define IMAGE_LEN 0x24200
-#define SLOT_AT 0x100
-#define FRAME_AT 0x180
+/* A FRAME AND THE LIST THAT NAMES IT, in C. These were two spare image
+ * addresses, because a cursor was an address and a frame was bytes at
+ * one; both are objects now. */
+static struct sis_frame acidframe;
+/* FOUR ENTRIES, BECAUSE THE STEP ADVANCES BEFORE IT LOOKS: a one-entry
+ * fixture ran off its end on the first call, where the image it
+ * replaced had the next table behind it to read. */
+static const struct sis_frame *acidlist[4];
 static uint8_t image[IMAGE_LEN];
 extern uint8_t *sis_host_image;
 
@@ -189,27 +195,22 @@ void sis_mob_remove(int32_t type, int32_t index)
 
 static struct sis_player_rec marble;
 
-static void wr32(uint32_t at, uint32_t v)
-{
-    image[at] = (uint8_t)(v >> 24);
-    image[at + 1] = (uint8_t)(v >> 16);
-    image[at + 2] = (uint8_t)(v >> 8);
-    image[at + 3] = (uint8_t)v;
-}
-
 /* One pool, live, at (x,y), with a frame box of (ox,oy) by (ex,ey). */
 static void pool(int i, int16_t x, int16_t y,
                  int8_t ox, int8_t oy, int8_t ex, int8_t ey)
 {
     struct sis_acid_rec *p = &sis_acidrec[i];
-    struct sis_frame *f = (struct sis_frame *)&image[FRAME_AT];
+    struct sis_frame *f = &acidframe;
 
     p->status = 1;
     p->index = (uint8_t)(0xA0 + i);
     p->pos_x.w.whole = x;
     p->pos_y.w.whole = y;
-    p->anim = SLOT_AT;
-    wr32(SLOT_AT, FRAME_AT);
+    acidlist[0] = &acidframe;
+    acidlist[1] = &acidframe;
+    acidlist[2] = &acidframe;
+    acidlist[3] = SIS_FRAME_END;
+    p->anim = acidlist;
     f->off_x = ox;
     f->off_y = oy;
     f->ext_x = ex;
@@ -372,7 +373,7 @@ int main(void)
 
         reset();
         pool(0, 105, 200, 0, 0, 0, 0);
-        wr32(SLOT_AT, 0xFFFFFFFFu);
+        acidlist[0] = SIS_FRAME_END;
         assert(sis_acid_touch(&marble) == 1);
 
         /* F1: and the default's TWELVE, not just its offset. A pool at
@@ -383,7 +384,7 @@ int main(void)
          * the extent is 12. */
         reset();
         pool(0, 90, 200, 0, 0, 0, 0);
-        wr32(SLOT_AT, 0xFFFFFFFFu);
+        acidlist[0] = SIS_FRAME_END;
         assert(sis_acid_touch(&marble) == 1);
     }
 
@@ -497,7 +498,7 @@ int main(void)
          * record would leave some of these untouched and move bytes
          * inside a neighbor instead. */
         for (i = 0; i < 7; i++) {
-            assert(sis_acidrec[i].anim == SLOT_AT + 4);
+            assert(sis_acidrec[i].anim == acidlist + 1);
             assert(sis_acidrec[i].tick == 0);
         }
 

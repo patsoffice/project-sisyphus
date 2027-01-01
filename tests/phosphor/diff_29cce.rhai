@@ -27,6 +27,7 @@
 // live slots and the entry table, which has no live-RAM shortcut.
 
 import "mach" as h;
+import "../../build/memmap" as mm;
 
 const TRAP = 0x400160;
 const STK = 0x400190;
@@ -37,11 +38,13 @@ const REC = 0x400A9C;
 // arrays, so a bare $22016 would land in Atari's copy, which the port
 // never reads: the poke would do nothing and the arm would pass for the
 // wrong reason. Atari's leg still wants Atari's address.
-fn framelist(m, ported, rom) {
-    if !ported { return rom; }
-    if rom == 0x22016 { return m.address(0, "sis_anim_22016"); }
-    if rom == 0x220A6 { return m.address(0, "sis_anim_220a6"); }
-    throw "framelist: no carried array is mapped for " + rom;
+// THE KEY IS THE CELL NAME, not either address: the caller asks for a
+// list by name, the map answers where Atari put it and the ELF where the
+// linker put ours. Keying on Atari's address was what a sweep over this
+// file could not tell from a value to be replaced.
+fn framelist(m, ported, cell) {
+    if !ported { return mm::at()[cell]; }
+    return m.address(0, cell);
 }
 
 fn leg(ported) {
@@ -184,7 +187,7 @@ for ported in [false, true] {
     // mid-ring, so the fold adds 4096 * 4 to +0.
     zero_all(m);
     poke_rec0(m, 0x0B, 1, 1, 20, 0xFFF4,
-              framelist(m, ported, 0x22016), 0);
+              framelist(m, ported, "sis_anim_22016"), 0);
     call_29cce(m, ported, SLOT);
     if h::rd32(m, SLOT) != 0x4000 {
         throw "0B: want +0 4000";
@@ -201,7 +204,7 @@ for ported in [false, true] {
     // quotient into +4.
     zero_all(m);
     poke_rec0(m, 0x0D, 1, 1, 0xFFF4, 20,
-              framelist(m, ported, 0x220A6), 0);
+              framelist(m, ported, "sis_anim_220a6"), 0);
     call_29cce(m, ported, SLOT);
     if h::rd32(m, SLOT) != 0 {
         throw "0D: want +0 0";
@@ -231,8 +234,11 @@ for ported in [false, true] {
     if h::rd32(m, SLOT + 4) != 0xFFFD1780 {
         throw "0C: want +4 FFFD1780";
     }
-    if h::rd32(m, SLOT + 0x5A) != 0x20FAA {
-        throw "0C: want +0x5A 20FAA";
+    // THE SCRIPT LONG IS A POINTER TO OUR ARRAY on the ported leg: the
+    // operand the routine plants is relocated to sis_anim_caught, so
+    // the two legs expect two addresses for the same list.
+    if h::rd32(m, SLOT + 0x5A) != framelist(m, ported, "sis_anim_caught") {
+        throw "0C: want +0x5A the caught list";
     }
     print("project ok");
 
@@ -297,7 +303,7 @@ for ported in [false, true] {
     h::poke32(m, SLOT + 4, 6);
     h::poke32(m, SLOT + 0x10, 0x22222222);
     poke_rec0(m, 0x0D, 1, 1, 0xFFF4, 5,
-              framelist(m, ported, 0x220A6), 0x05);
+              framelist(m, ported, "sis_anim_220a6"), 0x05);
     m.poke(0, 0x400A9C + 0x56 + 0x18, 1);
     m.poke(0, 0x400A9C + 0x56 + 0x1F, 0x10);
     h::poke16(m, 0x400A9C + 0x56 + 0x0C, 8);

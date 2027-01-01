@@ -63,6 +63,9 @@ import "mach" as h;
 // OUR IMAGE AND NOT THE STOCK ONE. $14E92 is substituted, so the
 // entry patch has to be in the image under test.
 let m = open_lenient("marblemadness", "build/romset-mod");
+// THE LISTS THESE CASES NAME ARE CARRIED, so their addresses come
+// from the ELF and not from Atari's ROM.
+m.load_elf("build/rom3.elf");
 
 const LVL = 0x400394;
 const REC = 0x401302;
@@ -287,9 +290,9 @@ fn check(m, label, lvl, recs, pos, sl, box) {
         let ws = 0;
         let wsnd = 0;
         if md == 1 {
-            ws = 0x20FB6;
+            ws = m.address(0, "sis_anim_long");
         } else if md != 5 {
-            ws = 0x20FAA;
+            ws = m.address(0, "sis_anim_caught");
             wsnd = 1;
         }
         if h::rd32(m, 0x400900 + 0x5A) != ws {

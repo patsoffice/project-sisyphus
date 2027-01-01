@@ -26,7 +26,6 @@ import "mach" as h;
 
 const SLOT = 0x400900;
 const T2 = 0x23CD4;
-const T3 = 0x23CF6;
 const FLAG = 0x40039C;
 
 fn check(m, label, idx, iden, start) {
@@ -42,9 +41,14 @@ fn check(m, label, idx, iden, start) {
     h::poke8(m, 0x400900 + 0xD8, 0x5A);
     h::poke32(m, 0x400900 + 0xD4, 0x5A5A5A5A);
 
-    let score = h::rd16(m, 0x23CD4 + idx * 2);
+    // BOTH AWARD TABLES ARE OURS. $23CD4 and $23CF6 were Atari's; the
+    // routine reads the C arrays, so predicting its output from Atari's
+    // copy asks the question of the wrong object. The delta's words
+    // agree wherever they are read and the animation's POINTER does
+    // not: it names our frame, at our address.
+    let score = h::rd16(m, m.address(0, "sis_awarddelta") + idx * 2);
     if score > 0x7FFF { score -= 0x10000; }
-    let ptr = h::rd32(m, 0x23CF6 + idx * 4);
+    let ptr = h::rd32(m, m.address(0, "sis_awardanim") + idx * 4);
 
     h::plant(m, 0x401280, 0x285B0, label, 60, [0x400900, idx]);
 
@@ -76,6 +80,7 @@ fn check(m, label, idx, iden, start) {
 // never made. See beads project-sisyphus-8mvb; tools/audit.py keeps it
 // true from here on.
 let m = open_lenient("marblemadness", "build/romset-mod");
+m.load_elf("build/rom3.elf");
 
 h::arm_trap(m);
 

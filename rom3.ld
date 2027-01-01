@@ -96,6 +96,13 @@ SECTIONS
 
   .rodata :
   {
+    /* DATA NO CODE REACHES, which --gc-sections would drop. The list
+       at $21EF2 is named by nothing in the program and is the only
+       long naming the frame at $21EDA, which in turn is the only
+       frame naming the group at $29B74. Atari shipped all three, so
+       our image carries all three; keeping the list keeps the two
+       below it, because it references them. */
+    KEEP(*(.rodata.sis_anim_21ef2))
     *(.rodata .rodata.*)
     *(.rodata.str1.1)
   } > ROM3

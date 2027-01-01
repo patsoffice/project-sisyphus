@@ -307,6 +307,8 @@ ROMDATA_SRC = $(ATARI_ASSETS)/romdata_respawn.h \
                $(ATARI_ASSETS)/romdata_framelists.h \
                $(ATARI_ASSETS)/romdata_drawparts.h \
                $(ATARI_ASSETS)/romdata_drawreqs.h \
+               $(ATARI_ASSETS)/romdata_mobparts.h \
+               $(ATARI_ASSETS)/romdata_frames.h \
                $(ATARI_ASSETS)/romdata_difftab.h \
                $(ATARI_ASSETS)/romdata_defscores.h \
                $(ATARI_ASSETS)/romdata_rlinkseed.h \
@@ -696,7 +698,7 @@ test_script_SRCS = src/script.c src/romdata.c
 
 test_marble_SRCS = src/marble.c
 
-test_anim_SRCS = src/anim.c
+test_anim_SRCS = src/anim.c src/romdata.c
 
 # AND romdata.c, for $25E7C's $1EEF8 curve.
 test_actor_SRCS = src/actor.c src/romdata.c $(ROMDATA_SRC)
@@ -914,7 +916,7 @@ ROM3_SRCS = src/rom3.c src/tile.c src/upload.c src/roll.c src/framescroll.c src/
 # off the alternate-address matchers, so the block only holds at the org
 # it was proven at and rom3.ld asserts it lands there. Change
 # SLAPSWITCH_ORG and regenerate together; the link insists on it.
-SLAPSWITCH_ORG = 0x48000
+SLAPSWITCH_ORG = 0x49800
 ROM3_OBJS = $(patsubst src/%.c,$(BUILD)/rom3/%.o,$(ROM3_SRCS)) \
             $(BUILD)/rom3/biosabi.o $(BUILD)/rom3/rom3asm.o \
             $(BUILD)/rom3/slapswitch.o

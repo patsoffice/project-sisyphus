@@ -70,14 +70,14 @@ struct sis_mob {
     int16_t hi[3];       /* +$08, +$0A, +$0C  the high corner */
 } SIS_BE_STRUCT;
 
-SIS_CT_ASSERT(sizeof(struct sis_mob) == 0xE);
-SIS_CT_ASSERT(offsetof(struct sis_mob, index) == 0x01);
+SIS_LAYOUT_ASSERT(sizeof(struct sis_mob) == 0xE);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_mob, index) == 0x01);
 /* BOTH CORNERS, because the pairing is the fact $1A80A rests on: a
  * corner that slipped by one word would still sum the same and would
  * still compile, and every comparison would then read lo against the
  * wrong hi. */
-SIS_CT_ASSERT(offsetof(struct sis_mob, lo) == 0x02);
-SIS_CT_ASSERT(offsetof(struct sis_mob, hi) == 0x08);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_mob, lo) == 0x02);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_mob, hi) == 0x08);
 
 /* TWO ARGUMENTS, both longs, which is Atari's: $18E74 and $18E78 read
  * (0xB,A6) and (0xF,A6), the LOW BYTES of the longs at +8 and +$C. The
@@ -167,7 +167,7 @@ SIS_CT_ASSERT(8 * sizeof(struct sis_mobbank) == SIS_MOBRAM_LEN);
  * bank's sprite y fields by the same amount. */
 void sis_yscroll_pub(void);
 
-void sis_mob_emit(sis_ptr frame, int32_t dx, int32_t dy, int32_t attr);
+void sis_mob_emit(const struct sis_frame *frame, int32_t dx, int32_t dy, int32_t attr);
 
 /* $26E14: flip the staged page word, point the four write cursors at the
  * bank it names, and replay the LIVE bank's list into it with every y

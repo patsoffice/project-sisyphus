@@ -367,10 +367,10 @@ void sis_mob_remove(int32_t type, int32_t index)
  * override the height; kinds $03, $05, $06, $0A and the type $07 group
  * never test at all and follow the cursor unconditionally. Folding one
  * default in here would have given four arms a box they never take. */
-static void sis_mob_frame(sis_ptr frame, int16_t *dx, int16_t *dy,
+static void sis_mob_frame(const struct sis_frame *frame, int16_t *dx, int16_t *dy,
                           int16_t *ex, int16_t *ey)
 {
-    const struct sis_frame *f = SIS_AS_CONST(struct sis_frame, frame);
+    const struct sis_frame *f = frame;
 
     /* THE SIGN EXTENSION IS THE POINT, so the widening casts are
      * written out, the way setup.c:108 writes the wind rose out.
@@ -535,12 +535,12 @@ void sis_mob_box(struct sis_mob *e)
          * though only the position triple and the cursor are used,
          * because the cursor sits at a different offset in each and
          * that is exactly the fact a shared type would lose. */
-        sis_ptr frame;
+        const struct sis_frame *frame;
 
         if (e->kind == 0x04) {
             const struct sis_actor_rec *r = sis_extab_t4[index];
 
-            frame = at_u32(r->anim);
+            frame = *r->anim;
             lo_x = r->pos_x.w.whole;
             lo_y = r->pos_y.w.whole;
             lo_z = r->ground.w.whole;
@@ -548,13 +548,13 @@ void sis_mob_box(struct sis_mob *e)
         } else {
             const struct sis_acid_rec *r = sis_extab_t0e[index];
 
-            frame = at_u32(r->anim);
+            frame = *r->anim;
             lo_x = r->pos_x.w.whole;
             lo_y = r->pos_y.w.whole;
             lo_z = (int16_t)(r->ground.w.whole - 8);
         }
 
-        if (frame == SIS_FRAME_NONE) {
+        if (frame == SIS_FRAME_END) {
             lo_x = (int16_t)(lo_x - 4);
             lo_y = (int16_t)(lo_y - 4);
             ext_x = 8;
@@ -573,9 +573,7 @@ void sis_mob_box(struct sis_mob *e)
          * pointer table, and $1B27E scales two signed bytes by eight
          * and adds two, where every other arm adds a sprite offset to a
          * fixed-point position. The height is a plain word. */
-        const struct sis_enemy_rec *enemies =
-            SIS_AS_CONST(struct sis_enemy_rec, SIS_ENEMYREC_ADDR);
-        const struct sis_enemy_rec *a = &enemies[index];
+        const struct sis_enemy_rec *a = &sis_enemyrec[index];
 
         lo_x = (int16_t)(a->tile_x * 8 + 2);
         lo_y = (int16_t)(a->tile_y * 8 + 2);
@@ -610,7 +608,7 @@ void sis_mob_box(struct sis_mob *e)
         int16_t dx;
         int16_t dy;
 
-        sis_mob_frame(at_u32(r->anim), &dx, &dy, &ext_x, &ext_y);
+        sis_mob_frame(*r->anim, &dx, &dy, &ext_x, &ext_y);
         lo_x = (int16_t)(r->pos_x.w.whole + dx);
         lo_y = (int16_t)(r->pos_y.w.whole + dy);
         if (r->mode == 2) {
@@ -666,12 +664,12 @@ void sis_mob_box(struct sis_mob *e)
 
         switch (e->kind) {
         case 0x03:
-            sis_mob_frame(at_u32(r->anim), &dx, &dy, &ext_x, &ext_y);
+            sis_mob_frame(*r->anim, &dx, &dy, &ext_x, &ext_y);
             lo_z = -0x10;
             ext_z = 0x10;
             break;
         case 0x05:
-            sis_mob_frame(at_u32(r->anim), &dx, &dy, &ext_x, &ext_y);
+            sis_mob_frame(*r->anim, &dx, &dy, &ext_x, &ext_y);
             ext_z = 0x18;
             break;
         case 0x06:
@@ -680,8 +678,7 @@ void sis_mob_box(struct sis_mob *e)
              * +$4 into X. $1B4B2 and $1B4BE are the two `move.b`s and
              * the X pair is a literal 0 and $20. */
             {
-                const struct sis_frame *f = SIS_AS_CONST(
-                    struct sis_frame, at_u32(r->anim));
+                const struct sis_frame *f = *r->anim;
 
                 /* Signed, for the reason sis_mob_frame spells out. */
                 dy = (int16_t)f->off_x;
@@ -691,15 +688,15 @@ void sis_mob_box(struct sis_mob *e)
             }
             break;
         case 0x0A:
-            sis_mob_frame(at_u32(r->anim), &dx, &dy, &ext_x, &ext_y);
+            sis_mob_frame(*r->anim, &dx, &dy, &ext_x, &ext_y);
             lo_z = -8;
             break;
         case 0x0B:
         case 0x0D:
         case 0x0C: {
-            sis_ptr frame = at_u32(r->anim);
+            const struct sis_frame *frame = *r->anim;
 
-            if (frame == SIS_FRAME_NONE) {
+            if (frame == SIS_FRAME_END) {
                 ext_x = 8;
                 ext_y = 8;
                 lo_z = -8;
@@ -799,7 +796,7 @@ void sis_mob_box(struct sis_mob *e)
  *
  * REWRITING THE C IS WHAT DID NOT HELP, at any point in that sequence.
  * The arithmetic was the ROM's from the first version. */
-void sis_mob_emit(sis_ptr frame, int32_t dx, int32_t dy, int32_t attr)
+void sis_mob_emit(const struct sis_frame *frame, int32_t dx, int32_t dy, int32_t attr)
 {
     SIS_REG(uint16_t *, s_attr, "a1") = sis_mobcur[1];
     SIS_REG(uint16_t *, s_x, "a2") = sis_mobcur[2];
@@ -807,17 +804,20 @@ void sis_mob_emit(sis_ptr frame, int32_t dx, int32_t dy, int32_t attr)
     SIS_REG(uint16_t *, s_seq, "a4") = sis_mobcur[3];
     SIS_REG(uint16_t, seq, "d7") = sis_mobseq;
 
-    if (frame != 0xFFFFFFFFu) {
-        const struct sis_frame *const f =
-            SIS_AS_CONST(struct sis_frame, frame);
+    if (frame != SIS_FRAME_END) {
+        const struct sis_frame *const f = frame;
         SIS_REG(int16_t, x, "d1") = (int16_t)((int16_t)dx + (int16_t)f->base_x);
         SIS_REG(int16_t, y, "d2") = (int16_t)((int16_t)dy + (int16_t)f->base_y);
         SIS_REG(uint16_t, a, "d3") = (uint16_t)attr;
-        const uint32_t raw = f->parts;
-        SIS_REG(uint16_t, hi, "d4") = (raw & 1u) != 0u ? 0x8000u : 0u;
-        SIS_REG(int16_t, step, "d5") = (raw & 1u) != 0u ? (int16_t)-0x100
-                                                        : 0x100;
-        SIS_REG(const uint8_t *, p, "a0") = SIS_AT(raw & ~(uint32_t)1u);
+        /* THE FLIP IS BIT 0 OF THE POINTER, and parts is a pointer now,
+         * so the bit is read off the address rather than off a copy of
+         * it held as an integer. A group is aligned to two, which is
+         * what makes the low bit the flip and nothing else. */
+        const uint8_t *const raw = f->parts;
+        const unsigned flip = (unsigned)((uintptr_t)raw & 1u);
+        SIS_REG(uint16_t, hi, "d4") = flip != 0u ? 0x8000u : 0u;
+        SIS_REG(int16_t, step, "d5") = flip != 0u ? (int16_t)-0x100 : 0x100;
+        SIS_REG(const uint8_t *, p, "a0") = raw - flip;
         SIS_REG(uint8_t, left, "d6") = *p++;
 
         if (left != 0xFFu) {

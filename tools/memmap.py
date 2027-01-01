@@ -10065,6 +10065,10 @@ CELL_VAR_COUNT_IDX = 2
 
 CELL_VARS = {
     "sis_slots": ("arr", "struct sis_player_rec", "SIS_SLOTS_COUNT"),
+    # THREE FRAME CURSORS, not twelve bytes. $13102 and its
+    # neighbors store a list position here and the display
+    # dereferences it, which is what a cursor IS.
+    "sis_drive_cursors": ("arr", "const struct sis_frame *const *", "3"),
     # THE TWO $17CB8 SWEEPS AFTER THE PLAYERS. It walks all three arrays
     # with the same body, reading pos_x, pos_y and status off each, so
     # binding these two is what lets the port spell the second and third
@@ -10451,13 +10455,13 @@ def emit_cell_vars(lines):
                 lines.extend(
                     pointer_width_guard(
                         spec[1].replace("struct ", ""),
-                        f"SIS_CT_ASSERT({spec[CELL_VAR_COUNT_IDX]} "
+                        f"SIS_LAYOUT_ASSERT({spec[CELL_VAR_COUNT_IDX]} "
                         f"* sizeof({spec[1]}) == {cell.upper()}_LEN);",
                     )
                 )
             else:
                 lines.append(
-                    f"SIS_CT_ASSERT({cell.upper()}_LEN % sizeof({spec[1]}) == 0);"
+                    f"SIS_LAYOUT_ASSERT({cell.upper()}_LEN % sizeof({spec[1]}) == 0);"
                 )
         elif spec[0] != "ptr":
             # A SCALAR MUST COVER ITS CELL EXACTLY. NAME THE EDIT THAT
@@ -10472,7 +10476,7 @@ def emit_cell_vars(lines):
             # had nothing, so a wrong width was a silent overlap rather
             # than a build failure. That is the §11 bug class exactly,
             # and it is the one a count of 167 asserts did not catch.
-            lines.append(f"SIS_CT_ASSERT(sizeof({cell}) == {cell.upper()}_LEN);")
+            lines.append(f"SIS_LAYOUT_ASSERT(sizeof({cell}) == {cell.upper()}_LEN);")
     lines.append("")
 
 
@@ -10594,79 +10598,79 @@ LEGACY_COUNTS = {}
 ROMDATA = [
     (
         "sis_anim_rest",
-        "uint32_t",
+        "struct sis_frame *const",
         12,
         "THE SEQUENCE A RECORD FALLS BACK TO. $14CC4 and $14CCA plant it in both fields at a spawn, the stop arm compares against it, and $15460's modes 0 and 3 reach it when neither axis wants to move.",
     ),
     (
         "sis_anim_x_pos",
-        "uint32_t",
+        "struct sis_frame *const",
         9,
         "Modes 0 and 3, stepping toward a larger x.",
     ),
     (
         "sis_anim_y_pos",
-        "uint32_t",
+        "struct sis_frame *const",
         9,
         "Modes 0 and 3, stepping toward a larger y. y wins when both axes want to move.",
     ),
     (
         "sis_anim_y_neg",
-        "uint32_t",
+        "struct sis_frame *const",
         9,
         "Modes 0 and 3, stepping toward a smaller y.",
     ),
     (
         "sis_anim_x_neg",
-        "uint32_t",
+        "struct sis_frame *const",
         9,
         "Modes 0 and 3, stepping toward a smaller x.",
     ),
     (
         "sis_anim_mode1",
-        "uint32_t",
+        "struct sis_frame *const",
         35,
         "Mode 1's own, and the longest of the fourteen.",
     ),
     (
         "sis_anim_mode2",
-        "uint32_t",
+        "struct sis_frame *const",
         2,
         "Mode 2's own, a single frame. The arm that reads what is already there, stepping back while the cursor is within four entries of home.",
     ),
     (
         "sis_anim_mode6",
-        "uint32_t",
+        "struct sis_frame *const",
         27,
         "Mode 6's own.",
     ),
     (
         "sis_anim_m4_x_pos",
-        "uint32_t",
+        "struct sis_frame *const",
         5,
         "Mode 4 facing a larger x, from the velocity copy at +$1C.",
     ),
     (
         "sis_anim_m4_y_pos",
-        "uint32_t",
+        "struct sis_frame *const",
         5,
         "Mode 4 facing a larger y. The tie goes to y, $155E2's cmp.l being followed by ble.",
     ),
     (
         "sis_anim_m4_y_neg",
-        "uint32_t",
+        "struct sis_frame *const",
         5,
         "Mode 4 facing a smaller y.",
     ),
     (
         "sis_anim_m4_x_neg",
-        "uint32_t",
+        "struct sis_frame *const",
         5,
         "Mode 4 facing a smaller x.",
     ),
     (
         "sis_anim_mode5",
-        "uint32_t",
+        "struct sis_frame *const",
         31,
         "Mode 5's own.",
     ),
@@ -10675,25 +10679,25 @@ ROMDATA = [
     # of the step and plants its address in the record.
     (
         "sis_acidseq_xpos",
-        "uint32_t",
+        "struct sis_frame *const",
         8,
         "A positive x step: seven frames and the sentinel.",
     ),
     (
         "sis_acidseq_ypos",
-        "uint32_t",
+        "struct sis_frame *const",
         8,
         "A positive y step, which takes priority over either x. Seven frames and the sentinel.",
     ),
     (
         "sis_acidseq_yneg",
-        "uint32_t",
+        "struct sis_frame *const",
         16,
         "A negative y step, fifteen frames and the sentinel - twice the length of either positive run.",
     ),
     (
         "sis_acidseq_rest",
-        "uint32_t",
+        "struct sis_frame *const",
         16,
         "Neither axis moving, which is the else arm and not a fourth direction. Fifteen frames and the sentinel.",
     ),
@@ -10929,7 +10933,7 @@ ROMDATA = [
     ),
     (
         "sis_awardlong",
-        "uint32_t",
+        "struct sis_frame *const",
         17,
         "Seventeen longs, one per award index, which sis_awardanim carries. THE DISAGREEMENT THIS NOTE USED TO RECORD IS SETTLED: it read seventeen words in sis_awarddelta against sixteen longs here and said neither row could say which was right. Registering the pair settled it, because the compiler then compared this count against sis_awardanim's bound and stopped the build. 17 is the extent, 16 was the index reach; see the cell.",
     ),
@@ -11168,176 +11172,176 @@ ROMDATA = [
     ("sis_spawnrgn3b", "uint8_t", 14, "One region per byte and the $FF."),
     (
         "sis_driveframes2",
-        "uint8_t",
-        48,
+        "struct sis_frame",
+        4,
         "4 animation frames. uint8_t BECAUSE TWELVE IS NOT A SCALAR "
         "WIDTH and a row has to claim one; the SHAPE is struct "
         "sis_frame, in src/mobrec.h, which asserts the $0C itself.",
     ),
     (
         "sis_driveframes3",
-        "uint8_t",
-        48,
+        "struct sis_frame",
+        4,
         "4 animation frames. uint8_t BECAUSE TWELVE IS NOT A SCALAR "
         "WIDTH and a row has to claim one; the SHAPE is struct "
         "sis_frame, in src/mobrec.h, which asserts the $0C itself.",
     ),
     (
         "sis_frames_2137a",
-        "uint8_t",
-        588,
+        "struct sis_frame",
+        49,
         "49 animation frames. uint8_t BECAUSE TWELVE IS NOT A SCALAR "
         "WIDTH and a row has to claim one; the SHAPE is struct "
         "sis_frame, in src/mobrec.h, which asserts the $0C itself.",
     ),
     (
         "sis_frames_215d2",
-        "uint8_t",
-        24,
+        "struct sis_frame",
+        2,
         "2 animation frames. uint8_t BECAUSE TWELVE IS NOT A SCALAR "
         "WIDTH and a row has to claim one; the SHAPE is struct "
         "sis_frame, in src/mobrec.h, which asserts the $0C itself.",
     ),
     (
         "sis_mini8frames",
-        "uint8_t",
-        36,
+        "struct sis_frame",
+        3,
         "3 animation frames. uint8_t BECAUSE TWELVE IS NOT A SCALAR "
         "WIDTH and a row has to claim one; the SHAPE is struct "
         "sis_frame, in src/mobrec.h, which asserts the $0C itself.",
     ),
     (
         "sis_mini8frames_right",
-        "uint8_t",
-        36,
+        "struct sis_frame",
+        3,
         "3 animation frames. uint8_t BECAUSE TWELVE IS NOT A SCALAR "
         "WIDTH and a row has to claim one; the SHAPE is struct "
         "sis_frame, in src/mobrec.h, which asserts the $0C itself.",
     ),
     (
         "sis_mini8frames_down",
-        "uint8_t",
-        36,
+        "struct sis_frame",
+        3,
         "3 animation frames. uint8_t BECAUSE TWELVE IS NOT A SCALAR "
         "WIDTH and a row has to claim one; the SHAPE is struct "
         "sis_frame, in src/mobrec.h, which asserts the $0C itself.",
     ),
     (
         "sis_mini8frames_left",
-        "uint8_t",
-        36,
+        "struct sis_frame",
+        3,
         "3 animation frames. uint8_t BECAUSE TWELVE IS NOT A SCALAR "
         "WIDTH and a row has to claim one; the SHAPE is struct "
         "sis_frame, in src/mobrec.h, which asserts the $0C itself.",
     ),
     (
         "sis_mini8frames_up",
-        "uint8_t",
-        36,
+        "struct sis_frame",
+        3,
         "3 animation frames. uint8_t BECAUSE TWELVE IS NOT A SCALAR "
         "WIDTH and a row has to claim one; the SHAPE is struct "
         "sis_frame, in src/mobrec.h, which asserts the $0C itself.",
     ),
     (
         "sis_mini8frames_anim",
-        "uint8_t",
-        12,
+        "struct sis_frame",
+        1,
         "1 animation frames. uint8_t BECAUSE TWELVE IS NOT A SCALAR "
         "WIDTH and a row has to claim one; the SHAPE is struct "
         "sis_frame, in src/mobrec.h, which asserts the $0C itself.",
     ),
     (
         "sis_frames_21a6a",
-        "uint8_t",
-        624,
+        "struct sis_frame",
+        52,
         "52 animation frames. uint8_t BECAUSE TWELVE IS NOT A SCALAR "
         "WIDTH and a row has to claim one; the SHAPE is struct "
         "sis_frame, in src/mobrec.h, which asserts the $0C itself.",
     ),
     (
         "sis_mini9frames_right",
-        "uint8_t",
-        108,
+        "struct sis_frame",
+        9,
         "9 animation frames. uint8_t BECAUSE TWELVE IS NOT A SCALAR "
         "WIDTH and a row has to claim one; the SHAPE is struct "
         "sis_frame, in src/mobrec.h, which asserts the $0C itself.",
     ),
     (
         "sis_mini9frames_left",
-        "uint8_t",
-        84,
+        "struct sis_frame",
+        7,
         "7 animation frames. uint8_t BECAUSE TWELVE IS NOT A SCALAR "
         "WIDTH and a row has to claim one; the SHAPE is struct "
         "sis_frame, in src/mobrec.h, which asserts the $0C itself.",
     ),
     (
         "sis_mini9frames_down",
-        "uint8_t",
-        84,
+        "struct sis_frame",
+        7,
         "7 animation frames. uint8_t BECAUSE TWELVE IS NOT A SCALAR "
         "WIDTH and a row has to claim one; the SHAPE is struct "
         "sis_frame, in src/mobrec.h, which asserts the $0C itself.",
     ),
     (
         "sis_mini9frames_up",
-        "uint8_t",
-        84,
+        "struct sis_frame",
+        7,
         "7 animation frames. uint8_t BECAUSE TWELVE IS NOT A SCALAR "
         "WIDTH and a row has to claim one; the SHAPE is struct "
         "sis_frame, in src/mobrec.h, which asserts the $0C itself.",
     ),
     (
         "sis_mini9frames_anim",
-        "uint8_t",
-        12,
+        "struct sis_frame",
+        1,
         "1 animation frames. uint8_t BECAUSE TWELVE IS NOT A SCALAR "
         "WIDTH and a row has to claim one; the SHAPE is struct "
         "sis_frame, in src/mobrec.h, which asserts the $0C itself.",
     ),
     (
         "sis_frames_21fb6",
-        "uint8_t",
-        12,
+        "struct sis_frame",
+        1,
         "1 animation frames. uint8_t BECAUSE TWELVE IS NOT A SCALAR "
         "WIDTH and a row has to claim one; the SHAPE is struct "
         "sis_frame, in src/mobrec.h, which asserts the $0C itself.",
     ),
     (
         "sis_frames_2200a",
-        "uint8_t",
-        12,
+        "struct sis_frame",
+        1,
         "1 animation frames. uint8_t BECAUSE TWELVE IS NOT A SCALAR "
         "WIDTH and a row has to claim one; the SHAPE is struct "
         "sis_frame, in src/mobrec.h, which asserts the $0C itself.",
     ),
     (
         "sis_frames_22046",
-        "uint8_t",
-        12,
+        "struct sis_frame",
+        1,
         "1 animation frames. uint8_t BECAUSE TWELVE IS NOT A SCALAR "
         "WIDTH and a row has to claim one; the SHAPE is struct "
         "sis_frame, in src/mobrec.h, which asserts the $0C itself.",
     ),
     (
         "sis_frames_2209a",
-        "uint8_t",
-        12,
+        "struct sis_frame",
+        1,
         "1 animation frames. uint8_t BECAUSE TWELVE IS NOT A SCALAR "
         "WIDTH and a row has to claim one; the SHAPE is struct "
         "sis_frame, in src/mobrec.h, which asserts the $0C itself.",
     ),
     (
         "sis_frames_22106",
-        "uint8_t",
-        36,
+        "struct sis_frame",
+        3,
         "3 animation frames. uint8_t BECAUSE TWELVE IS NOT A SCALAR "
         "WIDTH and a row has to claim one; the SHAPE is struct "
         "sis_frame, in src/mobrec.h, which asserts the $0C itself.",
     ),
     (
         "sis_frames_22136",
-        "uint8_t",
-        240,
+        "struct sis_frame",
+        20,
         "20 animation frames. uint8_t BECAUSE TWELVE IS NOT A SCALAR "
         "WIDTH and a row has to claim one; the SHAPE is struct "
         "sis_frame, in src/mobrec.h, which asserts the $0C itself.",
@@ -11432,88 +11436,88 @@ ROMDATA = [
     ),
     (
         "sis_frames_212ce",
-        "uint8_t",
-        48,
+        "struct sis_frame",
+        4,
         "4 animation frames. uint8_t BECAUSE TWELVE IS NOT A SCALAR "
         "WIDTH and a row has to claim one; the SHAPE is struct "
         "sis_frame, in src/mobrec.h, which asserts the $0C itself.",
     ),
     (
         "sis_frames_21f92",
-        "uint8_t",
-        36,
+        "struct sis_frame",
+        3,
         "3 animation frames. uint8_t BECAUSE TWELVE IS NOT A SCALAR "
         "WIDTH and a row has to claim one; the SHAPE is struct "
         "sis_frame, in src/mobrec.h, which asserts the $0C itself.",
     ),
     (
         "sis_frames_22022",
-        "uint8_t",
-        36,
+        "struct sis_frame",
+        3,
         "3 animation frames. uint8_t BECAUSE TWELVE IS NOT A SCALAR "
         "WIDTH and a row has to claim one; the SHAPE is struct "
         "sis_frame, in src/mobrec.h, which asserts the $0C itself.",
     ),
     (
         "sis_frames_220b2",
-        "uint8_t",
-        60,
+        "struct sis_frame",
+        5,
         "5 animation frames. uint8_t BECAUSE TWELVE IS NOT A SCALAR "
         "WIDTH and a row has to claim one; the SHAPE is struct "
         "sis_frame, in src/mobrec.h, which asserts the $0C itself.",
     ),
     (
         "sis_frames_220fa",
-        "uint8_t",
-        12,
+        "struct sis_frame",
+        1,
         "1 animation frames. uint8_t BECAUSE TWELVE IS NOT A SCALAR "
         "WIDTH and a row has to claim one; the SHAPE is struct "
         "sis_frame, in src/mobrec.h, which asserts the $0C itself.",
     ),
     (
         "sis_frames_2212a",
-        "uint8_t",
-        12,
+        "struct sis_frame",
+        1,
         "1 animation frames. uint8_t BECAUSE TWELVE IS NOT A SCALAR "
         "WIDTH and a row has to claim one; the SHAPE is struct "
         "sis_frame, in src/mobrec.h, which asserts the $0C itself.",
     ),
     (
         "sis_frames_222da",
-        "uint8_t",
-        108,
+        "struct sis_frame",
+        9,
         "9 animation frames. uint8_t BECAUSE TWELVE IS NOT A SCALAR "
         "WIDTH and a row has to claim one; the SHAPE is struct "
         "sis_frame, in src/mobrec.h, which asserts the $0C itself.",
     ),
     (
         "sis_frames_22386",
-        "uint8_t",
-        204,
+        "struct sis_frame",
+        17,
         "17 animation frames. uint8_t BECAUSE TWELVE IS NOT A SCALAR "
         "WIDTH and a row has to claim one; the SHAPE is struct "
         "sis_frame, in src/mobrec.h, which asserts the $0C itself.",
     ),
     (
         "sis_frames_21082",
-        "uint8_t",
-        72,
+        "struct sis_frame",
+        6,
         "6 animation frames. uint8_t BECAUSE TWELVE IS NOT A SCALAR "
         "WIDTH and a row has to claim one; the SHAPE is struct "
         "sis_frame, in src/mobrec.h, which asserts the $0C itself.",
     ),
     (
         "sis_frames_21126",
-        "uint8_t",
-        48,
+        "struct sis_frame",
+        4,
         "4 animation frames. uint8_t BECAUSE TWELVE IS NOT A SCALAR "
         "WIDTH and a row has to claim one; the SHAPE is struct "
         "sis_frame, in src/mobrec.h, which asserts the $0C itself.",
     ),
     (
         "sis_frames_21eda",
-        "uint8_t",
-        12,
+        "struct sis_frame",
+        1,
         "1 animation frames. uint8_t BECAUSE TWELVE IS NOT A SCALAR "
         "WIDTH and a row has to claim one; the SHAPE is struct "
         "sis_frame, in src/mobrec.h, which asserts the $0C itself.",
@@ -11556,6 +11560,2492 @@ ROMDATA = [
         "not struct sis_drawreq because the terminator is not a row: "
         "15 is 7 eights and a four, so a row-wide ctype cannot divide "
         "the cell and the width check would reject it.",
+    ),
+    (
+        "sis_acidframes",
+        "struct sis_frame",
+        35,
+        "35 frames; the cell is exactly twelve times that, no slack.",
+    ),
+    (
+        "sis_birdframes",
+        "struct sis_frame",
+        10,
+        "10 frames; the cell is exactly twelve times that, no slack.",
+    ),
+    (
+        "sis_driveframes",
+        "struct sis_frame",
+        4,
+        "4 frames; the cell is exactly twelve times that, no slack.",
+    ),
+    (
+        "sis_enemyframes",
+        "struct sis_frame",
+        4,
+        "4 frames; the cell is exactly twelve times that, no slack.",
+    ),
+    (
+        "sis_frame_21f36",
+        "struct sis_frame",
+        1,
+        "1 frames; the cell is exactly twelve times that, no slack.",
+    ),
+    (
+        "sis_frame_220ee",
+        "struct sis_frame",
+        1,
+        "1 frames; the cell is exactly twelve times that, no slack.",
+    ),
+    (
+        "sis_frame_squash",
+        "struct sis_frame",
+        1,
+        "1 frames; the cell is exactly twelve times that, no slack.",
+    ),
+    (
+        "sis_frame_stretch",
+        "struct sis_frame",
+        1,
+        "1 frames; the cell is exactly twelve times that, no slack.",
+    ),
+    (
+        "sis_anim_21ef2",
+        "struct sis_frame *const",
+        3,
+        "Two frames and the terminator. NOTHING IN THE PROGRAM NAMES "
+        "THIS LIST: it is the only long that names the frame at "
+        "$21EDA, and that frame is the only one naming the group at "
+        "$29B74, so all three are data Atari shipped and no code "
+        "reaches. rom3.ld KEEPs it, which is what holds the other two "
+        "in as well.",
+    ),
+    (
+        "sis_mini_anim8",
+        "struct sis_frame *const",
+        2,
+        "THE MODE 8 SQUASH SCRIPT: one frame and the terminator, over "
+        "the frame at $21A56. Carrying it is what reaches that frame "
+        "and the group it names at $29B9A; neither is reached any "
+        "other way.",
+    ),
+    (
+        "sis_mini7frames",
+        "struct sis_frame",
+        4,
+        "4 frames; the cell is exactly twelve times that, no slack.",
+    ),
+    (
+        "sis_anim_caught",
+        "struct sis_frame *const",
+        3,
+        "2 frames and the terminator. A FRAME LIST and not "
+        "a run of longs: every entry lands in a frame cell, which is "
+        "what romdata.py checks before it writes the name.",
+    ),
+    (
+        "sis_anim_long",
+        "struct sis_frame *const",
+        7,
+        "6 frames and the terminator. A FRAME LIST and not "
+        "a run of longs: every entry lands in a frame cell, which is "
+        "what romdata.py checks before it writes the name.",
+    ),
+    (
+        "sis_anim_short",
+        "struct sis_frame *const",
+        3,
+        "2 frames and the terminator. A FRAME LIST and not "
+        "a run of longs: every entry lands in a frame cell, which is "
+        "what romdata.py checks before it writes the name.",
+    ),
+    (
+        "sis_anim_break",
+        "struct sis_frame *const",
+        33,
+        "32 frames and the terminator. A FRAME LIST and not "
+        "a run of longs: every entry lands in a frame cell, which is "
+        "what romdata.py checks before it writes the name.",
+    ),
+    (
+        "sis_anim_mode9",
+        "struct sis_frame *const",
+        8,
+        "7 frames and the terminator. A FRAME LIST and not "
+        "a run of longs: every entry lands in a frame cell, which is "
+        "what romdata.py checks before it writes the name.",
+    ),
+    (
+        "sis_anim_aux",
+        "struct sis_frame *const",
+        45,
+        "44 frames and the terminator. A FRAME LIST and not "
+        "a run of longs: every entry lands in a frame cell, which is "
+        "what romdata.py checks before it writes the name.",
+    ),
+    (
+        "sis_enemy_seq",
+        "struct sis_frame *const",
+        14,
+        "13 frames and the terminator. A FRAME LIST and not "
+        "a run of longs: every entry lands in a frame cell, which is "
+        "what romdata.py checks before it writes the name.",
+    ),
+    (
+        "sis_anim_mode8",
+        "struct sis_frame *const",
+        55,
+        "54 frames and the terminator. A FRAME LIST and not "
+        "a run of longs: every entry lands in a frame cell, which is "
+        "what romdata.py checks before it writes the name.",
+    ),
+    (
+        "sis_mini_face8_still",
+        "struct sis_frame *const",
+        2,
+        "1 frames and the terminator. A FRAME LIST and not "
+        "a run of longs: every entry lands in a frame cell, which is "
+        "what romdata.py checks before it writes the name.",
+    ),
+    (
+        "sis_mini_face8_right",
+        "struct sis_frame *const",
+        5,
+        "4 frames and the terminator. A FRAME LIST and not "
+        "a run of longs: every entry lands in a frame cell, which is "
+        "what romdata.py checks before it writes the name.",
+    ),
+    (
+        "sis_mini_face8_down",
+        "struct sis_frame *const",
+        5,
+        "4 frames and the terminator. A FRAME LIST and not "
+        "a run of longs: every entry lands in a frame cell, which is "
+        "what romdata.py checks before it writes the name.",
+    ),
+    (
+        "sis_mini_face8_left",
+        "struct sis_frame *const",
+        9,
+        "8 frames and the terminator. A FRAME LIST and not "
+        "a run of longs: every entry lands in a frame cell, which is "
+        "what romdata.py checks before it writes the name.",
+    ),
+    (
+        "sis_mini_face8_up",
+        "struct sis_frame *const",
+        9,
+        "8 frames and the terminator. A FRAME LIST and not "
+        "a run of longs: every entry lands in a frame cell, which is "
+        "what romdata.py checks before it writes the name.",
+    ),
+    (
+        "sis_mini_face9_right",
+        "struct sis_frame *const",
+        9,
+        "8 frames and the terminator. A FRAME LIST and not "
+        "a run of longs: every entry lands in a frame cell, which is "
+        "what romdata.py checks before it writes the name.",
+    ),
+    (
+        "sis_mini_face9_left",
+        "struct sis_frame *const",
+        9,
+        "8 frames and the terminator. A FRAME LIST and not "
+        "a run of longs: every entry lands in a frame cell, which is "
+        "what romdata.py checks before it writes the name.",
+    ),
+    (
+        "sis_mini_face9_down",
+        "struct sis_frame *const",
+        9,
+        "8 frames and the terminator. A FRAME LIST and not "
+        "a run of longs: every entry lands in a frame cell, which is "
+        "what romdata.py checks before it writes the name.",
+    ),
+    (
+        "sis_mini_face9_up",
+        "struct sis_frame *const",
+        9,
+        "8 frames and the terminator. A FRAME LIST and not "
+        "a run of longs: every entry lands in a frame cell, which is "
+        "what romdata.py checks before it writes the name.",
+    ),
+    (
+        "sis_mini_anim9",
+        "struct sis_frame *const",
+        2,
+        "1 frames and the terminator. A FRAME LIST and not "
+        "a run of longs: every entry lands in a frame cell, which is "
+        "what romdata.py checks before it writes the name.",
+    ),
+    (
+        "sis_mini_face9_still",
+        "struct sis_frame *const",
+        12,
+        "11 frames and the terminator. A FRAME LIST and not "
+        "a run of longs: every entry lands in a frame cell, which is "
+        "what romdata.py checks before it writes the name.",
+    ),
+    (
+        "sis_mini_face7",
+        "struct sis_frame *const",
+        2,
+        "1 frames and the terminator. A FRAME LIST and not "
+        "a run of longs: every entry lands in a frame cell, which is "
+        "what romdata.py checks before it writes the name.",
+    ),
+    (
+        "sis_squash_anim7",
+        "struct sis_frame *const",
+        4,
+        "3 frames and the terminator. A FRAME LIST and not "
+        "a run of longs: every entry lands in a frame cell, which is "
+        "what romdata.py checks before it writes the name.",
+    ),
+    (
+        "sis_mini_anim7",
+        "struct sis_frame *const",
+        2,
+        "1 frames and the terminator. A FRAME LIST and not "
+        "a run of longs: every entry lands in a frame cell, which is "
+        "what romdata.py checks before it writes the name.",
+    ),
+    (
+        "sis_birdanim",
+        "struct sis_frame *const",
+        3,
+        "2 frames and the terminator. A FRAME LIST and not "
+        "a run of longs: every entry lands in a frame cell, which is "
+        "what romdata.py checks before it writes the name.",
+    ),
+    (
+        "sis_birdflap",
+        "struct sis_frame *const",
+        3,
+        "2 frames and the terminator. A FRAME LIST and not "
+        "a run of longs: every entry lands in a frame cell, which is "
+        "what romdata.py checks before it writes the name.",
+    ),
+    (
+        "sis_birdburst",
+        "struct sis_frame *const",
+        25,
+        "24 frames and the terminator. A FRAME LIST and not "
+        "a run of longs: every entry lands in a frame cell, which is "
+        "what romdata.py checks before it writes the name.",
+    ),
+    (
+        "sis_bird_catch_anim",
+        "struct sis_frame *const",
+        5,
+        "4 frames and the terminator. A FRAME LIST and not "
+        "a run of longs: every entry lands in a frame cell, which is "
+        "what romdata.py checks before it writes the name.",
+    ),
+    (
+        "sis_driveanim1",
+        "struct sis_frame *const",
+        16,
+        "15 frames and the terminator. A FRAME LIST and not "
+        "a run of longs: every entry lands in a frame cell, which is "
+        "what romdata.py checks before it writes the name.",
+    ),
+    (
+        "sis_driveanim2",
+        "struct sis_frame *const",
+        5,
+        "4 frames and the terminator. A FRAME LIST and not "
+        "a run of longs: every entry lands in a frame cell, which is "
+        "what romdata.py checks before it writes the name.",
+    ),
+    (
+        "sis_driveanim3",
+        "struct sis_frame *const",
+        7,
+        "6 frames and the terminator. A FRAME LIST and not "
+        "a run of longs: every entry lands in a frame cell, which is "
+        "what romdata.py checks before it writes the name.",
+    ),
+    (
+        "sis_mobparts_29014",
+        "uint8_t",
+        6,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29014 + 1`.",
+    ),
+    (
+        "sis_mobparts_2901a",
+        "uint8_t",
+        8,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_2901a + 1`.",
+    ),
+    (
+        "sis_mobparts_29022",
+        "uint8_t",
+        20,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29022 + 1`.",
+    ),
+    (
+        "sis_mobparts_29036",
+        "uint8_t",
+        20,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29036 + 1`.",
+    ),
+    (
+        "sis_mobparts_2904a",
+        "uint8_t",
+        20,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_2904a + 1`.",
+    ),
+    (
+        "sis_mobparts_2905e",
+        "uint8_t",
+        20,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_2905e + 1`.",
+    ),
+    (
+        "sis_mobparts_29072",
+        "uint8_t",
+        20,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29072 + 1`.",
+    ),
+    (
+        "sis_mobparts_29086",
+        "uint8_t",
+        20,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29086 + 1`.",
+    ),
+    (
+        "sis_mobparts_2909a",
+        "uint8_t",
+        20,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_2909a + 1`.",
+    ),
+    (
+        "sis_mobparts_290ae",
+        "uint8_t",
+        12,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_290ae + 1`.",
+    ),
+    (
+        "sis_mobparts_290ba",
+        "uint8_t",
+        20,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_290ba + 1`.",
+    ),
+    (
+        "sis_mobparts_290ce",
+        "uint8_t",
+        20,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_290ce + 1`.",
+    ),
+    (
+        "sis_mobparts_290e2",
+        "uint8_t",
+        8,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_290e2 + 1`.",
+    ),
+    (
+        "sis_mobparts_290ea",
+        "uint8_t",
+        8,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_290ea + 1`.",
+    ),
+    (
+        "sis_mobparts_290f2",
+        "uint8_t",
+        8,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_290f2 + 1`.",
+    ),
+    (
+        "sis_mobparts_290fa",
+        "uint8_t",
+        8,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_290fa + 1`.",
+    ),
+    (
+        "sis_mobparts_29102",
+        "uint8_t",
+        16,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29102 + 1`.",
+    ),
+    (
+        "sis_mobparts_29112",
+        "uint8_t",
+        16,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29112 + 1`.",
+    ),
+    (
+        "sis_mobparts_29122",
+        "uint8_t",
+        16,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29122 + 1`.",
+    ),
+    (
+        "sis_mobparts_29132",
+        "uint8_t",
+        16,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29132 + 1`.",
+    ),
+    (
+        "sis_mobparts_29142",
+        "uint8_t",
+        10,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29142 + 1`.",
+    ),
+    (
+        "sis_mobparts_2914c",
+        "uint8_t",
+        10,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_2914c + 1`.",
+    ),
+    (
+        "sis_mobparts_29156",
+        "uint8_t",
+        8,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29156 + 1`.",
+    ),
+    (
+        "sis_mobparts_2915e",
+        "uint8_t",
+        16,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_2915e + 1`.",
+    ),
+    (
+        "sis_mobparts_2916e",
+        "uint8_t",
+        10,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_2916e + 1`.",
+    ),
+    (
+        "sis_mobparts_29178",
+        "uint8_t",
+        16,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29178 + 1`.",
+    ),
+    (
+        "sis_mobparts_29188",
+        "uint8_t",
+        10,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29188 + 1`.",
+    ),
+    (
+        "sis_mobparts_29192",
+        "uint8_t",
+        16,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29192 + 1`.",
+    ),
+    (
+        "sis_mobparts_291a2",
+        "uint8_t",
+        8,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_291a2 + 1`.",
+    ),
+    (
+        "sis_mobparts_291aa",
+        "uint8_t",
+        8,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_291aa + 1`.",
+    ),
+    (
+        "sis_mobparts_291b2",
+        "uint8_t",
+        6,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_291b2 + 1`.",
+    ),
+    (
+        "sis_mobparts_291b8",
+        "uint8_t",
+        8,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_291b8 + 1`.",
+    ),
+    (
+        "sis_mobparts_291c0",
+        "uint8_t",
+        12,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_291c0 + 1`.",
+    ),
+    (
+        "sis_mobparts_291cc",
+        "uint8_t",
+        8,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_291cc + 1`.",
+    ),
+    (
+        "sis_mobparts_291d4",
+        "uint8_t",
+        12,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_291d4 + 1`.",
+    ),
+    (
+        "sis_mobparts_291e0",
+        "uint8_t",
+        24,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_291e0 + 1`.",
+    ),
+    (
+        "sis_mobparts_291f8",
+        "uint8_t",
+        24,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_291f8 + 1`.",
+    ),
+    (
+        "sis_mobparts_29210",
+        "uint8_t",
+        24,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29210 + 1`.",
+    ),
+    (
+        "sis_mobparts_29228",
+        "uint8_t",
+        20,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29228 + 1`.",
+    ),
+    (
+        "sis_mobparts_2923c",
+        "uint8_t",
+        16,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_2923c + 1`.",
+    ),
+    (
+        "sis_mobparts_2924c",
+        "uint8_t",
+        24,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_2924c + 1`.",
+    ),
+    (
+        "sis_mobparts_29264",
+        "uint8_t",
+        20,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29264 + 1`.",
+    ),
+    (
+        "sis_mobparts_29278",
+        "uint8_t",
+        20,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29278 + 1`.",
+    ),
+    (
+        "sis_mobparts_2928c",
+        "uint8_t",
+        20,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_2928c + 1`.",
+    ),
+    (
+        "sis_mobparts_292a0",
+        "uint8_t",
+        20,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_292a0 + 1`.",
+    ),
+    (
+        "sis_mobparts_292b4",
+        "uint8_t",
+        20,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_292b4 + 1`.",
+    ),
+    (
+        "sis_mobparts_292c8",
+        "uint8_t",
+        16,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_292c8 + 1`.",
+    ),
+    (
+        "sis_mobparts_292d8",
+        "uint8_t",
+        16,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_292d8 + 1`.",
+    ),
+    (
+        "sis_mobparts_292e8",
+        "uint8_t",
+        16,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_292e8 + 1`.",
+    ),
+    (
+        "sis_mobparts_292f8",
+        "uint8_t",
+        12,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_292f8 + 1`.",
+    ),
+    (
+        "sis_mobparts_29304",
+        "uint8_t",
+        8,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29304 + 1`.",
+    ),
+    (
+        "sis_mobparts_2930c",
+        "uint8_t",
+        12,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_2930c + 1`.",
+    ),
+    (
+        "sis_mobparts_29318",
+        "uint8_t",
+        12,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29318 + 1`.",
+    ),
+    (
+        "sis_mobparts_29324",
+        "uint8_t",
+        36,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29324 + 1`.",
+    ),
+    (
+        "sis_mobparts_29348",
+        "uint8_t",
+        36,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29348 + 1`.",
+    ),
+    (
+        "sis_mobparts_2936c",
+        "uint8_t",
+        36,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_2936c + 1`.",
+    ),
+    (
+        "sis_mobparts_29390",
+        "uint8_t",
+        36,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29390 + 1`.",
+    ),
+    (
+        "sis_mobparts_293b4",
+        "uint8_t",
+        20,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_293b4 + 1`.",
+    ),
+    (
+        "sis_mobparts_293c8",
+        "uint8_t",
+        20,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_293c8 + 1`.",
+    ),
+    (
+        "sis_mobparts_293dc",
+        "uint8_t",
+        20,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_293dc + 1`.",
+    ),
+    (
+        "sis_mobparts_293f0",
+        "uint8_t",
+        20,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_293f0 + 1`.",
+    ),
+    (
+        "sis_mobparts_29404",
+        "uint8_t",
+        20,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29404 + 1`.",
+    ),
+    (
+        "sis_mobparts_29418",
+        "uint8_t",
+        20,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29418 + 1`.",
+    ),
+    (
+        "sis_mobparts_2942c",
+        "uint8_t",
+        6,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_2942c + 1`.",
+    ),
+    (
+        "sis_mobparts_29432",
+        "uint8_t",
+        6,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29432 + 1`.",
+    ),
+    (
+        "sis_mobparts_29438",
+        "uint8_t",
+        6,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29438 + 1`.",
+    ),
+    (
+        "sis_mobparts_2943e",
+        "uint8_t",
+        6,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_2943e + 1`.",
+    ),
+    (
+        "sis_mobparts_29444",
+        "uint8_t",
+        36,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29444 + 1`.",
+    ),
+    (
+        "sis_mobparts_29468",
+        "uint8_t",
+        40,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29468 + 1`.",
+    ),
+    (
+        "sis_mobparts_29490",
+        "uint8_t",
+        40,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29490 + 1`.",
+    ),
+    (
+        "sis_mobparts_294b8",
+        "uint8_t",
+        40,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_294b8 + 1`.",
+    ),
+    (
+        "sis_mobparts_294e0",
+        "uint8_t",
+        40,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_294e0 + 1`.",
+    ),
+    (
+        "sis_mobparts_29508",
+        "uint8_t",
+        44,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29508 + 1`.",
+    ),
+    (
+        "sis_mobparts_29534",
+        "uint8_t",
+        40,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29534 + 1`.",
+    ),
+    (
+        "sis_mobparts_2955c",
+        "uint8_t",
+        44,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_2955c + 1`.",
+    ),
+    (
+        "sis_mobparts_29588",
+        "uint8_t",
+        40,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29588 + 1`.",
+    ),
+    (
+        "sis_mobparts_295b0",
+        "uint8_t",
+        36,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_295b0 + 1`.",
+    ),
+    (
+        "sis_mobparts_295d4",
+        "uint8_t",
+        32,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_295d4 + 1`.",
+    ),
+    (
+        "sis_mobparts_295f4",
+        "uint8_t",
+        28,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_295f4 + 1`.",
+    ),
+    (
+        "sis_mobparts_29610",
+        "uint8_t",
+        24,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29610 + 1`.",
+    ),
+    (
+        "sis_mobparts_29628",
+        "uint8_t",
+        44,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29628 + 1`.",
+    ),
+    (
+        "sis_mobparts_29654",
+        "uint8_t",
+        40,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29654 + 1`.",
+    ),
+    (
+        "sis_mobparts_2967c",
+        "uint8_t",
+        36,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_2967c + 1`.",
+    ),
+    (
+        "sis_mobparts_296a0",
+        "uint8_t",
+        32,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_296a0 + 1`.",
+    ),
+    (
+        "sis_mobparts_296c0",
+        "uint8_t",
+        28,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_296c0 + 1`.",
+    ),
+    (
+        "sis_mobparts_296dc",
+        "uint8_t",
+        24,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_296dc + 1`.",
+    ),
+    (
+        "sis_mobparts_296f4",
+        "uint8_t",
+        44,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_296f4 + 1`.",
+    ),
+    (
+        "sis_mobparts_29720",
+        "uint8_t",
+        40,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29720 + 1`.",
+    ),
+    (
+        "sis_mobparts_29748",
+        "uint8_t",
+        36,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29748 + 1`.",
+    ),
+    (
+        "sis_mobparts_2976c",
+        "uint8_t",
+        32,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_2976c + 1`.",
+    ),
+    (
+        "sis_mobparts_2978c",
+        "uint8_t",
+        28,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_2978c + 1`.",
+    ),
+    (
+        "sis_mobparts_297a8",
+        "uint8_t",
+        24,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_297a8 + 1`.",
+    ),
+    (
+        "sis_mobparts_297c0",
+        "uint8_t",
+        44,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_297c0 + 1`.",
+    ),
+    (
+        "sis_mobparts_297ec",
+        "uint8_t",
+        40,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_297ec + 1`.",
+    ),
+    (
+        "sis_mobparts_29814",
+        "uint8_t",
+        36,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29814 + 1`.",
+    ),
+    (
+        "sis_mobparts_29838",
+        "uint8_t",
+        32,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29838 + 1`.",
+    ),
+    (
+        "sis_mobparts_29858",
+        "uint8_t",
+        28,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29858 + 1`.",
+    ),
+    (
+        "sis_mobparts_29874",
+        "uint8_t",
+        24,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29874 + 1`.",
+    ),
+    (
+        "sis_mobparts_2988c",
+        "uint8_t",
+        8,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_2988c + 1`.",
+    ),
+    (
+        "sis_mobparts_29894",
+        "uint8_t",
+        8,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29894 + 1`.",
+    ),
+    (
+        "sis_mobparts_2989c",
+        "uint8_t",
+        16,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_2989c + 1`.",
+    ),
+    (
+        "sis_mobparts_298ac",
+        "uint8_t",
+        16,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_298ac + 1`.",
+    ),
+    (
+        "sis_mobparts_298bc",
+        "uint8_t",
+        20,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_298bc + 1`.",
+    ),
+    (
+        "sis_mobparts_298d0",
+        "uint8_t",
+        20,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_298d0 + 1`.",
+    ),
+    (
+        "sis_mobparts_298e4",
+        "uint8_t",
+        20,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_298e4 + 1`.",
+    ),
+    (
+        "sis_mobparts_298f8",
+        "uint8_t",
+        16,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_298f8 + 1`.",
+    ),
+    (
+        "sis_mobparts_29908",
+        "uint8_t",
+        8,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29908 + 1`.",
+    ),
+    (
+        "sis_mobparts_29910",
+        "uint8_t",
+        12,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29910 + 1`.",
+    ),
+    (
+        "sis_mobparts_2991c",
+        "uint8_t",
+        16,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_2991c + 1`.",
+    ),
+    (
+        "sis_mobparts_2992c",
+        "uint8_t",
+        16,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_2992c + 1`.",
+    ),
+    (
+        "sis_mobparts_2993c",
+        "uint8_t",
+        8,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_2993c + 1`.",
+    ),
+    (
+        "sis_mobparts_29944",
+        "uint8_t",
+        8,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29944 + 1`.",
+    ),
+    (
+        "sis_mobparts_2994c",
+        "uint8_t",
+        8,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_2994c + 1`.",
+    ),
+    (
+        "sis_mobparts_29954",
+        "uint8_t",
+        16,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29954 + 1`.",
+    ),
+    (
+        "sis_mobparts_29964",
+        "uint8_t",
+        16,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29964 + 1`.",
+    ),
+    (
+        "sis_mobparts_29974",
+        "uint8_t",
+        8,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29974 + 1`.",
+    ),
+    (
+        "sis_mobparts_2997c",
+        "uint8_t",
+        8,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_2997c + 1`.",
+    ),
+    (
+        "sis_mobparts_29984",
+        "uint8_t",
+        8,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29984 + 1`.",
+    ),
+    (
+        "sis_mobparts_2998c",
+        "uint8_t",
+        8,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_2998c + 1`.",
+    ),
+    (
+        "sis_mobparts_29994",
+        "uint8_t",
+        8,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29994 + 1`.",
+    ),
+    (
+        "sis_mobparts_2999c",
+        "uint8_t",
+        16,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_2999c + 1`.",
+    ),
+    (
+        "sis_mobparts_299ac",
+        "uint8_t",
+        16,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_299ac + 1`.",
+    ),
+    (
+        "sis_mobparts_299bc",
+        "uint8_t",
+        8,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_299bc + 1`.",
+    ),
+    (
+        "sis_mobparts_299c4",
+        "uint8_t",
+        8,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_299c4 + 1`.",
+    ),
+    (
+        "sis_mobparts_299cc",
+        "uint8_t",
+        8,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_299cc + 1`.",
+    ),
+    (
+        "sis_mobparts_299d4",
+        "uint8_t",
+        8,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_299d4 + 1`.",
+    ),
+    (
+        "sis_mobparts_299dc",
+        "uint8_t",
+        8,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_299dc + 1`.",
+    ),
+    (
+        "sis_mobparts_299e4",
+        "uint8_t",
+        8,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_299e4 + 1`.",
+    ),
+    (
+        "sis_mobparts_299ec",
+        "uint8_t",
+        8,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_299ec + 1`.",
+    ),
+    (
+        "sis_mobparts_299f4",
+        "uint8_t",
+        8,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_299f4 + 1`.",
+    ),
+    (
+        "sis_mobparts_299fc",
+        "uint8_t",
+        16,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_299fc + 1`.",
+    ),
+    (
+        "sis_mobparts_29a0c",
+        "uint8_t",
+        10,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29a0c + 1`.",
+    ),
+    (
+        "sis_mobparts_29a16",
+        "uint8_t",
+        10,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29a16 + 1`.",
+    ),
+    (
+        "sis_mobparts_29a20",
+        "uint8_t",
+        10,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29a20 + 1`.",
+    ),
+    (
+        "sis_mobparts_29a2a",
+        "uint8_t",
+        10,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29a2a + 1`.",
+    ),
+    (
+        "sis_mobparts_29a34",
+        "uint8_t",
+        16,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29a34 + 1`.",
+    ),
+    (
+        "sis_mobparts_29a44",
+        "uint8_t",
+        8,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29a44 + 1`.",
+    ),
+    (
+        "sis_mobparts_29a4c",
+        "uint8_t",
+        8,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29a4c + 1`.",
+    ),
+    (
+        "sis_mobparts_29a54",
+        "uint8_t",
+        8,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29a54 + 1`.",
+    ),
+    (
+        "sis_mobparts_29a5c",
+        "uint8_t",
+        8,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29a5c + 1`.",
+    ),
+    (
+        "sis_mobparts_29a64",
+        "uint8_t",
+        8,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29a64 + 1`.",
+    ),
+    (
+        "sis_mobparts_29a6c",
+        "uint8_t",
+        8,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29a6c + 1`.",
+    ),
+    (
+        "sis_mobparts_29a74",
+        "uint8_t",
+        10,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29a74 + 1`.",
+    ),
+    (
+        "sis_mobparts_29a7e",
+        "uint8_t",
+        10,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29a7e + 1`.",
+    ),
+    (
+        "sis_mobparts_29a88",
+        "uint8_t",
+        10,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29a88 + 1`.",
+    ),
+    (
+        "sis_mobparts_29a92",
+        "uint8_t",
+        16,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29a92 + 1`.",
+    ),
+    (
+        "sis_mobparts_29aa2",
+        "uint8_t",
+        10,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29aa2 + 1`.",
+    ),
+    (
+        "sis_mobparts_29aac",
+        "uint8_t",
+        10,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29aac + 1`.",
+    ),
+    (
+        "sis_mobparts_29ab6",
+        "uint8_t",
+        10,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29ab6 + 1`.",
+    ),
+    (
+        "sis_mobparts_29ac0",
+        "uint8_t",
+        10,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29ac0 + 1`.",
+    ),
+    (
+        "sis_mobparts_29aca",
+        "uint8_t",
+        10,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29aca + 1`.",
+    ),
+    (
+        "sis_mobparts_29ad4",
+        "uint8_t",
+        10,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29ad4 + 1`.",
+    ),
+    (
+        "sis_mobparts_29ade",
+        "uint8_t",
+        10,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29ade + 1`.",
+    ),
+    (
+        "sis_mobparts_29ae8",
+        "uint8_t",
+        10,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29ae8 + 1`.",
+    ),
+    (
+        "sis_mobparts_29af2",
+        "uint8_t",
+        6,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29af2 + 1`.",
+    ),
+    (
+        "sis_mobparts_29af8",
+        "uint8_t",
+        6,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29af8 + 1`.",
+    ),
+    (
+        "sis_mobparts_29afe",
+        "uint8_t",
+        8,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29afe + 1`.",
+    ),
+    (
+        "sis_mobparts_29b06",
+        "uint8_t",
+        8,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29b06 + 1`.",
+    ),
+    (
+        "sis_mobparts_29b0e",
+        "uint8_t",
+        6,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29b0e + 1`.",
+    ),
+    (
+        "sis_mobparts_29b14",
+        "uint8_t",
+        6,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29b14 + 1`.",
+    ),
+    (
+        "sis_mobparts_29b1a",
+        "uint8_t",
+        6,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29b1a + 1`.",
+    ),
+    (
+        "sis_mobparts_29b20",
+        "uint8_t",
+        6,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29b20 + 1`.",
+    ),
+    (
+        "sis_mobparts_29b26",
+        "uint8_t",
+        6,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29b26 + 1`.",
+    ),
+    (
+        "sis_mobparts_29b2c",
+        "uint8_t",
+        6,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29b2c + 1`.",
+    ),
+    (
+        "sis_mobparts_29b32",
+        "uint8_t",
+        6,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29b32 + 1`.",
+    ),
+    (
+        "sis_mobparts_29b38",
+        "uint8_t",
+        6,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29b38 + 1`.",
+    ),
+    (
+        "sis_mobparts_29b3e",
+        "uint8_t",
+        6,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29b3e + 1`.",
+    ),
+    (
+        "sis_mobparts_29b44",
+        "uint8_t",
+        6,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29b44 + 1`.",
+    ),
+    (
+        "sis_mobparts_29b4a",
+        "uint8_t",
+        6,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29b4a + 1`.",
+    ),
+    (
+        "sis_mobparts_29b50",
+        "uint8_t",
+        6,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29b50 + 1`.",
+    ),
+    (
+        "sis_mobparts_29b56",
+        "uint8_t",
+        6,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29b56 + 1`.",
+    ),
+    (
+        "sis_mobparts_29b5c",
+        "uint8_t",
+        6,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29b5c + 1`.",
+    ),
+    (
+        "sis_mobparts_29b62",
+        "uint8_t",
+        6,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29b62 + 1`.",
+    ),
+    (
+        "sis_mobparts_29b68",
+        "uint8_t",
+        6,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29b68 + 1`.",
+    ),
+    (
+        "sis_mobparts_29b6e",
+        "uint8_t",
+        6,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29b6e + 1`.",
+    ),
+    (
+        "sis_mobparts_29b74",
+        "uint8_t",
+        6,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29b74 + 1`.",
+    ),
+    (
+        "sis_mobparts_29b7a",
+        "uint8_t",
+        8,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29b7a + 1`.",
+    ),
+    (
+        "sis_mobparts_29b82",
+        "uint8_t",
+        6,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29b82 + 1`.",
+    ),
+    (
+        "sis_mobparts_29b88",
+        "uint8_t",
+        6,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29b88 + 1`.",
+    ),
+    (
+        "sis_mobparts_29b8e",
+        "uint8_t",
+        6,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29b8e + 1`.",
+    ),
+    (
+        "sis_mobparts_29b94",
+        "uint8_t",
+        6,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29b94 + 1`.",
+    ),
+    (
+        "sis_mobparts_29b9a",
+        "uint8_t",
+        8,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29b9a + 1`.",
+    ),
+    (
+        "sis_mobparts_29ba2",
+        "uint8_t",
+        8,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29ba2 + 1`.",
+    ),
+    (
+        "sis_mobparts_29baa",
+        "uint8_t",
+        6,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29baa + 1`.",
+    ),
+    (
+        "sis_mobparts_29bb0",
+        "uint8_t",
+        6,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29bb0 + 1`.",
+    ),
+    (
+        "sis_mobparts_29bb6",
+        "uint8_t",
+        6,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29bb6 + 1`.",
+    ),
+    (
+        "sis_mobparts_29bbc",
+        "uint8_t",
+        6,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29bbc + 1`.",
+    ),
+    (
+        "sis_mobparts_29bc2",
+        "uint8_t",
+        8,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29bc2 + 1`.",
+    ),
+    (
+        "sis_mobparts_29bca",
+        "uint8_t",
+        8,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29bca + 1`.",
+    ),
+    (
+        "sis_mobparts_29bd2",
+        "uint8_t",
+        12,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29bd2 + 1`.",
+    ),
+    (
+        "sis_mobparts_29bde",
+        "uint8_t",
+        12,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29bde + 1`.",
+    ),
+    (
+        "sis_mobparts_29bea",
+        "uint8_t",
+        8,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29bea + 1`.",
+    ),
+    (
+        "sis_mobparts_29bf2",
+        "uint8_t",
+        8,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29bf2 + 1`.",
+    ),
+    (
+        "sis_mobparts_29bfa",
+        "uint8_t",
+        8,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29bfa + 1`.",
+    ),
+    (
+        "sis_mobparts_29c02",
+        "uint8_t",
+        8,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29c02 + 1`.",
+    ),
+    (
+        "sis_mobparts_29c0a",
+        "uint8_t",
+        8,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29c0a + 1`.",
+    ),
+    (
+        "sis_mobparts_29c12",
+        "uint8_t",
+        8,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29c12 + 1`.",
+    ),
+    (
+        "sis_mobparts_29c1a",
+        "uint8_t",
+        8,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29c1a + 1`.",
+    ),
+    (
+        "sis_mobparts_29c22",
+        "uint8_t",
+        8,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29c22 + 1`.",
+    ),
+    (
+        "sis_mobparts_29c2a",
+        "uint8_t",
+        8,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29c2a + 1`.",
+    ),
+    (
+        "sis_mobparts_29c32",
+        "uint8_t",
+        8,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29c32 + 1`.",
+    ),
+    (
+        "sis_mobparts_29c3a",
+        "uint8_t",
+        8,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29c3a + 1`.",
+    ),
+    (
+        "sis_mobparts_29c42",
+        "uint8_t",
+        8,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29c42 + 1`.",
+    ),
+    (
+        "sis_mobparts_29c4a",
+        "uint8_t",
+        8,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29c4a + 1`.",
+    ),
+    (
+        "sis_mobparts_29c52",
+        "uint8_t",
+        8,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29c52 + 1`.",
+    ),
+    (
+        "sis_mobparts_29c5a",
+        "uint8_t",
+        8,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29c5a + 1`.",
+    ),
+    (
+        "sis_mobparts_29c62",
+        "uint8_t",
+        8,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29c62 + 1`.",
+    ),
+    (
+        "sis_mobparts_29c6a",
+        "uint8_t",
+        8,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29c6a + 1`.",
+    ),
+    (
+        "sis_mobparts_29c72",
+        "uint8_t",
+        8,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29c72 + 1`.",
+    ),
+    (
+        "sis_mobparts_29c7a",
+        "uint8_t",
+        8,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29c7a + 1`.",
+    ),
+    (
+        "sis_mobparts_29c82",
+        "uint8_t",
+        12,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29c82 + 1`.",
+    ),
+    (
+        "sis_mobparts_29c8e",
+        "uint8_t",
+        12,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29c8e + 1`.",
+    ),
+    (
+        "sis_mobparts_29c9a",
+        "uint8_t",
+        8,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29c9a + 1`.",
+    ),
+    (
+        "sis_mobparts_29ca2",
+        "uint8_t",
+        8,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29ca2 + 1`.",
+    ),
+    (
+        "sis_mobparts_29caa",
+        "uint8_t",
+        12,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29caa + 1`.",
+    ),
+    (
+        "sis_mobparts_29cb6",
+        "uint8_t",
+        8,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29cb6 + 1`.",
+    ),
+    (
+        "sis_mobparts_29cbe",
+        "uint8_t",
+        8,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29cbe + 1`.",
+    ),
+    (
+        "sis_mobparts_29cc6",
+        "uint8_t",
+        8,
+        "A sprite group. ITS LENGTH IS THE COUNT BYTE, not the map's "
+        "guess: check_animparts walks the region group by group and "
+        "lands exactly on its end, which is what says the reading is "
+        "right. Aligned to two where it is defined, so a frame can "
+        "spell the horizontal flip as `sis_mobparts_29cc6 + 1`.",
     ),
     (
         "sis_drawreq_24e2a",
@@ -12247,6 +14737,7 @@ ROMDATA_WIDTH = {
     # addresses is not what Atari wrote.
     "struct sis_frame *const": 4,
     "uint8_t *const": 4,
+    "struct sis_frame": 12,
     "int8_t": 1,
     "uint8_t": 1,
     "int16_t": 2,
@@ -12298,6 +14789,297 @@ PORTED_ROMDATA = {
     "sis_anim_2227a": ("sis_anim_2227a", "transcribed"),
     "sis_anim_22346": ("sis_anim_22346", "transcribed"),
     "sis_animempty": ("sis_animempty", "transcribed"),
+    "sis_anim_caught": ("sis_anim_caught", "transcribed"),
+    "sis_anim_long": ("sis_anim_long", "transcribed"),
+    "sis_anim_short": ("sis_anim_short", "transcribed"),
+    "sis_anim_break": ("sis_anim_break", "transcribed"),
+    "sis_anim_mode9": ("sis_anim_mode9", "transcribed"),
+    "sis_anim_aux": ("sis_anim_aux", "transcribed"),
+    "sis_enemy_seq": ("sis_enemy_seq", "transcribed"),
+    "sis_anim_mode8": ("sis_anim_mode8", "transcribed"),
+    "sis_mini_face8_still": ("sis_mini_face8_still", "transcribed"),
+    "sis_mini_face8_right": ("sis_mini_face8_right", "transcribed"),
+    "sis_mini_face8_down": ("sis_mini_face8_down", "transcribed"),
+    "sis_mini_face8_left": ("sis_mini_face8_left", "transcribed"),
+    "sis_mini_face8_up": ("sis_mini_face8_up", "transcribed"),
+    "sis_mini_face9_right": ("sis_mini_face9_right", "transcribed"),
+    "sis_mini_face9_left": ("sis_mini_face9_left", "transcribed"),
+    "sis_mini_face9_down": ("sis_mini_face9_down", "transcribed"),
+    "sis_mini_face9_up": ("sis_mini_face9_up", "transcribed"),
+    "sis_mini_anim9": ("sis_mini_anim9", "transcribed"),
+    "sis_mini_face9_still": ("sis_mini_face9_still", "transcribed"),
+    "sis_mini_face7": ("sis_mini_face7", "transcribed"),
+    "sis_squash_anim7": ("sis_squash_anim7", "transcribed"),
+    "sis_mini_anim7": ("sis_mini_anim7", "transcribed"),
+    "sis_birdanim": ("sis_birdanim", "transcribed"),
+    "sis_birdflap": ("sis_birdflap", "transcribed"),
+    "sis_birdburst": ("sis_birdburst", "transcribed"),
+    "sis_bird_catch_anim": ("sis_bird_catch_anim", "transcribed"),
+    "sis_driveanim1": ("sis_driveanim1", "transcribed"),
+    "sis_driveanim2": ("sis_driveanim2", "transcribed"),
+    "sis_driveanim3": ("sis_driveanim3", "transcribed"),
+    "sis_acidframes": ("sis_acidframes", "transcribed"),
+    "sis_birdframes": ("sis_birdframes", "transcribed"),
+    "sis_driveframes": ("sis_driveframes", "transcribed"),
+    "sis_driveframes2": ("sis_driveframes2", "transcribed"),
+    "sis_driveframes3": ("sis_driveframes3", "transcribed"),
+    "sis_enemyframes": ("sis_enemyframes", "transcribed"),
+    "sis_frame_21f36": ("sis_frame_21f36", "transcribed"),
+    "sis_frame_220ee": ("sis_frame_220ee", "transcribed"),
+    "sis_frame_squash": ("sis_frame_squash", "transcribed"),
+    "sis_frame_stretch": ("sis_frame_stretch", "transcribed"),
+    "sis_frames_21082": ("sis_frames_21082", "transcribed"),
+    "sis_frames_21126": ("sis_frames_21126", "transcribed"),
+    "sis_frames_212ce": ("sis_frames_212ce", "transcribed"),
+    "sis_frames_2137a": ("sis_frames_2137a", "transcribed"),
+    "sis_frames_215d2": ("sis_frames_215d2", "transcribed"),
+    "sis_frames_21a6a": ("sis_frames_21a6a", "transcribed"),
+    "sis_frames_21f92": ("sis_frames_21f92", "transcribed"),
+    "sis_frames_21fb6": ("sis_frames_21fb6", "transcribed"),
+    "sis_frames_2200a": ("sis_frames_2200a", "transcribed"),
+    "sis_frames_22022": ("sis_frames_22022", "transcribed"),
+    "sis_frames_22046": ("sis_frames_22046", "transcribed"),
+    "sis_frames_2209a": ("sis_frames_2209a", "transcribed"),
+    "sis_frames_220b2": ("sis_frames_220b2", "transcribed"),
+    "sis_frames_220fa": ("sis_frames_220fa", "transcribed"),
+    "sis_frames_22106": ("sis_frames_22106", "transcribed"),
+    "sis_frames_2212a": ("sis_frames_2212a", "transcribed"),
+    "sis_frames_22136": ("sis_frames_22136", "transcribed"),
+    "sis_frames_222da": ("sis_frames_222da", "transcribed"),
+    "sis_frames_22386": ("sis_frames_22386", "transcribed"),
+    "sis_mini7frames": ("sis_mini7frames", "transcribed"),
+    "sis_mini_anim8": ("sis_mini_anim8", "transcribed"),
+    "sis_frames_21eda": ("sis_frames_21eda", "transcribed"),
+    "sis_mobparts_29b74": ("sis_mobparts_29b74", "transcribed"),
+    "sis_anim_21ef2": ("sis_anim_21ef2", "transcribed"),
+    "sis_mini8frames_anim": ("sis_mini8frames_anim", "transcribed"),
+    "sis_mini8frames": ("sis_mini8frames", "transcribed"),
+    "sis_mini8frames_down": ("sis_mini8frames_down", "transcribed"),
+    "sis_mini8frames_left": ("sis_mini8frames_left", "transcribed"),
+    "sis_mini8frames_right": ("sis_mini8frames_right", "transcribed"),
+    "sis_mini8frames_up": ("sis_mini8frames_up", "transcribed"),
+    "sis_mini9frames_anim": ("sis_mini9frames_anim", "transcribed"),
+    "sis_mini9frames_down": ("sis_mini9frames_down", "transcribed"),
+    "sis_mini9frames_left": ("sis_mini9frames_left", "transcribed"),
+    "sis_mini9frames_right": ("sis_mini9frames_right", "transcribed"),
+    "sis_mini9frames_up": ("sis_mini9frames_up", "transcribed"),
+    "sis_mobparts_29014": ("sis_mobparts_29014", "transcribed"),
+    "sis_mobparts_2901a": ("sis_mobparts_2901a", "transcribed"),
+    "sis_mobparts_29022": ("sis_mobparts_29022", "transcribed"),
+    "sis_mobparts_29036": ("sis_mobparts_29036", "transcribed"),
+    "sis_mobparts_2904a": ("sis_mobparts_2904a", "transcribed"),
+    "sis_mobparts_2905e": ("sis_mobparts_2905e", "transcribed"),
+    "sis_mobparts_29072": ("sis_mobparts_29072", "transcribed"),
+    "sis_mobparts_29086": ("sis_mobparts_29086", "transcribed"),
+    "sis_mobparts_2909a": ("sis_mobparts_2909a", "transcribed"),
+    "sis_mobparts_290ae": ("sis_mobparts_290ae", "transcribed"),
+    "sis_mobparts_290ba": ("sis_mobparts_290ba", "transcribed"),
+    "sis_mobparts_290ce": ("sis_mobparts_290ce", "transcribed"),
+    "sis_mobparts_290e2": ("sis_mobparts_290e2", "transcribed"),
+    "sis_mobparts_290ea": ("sis_mobparts_290ea", "transcribed"),
+    "sis_mobparts_290f2": ("sis_mobparts_290f2", "transcribed"),
+    "sis_mobparts_290fa": ("sis_mobparts_290fa", "transcribed"),
+    "sis_mobparts_29102": ("sis_mobparts_29102", "transcribed"),
+    "sis_mobparts_29112": ("sis_mobparts_29112", "transcribed"),
+    "sis_mobparts_29122": ("sis_mobparts_29122", "transcribed"),
+    "sis_mobparts_29132": ("sis_mobparts_29132", "transcribed"),
+    "sis_mobparts_29142": ("sis_mobparts_29142", "transcribed"),
+    "sis_mobparts_2914c": ("sis_mobparts_2914c", "transcribed"),
+    "sis_mobparts_29156": ("sis_mobparts_29156", "transcribed"),
+    "sis_mobparts_2915e": ("sis_mobparts_2915e", "transcribed"),
+    "sis_mobparts_2916e": ("sis_mobparts_2916e", "transcribed"),
+    "sis_mobparts_29178": ("sis_mobparts_29178", "transcribed"),
+    "sis_mobparts_29188": ("sis_mobparts_29188", "transcribed"),
+    "sis_mobparts_29192": ("sis_mobparts_29192", "transcribed"),
+    "sis_mobparts_291a2": ("sis_mobparts_291a2", "transcribed"),
+    "sis_mobparts_291aa": ("sis_mobparts_291aa", "transcribed"),
+    "sis_mobparts_291b2": ("sis_mobparts_291b2", "transcribed"),
+    "sis_mobparts_291b8": ("sis_mobparts_291b8", "transcribed"),
+    "sis_mobparts_291c0": ("sis_mobparts_291c0", "transcribed"),
+    "sis_mobparts_291cc": ("sis_mobparts_291cc", "transcribed"),
+    "sis_mobparts_291d4": ("sis_mobparts_291d4", "transcribed"),
+    "sis_mobparts_291e0": ("sis_mobparts_291e0", "transcribed"),
+    "sis_mobparts_291f8": ("sis_mobparts_291f8", "transcribed"),
+    "sis_mobparts_29210": ("sis_mobparts_29210", "transcribed"),
+    "sis_mobparts_29228": ("sis_mobparts_29228", "transcribed"),
+    "sis_mobparts_2923c": ("sis_mobparts_2923c", "transcribed"),
+    "sis_mobparts_2924c": ("sis_mobparts_2924c", "transcribed"),
+    "sis_mobparts_29264": ("sis_mobparts_29264", "transcribed"),
+    "sis_mobparts_29278": ("sis_mobparts_29278", "transcribed"),
+    "sis_mobparts_2928c": ("sis_mobparts_2928c", "transcribed"),
+    "sis_mobparts_292a0": ("sis_mobparts_292a0", "transcribed"),
+    "sis_mobparts_292b4": ("sis_mobparts_292b4", "transcribed"),
+    "sis_mobparts_292c8": ("sis_mobparts_292c8", "transcribed"),
+    "sis_mobparts_292d8": ("sis_mobparts_292d8", "transcribed"),
+    "sis_mobparts_292e8": ("sis_mobparts_292e8", "transcribed"),
+    "sis_mobparts_292f8": ("sis_mobparts_292f8", "transcribed"),
+    "sis_mobparts_29304": ("sis_mobparts_29304", "transcribed"),
+    "sis_mobparts_2930c": ("sis_mobparts_2930c", "transcribed"),
+    "sis_mobparts_29318": ("sis_mobparts_29318", "transcribed"),
+    "sis_mobparts_29324": ("sis_mobparts_29324", "transcribed"),
+    "sis_mobparts_29348": ("sis_mobparts_29348", "transcribed"),
+    "sis_mobparts_2936c": ("sis_mobparts_2936c", "transcribed"),
+    "sis_mobparts_29390": ("sis_mobparts_29390", "transcribed"),
+    "sis_mobparts_293b4": ("sis_mobparts_293b4", "transcribed"),
+    "sis_mobparts_293c8": ("sis_mobparts_293c8", "transcribed"),
+    "sis_mobparts_293dc": ("sis_mobparts_293dc", "transcribed"),
+    "sis_mobparts_293f0": ("sis_mobparts_293f0", "transcribed"),
+    "sis_mobparts_29404": ("sis_mobparts_29404", "transcribed"),
+    "sis_mobparts_29418": ("sis_mobparts_29418", "transcribed"),
+    "sis_mobparts_2942c": ("sis_mobparts_2942c", "transcribed"),
+    "sis_mobparts_29432": ("sis_mobparts_29432", "transcribed"),
+    "sis_mobparts_29438": ("sis_mobparts_29438", "transcribed"),
+    "sis_mobparts_2943e": ("sis_mobparts_2943e", "transcribed"),
+    "sis_mobparts_29444": ("sis_mobparts_29444", "transcribed"),
+    "sis_mobparts_29468": ("sis_mobparts_29468", "transcribed"),
+    "sis_mobparts_29490": ("sis_mobparts_29490", "transcribed"),
+    "sis_mobparts_294b8": ("sis_mobparts_294b8", "transcribed"),
+    "sis_mobparts_294e0": ("sis_mobparts_294e0", "transcribed"),
+    "sis_mobparts_29508": ("sis_mobparts_29508", "transcribed"),
+    "sis_mobparts_29534": ("sis_mobparts_29534", "transcribed"),
+    "sis_mobparts_2955c": ("sis_mobparts_2955c", "transcribed"),
+    "sis_mobparts_29588": ("sis_mobparts_29588", "transcribed"),
+    "sis_mobparts_295b0": ("sis_mobparts_295b0", "transcribed"),
+    "sis_mobparts_295d4": ("sis_mobparts_295d4", "transcribed"),
+    "sis_mobparts_295f4": ("sis_mobparts_295f4", "transcribed"),
+    "sis_mobparts_29610": ("sis_mobparts_29610", "transcribed"),
+    "sis_mobparts_29628": ("sis_mobparts_29628", "transcribed"),
+    "sis_mobparts_29654": ("sis_mobparts_29654", "transcribed"),
+    "sis_mobparts_2967c": ("sis_mobparts_2967c", "transcribed"),
+    "sis_mobparts_296a0": ("sis_mobparts_296a0", "transcribed"),
+    "sis_mobparts_296c0": ("sis_mobparts_296c0", "transcribed"),
+    "sis_mobparts_296dc": ("sis_mobparts_296dc", "transcribed"),
+    "sis_mobparts_296f4": ("sis_mobparts_296f4", "transcribed"),
+    "sis_mobparts_29720": ("sis_mobparts_29720", "transcribed"),
+    "sis_mobparts_29748": ("sis_mobparts_29748", "transcribed"),
+    "sis_mobparts_2976c": ("sis_mobparts_2976c", "transcribed"),
+    "sis_mobparts_2978c": ("sis_mobparts_2978c", "transcribed"),
+    "sis_mobparts_297a8": ("sis_mobparts_297a8", "transcribed"),
+    "sis_mobparts_297c0": ("sis_mobparts_297c0", "transcribed"),
+    "sis_mobparts_297ec": ("sis_mobparts_297ec", "transcribed"),
+    "sis_mobparts_29814": ("sis_mobparts_29814", "transcribed"),
+    "sis_mobparts_29838": ("sis_mobparts_29838", "transcribed"),
+    "sis_mobparts_29858": ("sis_mobparts_29858", "transcribed"),
+    "sis_mobparts_29874": ("sis_mobparts_29874", "transcribed"),
+    "sis_mobparts_2988c": ("sis_mobparts_2988c", "transcribed"),
+    "sis_mobparts_29894": ("sis_mobparts_29894", "transcribed"),
+    "sis_mobparts_2989c": ("sis_mobparts_2989c", "transcribed"),
+    "sis_mobparts_298ac": ("sis_mobparts_298ac", "transcribed"),
+    "sis_mobparts_298bc": ("sis_mobparts_298bc", "transcribed"),
+    "sis_mobparts_298d0": ("sis_mobparts_298d0", "transcribed"),
+    "sis_mobparts_298e4": ("sis_mobparts_298e4", "transcribed"),
+    "sis_mobparts_298f8": ("sis_mobparts_298f8", "transcribed"),
+    "sis_mobparts_29908": ("sis_mobparts_29908", "transcribed"),
+    "sis_mobparts_29910": ("sis_mobparts_29910", "transcribed"),
+    "sis_mobparts_2991c": ("sis_mobparts_2991c", "transcribed"),
+    "sis_mobparts_2992c": ("sis_mobparts_2992c", "transcribed"),
+    "sis_mobparts_2993c": ("sis_mobparts_2993c", "transcribed"),
+    "sis_mobparts_29944": ("sis_mobparts_29944", "transcribed"),
+    "sis_mobparts_2994c": ("sis_mobparts_2994c", "transcribed"),
+    "sis_mobparts_29954": ("sis_mobparts_29954", "transcribed"),
+    "sis_mobparts_29964": ("sis_mobparts_29964", "transcribed"),
+    "sis_mobparts_29974": ("sis_mobparts_29974", "transcribed"),
+    "sis_mobparts_2997c": ("sis_mobparts_2997c", "transcribed"),
+    "sis_mobparts_29984": ("sis_mobparts_29984", "transcribed"),
+    "sis_mobparts_2998c": ("sis_mobparts_2998c", "transcribed"),
+    "sis_mobparts_29994": ("sis_mobparts_29994", "transcribed"),
+    "sis_mobparts_2999c": ("sis_mobparts_2999c", "transcribed"),
+    "sis_mobparts_299ac": ("sis_mobparts_299ac", "transcribed"),
+    "sis_mobparts_299bc": ("sis_mobparts_299bc", "transcribed"),
+    "sis_mobparts_299c4": ("sis_mobparts_299c4", "transcribed"),
+    "sis_mobparts_299cc": ("sis_mobparts_299cc", "transcribed"),
+    "sis_mobparts_299d4": ("sis_mobparts_299d4", "transcribed"),
+    "sis_mobparts_299dc": ("sis_mobparts_299dc", "transcribed"),
+    "sis_mobparts_299e4": ("sis_mobparts_299e4", "transcribed"),
+    "sis_mobparts_299ec": ("sis_mobparts_299ec", "transcribed"),
+    "sis_mobparts_299f4": ("sis_mobparts_299f4", "transcribed"),
+    "sis_mobparts_299fc": ("sis_mobparts_299fc", "transcribed"),
+    "sis_mobparts_29a0c": ("sis_mobparts_29a0c", "transcribed"),
+    "sis_mobparts_29a16": ("sis_mobparts_29a16", "transcribed"),
+    "sis_mobparts_29a20": ("sis_mobparts_29a20", "transcribed"),
+    "sis_mobparts_29a2a": ("sis_mobparts_29a2a", "transcribed"),
+    "sis_mobparts_29a34": ("sis_mobparts_29a34", "transcribed"),
+    "sis_mobparts_29a44": ("sis_mobparts_29a44", "transcribed"),
+    "sis_mobparts_29a4c": ("sis_mobparts_29a4c", "transcribed"),
+    "sis_mobparts_29a54": ("sis_mobparts_29a54", "transcribed"),
+    "sis_mobparts_29a5c": ("sis_mobparts_29a5c", "transcribed"),
+    "sis_mobparts_29a64": ("sis_mobparts_29a64", "transcribed"),
+    "sis_mobparts_29a6c": ("sis_mobparts_29a6c", "transcribed"),
+    "sis_mobparts_29a74": ("sis_mobparts_29a74", "transcribed"),
+    "sis_mobparts_29a7e": ("sis_mobparts_29a7e", "transcribed"),
+    "sis_mobparts_29a88": ("sis_mobparts_29a88", "transcribed"),
+    "sis_mobparts_29a92": ("sis_mobparts_29a92", "transcribed"),
+    "sis_mobparts_29aa2": ("sis_mobparts_29aa2", "transcribed"),
+    "sis_mobparts_29aac": ("sis_mobparts_29aac", "transcribed"),
+    "sis_mobparts_29ab6": ("sis_mobparts_29ab6", "transcribed"),
+    "sis_mobparts_29ac0": ("sis_mobparts_29ac0", "transcribed"),
+    "sis_mobparts_29aca": ("sis_mobparts_29aca", "transcribed"),
+    "sis_mobparts_29ad4": ("sis_mobparts_29ad4", "transcribed"),
+    "sis_mobparts_29ade": ("sis_mobparts_29ade", "transcribed"),
+    "sis_mobparts_29ae8": ("sis_mobparts_29ae8", "transcribed"),
+    "sis_mobparts_29af2": ("sis_mobparts_29af2", "transcribed"),
+    "sis_mobparts_29af8": ("sis_mobparts_29af8", "transcribed"),
+    "sis_mobparts_29afe": ("sis_mobparts_29afe", "transcribed"),
+    "sis_mobparts_29b06": ("sis_mobparts_29b06", "transcribed"),
+    "sis_mobparts_29b0e": ("sis_mobparts_29b0e", "transcribed"),
+    "sis_mobparts_29b14": ("sis_mobparts_29b14", "transcribed"),
+    "sis_mobparts_29b1a": ("sis_mobparts_29b1a", "transcribed"),
+    "sis_mobparts_29b20": ("sis_mobparts_29b20", "transcribed"),
+    "sis_mobparts_29b26": ("sis_mobparts_29b26", "transcribed"),
+    "sis_mobparts_29b2c": ("sis_mobparts_29b2c", "transcribed"),
+    "sis_mobparts_29b32": ("sis_mobparts_29b32", "transcribed"),
+    "sis_mobparts_29b38": ("sis_mobparts_29b38", "transcribed"),
+    "sis_mobparts_29b3e": ("sis_mobparts_29b3e", "transcribed"),
+    "sis_mobparts_29b44": ("sis_mobparts_29b44", "transcribed"),
+    "sis_mobparts_29b4a": ("sis_mobparts_29b4a", "transcribed"),
+    "sis_mobparts_29b50": ("sis_mobparts_29b50", "transcribed"),
+    "sis_mobparts_29b56": ("sis_mobparts_29b56", "transcribed"),
+    "sis_mobparts_29b5c": ("sis_mobparts_29b5c", "transcribed"),
+    "sis_mobparts_29b62": ("sis_mobparts_29b62", "transcribed"),
+    "sis_mobparts_29b68": ("sis_mobparts_29b68", "transcribed"),
+    "sis_mobparts_29b6e": ("sis_mobparts_29b6e", "transcribed"),
+    "sis_mobparts_29b7a": ("sis_mobparts_29b7a", "transcribed"),
+    "sis_mobparts_29b82": ("sis_mobparts_29b82", "transcribed"),
+    "sis_mobparts_29b88": ("sis_mobparts_29b88", "transcribed"),
+    "sis_mobparts_29b8e": ("sis_mobparts_29b8e", "transcribed"),
+    "sis_mobparts_29b94": ("sis_mobparts_29b94", "transcribed"),
+    "sis_mobparts_29b9a": ("sis_mobparts_29b9a", "transcribed"),
+    "sis_mobparts_29ba2": ("sis_mobparts_29ba2", "transcribed"),
+    "sis_mobparts_29baa": ("sis_mobparts_29baa", "transcribed"),
+    "sis_mobparts_29bb0": ("sis_mobparts_29bb0", "transcribed"),
+    "sis_mobparts_29bb6": ("sis_mobparts_29bb6", "transcribed"),
+    "sis_mobparts_29bbc": ("sis_mobparts_29bbc", "transcribed"),
+    "sis_mobparts_29bc2": ("sis_mobparts_29bc2", "transcribed"),
+    "sis_mobparts_29bca": ("sis_mobparts_29bca", "transcribed"),
+    "sis_mobparts_29bd2": ("sis_mobparts_29bd2", "transcribed"),
+    "sis_mobparts_29bde": ("sis_mobparts_29bde", "transcribed"),
+    "sis_mobparts_29bea": ("sis_mobparts_29bea", "transcribed"),
+    "sis_mobparts_29bf2": ("sis_mobparts_29bf2", "transcribed"),
+    "sis_mobparts_29bfa": ("sis_mobparts_29bfa", "transcribed"),
+    "sis_mobparts_29c02": ("sis_mobparts_29c02", "transcribed"),
+    "sis_mobparts_29c0a": ("sis_mobparts_29c0a", "transcribed"),
+    "sis_mobparts_29c12": ("sis_mobparts_29c12", "transcribed"),
+    "sis_mobparts_29c1a": ("sis_mobparts_29c1a", "transcribed"),
+    "sis_mobparts_29c22": ("sis_mobparts_29c22", "transcribed"),
+    "sis_mobparts_29c2a": ("sis_mobparts_29c2a", "transcribed"),
+    "sis_mobparts_29c32": ("sis_mobparts_29c32", "transcribed"),
+    "sis_mobparts_29c3a": ("sis_mobparts_29c3a", "transcribed"),
+    "sis_mobparts_29c42": ("sis_mobparts_29c42", "transcribed"),
+    "sis_mobparts_29c4a": ("sis_mobparts_29c4a", "transcribed"),
+    "sis_mobparts_29c52": ("sis_mobparts_29c52", "transcribed"),
+    "sis_mobparts_29c5a": ("sis_mobparts_29c5a", "transcribed"),
+    "sis_mobparts_29c62": ("sis_mobparts_29c62", "transcribed"),
+    "sis_mobparts_29c6a": ("sis_mobparts_29c6a", "transcribed"),
+    "sis_mobparts_29c72": ("sis_mobparts_29c72", "transcribed"),
+    "sis_mobparts_29c7a": ("sis_mobparts_29c7a", "transcribed"),
+    "sis_mobparts_29c82": ("sis_mobparts_29c82", "transcribed"),
+    "sis_mobparts_29c8e": ("sis_mobparts_29c8e", "transcribed"),
+    "sis_mobparts_29c9a": ("sis_mobparts_29c9a", "transcribed"),
+    "sis_mobparts_29ca2": ("sis_mobparts_29ca2", "transcribed"),
+    "sis_mobparts_29caa": ("sis_mobparts_29caa", "transcribed"),
+    "sis_mobparts_29cb6": ("sis_mobparts_29cb6", "transcribed"),
+    "sis_mobparts_29cbe": ("sis_mobparts_29cbe", "transcribed"),
+    "sis_mobparts_29cc6": ("sis_mobparts_29cc6", "transcribed"),
     "sis_drawreq_16658": ("sis_drawreq_16658", "transcribed"),
     "sis_drawreq_1668c": ("sis_drawreq_1668c", "transcribed"),
     "sis_drawreq_21156": ("sis_drawreq_21156", "transcribed"),
@@ -13256,23 +16038,53 @@ def check_rhai_names():
     return sum(c for _, _, c in bad)
 
 
+# THE CELLS A RECORD FIELD CAN POINT INTO: a frame list, a frame, a
+# drawreq table or a sequence. oracle_effects.rhai translates a field
+# holding one of these between the two legs, and the class is spelled
+# here rather than there so one edit covers both the list and its check.
+SEQ_CLASS_PREFIXES = (
+    "sis_anim",
+    "sis_frames_",
+    "sis_mini_",
+    "sis_squash_",
+    "sis_bird",
+    "sis_driveanim",
+    "sis_drawreq_",
+    "sis_enemy_seq",
+    "sis_seq_",
+)
+
+
+def seq_class():
+    """The carried cells of that class, in address order."""
+    return [
+        name
+        for name, _a, _l, _k, _d in sorted(CELLS, key=lambda r: r[1])
+        if name.startswith(SEQ_CLASS_PREFIXES) and name in PORTED_ROMDATA
+    ]
+
+
 def check_seq_lists():
-    """oracle_effects.rhai's three sequence lists stay parallel.
+    """oracle_effects.rhai names every carried cell a field can hold.
 
-    THE ORACLE TRANSLATES A CARRIED POINTER by position: SEQ_ROM_ADDRS
-    holds Atari's address, SEQ_LENS the length and SEQ_SYMS the symbol
-    whose address ours becomes, and seq_xlate pairs them by index. A name
-    inserted into one list and appended to another silently maps every
-    later entry to the wrong object.
+    THE ORACLE TRANSLATES A CARRIED POINTER by name: SEQ_SYMS holds the
+    cell, seq_rom_addrs() and seq_lens() read Atari's address and the
+    length out of this map, and seq_ours() resolves ours from the ELF.
+    Those were three hand-kept lists paired by index, and the effects
+    oracle reported 40 findings when the five drawreq tables went in at
+    index 14 of one and index 19 of the others: it read exactly like a bad
+    port, because the counts moved, no message mentioned ordering, and the
+    row that failed was not the row that was edited. Deriving two of the
+    three retired that failure mode.
 
-    NOTHING ELSE CATCHES IT. The effects oracle reported 40 findings when
-    the five drawreq tables went in at index 14 of SEQ_SYMS and index 19
-    of the other two, which reads exactly like a bad port: the counts
-    moved, no message mentioned ordering, and the row that failed was not
-    the row that was edited.
+    AND THE LIST IS THE WHOLE CLASS, not the rows' own needs. A field that
+    holds a list nobody translated reports a relocation as a divergence,
+    in whichever row happens to reach it: six gate runs in one night each
+    found the next such field. Requiring the class here is what stops a
+    cell carried later from quietly staying out.
 
-    NAME THE EDIT THAT MAKES IT FAIL: move any one entry of SEQ_SYMS past
-    its neighbor, or drop a length from SEQ_LENS.
+    NAME THE EDIT THAT MAKES IT FAIL: carry another frame list in
+    romdata.py and leave SEQ_SYMS alone, or drop a name from it.
     """
     import re
 
@@ -13280,36 +16092,34 @@ def check_seq_lists():
     with open(path, encoding="utf-8") as fh:
         body = fh.read()
 
-    def items(name):
-        m = re.search(r"const " + name + r"\s*=\s*\[(.*?)\]", body, re.S)
-        if not m:
-            fail(f"oracle_effects.rhai has no {name} to check")
-        src = "\n".join(ln.split("//", 1)[0] for ln in m.group(1).splitlines())
-        return [x.strip().strip('"') for x in src.split(",") if x.strip()]
+    m = re.search(r"const SEQ_SYMS\s*=\s*\[(.*?)\]", body, re.S)
+    if not m:
+        fail("oracle_effects.rhai has no SEQ_SYMS to check")
+    src = "\n".join(ln.split("//", 1)[0] for ln in m.group(1).splitlines())
+    syms = [x.strip().strip('"') for x in src.split(",") if x.strip()]
 
-    addrs, lens, syms = items("SEQ_ROM_ADDRS"), items("SEQ_LENS"), items("SEQ_SYMS")
-    if not len(addrs) == len(lens) == len(syms):
+    want = seq_class()
+    if syms != want:
+        extra = [s for s in syms if s not in want]
+        short = [s for s in want if s not in syms]
+        if extra:
+            fail(
+                f"oracle_effects.rhai: SEQ_SYMS names {extra[0]}, which is "
+                f"not a carried cell of the class this map defines, so "
+                f"seq_ours() has no symbol to resolve it to"
+            )
+        if short:
+            fail(
+                f"oracle_effects.rhai: SEQ_SYMS is missing {short[0]}, a "
+                f"carried cell a record field can point into. A field "
+                f"holding it reads as a divergence in whichever row "
+                f"reaches it first"
+            )
         fail(
-            f"oracle_effects.rhai: SEQ_ROM_ADDRS has {len(addrs)} entries, "
-            f"SEQ_LENS {len(lens)} and SEQ_SYMS {len(syms)}; seq_xlate pairs "
-            f"them by index, so they have to be the same length"
+            "oracle_effects.rhai: SEQ_SYMS holds the right names in the "
+            "wrong order; it is read by index beside the map's addresses "
+            "and lengths, so the order is part of it"
         )
-    for i, sym in enumerate(syms):
-        want = int(addrs[i], 16)
-        got = addr(sym)
-        if got != want:
-            fail(
-                f"oracle_effects.rhai: SEQ_SYMS[{i}] is {sym}, which the map "
-                f"puts at ${got:05X}, and SEQ_ROM_ADDRS[{i}] is ${want:05X}. "
-                f"The three lists are read by index, so one of them is out "
-                f"of order and every entry past here translates to the "
-                f"wrong object"
-            )
-        if length(sym) != int(lens[i]):
-            fail(
-                f"oracle_effects.rhai: SEQ_SYMS[{i}] is {sym}, {length(sym)} "
-                f"bytes in the map, and SEQ_LENS[{i}] is {lens[i]}"
-            )
 
 
 def check_legacy_counts():
@@ -13472,7 +16282,12 @@ def emit_header(path):
 
     # A frame list is carried as an array of these; mobrec.h defines
     # the struct, and a declaration needs no more than the name.
-    lines.append("struct sis_frame;")
+    # THE WHOLE STRUCT AND NOT A FORWARD DECLARATION. A frame list is
+    # an array of POINTERS, which an incomplete type satisfies; the
+    # frame cells are arrays of the struct itself, and an array of an
+    # incomplete element type is not a type at all. mobrec.h reaches
+    # only membus.h and romabi.h, neither of which comes back here.
+    lines.append('#include "../src/mobrec.h"')
     lines.append("")
 
     # The ported tables, declared here rather than by hand: see
@@ -13714,7 +16529,7 @@ def emit_recmap(path):
             lines.extend(
                 pointer_width_guard(
                     struct,
-                    f"SIS_CT_ASSERT(sizeof(struct {struct}) == {up}_STRIDE);",
+                    f"SIS_LAYOUT_ASSERT(sizeof(struct {struct}) == {up}_STRIDE);",
                 )
             )
         else:

@@ -213,8 +213,8 @@ void sis_mini_tick(void)
 
             if (rec->kind == 7u) {
                 if (rec->mode == 2u) {
-                    rec->anim += 4u;
-                    if (at_u32(rec->anim) == 0xFFFFFFFFu)
+                    rec->anim++;
+                    if (*rec->anim == SIS_FRAME_END)
                         sis_mini_anim(rec);
                 } else {
                     rec->pos_x.all += rec->vel_x.all;
@@ -226,8 +226,8 @@ void sis_mini_tick(void)
                     }
                 }
             } else {
-                rec->anim += 4u;
-                if (at_u32(rec->anim) == 0xFFFFFFFFu) {
+                rec->anim++;
+                if (*rec->anim == SIS_FRAME_END) {
                     rec->pos_x.all += rec->vel_x.all;
                     rec->pos_y.all += rec->vel_y.all;
                     sis_mini_anim(rec);
@@ -392,10 +392,10 @@ void sis_mini_squash(struct sis_player_rec *rec)
         sis_mini_anim(t);
 
         if (t->kind == 9) {
-            t->anim = SIS_MINI_ANIM9_ADDR;
+            t->anim = sis_mini_anim9;
             sis_sound_request(0x5C);
         } else if (t->kind == 7) {
-            t->anim = SIS_SQUASH_ANIM7_ADDR;
+            t->anim = sis_squash_anim7;
             sis_sound_request(0x5B);
         } else {
             sis_sound_request(0x5A);
@@ -463,11 +463,11 @@ void sis_mini_anim(struct sis_mini_rec *rec)
         return;
 
     if (rec->kind == 7) {
-        rec->anim = SIS_MINI_ANIM7_ADDR;
+        rec->anim = sis_mini_anim7;
     } else if (rec->kind == 8) {
-        rec->anim = SIS_MINI_ANIM8_ADDR;
+        rec->anim = sis_mini_anim8;
     } else {
-        rec->anim = SIS_MINI_ANIM9_ADDR;
+        rec->anim = sis_mini_anim9;
     }
 }
 
@@ -566,30 +566,30 @@ void sis_mini_face(struct sis_mini_rec *rec)
     uint8_t kind = rec->kind;
 
     if (kind == 7) {
-        rec->anim = SIS_MINI_FACE7_ADDR;
+        rec->anim = sis_mini_face7;
     } else if (kind == 8) {
         if (vy > 0) {
-            rec->anim = SIS_MINI_FACE8_DOWN_ADDR;
+            rec->anim = sis_mini_face8_down;
         } else if (vy < 0) {
-            rec->anim = SIS_MINI_FACE8_UP_ADDR;
+            rec->anim = sis_mini_face8_up;
         } else if (vx > 0) {
-            rec->anim = SIS_MINI_FACE8_RIGHT_ADDR;
+            rec->anim = sis_mini_face8_right;
         } else if (vx < 0) {
-            rec->anim = SIS_MINI_FACE8_LEFT_ADDR;
+            rec->anim = sis_mini_face8_left;
         } else {
-            rec->anim = SIS_MINI_FACE8_STILL_ADDR;
+            rec->anim = sis_mini_face8_still;
         }
     } else if (kind == 9) {
         if (vy > 0) {
-            rec->anim = SIS_MINI_FACE9_DOWN_ADDR;
+            rec->anim = sis_mini_face9_down;
         } else if (vy < 0) {
-            rec->anim = SIS_MINI_FACE9_UP_ADDR;
+            rec->anim = sis_mini_face9_up;
         } else if (vx > 0) {
-            rec->anim = SIS_MINI_FACE9_RIGHT_ADDR;
+            rec->anim = sis_mini_face9_right;
         } else if (vx < 0) {
-            rec->anim = SIS_MINI_FACE9_LEFT_ADDR;
+            rec->anim = sis_mini_face9_left;
         } else {
-            rec->anim = SIS_MINI_FACE9_STILL_ADDR;
+            rec->anim = sis_mini_face9_still;
         }
     }
 }

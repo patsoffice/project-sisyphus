@@ -69,11 +69,7 @@
 
 import "mach" as h;
 
-const ANIM0 = 0x20FDE;
 const BASE0 = 0x400018;
-const SCR15F = 0x215F6;
-const SCRFB6 = 0x20FB6;
-const SCRFD2 = 0x20FD2;
 const NPC = 0x400900;
 const SCRIPT = 0x4009FC;
 
@@ -130,8 +126,8 @@ fn model(m, slot, st, tail) {
     let f56 = st[7] & 0xFF;
     let f18 = st[8] & 0xFF;
 
-    if mode == 2 && 0x20FDE < p5a && p5a < 0x20FDE + 0x80 {
-        let idx = ((p5a - 0x20FDE) >> 2) & 0xFFFF;
+    if mode == 2 && m.address(0, "sis_anim_break") < p5a && p5a < m.address(0, "sis_anim_break") + 0x80 {
+        let idx = ((p5a - m.address(0, "sis_anim_break")) >> 2) & 0xFFFF;
         if idx > 9 {
             c66 = (c66 + 1) & 0xFF;
             if c66 == 1 {
@@ -147,9 +143,15 @@ fn model(m, slot, st, tail) {
     c5f = 0;
     p5a = (p5a + 4) & 0xFFFFFFFF;
     if mode == 2 {
-        let idx = ((p5a - 0x20FDE) & 0xFFFFFFFF) >> 2;
-        if (idx & 0xFFFF) == 9 {
-            p62 = 0x215F6;
+        let idx = ((p5a - m.address(0, "sis_anim_break")) & 0xFFFFFFFF) >> 2;
+        // THE INDEX IS COMPARED WHOLE, not as a word. Atari's routine
+        // compared the low 16 bits, which it could because every list
+        // sits in one 64K bank; our C subtracts two frame pointers and
+        // compares the count, so a cursor a whole bank away no longer
+        // lands on index 9. The vector below holds that difference
+        // down.
+        if idx == 9 {
+            p62 = m.address(0, "sis_anim_aux");
             c66 = 0;
             c67 = 1;
         }
@@ -163,7 +165,7 @@ fn model(m, slot, st, tail) {
         c5f = 0;
         p60 = 2;
         // $26094's ble goes to the $20FD2 arm.
-        p5a = if s8(f56) <= 6 { 0x20FD2 } else { 0x20FB6 };
+        p5a = if s8(f56) <= 6 { m.address(0, "sis_anim_short") } else { m.address(0, "sis_anim_long") };
         return [p5a, c5f, p60, p62, c66, c67, f56, f18, 0];
     }
     if mode == 2 {
@@ -171,7 +173,7 @@ fn model(m, slot, st, tail) {
         if f == 0 {
             c5f = 0;
             p60 = 2;
-            p5a = 0x20FD2;
+            p5a = m.address(0, "sis_anim_short");
             f56 = 1;
             return [p5a, c5f, p60, p62, c66, c67, f56, f18, 0];
         }
@@ -224,6 +226,9 @@ fn check(m, label, slot, st, tail) {
 // never made. See beads project-sisyphus-8mvb; tools/audit.py keeps it
 // true from here on.
 let m = open_lenient("marblemadness", "build/romset-mod");
+// THE LISTS THESE CASES NAME ARE CARRIED, so their addresses come
+// from the ELF and not from Atari's ROM.
+m.load_elf("build/rom3.elf");
 
 h::arm_trap(m);
 
@@ -256,7 +261,7 @@ for probe in [[0x80, 0], [0, 0x80], [0x7F, 0x7F], [0xFF, 0xFF],
 // with an index above 9 bumps +$66, and only a bump that lands
 // on exactly 1 advances +$62. So a +$66 of $FF bumps to 0 and
 // leaves +$62 alone.
-let inwin = 0x20FDE + 0x2C;
+let inwin = m.address(0, "sis_anim_break") + 0x2C;
 let a = check(m, "25fc2-bump", 0x400900,
               [2, inwin, 0, 5, 0x1111, 0, 0, 9, 0], 0);
 if a[3] != 0x1115 {
@@ -272,15 +277,15 @@ if b[4] != 0 {
 }
 // Index 9 and below do not bump at all.
 let c = check(m, "25fc2-idx9", 0x400900,
-              [2, 0x20FDE + 0x24, 0, 5, 0x1111, 0, 0, 9, 0], 0);
+              [2, m.address(0, "sis_anim_break") + 0x24, 0, 5, 0x1111, 0, 0, 9, 0], 0);
 if c[3] != 0x1111 {
     throw "an index of 9 advanced +$62";
 }
 // Outside the window, no bump however high the index.
 check(m, "25fc2-outwin", 0x400900,
-      [2, 0x20FDE + 0x80, 0, 5, 0x1111, 0, 0, 9, 0], 0);
+      [2, m.address(0, "sis_anim_break") + 0x80, 0, 5, 0x1111, 0, 0, 9, 0], 0);
 check(m, "25fc2-atbase", 0x400900,
-      [2, 0x20FDE, 0, 5, 0x1111, 0, 0, 9, 0], 0);
+      [2, m.address(0, "sis_anim_break"), 0, 5, 0x1111, 0, 0, 9, 0], 0);
 // And not at all off mode 2.
 for mode in [0, 1, 3, 5] {
     check(m, "25fc2-nobump" + mode, 0x400900,
@@ -289,29 +294,36 @@ for mode in [0, 1, 3, 5] {
 }
 vectors += 5;
 
-// A3: step 3's index test has NO window check. A pointer four
-// bytes below anim0 + $24 lands on index 9 after the advance and
-// plants $215F6; so does one a whole $40000 further on, because
-// the compare is a WORD.
+// A3: step 3's index test has NO window check. A pointer four bytes
+// below anim0 + $24 lands on index 9 after the advance and plants the
+// aux list.
+//
+// AND A POINTER A WHOLE BANK AWAY NO LONGER DOES. Atari's routine
+// compared the low word of the index, so $40000 further on matched too;
+// ours subtracts two frame pointers and compares the count, which is the
+// comparison the C says. The second vector asserts the narrowing rather
+// than retiring it: a port that went back to a word compare plants the
+// aux list here and fails.
 let p = check(m, "25fc2-plant", 0x400900,
-              [2, 0x20FDE + 0x20, 4, 5, 0x1111, 0, 0, 9, 0], 0);
-if p[3] != 0x215F6 || p[5] != 1 {
+              [2, m.address(0, "sis_anim_break") + 0x20, 4, 5, 0x1111, 0, 0, 9, 0], 0);
+if p[3] != m.address(0, "sis_anim_aux") || p[5] != 1 {
     throw "the index-9 advance did not plant: " + p;
 }
 let q = check(m, "25fc2-plantwide", 0x400900,
-              [2, 0x20FDE + 0x20 + 0x40000, 4, 5, 0x1111, 0, 0, 9, 0],
+              [2, m.address(0, "sis_anim_break") + 0x20 + 0x40000, 4, 5, 0x1111, 0, 0, 9, 0],
               0);
-if q[3] != 0x215F6 {
-    throw "the word compare did not match a wide pointer: " + q;
+if q[3] != 0x1111 {
+    throw "a pointer a bank away still planted, so the compare is not "
+          + "the pointer's: " + q;
 }
 vectors += 2;
 
 // A4: the end-of-script machine, on the arms that call nothing.
 // Modes 1 and 5 pick their script by +$56 against 6, signed.
 for mode in [1, 5] {
-    for probe in [[0, 0x20FD2], [6, 0x20FD2], [7, 0x20FB6],
-                  [0x7F, 0x20FB6], [0x80, 0x20FD2],
-                  [0xFF, 0x20FD2]] {
+    for probe in [[0, m.address(0, "sis_anim_short")], [6, m.address(0, "sis_anim_short")], [7, m.address(0, "sis_anim_long")],
+                  [0x7F, m.address(0, "sis_anim_long")], [0x80, m.address(0, "sis_anim_short")],
+                  [0xFF, m.address(0, "sis_anim_short")]] {
         let s = check(m, "25fc2-end" + mode + "-" + probe[0],
                       0x400900,
                       [mode, 0x4009FC, 4, 5, 0x1111, 0, 0,
@@ -332,7 +344,7 @@ for mode in [1, 5] {
 let z = check(m, "25fc2-end2zero", 0x400900,
               [2, 0x4009FC, 4, 5, 0x1111, 0, 0, 0, 0],
               0xFFFFFFFF);
-if z[0] != 0x20FD2 || z[6] != 1 {
+if z[0] != m.address(0, "sis_anim_short") || z[6] != 1 {
     throw "mode 2 with +$56 of 0 left " + z;
 }
 vectors += 1;

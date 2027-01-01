@@ -86,7 +86,7 @@ struct sis_plane {
     uint8_t res_0F;          /* +$0F */
 } SIS_BE_STRUCT;
 
-SIS_CT_ASSERT(sizeof(struct sis_plane) == 0x10);
+SIS_LAYOUT_ASSERT(sizeof(struct sis_plane) == 0x10);
 SIS_CT_ASSERT(SIS_PLANES_LEN == 16 * sizeof(struct sis_plane));
 
 /* THE SIXTEEN RECORDS AND THE SEVEN LISTS, written by tools/romdata.py.

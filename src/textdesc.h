@@ -44,10 +44,10 @@ struct sis_text_desc {
  * bigger there, which costs nothing: a host reads Atari's staged bytes
  * through struct bios_desc_rec, never this. */
 #ifdef __m68k__
-SIS_CT_ASSERT(sizeof(struct sis_text_desc) == 12);
-SIS_CT_ASSERT(offsetof(struct sis_text_desc, text) == 2);
-SIS_CT_ASSERT(offsetof(struct sis_text_desc, depth) == 6);
-SIS_CT_ASSERT(offsetof(struct sis_text_desc, link) == 8);
+SIS_LAYOUT_ASSERT(sizeof(struct sis_text_desc) == 12);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_text_desc, text) == 2);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_text_desc, depth) == 6);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_text_desc, link) == 8);
 #endif
 
 extern const struct sis_text_desc sis_ranksdesc[1];

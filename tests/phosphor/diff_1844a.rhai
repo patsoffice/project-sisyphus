@@ -147,7 +147,11 @@ stage(m, RECS, SEQ, TAB, CUR);
 h::poke16(m, RECS + 2, 1);
 call_1844a(m, "j3");
 want(h::rd16(m, RECS + 2), 0xFFFF, "j3 reaching zero sets -1");
-want(h::rd32(m, RECS + 8), 0x21342, "j3 and points +8 at $21342");
+// THE SEQUENCE IS OURS. $21342 was Atari's sis_enemy_seq; the routine
+// arms the record with the C array's address, so the ELF is what this
+// case can compare against.
+want(h::rd32(m, RECS + 8), m.address(0, "sis_enemy_seq"),
+     "j3 and points +8 at sis_enemy_seq");
 vectors += 1;
 print("j3 ok");
 

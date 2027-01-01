@@ -145,7 +145,7 @@ void sis_bird_spawn(void)
             slot->unk_24 = 0;
             slot->unk_1b = 0;
             slot->unk_25 = 8;
-            slot->anim = SIS_BIRDANIM_ADDR;
+            slot->anim = sis_birdanim;
             slot->vel_y.all = 0xFFFC0000u;
 
             /* $19B54-$19B88. */
@@ -224,7 +224,7 @@ void sis_bird_catch(struct sis_player_rec *rec)
             && (int16_t)(by - SIS_BIRD_CATCH_DOWN) <= sis_pub_y
             && sis_pub_y < (int16_t)(by + SIS_BIRD_CATCH_UP)) {
             bird->mode = 2u;
-            bird->anim = SIS_BIRD_CATCH_ANIM_ADDR;
+            bird->anim = sis_bird_catch_anim;
             bird->unk_25 = 4u;
             bird->unk_24 = 0u;
             rec->mode = 0x0Bu;
@@ -362,9 +362,9 @@ void sis_bird_tick(void)
         rec->unk_24 = (uint8_t)(rec->unk_24 + 1u);
         if ((int8_t)rec->unk_25 <= (int8_t)rec->unk_24) {
             rec->unk_24 = 0;
-            rec->anim += 4u;
+            rec->anim++;
 
-            if (rd_be32(SIS_AT(rec->anim)) == 0xFFFFFFFFu
+            if (*rec->anim == SIS_FRAME_END
                 && rec->mode != 2u) {
                 int8_t alone = 1;
                 uint8_t j;
@@ -380,7 +380,7 @@ void sis_bird_tick(void)
                     }
                 }
 
-                rec->anim = SIS_BIRDFLAP_ADDR;
+                rec->anim = sis_birdflap;
                 rec->mode = 0;
 
                 if (rec->unk_1b != 0u) {
@@ -398,7 +398,7 @@ void sis_bird_tick(void)
                         rec->unk_1b = (uint8_t)(sis_rand(2) + 1);
                     }
                 }
-            } else if (rd_be32(SIS_AT(rec->anim)) == 0xFFFFFFFFu
+            } else if (*rec->anim == SIS_FRAME_END
                        && rec->mode == 2u) {
                 rec->status = 0;
                 sis_mob_remove(0x0F, (int32_t)(int8_t)rec->index);
@@ -419,7 +419,7 @@ void sis_bird_tick(void)
 
             if ((int32_t)sis_ground(1) > (int32_t)rec->ground.all) {
                 rec->pos_y.all = was & 0xFFFC0000u;
-                rec->anim = SIS_BIRDBURST_ADDR;
+                rec->anim = sis_birdburst;
                 rec->unk_24 = 0;
                 rec->unk_25 = 1;
                 rec->mode = 2;

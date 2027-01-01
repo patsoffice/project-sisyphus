@@ -31,7 +31,7 @@ struct sis_chase_step {
     int8_t sound;   /* +$3  an index, or negative for no sound */
 };
 
-SIS_CT_ASSERT(sizeof(struct sis_chase_step) == 4);
+SIS_LAYOUT_ASSERT(sizeof(struct sis_chase_step) == 4);
 
 /* Steer one marble along that script, which is what drives attract.
  * Reaching a waypoint asks for its sound and advances the cursor; the

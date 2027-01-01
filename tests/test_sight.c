@@ -37,8 +37,11 @@
  * lands, and the sentinel stage_level puts at the end is what stops it.
  * Nothing here reads the gap, so growing it costs a zeroed memset. */
 #define IMAGE_LEN 0x800
-#define SLOT_AT 0x100  /* holds a long pointing at FRAME_AT */
-#define FRAME_AT 0x200
+/* A ZEROED FRAME AND THE LIST THAT NAMES IT. The frame was zeros at a
+ * spare image address and still is zeros, but as an object: what the
+ * arm needs is a cursor it can follow, not an address. */
+static struct sis_frame sightframe;
+static const struct sis_frame *sightlist[1];
 static uint8_t image[IMAGE_LEN];
 extern uint8_t *sis_host_image;
 
@@ -161,6 +164,11 @@ static struct sis_player_rec *player(uint8_t mode)
 
     stage_level(SIGHT_EMPTY_LEVEL);
     memset(sis_slots, 0, sizeof(sis_slots));
+    /* AND A CURSOR, because the arm under test follows one and a record
+     * the game runs always carries it: a cleared cursor used to be
+     * image address 0 and is a null pointer now. */
+    sightlist[0] = &sightframe;
+    p->anim = sightlist;
     p->mode = mode;
     fill(p->sight, 5);
     return p;
@@ -176,7 +184,6 @@ int main(void)
 
         sis_sight((struct sis_mob_head *)p, 0);
         assert(sis_sightcur == (uint16_t *)(void *)&p->sight[0]);
-        assert((uint8_t *)sis_sightcur - (uint8_t *)p == 0x38);
     }
     {
         struct sis_player_rec *p = player(0x01);
@@ -189,8 +196,8 @@ int main(void)
 
         stage_level(1);
         memset(sis_actorrec, 0, sizeof(sis_actorrec));
-        wr_be32(&image[SLOT_AT], FRAME_AT);
-        a->anim = SLOT_AT;
+        sightlist[0] = &sightframe;
+        a->anim = sightlist;
         fill(a->sight, 5);
         /* THE COLUMN HAS TO BE OFF THE LEFT for a prologue-only group.
          * The low clamp moves it to zero and takes the same count off
@@ -206,19 +213,26 @@ int main(void)
 
         sis_sight((struct sis_mob_head *)a, 2);
         assert(sis_sightcur == (uint16_t *)(void *)&a->sight[0]);
-        assert((uint8_t *)sis_sightcur - (uint8_t *)a == 0x2C);
     }
     {
         struct sis_bird_rec *g = &sis_birdrec[3];
 
         stage_level(1);
         memset(sis_birdrec, 0, sizeof(sis_birdrec));
+        /* AND A CURSOR, because the arm under test follows one and a
+         * record the game runs always carries it. */
+        sightlist[0] = &sightframe;
+        g->anim = sightlist;
         fill(g->sight, 3);
         g->screen.w.col = OFF_LEFT;
 
         sis_sight((struct sis_mob_head *)g, 3);
+        /* THE FIELD, NOT ITS OFFSET. The second assertion here read
+         * $26 out of the record, which is Atari's layout and not this
+         * routine's behavior: src/mobrec.h asserts that offset where it
+         * holds, and on a host the record carries wider pointers and
+         * has offsets of its own. */
         assert(sis_sightcur == (uint16_t *)(void *)&g->sight[0]);
-        assert((uint8_t *)sis_sightcur - (uint8_t *)g == 0x26);
     }
 
     /* B: ONE WORD PER TRIPLE AND NOT THREE. $264F6 clears the first word
@@ -260,6 +274,10 @@ int main(void)
 
         stage_level(1);
         memset(sis_birdrec, 0, sizeof(sis_birdrec));
+        /* AND A CURSOR, because the arm under test follows one and a
+         * record the game runs always carries it. */
+        sightlist[0] = &sightframe;
+        g->anim = sightlist;
         fill(g->sight, 3);
         g->screen.w.col = OFF_LEFT;
         memset(sis_birdrec[4].res_00, 0x5A, sizeof(sis_birdrec[4].res_00));
@@ -600,6 +618,10 @@ int main(void)
 
         stage_level(SIGHT_EMPTY_LEVEL);
         memset(a, 0, sizeof *a);
+        /* AND A CURSOR: the span arm follows one, and a record the
+         * game runs always carries it. */
+        sightlist[0] = &sightframe;
+        a->anim = sightlist;
         a->pos_x.w.whole = 100;
         a->pos_y.w.whole = 160;
         a->ground.w.whole = 7;
@@ -635,6 +657,10 @@ int main(void)
 
         stage_level(SIGHT_EMPTY_LEVEL);
         memset(a, 0, sizeof *a);
+        /* AND A CURSOR: the span arm follows one, and a record the
+         * game runs always carries it. */
+        sightlist[0] = &sightframe;
+        a->anim = sightlist;
         a->pos_x.w.whole = 100;
         a->pos_y.w.whole = 160;
         sis_camtotal = 0;
@@ -644,6 +670,10 @@ int main(void)
 
         stage_level(SIGHT_EMPTY_LEVEL);
         memset(a, 0, sizeof *a);
+        /* AND A CURSOR: the span arm follows one, and a record the
+         * game runs always carries it. */
+        sightlist[0] = &sightframe;
+        a->anim = sightlist;
         a->pos_x.w.whole = 100;
         a->pos_y.w.whole = 160;
         a->ground.w.whole = 11;
@@ -669,6 +699,10 @@ int main(void)
 
         stage_level(SIGHT_EMPTY_LEVEL);
         memset(a, 0, sizeof *a);
+        /* AND A CURSOR: the span arm follows one, and a record the
+         * game runs always carries it. */
+        sightlist[0] = &sightframe;
+        a->anim = sightlist;
         a->pos_x.w.whole = 20000;
         a->pos_y.w.whole = 20000;
         sis_camtotal = 0;

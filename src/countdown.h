@@ -48,10 +48,10 @@ struct sis_timer {
     uint8_t res_5;           /* +$5  never touched */
 } SIS_BE_STRUCT;
 
-SIS_CT_ASSERT(sizeof(struct sis_timer) == 6);
-SIS_CT_ASSERT(offsetof(struct sis_timer, secs) == 0x0);
-SIS_CT_ASSERT(offsetof(struct sis_timer, tenths) == 0x2);
-SIS_CT_ASSERT(offsetof(struct sis_timer, sixths) == 0x4);
+SIS_LAYOUT_ASSERT(sizeof(struct sis_timer) == 6);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_timer, secs) == 0x0);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_timer, tenths) == 0x2);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_timer, sixths) == 0x4);
 
 /* $28C38. TICK ONE TIMER and say what happened, in the two bits the
  * ROM returns: 2 when the seconds word moved, 1 when it has reached

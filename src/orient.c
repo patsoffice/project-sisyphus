@@ -456,11 +456,11 @@ project:
     /* SQUASH OR STRETCH, on mode 8 and one of two animations. */
     zmode = 0;
     if (rec->mode == 8) {
-        uint32_t cur = rd_be32(SIS_AT(rec->anim));
+        const struct sis_frame *const cur = *rec->anim;
 
-        if (cur == SIS_FRAME_SQUASH_ADDR)
+        if (cur == sis_frame_squash)
             zmode = 1;
-        else if (cur == SIS_FRAME_STRETCH_ADDR)
+        else if (cur == sis_frame_stretch)
             zmode = 2;
     }
 

@@ -160,8 +160,15 @@ static void reset(void)
     memset(image, 0, sizeof image);
     memset(sis_birdrec, 0, sizeof sis_birdrec);
     sis_host_image = image;
-    for (i = 0; i < SIS_BIRDREC_COUNT; i++)
+    /* AND A CURSOR EACH, because a record the game runs always has one:
+     * $18D1E plants a script when it spawns a bird and the step reads
+     * through the cursor on the frame after. A zeroed cursor used to
+     * mean image address 0, which read as harmlessly as anything else;
+     * it is a null pointer now, and no bird ever carries one. */
+    for (i = 0; i < SIS_BIRDREC_COUNT; i++) {
         sis_birdrec[i].index = (uint8_t)(0xB0 + i);
+        sis_birdrec[i].anim = sis_birdflap;
+    }
     stage_extab();
     n_19e42 = 0;
     n_add = 0;
@@ -201,7 +208,7 @@ static struct sis_bird_rec *ticker(int i)
     rec->unk_25 = 4;
     rec->vel_y.all = 0xFFFE0000u;
     rec->ground.all = 0;
-    rec->anim = SIS_BIRDFLAP_ADDR;
+    rec->anim = sis_birdflap;
     return rec;
 }
 
@@ -285,7 +292,7 @@ int main(void)
         assert(sis_birdrec[0].mode == 1);
         assert(sis_birdrec[0].ground.all == 0x3FD80000u);
         assert(sis_birdrec[0].vel_y.all == 0xFFFC0000u);
-        assert(sis_birdrec[0].anim == SIS_BIRDANIM_ADDR);
+        assert(sis_birdrec[0].anim == sis_birdanim);
         assert(sis_birdrec[0].unk_25 == 8);
         assert(sis_birdrec[0].unk_1b == 0);
         assert(sis_birdrec[0].unk_24 == 0);
@@ -694,14 +701,14 @@ int main(void)
         rec = ticker(0);
         sis_bird_tick();
         assert(rec->unk_24 == 1);
-        assert(rec->anim == SIS_BIRDFLAP_ADDR);
+        assert(rec->anim == sis_birdflap);
         sis_bird_tick();
         sis_bird_tick();
         assert(rec->unk_24 == 3);
-        assert(rec->anim == SIS_BIRDFLAP_ADDR);
+        assert(rec->anim == sis_birdflap);
         sis_bird_tick();
         assert(rec->unk_24 == 0);
-        assert(rec->anim == SIS_BIRDFLAP_ADDR + 4u);
+        assert(rec->anim == sis_birdflap + 1);
 
         /* K4: THE TERMINATOR SENDS A LIVE RECORD BACK TO THE FLIGHT
          * SCRIPT. The entry the step lands on is what decides, so the
@@ -709,11 +716,17 @@ int main(void)
         reset();
         rec = ticker(0);
         rec->unk_25 = 1;
-        rec->anim = 0x22600u;
-        wr32(0x22604u, 0xFFFFFFFFu);
+        /* PARKED ONE SHORT OF THE TERMINATOR THE LIST CARRIES. The
+         * old staging wrote $FFFFFFFF into the image because the list
+         * lived there; it is a C array now and ends in SIS_FRAME_END
+         * already, so walking to the last entry is the whole setup. */
+        rec->anim = sis_birdflap;
+        while (rec->anim[1] != SIS_FRAME_END) {
+            rec->anim++;
+        }
         rec->unk_1b = 5;
         sis_bird_tick();
-        assert(rec->anim == SIS_BIRDFLAP_ADDR);
+        assert(rec->anim == sis_birdflap);
         assert(rec->mode == 0);
         assert(rec->unk_1b == 4);   /* decremented, not switched */
         assert(n_rand == 0);
@@ -727,8 +740,14 @@ int main(void)
         rec = ticker(3);
         rec->mode = 2;
         rec->unk_25 = 1;
-        rec->anim = 0x22600u;
-        wr32(0x22604u, 0xFFFFFFFFu);
+        /* PARKED ONE SHORT OF THE TERMINATOR THE LIST CARRIES. The
+         * old staging wrote $FFFFFFFF into the image because the list
+         * lived there; it is a C array now and ends in SIS_FRAME_END
+         * already, so walking to the last entry is the whole setup. */
+        rec->anim = sis_birdflap;
+        while (rec->anim[1] != SIS_FRAME_END) {
+            rec->anim++;
+        }
         sis_bird_tick();
         assert(rec->status == 0);
         assert(n_remove == 1);
@@ -743,8 +762,14 @@ int main(void)
         reset();
         rec = ticker(0);
         rec->unk_25 = 1;
-        rec->anim = 0x22600u;
-        wr32(0x22604u, 0xFFFFFFFFu);
+        /* PARKED ONE SHORT OF THE TERMINATOR THE LIST CARRIES. The
+         * old staging wrote $FFFFFFFF into the image because the list
+         * lived there; it is a C array now and ends in SIS_FRAME_END
+         * already, so walking to the last entry is the whole setup. */
+        rec->anim = sis_birdflap;
+        while (rec->anim[1] != SIS_FRAME_END) {
+            rec->anim++;
+        }
         rec->unk_1b = 0;
         stub_rand = 1;
         sis_bird_tick();
@@ -761,8 +786,14 @@ int main(void)
         rec = ticker(0);
         rec->vel_y.all = 0xFFFC0000u;
         rec->unk_25 = 1;
-        rec->anim = 0x22600u;
-        wr32(0x22604u, 0xFFFFFFFFu);
+        /* PARKED ONE SHORT OF THE TERMINATOR THE LIST CARRIES. The
+         * old staging wrote $FFFFFFFF into the image because the list
+         * lived there; it is a C array now and ends in SIS_FRAME_END
+         * already, so walking to the last entry is the whole setup. */
+        rec->anim = sis_birdflap;
+        while (rec->anim[1] != SIS_FRAME_END) {
+            rec->anim++;
+        }
         rec->unk_1b = 0;
         stub_rand = 1;
         sis_bird_tick();
@@ -778,8 +809,14 @@ int main(void)
         rec->pos_x.w.whole = 0x40;
         rec->pos_y.w.whole = 0x80;
         rec->unk_25 = 1;
-        rec->anim = 0x22600u;
-        wr32(0x22604u, 0xFFFFFFFFu);
+        /* PARKED ONE SHORT OF THE TERMINATOR THE LIST CARRIES. The
+         * old staging wrote $FFFFFFFF into the image because the list
+         * lived there; it is a C array now and ends in SIS_FRAME_END
+         * already, so walking to the last entry is the whole setup. */
+        rec->anim = sis_birdflap;
+        while (rec->anim[1] != SIS_FRAME_END) {
+            rec->anim++;
+        }
         rec->unk_1b = 0;
         sis_birdrec[5].status = 1;
         sis_birdrec[5].pos_x.w.whole = 0x40;
@@ -796,8 +833,14 @@ int main(void)
         rec->pos_x.w.whole = 0x40;
         rec->pos_y.w.whole = 0x80;
         rec->unk_25 = 1;
-        rec->anim = 0x22600u;
-        wr32(0x22604u, 0xFFFFFFFFu);
+        /* PARKED ONE SHORT OF THE TERMINATOR THE LIST CARRIES. The
+         * old staging wrote $FFFFFFFF into the image because the list
+         * lived there; it is a C array now and ends in SIS_FRAME_END
+         * already, so walking to the last entry is the whole setup. */
+        rec->anim = sis_birdflap;
+        while (rec->anim[1] != SIS_FRAME_END) {
+            rec->anim++;
+        }
         rec->unk_1b = 0;
         sis_birdrec[5].status = 1;
         sis_birdrec[5].pos_x.w.whole = 0x40;
@@ -811,8 +854,14 @@ int main(void)
         rec->pos_x.w.whole = 0x40;
         rec->pos_y.w.whole = 0x80;
         rec->unk_25 = 1;
-        rec->anim = 0x22600u;
-        wr32(0x22604u, 0xFFFFFFFFu);
+        /* PARKED ONE SHORT OF THE TERMINATOR THE LIST CARRIES. The
+         * old staging wrote $FFFFFFFF into the image because the list
+         * lived there; it is a C array now and ends in SIS_FRAME_END
+         * already, so walking to the last entry is the whole setup. */
+        rec->anim = sis_birdflap;
+        while (rec->anim[1] != SIS_FRAME_END) {
+            rec->anim++;
+        }
         rec->unk_1b = 0;
         sis_birdrec[5].status = 1;
         sis_birdrec[5].pos_x.w.whole = 0x41;
@@ -827,8 +876,14 @@ int main(void)
         rec->pos_x.w.whole = 0x40;
         rec->pos_y.w.whole = 0x80;
         rec->unk_25 = 1;
-        rec->anim = 0x22600u;
-        wr32(0x22604u, 0xFFFFFFFFu);
+        /* PARKED ONE SHORT OF THE TERMINATOR THE LIST CARRIES. The
+         * old staging wrote $FFFFFFFF into the image because the list
+         * lived there; it is a C array now and ends in SIS_FRAME_END
+         * already, so walking to the last entry is the whole setup. */
+        rec->anim = sis_birdflap;
+        while (rec->anim[1] != SIS_FRAME_END) {
+            rec->anim++;
+        }
         rec->unk_1b = 0;
         sis_birdrec[5].status = 2;
         sis_birdrec[5].pos_x.w.whole = 0x40;
@@ -869,7 +924,7 @@ int main(void)
         stub_ground = 1;
         sis_bird_tick();
         assert(rec->pos_y.all == 0u);      /* $38000 & $FFFC0000 */
-        assert(rec->anim == SIS_BIRDBURST_ADDR);
+        assert(rec->anim == sis_birdburst);
         assert(rec->mode == 2);
         assert(rec->unk_24 == 0);
         assert(rec->unk_25 == 1);

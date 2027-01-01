@@ -62,6 +62,9 @@ import "mach" as h;
 // against Atari's rather than against itself
 // (project-sisyphus-8mvb).
 let m = open_lenient("marblemadness", "build/romset-mod");
+// THE LISTS THESE CASES NAME ARE CARRIED, so their addresses come
+// from the ELF and not from Atari's ROM.
+m.load_elf("build/rom3.elf");
 
 const LVL = 0x400394;
 const REC = 0x4019F8;
@@ -142,7 +145,7 @@ fn check(m, label, lvl, recs, px, py) {
                 throw label + ": record " + i + " +$1A want 2 got " +
                     r1a;
             }
-            if h::rd32(m, at + 0x1C) != 0x22546 {
+            if h::rd32(m, at + 0x1C) != m.address(0, "sis_bird_catch_anim") {
                 throw label + ": record " + i + " +$1C want $22546 " +
                     "got " + h::rd32(m, at + 0x1C);
             }

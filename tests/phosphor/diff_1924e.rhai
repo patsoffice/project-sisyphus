@@ -153,11 +153,11 @@ fn check(m, label, lvl, s1b, recs, px, py) {
             // board shows it leaving $21EFE there, which is the
             // same value the 9 branch would have written.
             let k = recs[i][4] & 0xFF;
-            if k == 9 && h::rd32(m, at + 0x1C) != 0x21EFE {
+            if k == 9 && h::rd32(m, at + 0x1C) != m.address(0, "sis_mini_anim9") {
                 throw label + ": record " + i + " +$1C want $21EFE " +
                     "got " + h::rd32(m, at + 0x1C);
             }
-            if k == 7 && h::rd32(m, at + 0x1C) != 0x21F7A {
+            if k == 7 && h::rd32(m, at + 0x1C) != m.address(0, "sis_squash_anim7") {
                 throw label + ": record " + i + " +$1C want $21F7A " +
                     "got " + h::rd32(m, at + 0x1C);
             }
@@ -189,6 +189,9 @@ fn check(m, label, lvl, s1b, recs, px, py) {
 // never made. See beads project-sisyphus-8mvb; tools/audit.py keeps it
 // true from here on.
 let m = open_lenient("marblemadness", "build/romset-mod");
+// THE LISTS THESE CASES NAME ARE CARRIED, so their addresses come
+// from the ELF and not from Atari's ROM.
+m.load_elf("build/rom3.elf");
 
 h::arm_trap(m);
 

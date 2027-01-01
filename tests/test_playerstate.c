@@ -226,14 +226,14 @@ int main(void)
     reset(8);
     slot()->drag = 5;
     slot()->countdown = 3;
-    slot()->anim = 0x216AAu;
+    slot()->anim = sis_anim_mode8;
     slot()->res_D0[0] = 0;
     sis_player_step(slot());
     assert(slot()->res_D0[0] == 1);
-    assert(slot()->anim == 0x216AAu);
+    assert(slot()->anim == sis_anim_mode8);
     sis_player_step(slot());
     assert(slot()->res_D0[0] == 0);
-    assert(slot()->anim == 0x216AEu);
+    assert(slot()->anim == sis_anim_mode8 + 1);
 
     /* D: ARM 8's TEARDOWN. The countdown reaching zero is what ends
      * the animation, and it ends it with an award of $10. */
@@ -411,7 +411,7 @@ int main(void)
     slot()->cls = 0x34;
     sis_player_step(slot());
     assert(slot()->mode == 8);
-    assert(slot()->anim == 0x216AAu);
+    assert(slot()->anim == sis_anim_mode8);
     assert(arg_of("cue") == 0x53);
     assert(slot()->unk_D1 == 1);
     assert(slot()->drag == 9 && slot()->countdown == 10);

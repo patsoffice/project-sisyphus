@@ -38,6 +38,24 @@
 #define SIS_CT_ASSERT(cond) \
     typedef char SIS_CT_JOIN(sis_ct_assert_, __COUNTER__)[(cond) ? 1 : -1]
 
+
+/* ATARI'S LAYOUT IS A BOARD FACT, so these hold only on the board. A
+ * record overlays memory at a real address on the 68010, where a
+ * pointer is four bytes and a cursor field has Atari's width exactly. A
+ * host test compiles the same struct with eight-byte pointers, so its
+ * offsets are its own and asserting Atari's would say nothing about the
+ * image. What the host still checks is the ENTRY COUNT of a table,
+ * which is the same number everywhere.
+ *
+ * THE TEST IS THE POINTER'S WIDTH AND NOT THE TARGET. make lint-tidy
+ * lints the board's arm by defining __m68k__ while compiling for the
+ * host, so a guard on the macro would hold where the pointers are still
+ * eight bytes; src/mobrec.h already asks this question this way. */
+#if __SIZEOF_POINTER__ == 4
+#define SIS_LAYOUT_ASSERT(cond) SIS_CT_ASSERT(cond)
+#else
+#define SIS_LAYOUT_ASSERT(cond) SIS_CT_ASSERT(1)
+#endif
 /* A STRUCT'S WIDE FIELDS, IN THE ROM'S OWN BYTE ORDER.
  *
  * SIS_BE_STRUCT makes every scalar in a struct big-endian, so a plain

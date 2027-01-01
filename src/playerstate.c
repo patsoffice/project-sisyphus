@@ -100,7 +100,7 @@ static void start_anim(struct sis_player_rec *rec)
     rec->countdown = 10;
     rec->unk_CB = 0;
     rec->mode = 8;
-    rec->anim = SIS_ANIM_MODE8_ADDR;
+    rec->anim = sis_anim_mode8;
     rec->res_D0[0] = 0;
     sis_sound_request(0x53);
     rec->unk_D1 = 1;
@@ -597,7 +597,7 @@ void sis_player_step(struct sis_player_rec *rec)
             rec->res_D0[0]++;
             if (rec->res_D0[0] == 2) {
                 rec->res_D0[0] = 0;
-                rec->anim += 4u;
+                rec->anim++;
             }
         }
         sis_screen_track(rec, 1);

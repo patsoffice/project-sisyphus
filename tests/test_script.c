@@ -93,12 +93,21 @@ void sis_drive_op(struct sis_drive_rec *rec, int32_t op, int32_t arg)
     n_op++;
 }
 
-#define IMAGE_LEN 0x800
+/* ROOM FOR A WIDER STREAM. A frames operand is a pointer, so a program
+ * that spells several of them is longer here than the four bytes each
+ * takes on the board. */
+#define IMAGE_LEN 0x1000
 #define REC_AT 0x40
 #define SCRIPT_AT 0x200
 #define SCRIPT2_AT 0x300
-#define ANIM_A 0x111
-#define ANIM_B 0x222
+/* THREE LISTS THAT CAN BE TOLD APART, which is all $12345, $11111 and
+ * $22222 ever were. */
+static const struct sis_frame *list1[1] = { &sis_driveframes[0] };
+static const struct sis_frame *list2[1] = { &sis_driveframes[1] };
+static const struct sis_frame *list3[1] = { &sis_driveframes[2] };
+
+#define ANIM_A list2
+#define ANIM_B list3
 
 static uint8_t image[IMAGE_LEN];
 extern uint8_t *sis_host_image;
@@ -116,7 +125,7 @@ static struct sis_drive_rec *stage(void)
     memset(image, 0, sizeof image);
     sis_host_image = image;
     memset(sis_slots, 0, sizeof(sis_slots));
-    memset(sis_drive_cursors, 0, sizeof(sis_drive_cursors));
+    memset((void *)sis_drive_cursors, 0, sizeof(sis_drive_cursors));
     memset(sis_drive_counts, 0, sizeof(sis_drive_counts));
     sis_nslots = 0;
     sis_reccount[0] = 5;
@@ -154,6 +163,49 @@ static void program(uint32_t at, const uint16_t *words, unsigned n)
     }
     wr_be16(&image[at + 2u * n], 0x13);
 }
+
+/* A STREAM ITEM IS A WORD OR A FRAMES OPERAND, because $0C and $0D
+ * carry a POINTER and every other opcode carries words. scriptgen emits
+ * those operands as pointer members and sis_script_frames reads one at
+ * its own width, so a test that stages one plants a pointer where it
+ * used to spell two words: on the board they are the same four bytes.
+ */
+
+struct sitem {
+    int is_list;
+    uint16_t w;
+    const struct sis_frame *const *list;
+};
+
+#define W(x) { 0, (uint16_t)(x), NULL }
+#define L(p) { 1, 0, (p) }
+
+static void program_items(uint32_t at, const struct sitem *it, unsigned n)
+{
+    uint32_t off = 0;
+    unsigned i;
+
+    for (i = 0; i != n; i++) {
+        if (it[i].is_list) {
+            const struct sis_frame *const *v = it[i].list;
+
+            memcpy(&image[at + off], (const void *)&v, sizeof v);
+            off += (uint32_t)sizeof v;
+        } else {
+            wr_be16(&image[at + off], it[i].w);
+            off += 2u;
+        }
+    }
+    wr_be16(&image[at + off], 0x13);
+}
+
+#define RUN_I(r, ...)                                                     \
+    do {                                                                  \
+        static const struct sitem it__[] = { __VA_ARGS__ };                \
+                                                                          \
+        program_items(SCRIPT_AT, it__, sizeof it__ / sizeof it__[0]);      \
+        sis_script_run(r);                                                 \
+    } while (0)
 
 #define RUN(r, ...)                                                       \
     do {                                                                  \
@@ -386,19 +438,23 @@ int main(void)
         /* G1: LOADING A SEQUENCE POINTS `anim` AT IT TOO, and only one
          * of the two fields moves. */
         r = stage();
-        RUN(r, 0x0C, 0x0001, 0x2345);
-        assert(r->anim_a == 0x12345u);
-        assert(r->anim == 0x12345u);
+        RUN_I(r, W(0x0C), L(list1));
+        assert(r->anim_a == list1);
+        assert(r->anim == list1);
         assert(r->anim_b == ANIM_B);
-        /* FOUR BYTES FOR THE OPERAND AND TWO FOR THE TERMINATOR that
-         * ended the run: an opcode that runs on is read past, so its
-         * cursor is always two beyond the word this file put last. */
-        assert(r->script_pc == SCRIPT_AT + 8u);
+        /* A POINTER FOR THE OPERAND AND TWO BYTES FOR THE TERMINATOR
+         * that ended the run: an opcode that runs on is read past, so
+         * its cursor is always two beyond the word this file put last.
+         * The operand is four bytes on the board and a pointer's width
+         * wherever this runs, which is the same fact src/scriptdata.h
+         * states about the stream's offsets. */
+        assert(r->script_pc
+               == SCRIPT_AT + 2u + (uint32_t)sizeof(list1) + 2u);
 
         r = stage();
-        RUN(r, 0x0D, 0x0001, 0x2345);
-        assert(r->anim_b == 0x12345u);
-        assert(r->anim == 0x12345u);
+        RUN_I(r, W(0x0D), L(list1));
+        assert(r->anim_b == list1);
+        assert(r->anim == list1);
         assert(r->anim_a == ANIM_A);
 
         /* G2: THE VELOCITY IS A 256TH OF A PIXEL and both halves are
@@ -442,8 +498,8 @@ int main(void)
         /* THE EMPTY LIST IS OURS NOW, so the expected value is the
          * array's address and not $20C14: the port reads the C array,
          * and a literal here would pass only while nothing moved. */
-        assert(r->anim_shown == SIS_OFF(sis_animempty));
-        assert(r->anim == SIS_OFF(sis_animempty));
+        assert(r->anim_shown == sis_animempty);
+        assert(r->anim == sis_animempty);
 
         /* H2: AND THE TWO BYTES ARE THE LOW HALVES of their words. */
         r = stage();
@@ -476,16 +532,18 @@ int main(void)
          * same operands for both arms would walk off into the words
          * after it. */
         r = stage();
-        RUN(r, 0, 0, 0, 0, 0x0001, 0x0000,
-            0x1234, 0x5678, 0x0001, 0x2345);
+        RUN_I(r, W(0), W(0), W(0), W(0), W(0x0001), W(0x0000),
+              W(0x1234), W(0x5678), L(list1));
         assert(r->draw_col == 0x1234);
         assert(r->draw_rowoff == 0x5678);
-        assert(r->anim_a == 0x12345u);
-        assert(r->anim == 0x12345u);
+        assert(r->anim_a == list1);
+        assert(r->anim == list1);
         assert(n_13334 == 1);
         assert(seen_13334 == REC_AT);
         assert(n_add == 0);
-        assert(r->script_pc == SCRIPT_AT + 22u);
+        /* EIGHT WORDS, THEN THE POINTER, THEN THE TERMINATOR. */
+        assert(r->script_pc
+               == SCRIPT_AT + 16u + (uint32_t)sizeof(list1) + 2u);
 
         /* H5: FLAVOR 6 ARRIVES WITH A CENSUS, and only flavor 6. */
         r = stage();
@@ -508,7 +566,11 @@ int main(void)
          * with flavor 6 reaches neither, which is what says the arms are
          * nested the way $12962's branch puts them. */
         r = stage();
-        RUN(r, 0, 0, 0, 0, 0x0001, 0x0006, 0, 0, 0, 0);
+        /* THE LAST TWO ZERO WORDS WERE THE FRAMES OPERAND, which a
+         * draw_as of 1 reads: it is a pointer now, so the stream names
+         * a list rather than spelling an address in words. */
+        RUN_I(r, W(0), W(0), W(0), W(0), W(0x0001), W(0x0006),
+              W(0), W(0), L(list1));
         assert(sis_reccount[0] == 5);
         assert(r->unk_54 == 0);
 
@@ -517,9 +579,9 @@ int main(void)
         r = stage();
         RUN(r, 0, 0, 0, 0, 0x0000, 0x0003);
         assert(r->screen.all == 0xFFFFFE00u);
-        assert(rd_be32(sis_drive_cursors) == 0x211FEu);
-        assert(rd_be32(sis_drive_cursors + 4) == 0x2126Eu);
-        assert(rd_be32(sis_drive_cursors + 8) == 0x212B2u);
+        assert(sis_drive_cursors[0] == sis_driveanim1);
+        assert(sis_drive_cursors[1] == sis_driveanim2);
+        assert(sis_drive_cursors[2] == sis_driveanim3);
         assert(sis_drive_counts[0] == 2);
         assert(sis_drive_counts[2] == 3);
         assert(sis_drive_counts[4] == 3);
@@ -531,8 +593,9 @@ int main(void)
 
         /* AND IT REACHES THAT BLOCK FROM THE draw_as 1 ARM TOO. */
         r = stage();
-        RUN(r, 0, 0, 0, 0, 0x0001, 0x0003, 0, 0, 0, 0);
-        assert(rd_be32(sis_drive_cursors) == 0x211FEu);
+        RUN_I(r, W(0), W(0), W(0), W(0), W(0x0001), W(0x0003),
+              W(0), W(0), L(list1));
+        assert(sis_drive_cursors[0] == sis_driveanim1);
         assert(n_13334 == 1);
     }
 
@@ -769,17 +832,17 @@ int main(void)
          * one of them observable. */
         r = stage();
         r->index = 2;
-        RUN(r, 0x0C, 0x0001, 0x1111,
-            0x0D, 0x0002, 0x2222,
-            0x0E, 0x0010, 0x0020,
-            0x10,
-            1, 0x0032, 0x0004);
-        assert(r->anim_a == 0x11111u);
-        assert(r->anim_b == 0x22222u);
+        RUN_I(r, W(0x0C), L(list2),
+              W(0x0D), L(list3),
+              W(0x0E), W(0x0010), W(0x0020),
+              W(0x10),
+              W(1), W(0x0032), W(0x0004));
+        assert(r->anim_a == list2);
+        assert(r->anim_b == list3);
         assert(r->vel_x.all == 0x1000u);
         assert(r->pos_x.all == 0x1000u);
         assert(r->mode == 1);
-        assert(r->anim == 0x22222u);   /* the mode's choice, last */
+        assert(r->anim == list3);   /* the mode's choice, last */
 
         /* L2: AND NOTHING AFTER THE STOP RUNS. The kill below would
          * count if the loop went on. */
@@ -801,6 +864,7 @@ int main(void)
                 4, 5, 6, 7, 0x0B, 0x0C, 0x0D, 0x0E, 0x10
             };
             unsigned k;
+            unsigned j;
 
             for (k = 0; k != sizeof stops / sizeof stops[0]; k++) {
                 uint16_t w[6];
@@ -837,9 +901,16 @@ int main(void)
                 r->loop2_at = SCRIPT_AT + 4u;
                 r->script_ret = SCRIPT_AT + 4u;
                 program(SCRIPT_AT, w, 1);
-                wr_be16(&image[SCRIPT_AT + 2u], 0x0F);
-                wr_be16(&image[SCRIPT_AT + 4u], 0x0F);
-                wr_be16(&image[SCRIPT_AT + 6u], 0x0F);
+                /* A KILL AT EVERY WORD PAST THE WIDEST OPERAND. Three
+                 * of them used to clear every operand here, because the
+                 * widest was a long; $0C and $0D carry a POINTER now,
+                 * which on a host is wider than that and would swallow
+                 * a kill sitting two words in. The first $0F the cursor
+                 * reaches after its own operand is the one that acts,
+                 * so filling the run costs nothing. */
+                for (j = 0; j != 6u; j++) {
+                    wr_be16(&image[SCRIPT_AT + 2u + 2u * j], 0x0F);
+                }
                 sis_script_run(r);
                 assert(n_op == 1);
             }

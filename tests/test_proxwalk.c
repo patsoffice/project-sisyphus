@@ -46,8 +46,11 @@
  * and the arm would walk a null pointer. */
 #define IMAGE_LEN 0x20400u
 #define OTHER_AT 0x20100u
-#define FRAME_AT 0x20200u
-#define ANIM_AT 0x20280u
+/* A FRAME AND THE LIST THAT NAMES IT, in C. These were two spare image
+ * addresses inside Atari's ROM window, which is where a list and a
+ * frame lived when both were bytes at an address. */
+static struct sis_frame proxframe;
+static const struct sis_frame *proxlist[1];
 static uint8_t image[IMAGE_LEN];
 extern uint8_t *sis_host_image;
 
@@ -256,8 +259,8 @@ int main(void)
         other->status = 1u;
         other->cls = 0x0Au;
         d = arm(0, 0x0Au, 0, 0);
-        d->anim = 0x1234u;
-        d->anim_a = 0x1234u;
+        d->anim = sis_anim_mode8;
+        d->anim_a = sis_anim_mode8;
         d->delay = 0;
         sis_slots[0].vel_x.all = 0x11111111u;
         sis_slots[0].vel_y.all = 0x22222222u;
@@ -284,8 +287,8 @@ int main(void)
          * reset() leaves at the origin, so a record out at $40 misses
          * the arm altogether and the group reads as a silent pass. */
         d = arm(0, 0x0Au, 4, 5);
-        d->anim = 0x1234u;
-        d->anim_a = 0x1234u;
+        d->anim = sis_anim_mode8;
+        d->anim_a = sis_anim_mode8;
         d->pos_x.all = 0x00040000u;
         d->pos_y.all = 0x00050000u;
         sis_slots[0].ground.all = 0x3FF00000u;
@@ -316,8 +319,8 @@ int main(void)
 
         reset();
         d = arm(0, 0x0Au, 0, 0);
-        d->anim = 1u;
-        d->anim_a = 1u;
+        d->anim = sis_anim_mode8;
+        d->anim_a = sis_anim_mode8;
         rand_next = -2;
         sis_proxwalk(&sis_slots[0]);
         assert(sis_slots[0].vel_x.all == (uint32_t)(-2 - 0x1000));
@@ -332,8 +335,9 @@ int main(void)
 
         reset();
         d = arm(0, 0x0Au, 0, 0);
-        d->anim = 1u;
-        d->anim_a = 2u;
+        /* THE CURSOR AND ITS START DIFFER, which is all 1 and 2 said. */
+        d->anim = sis_anim_mode8;
+        d->anim_a = sis_anim_mode8 + 1;
         sis_save_x = 0xAAAA0000u;
         sis_save_y = 0xBBBB0000u;
         sis_proxwalk(&sis_slots[0]);
@@ -346,8 +350,8 @@ int main(void)
          * but the countdown has not run out. */
         reset();
         d = arm(0, 0x0Au, 0, 0);
-        d->anim = 1u;
-        d->anim_a = 1u;
+        d->anim = sis_anim_mode8;
+        d->anim_a = sis_anim_mode8;
         d->delay = 1;
         sis_save_x = 0xCCCC0000u;
         sis_proxwalk(&sis_slots[0]);
@@ -503,7 +507,7 @@ int main(void)
         d = arm(0, 0x0Bu, 4, -12);
         d->mode = 1u;
         d->index = 0x5Au;
-        d->anim_a = SIS_OFF(sis_anim_22016);
+        d->anim_a = sis_anim_22016;
         sis_proxwalk(&sis_slots[0]);
         assert(sis_slots[0].mode == 0x0Au);
         assert(sis_slots[0].countdown == 0x20u);
@@ -513,7 +517,7 @@ int main(void)
         d = arm(0, 0x0Du, -12, 4);
         d->mode = 1u;
         d->index = 0x5Bu;
-        d->anim_a = SIS_OFF(sis_anim_220a6);
+        d->anim_a = sis_anim_220a6;
         sis_proxwalk(&sis_slots[0]);
         assert(sis_slots[0].cls == 0x5Bu);
 
@@ -523,7 +527,8 @@ int main(void)
         d = arm(0, 0x0Bu, 4, -12);
         d->mode = 1u;
         d->index = 0x5Au;
-        d->anim_a = SIS_OFF(sis_anim_22016) + 4u;
+        /* ONE ENTRY IN, not four bytes in: the list has three. */
+        d->anim_a = sis_anim_22016 + 1;
         sis_proxwalk(&sis_slots[0]);
         assert(sis_slots[0].cls == 0u);
         assert(sis_slots[0].mode == 0u);
@@ -532,7 +537,7 @@ int main(void)
         reset();
         d = arm(0, 0x0Bu, 4, -12);
         d->mode = 0u;
-        d->anim_a = SIS_OFF(sis_anim_22016);
+        d->anim_a = sis_anim_22016;
         sis_proxwalk(&sis_slots[0]);
         assert(sis_slots[0].mode == 0u);
     }
@@ -550,7 +555,7 @@ int main(void)
         sis_save_y = 0x00000000u;
         d = arm(0, 0x0Bu, 4, 4);
         d->mode = 1u;
-        d->anim_a = SIS_OFF(sis_anim_22016);
+        d->anim_a = sis_anim_22016;
         sis_proxwalk(&sis_slots[0]);
         assert(strcmp(logs(), "w") == 0);
         assert(last_subop == 4);
@@ -564,7 +569,7 @@ int main(void)
         sis_save_gnd = 0x3FC40000u;
         d = arm(0, 0x0Bu, 4, 4);
         d->mode = 1u;
-        d->anim_a = SIS_OFF(sis_anim_22016);
+        d->anim_a = sis_anim_22016;
         sis_slots[0].pos_x.all = 0x11110000u;
         sis_slots[0].pos_y.all = 0x22220000u;
         sis_slots[0].vel_x.all = 0x100u;
@@ -586,15 +591,15 @@ int main(void)
         struct sis_frame *f;
 
         reset();
-        f = SIS_AS(struct sis_frame, FRAME_AT);
+        f = &proxframe;
         f->off_x = 0;
         f->off_y = 0;
         f->ext_x = -3;
         f->ext_y = -3;
-        at_put32(ANIM_AT, FRAME_AT);
+        proxlist[0] = &proxframe;
         d = arm(0, 0x0Cu, 1, 1);
         d->mode = 1u;
-        d->anim = ANIM_AT;
+        d->anim = proxlist;
         sis_slots[0].mode = 0u;
         sis_proxwalk(&sis_slots[0]);
         /* The cue, then the impact. */
@@ -604,39 +609,39 @@ int main(void)
         assert(sis_slots[0].countdown == 0x3Cu);
         assert(sis_slots[0].drag == 0u);
         assert(sis_slots[0].anim_rate == 2u);
-        assert(sis_slots[0].script_5A == SIS_ANIM_CAUGHT_ADDR);
+        assert(sis_slots[0].script_5A == sis_anim_caught);
         assert(last_impact == 0);
 
         /* A MARBLE ALREADY IN MODE 1 IS PULLED WITHOUT THE CUE, which
          * is what stops the sound repeating every frame it is held. */
         reset();
-        f = SIS_AS(struct sis_frame, FRAME_AT);
+        f = &proxframe;
         f->ext_x = -3;
         f->ext_y = -3;
-        at_put32(ANIM_AT, FRAME_AT);
+        proxlist[0] = &proxframe;
         d = arm(0, 0x0Cu, 1, 1);
         d->mode = 1u;
-        d->anim = ANIM_AT;
+        d->anim = proxlist;
         sis_slots[0].mode = 1u;
-        sis_slots[0].script_5A = 0x1234u;
+        sis_slots[0].script_5A = sis_anim_mode8;
         sis_proxwalk(&sis_slots[0]);
         assert(strcmp(logs(), "i") == 0);
-        assert(sis_slots[0].script_5A == 0x1234u);
+        assert(sis_slots[0].script_5A == sis_anim_mode8);
 
         /* A ZERO METRIC ANSWERS $1000 AND 0, not a pair of zeros: a
          * marble exactly four pixels short of the anchor on both axes
          * is pushed along +x. This is the one divide arm in the
          * routine that does not fall back to zero. */
         reset();
-        f = SIS_AS(struct sis_frame, FRAME_AT);
+        f = &proxframe;
         f->off_x = 4;
         f->off_y = 4;
         f->ext_x = 8;
         f->ext_y = 8;
-        at_put32(ANIM_AT, FRAME_AT);
+        proxlist[0] = &proxframe;
         d = arm(0, 0x0Cu, -4, -4);
         d->mode = 1u;
-        d->anim = ANIM_AT;
+        d->anim = proxlist;
         sis_slots[0].mode = 1u;
         sis_proxwalk(&sis_slots[0]);
         assert(sis_slots[0].vel_x.all == (uint32_t)(0x1000 << 6));

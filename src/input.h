@@ -36,10 +36,10 @@ struct sis_dbnc {
 /* NO SIS_BE_STRUCT, and the absence is the point rather than an
  * omission: every field is one byte, so there is no byte order for an
  * attribute to fix. A wider field here would need one. */
-SIS_CT_ASSERT(sizeof(struct sis_dbnc) == 6);
-SIS_CT_ASSERT(offsetof(struct sis_dbnc, prev) == 0x00);
-SIS_CT_ASSERT(offsetof(struct sis_dbnc, state) == 0x02);
-SIS_CT_ASSERT(offsetof(struct sis_dbnc, edges) == 0x04);
+SIS_LAYOUT_ASSERT(sizeof(struct sis_dbnc) == 6);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_dbnc, prev) == 0x00);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_dbnc, state) == 0x02);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_dbnc, edges) == 0x04);
 
 /* $2893C: sample the switch port once and fold it in.
  *

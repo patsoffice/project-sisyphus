@@ -46,6 +46,7 @@
 // every cell the callees name.
 
 import "mach" as h;
+import "../../build/memmap" as mm;
 
 const TRAP = 0x400160;
 const STK = 0x401280;
@@ -53,6 +54,15 @@ const SLOT = 0x400800;
 
 // The address a vector plants: the ROM's entry on the stock image,
 // the port's own symbol on the patched one.
+// WHICH COPY OF A FRAME LIST A LEG PARKS. Atari's leg writes the
+// address in its own ROM and ours writes the C array's, so the expected
+// value is the same CELL read from two different objects: the map for
+// Atari's, the ELF for ours.
+fn listaddr(m, ported, cell) {
+    if !ported { return mm::at()[cell]; }
+    m.address(0, cell)
+}
+
 fn port_sym(m, ported) {
     if ported { m.address(0, "sis_player_step") } else { 0x253EC }
 }
@@ -235,7 +245,8 @@ for ported in [false, true] {
     want(t0.b56, 9, "a0 and stamps +$56");
     want(t0.b57, 10, "a0 and +$57");
     want(t0.cb, 0, "a0 clearing its own flag, so it is one-shot");
-    want(t0.cc, 0x216AA, "a0 and parking $216AA at +$CC");
+    want(t0.cc, listaddr(m, ported, "sis_anim_mode8"),
+         "a0 and parking the mode 8 list at +$CC");
     want(t0.d0, 0, "a0 with +$D0 cleared");
     want(t0.d1, 1, "a0 and +$D1 raised after the sound");
 

@@ -1003,12 +1003,22 @@ def check_animwalk(img):
             bad.append(f"the group at ${a:05X} is in no cell")
         elif row[2] != want:
             bad.append(f"{row[0]} is {row[2]} bytes and its count byte makes it {want}")
+    typed = {r[0]: r[1] for r in memmap.ROMDATA}
     for a in sorted(frames):
         row = anim_cell_of(a)
         if row is None:
             bad.append(f"the frame at ${a:05X} is in no cell")
         elif (a - row[1]) % ANIM_FRAME_SIZE:
             bad.append(f"the frame at ${a:05X} is off {row[0]}'s twelve-byte grid")
+        elif typed.get(row[0]) != "struct sis_frame":
+            # A FRAME CELL TYPED AS BYTES IS EMITTED AS BYTES, so its +$8
+            # stays a literal and the group it names is reached by
+            # nothing: sis_mini8frames_anim was uint8_t and the linker
+            # dropped sis_mobparts_29b9a under it.
+            bad.append(
+                f"{row[0]} holds the frame at ${a:05X} but is typed "
+                f"{typed.get(row[0], 'nothing')}, not struct sis_frame"
+            )
     for name, a, n, kind, *_ in memmap.CELLS:
         if kind == memmap.ROM and name.startswith("sis_mobparts_") and a not in groups:
             bad.append(f"{name} is declared but no frame reaches it")

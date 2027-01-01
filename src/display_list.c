@@ -144,13 +144,13 @@ static void dl_kind01(int8_t index)
         uint16_t py = dy;
 
         if (mode == 0x08) {
-            const sis_ptr frame = at_u32(r->anim);
+            const struct sis_frame *const frame = *r->anim;
 
-            if (frame == SIS_FRAME_SQUASH_ADDR) {
+            if (frame == sis_frame_squash) {
                 code = 0x104;
                 special = 1;
                 py = (uint16_t)(row + 0x0B);
-            } else if (frame == SIS_FRAME_STRETCH_ADDR) {
+            } else if (frame == sis_frame_stretch) {
                 code = 0x108;
                 px = (uint16_t)(col + 0x1A);
                 special = 2;
@@ -195,7 +195,7 @@ static void dl_kind01(int8_t index)
     /* The marble modes draw through $1A8D2 instead, from the script
      * pointer rather than from codes of their own. */
     if (dl_mode_marble(mode)) {
-        sis_mob_emit(at_u32(r->script_5A), (int32_t)(int16_t)dx,
+        sis_mob_emit(*r->script_5A, (int32_t)(int16_t)dx,
                      (int32_t)(int16_t)dy, (int32_t)(int16_t)pal);
     }
 
@@ -220,12 +220,12 @@ static void dl_kind01(int8_t index)
     }
 
     if (r->effect_on != 0) {
-        sis_mob_emit(at_u32(r->anim_aux), (int32_t)(int16_t)dx,
+        sis_mob_emit(*r->anim_aux, (int32_t)(int16_t)dx,
                      (int32_t)(int16_t)dy, 0x1000);
     }
 
     if (r->unk_D1 != 0) {
-        sis_mob_emit(at_u32(r->anim), (int32_t)(int16_t)dx,
+        sis_mob_emit(*r->anim, (int32_t)(int16_t)dx,
                      (int32_t)(int16_t)dy, 0x1000);
     }
 
@@ -263,15 +263,15 @@ static void dl_kind02(int8_t index)
     dy = (int16_t)(r->trail[0].w.row + 0x10);
 
     if (r->status == 0x02) {
-        sis_mob_emit(at_u32(r->script_5A), dx, dy, 0x2800);
+        sis_mob_emit(*r->script_5A, dx, dy, 0x2800);
     } else {
-        sis_mob_emit(SIS_FRAME_21F36_ADDR, dx, dy, 0x2800);
+        sis_mob_emit(sis_frame_21f36, dx, dy, 0x2800);
     }
 
     dl_parts(r->sight, 5);
 
     if (r->effect_on != 0) {
-        sis_mob_emit(at_u32(r->anim_aux), dx, dy, 0x1000);
+        sis_mob_emit(*r->anim_aux, dx, dy, 0x1000);
     }
 }
 
@@ -286,7 +286,7 @@ static void dl_kind04(int8_t index)
         return;
     }
 
-    sis_mob_emit(at_u32(r->anim), (int16_t)(r->screen.w.col + 0x18), dy,
+    sis_mob_emit(*r->anim, (int16_t)(r->screen.w.col + 0x18), dy,
                  0x2000);
     dl_parts(r->sight, 5);
 }
@@ -302,7 +302,7 @@ static void dl_kind0709(int8_t index, int32_t attr)
         return;
     }
 
-    sis_mob_emit(at_u32(r->anim), (int16_t)(r->screen.w.col + 0x18), dy,
+    sis_mob_emit(*r->anim, (int16_t)(r->screen.w.col + 0x18), dy,
                  attr);
 }
 
@@ -317,7 +317,7 @@ static void dl_kind0e(int8_t index)
         return;
     }
 
-    sis_mob_emit(at_u32(r->anim), (int16_t)(r->screen.w.col + 0x18), dy,
+    sis_mob_emit(*r->anim, (int16_t)(r->screen.w.col + 0x18), dy,
                  0x3000);
 }
 
@@ -332,7 +332,7 @@ static void dl_kind0f(int8_t index)
         return;
     }
 
-    sis_mob_emit(at_u32(r->anim), (int16_t)(r->screen.w.col + 0x18), dy,
+    sis_mob_emit(*r->anim, (int16_t)(r->screen.w.col + 0x18), dy,
                  0x3800);
     dl_parts(r->sight, 3);
 }
@@ -342,16 +342,14 @@ static void dl_kind0f(int8_t index)
  * animation cursor the detach walk advances. */
 static void dl_kind29(int8_t index)
 {
-    const struct sis_enemy_rec *recs =
-        SIS_AS_CONST(struct sis_enemy_rec, SIS_ENEMYREC_ADDR);
-    const struct sis_enemy_rec *r = &recs[index];
+    const struct sis_enemy_rec *r = &sis_enemyrec[index];
     const int16_t dy = (int16_t)(r->screen.w.row + 0x10);
 
     if (dy <= -0x40 || dy >= 0x100) {
         return;
     }
 
-    sis_mob_emit(at_u32(r->seq), (int16_t)(r->screen.w.col + 0x18), dy,
+    sis_mob_emit(*r->seq, (int16_t)(r->screen.w.col + 0x18), dy,
                  0x2000);
 }
 
@@ -420,10 +418,10 @@ static void dl_kind03(const struct sis_drive_rec *r)
         return;
     }
 
-    sis_mob_emit(at_u32(rd_be32(sis_drive_cursors)), dx, dy, 0x3800);
-    sis_mob_emit(at_u32(rd_be32(sis_drive_cursors + 4)), dx, dy, 0x3800);
-    sis_mob_emit(at_u32(rd_be32(sis_drive_cursors + 8)), dx, dy, 0x3800);
-    sis_mob_emit(at_u32(r->anim_shown), dx, dy, 0x3000);
+    sis_mob_emit(*sis_drive_cursors[0], dx, dy, 0x3800);
+    sis_mob_emit(*sis_drive_cursors[1], dx, dy, 0x3800);
+    sis_mob_emit(*sis_drive_cursors[2], dx, dy, 0x3800);
+    sis_mob_emit(*r->anim_shown, dx, dy, 0x3000);
 }
 
 static void dl_kind06(const struct sis_drive_rec *r)
@@ -439,14 +437,18 @@ static void dl_kind06(const struct sis_drive_rec *r)
         return;
     }
 
-    attr = at_u32(r->anim_shown) < SIS_FRAME_220EE_ADDR ? 0x2800 : 0x3800;
-    sis_mob_emit(at_u32(r->anim_shown), (int16_t)(col + 0x18), dy, attr);
+    /* A POINTER COMPARISON, written as an address one because
+     * anim_shown is a sis_ptr. Atari's cmp.l came from source that
+     * compared the frame against &sis_frame_220ee; type the field and
+     * this is `r->anim_shown < sis_frame_220ee`. */
+    attr = *r->anim_shown < sis_frame_220ee ? 0x2800 : 0x3800;
+    sis_mob_emit(*r->anim_shown, (int16_t)(col + 0x18), dy, attr);
 
     /* THE FOUR-OBJECT TAIL, and only for one script. Its codes and row
      * offsets come from the two parallel tables, indexed by how far the
      * shown frame is past the first; a code of $FFFF draws nothing at
      * all, which is what the early frames hold. */
-    if (r->anim_a == SIS_OFF(sis_anim_2227a)) {
+    if (r->anim_a == sis_anim_2227a) {
         const uint16_t code = sis_kind6_code[frame];
 
         if (code != 0xFFFF) {
@@ -482,7 +484,7 @@ static void dl_kinddef(const struct sis_drive_rec *r)
         return;
     }
 
-    sis_mob_emit(at_u32(r->anim_shown), (int16_t)(col + 0x18), dy, 0x1800);
+    sis_mob_emit(*r->anim_shown, (int16_t)(col + 0x18), dy, 0x1800);
 
     y = (int16_t)(row - 0x30);
     if (r->flavor == 0x0D) {
@@ -557,7 +559,7 @@ static void dl_entry(const struct sis_mob *e)
             return;
         case 0x05:
             if (dy > -0x40 && dy < 0x100) {
-                sis_mob_emit(at_u32(r->anim_shown),
+                sis_mob_emit(*r->anim_shown,
                              (int16_t)(r->screen.w.col + 0x17), dy, 0x1800);
             }
             return;
@@ -566,13 +568,13 @@ static void dl_entry(const struct sis_mob *e)
             return;
         case 0x0A:
             if (dy > -0x40 && dy < 0x120) {
-                sis_mob_emit(at_u32(r->anim_shown),
+                sis_mob_emit(*r->anim_shown,
                              (int16_t)(r->screen.w.col + 0x18), dy, 0x3000);
             }
             return;
         case 0x0C:
             if (dy > -0x20 && dy < 0x100) {
-                sis_mob_emit(at_u32(r->anim_shown),
+                sis_mob_emit(*r->anim_shown,
                              (int16_t)(r->screen.w.col + 0x18), dy, 0x3800);
             }
             return;

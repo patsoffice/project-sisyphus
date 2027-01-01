@@ -64,6 +64,8 @@
 #include "../atari-assets/romdata_framelists.h"
 #include "../atari-assets/romdata_drawparts.h"
 #include "../atari-assets/romdata_drawreqs.h"
+#include "../atari-assets/romdata_mobparts.h"
+#include "../atari-assets/romdata_frames.h"
 #include "../atari-assets/romdata_difftab.h"
 #include "../atari-assets/romdata_defscores.h"
 #include "../atari-assets/romdata_rlinkseed.h"

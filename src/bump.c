@@ -35,25 +35,25 @@
  * $59 bytes of either struct, or reorder a field. The two types diverge
  * after +$58, which is why +$6C is reached through a cast to the marble
  * type instead and is guarded on the record not being a player. */
-SIS_CT_ASSERT(offsetof(struct sis_player_rec, vel_x)
+SIS_LAYOUT_ASSERT(offsetof(struct sis_player_rec, vel_x)
               == offsetof(struct sis_marble_rec, vel_x));
-SIS_CT_ASSERT(offsetof(struct sis_player_rec, vel_y)
+SIS_LAYOUT_ASSERT(offsetof(struct sis_player_rec, vel_y)
               == offsetof(struct sis_marble_rec, vel_y));
-SIS_CT_ASSERT(offsetof(struct sis_player_rec, pos_x)
+SIS_LAYOUT_ASSERT(offsetof(struct sis_player_rec, pos_x)
               == offsetof(struct sis_marble_rec, pos_x));
-SIS_CT_ASSERT(offsetof(struct sis_player_rec, pos_y)
+SIS_LAYOUT_ASSERT(offsetof(struct sis_player_rec, pos_y)
               == offsetof(struct sis_marble_rec, pos_y));
-SIS_CT_ASSERT(offsetof(struct sis_player_rec, ground)
+SIS_LAYOUT_ASSERT(offsetof(struct sis_player_rec, ground)
               == offsetof(struct sis_marble_rec, ground));
-SIS_CT_ASSERT(offsetof(struct sis_player_rec, status)
+SIS_LAYOUT_ASSERT(offsetof(struct sis_player_rec, status)
               == offsetof(struct sis_marble_rec, status));
-SIS_CT_ASSERT(offsetof(struct sis_player_rec, mode)
+SIS_LAYOUT_ASSERT(offsetof(struct sis_player_rec, mode)
               == offsetof(struct sis_marble_rec, mode));
-SIS_CT_ASSERT(offsetof(struct sis_player_rec, support_state)
+SIS_LAYOUT_ASSERT(offsetof(struct sis_player_rec, support_state)
               == offsetof(struct sis_marble_rec, support_state));
-SIS_CT_ASSERT(offsetof(struct sis_player_rec, drag)
+SIS_LAYOUT_ASSERT(offsetof(struct sis_player_rec, drag)
               == offsetof(struct sis_marble_rec, drag));
-SIS_CT_ASSERT(offsetof(struct sis_player_rec, cls)
+SIS_LAYOUT_ASSERT(offsetof(struct sis_player_rec, cls)
               == offsetof(struct sis_marble_rec, cls));
 
 /* AND THE TWO ARRAYS ARE WHERE THE ROM'S DIRECTORY SAYS. tools/romdata.py
@@ -67,7 +67,7 @@ SIS_CT_ASSERT(SIS_MARBREC_COUNT == 2);
  * and $1BDFC reach the second slot as `lea $E2(A1)` from the first
  * rather than from the directory, so the two records must be adjacent
  * and that far apart for the is-a-player test to answer at all. */
-SIS_CT_ASSERT(sizeof(struct sis_player_rec) == 0xE2);
+SIS_LAYOUT_ASSERT(sizeof(struct sis_player_rec) == 0xE2);
 
 /* HOW CLOSE COUNTS, on each axis and then overall. $1BD0A through
  * $1BD54 bound the two tile differences to -7..7 and the ground

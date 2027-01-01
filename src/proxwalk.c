@@ -301,7 +301,7 @@ void sis_proxwalk(struct sis_player_rec *rec)
          * makes these two a specific piece of scenery rather than a
          * shape. */
         case 0x0Bu:
-            if (d->mode != 0u && d->anim_a == SIS_OFF(sis_anim_22016)) {
+            if (d->mode != 0u && d->anim_a == sis_anim_22016) {
                 if (dx >= -12 && dx < 0x1C && dy >= -0x20 && dy < -8) {
                     /* $29ABBE, the near end: step into mode 10 and take
                      * the record's INDEX as the class, not its flavor. */
@@ -335,7 +335,7 @@ void sis_proxwalk(struct sis_player_rec *rec)
             break;
 
         case 0x0Du:
-            if (d->mode != 0u && d->anim_a == SIS_OFF(sis_anim_220a6)) {
+            if (d->mode != 0u && d->anim_a == sis_anim_220a6) {
                 if (dx >= -0x20 && dx < -8 && dy >= -12 && dy < 0x1C) {
                     if (dx >= -0x0F && dy >= 0 && dy < 0x10) {
                         rec->mode = 0x0Au;
@@ -374,9 +374,7 @@ void sis_proxwalk(struct sis_player_rec *rec)
          * which walks the marble into the middle rather than away. */
         case 0x0Cu:
             if (d->mode != 0u) {
-                const struct sis_frame *f =
-                    SIS_AS_CONST(struct sis_frame,
-                                 rd_be32(SIS_AT(d->anim)));
+                const struct sis_frame *f = *d->anim;
                 int16_t hi_x = (int16_t)(3 - (int16_t)f->off_x);
                 int16_t hi_y = (int16_t)(3 - (int16_t)f->off_y);
                 int16_t lo_x = (int16_t)(-((int16_t)f->off_x
@@ -425,7 +423,7 @@ void sis_proxwalk(struct sis_player_rec *rec)
                         if (rec->mode != 1u) {
                             rec->anim_tick = 0u;
                             rec->anim_rate = 2u;
-                            rec->script_5A = SIS_ANIM_CAUGHT_ADDR;
+                            rec->script_5A = sis_anim_caught;
                             sis_sound_request(0x39);
                         }
                         rec->mode = 1u;

@@ -62,8 +62,8 @@ struct sis_attract_marble {
     int16_t kind SIS_BE;
 } SIS_BE_STRUCT;
 
-SIS_CT_ASSERT(sizeof(struct sis_attract_marble) == 10);
-SIS_CT_ASSERT(offsetof(struct sis_attract_marble, kind) == 8);
+SIS_LAYOUT_ASSERT(sizeof(struct sis_attract_marble) == 10);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_attract_marble, kind) == 8);
 
 /* THE SAME BYTES AS THE DRIVE RECORDS, WHICH IS ATARI'S DOING AND NOT
  * A MISTAKE HERE. $18CF0 points at $400A9C, and so do the 25 records on

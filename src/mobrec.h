@@ -102,22 +102,32 @@ struct sis_frame {
      * part's y word. So the address is always even and the odd bit is
      * carrying a flag rather than an address.
      *
-     * A uint32_t AND NOT FOUR BYTES, now that something reads it.
-     * $21A6A's value is $2993C. */
-    uint32_t parts SIS_BE;   /* +$08 */
-} SIS_BE_STRUCT;
+     * A POINTER, which is what the source we are recovering had. It was
+     * a uint32_t while every frame lived in Atari's ROM and the only way
+     * to reach one was to reinterpret bytes at an address; now the
+     * frames are ours, romdata.py writes the group's name here and the
+     * linker relocates it. The flip is spelled `group + 1`, which is the
+     * same address as `| 1` because a group is aligned to two, and
+     * unlike `| 1` it is a constant expression.
+     *
+     * NO scalar_storage_order ON THIS STRUCT, for the same reason
+     * sis_script_stream carries none: GCC rejects a pointer constant in
+     * a reverse-order struct, and every other member here is an int8_t,
+     * which has no byte order to get wrong. */
+    const uint8_t *parts;   /* +$08 */
+};
 
 /* $0C AND NOT 8, which is what the deleted copy in scriptdata.h knew and
  * this one did not. tools/memmap.py excuses sis_frame from a row of its
  * own only while some header asserts a size for it, so this assert is
  * what that excuse stands on: removing it fails the map rather than
  * quietly leaving the type unchecked. */
-SIS_CT_ASSERT(sizeof(struct sis_frame) == 0x0C);
-SIS_CT_ASSERT(offsetof(struct sis_frame, off_x) == 0x04);
-SIS_CT_ASSERT(offsetof(struct sis_frame, base_x) == 0x00);
-SIS_CT_ASSERT(offsetof(struct sis_frame, base_y) == 0x01);
-SIS_CT_ASSERT(offsetof(struct sis_frame, parts) == 0x08);
-SIS_CT_ASSERT(offsetof(struct sis_frame, ext_y) == 0x07);
+SIS_LAYOUT_ASSERT(sizeof(struct sis_frame) == 8 + sizeof(const uint8_t *));
+SIS_LAYOUT_ASSERT(offsetof(struct sis_frame, off_x) == 0x04);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_frame, base_x) == 0x00);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_frame, base_y) == 0x01);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_frame, parts) == 0x08);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_frame, ext_y) == 0x07);
 
 /* A FRAME CURSOR IS A POINTER TO A POINTER, and every arm that has one
  * dereferences twice: $1B1E4 is `movea.l (0x58,A2),A4` and $1B1E8 is
@@ -173,8 +183,8 @@ struct sis_sight_tri {
     int16_t off_y SIS_BE;    /* +$4  added to $10 for the y stream */
 } SIS_BE_STRUCT;
 
-SIS_CT_ASSERT(sizeof(struct sis_sight_tri) == 6);
-SIS_CT_ASSERT(offsetof(struct sis_sight_tri, off_y) == 4);
+SIS_LAYOUT_ASSERT(sizeof(struct sis_sight_tri) == 6);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_sight_tri, off_y) == 4);
 
 /* A STOP ON AN ACTOR'S PATH, in CELLS rather than pixels. $151AE and
  * $151BC compare the first two bytes against the actor's position
@@ -210,8 +220,8 @@ struct sis_waypoint {
     uint8_t res_03;  /* +$3 */
 };
 
-SIS_CT_ASSERT(sizeof(struct sis_waypoint) == 4);
-SIS_CT_ASSERT(offsetof(struct sis_waypoint, next) == 2);
+SIS_LAYOUT_ASSERT(sizeof(struct sis_waypoint) == 4);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_waypoint, next) == 2);
 
 /* THE MARBLE'S NAVIGATION NODE, six bytes, which is a different record
  * from the actor waypoint above and not a wider version of it. Two
@@ -233,8 +243,8 @@ struct sis_spawn_node {
     int8_t exit[4];  /* +$2..$5  entries from the array's base */
 };
 
-SIS_CT_ASSERT(sizeof(struct sis_spawn_node) == 6);
-SIS_CT_ASSERT(offsetof(struct sis_spawn_node, exit) == 2);
+SIS_LAYOUT_ASSERT(sizeof(struct sis_spawn_node) == 6);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_spawn_node, exit) == 2);
 
 /* THE PREFIX EVERY MOVING THING SHARES, and a type rather than a note
  * because $264AA is handed records of three different types by its three
@@ -272,19 +282,19 @@ struct sis_mob_head {
     union sis_fixed ground;  /* +$14 */
 } SIS_BE_STRUCT;
 
-SIS_CT_ASSERT(sizeof(struct sis_mob_head) == 0x18);
-SIS_CT_ASSERT(offsetof(struct sis_mob_head, pos_x) == 0x0C);
-SIS_CT_ASSERT(offsetof(struct sis_mob_head, pos_y) == 0x10);
-SIS_CT_ASSERT(offsetof(struct sis_mob_head, ground) == 0x14);
+SIS_LAYOUT_ASSERT(sizeof(struct sis_mob_head) == 0x18);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_mob_head, pos_x) == 0x0C);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_mob_head, pos_y) == 0x10);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_mob_head, ground) == 0x14);
 
 /* Used once per record that shares it, below. sis_player_rec asserts it
  * at the foot of players.h, where that record is declared. */
 #define SIS_MOB_HEAD_AGREES(T)                                            \
-    SIS_CT_ASSERT(offsetof(struct T, pos_x)                               \
+    SIS_LAYOUT_ASSERT(offsetof(struct T, pos_x)                               \
                   == offsetof(struct sis_mob_head, pos_x));               \
-    SIS_CT_ASSERT(offsetof(struct T, pos_y)                               \
+    SIS_LAYOUT_ASSERT(offsetof(struct T, pos_y)                               \
                   == offsetof(struct sis_mob_head, pos_y));               \
-    SIS_CT_ASSERT(offsetof(struct T, ground)                              \
+    SIS_LAYOUT_ASSERT(offsetof(struct T, ground)                              \
                   == offsetof(struct sis_mob_head, ground))
 
 /* Type $02: the two marbles, $4009A4 on a $7C stride. $1B12A reads
@@ -368,9 +378,9 @@ struct sis_marble_rec {
      * exactly as a slot's pair does. The whole tail from +$56 to +$67 is
      * the slot's tail, which is what $1BC88 walking both record kinds
      * through one pointer already said about the bytes between. */
-    uint32_t script_5A SIS_BE; /* +$5A */
+    const struct sis_frame *const *script_5A SIS_BE; /* +$5A */
     uint8_t res_5E[4];       /* +$5E..$61 */
-    uint32_t anim_aux SIS_BE; /* +$62 */
+    const struct sis_frame *const *anim_aux SIS_BE; /* +$62 */
     uint8_t res_66;          /* +$66 */
     /* +$67. THE GATE ON anim_aux, and the last of the four fields this
      * record shares with a slot: $272E0 draws the auxiliary script only
@@ -413,25 +423,25 @@ struct sis_marble_rec {
 } SIS_BE_STRUCT;
 
 #if __SIZEOF_POINTER__ == 4 /* the board, where Atari's layout holds */
-SIS_CT_ASSERT(sizeof(struct sis_marble_rec) == 0x7C);
+SIS_LAYOUT_ASSERT(sizeof(struct sis_marble_rec) == 0x7C);
 #endif
-SIS_CT_ASSERT(offsetof(struct sis_marble_rec, status) == 0x18);
-SIS_CT_ASSERT(offsetof(struct sis_marble_rec, pos_x) == 0x0C);
-SIS_CT_ASSERT(offsetof(struct sis_marble_rec, ground) == 0x14);
-SIS_CT_ASSERT(offsetof(struct sis_marble_rec, region) == 0x1B);
-SIS_CT_ASSERT(offsetof(struct sis_marble_rec, trail) == 0x1E);
-SIS_CT_ASSERT(offsetof(struct sis_marble_rec, sight) == 0x38);
-SIS_CT_ASSERT(offsetof(struct sis_marble_rec, effect_on) == 0x67);
-SIS_CT_ASSERT(offsetof(struct sis_marble_rec, shadow) == 0x1C);
-SIS_CT_ASSERT(offsetof(struct sis_marble_rec, script_5A) == 0x5A);
-SIS_CT_ASSERT(offsetof(struct sis_marble_rec, anim_aux) == 0x62);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_marble_rec, status) == 0x18);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_marble_rec, pos_x) == 0x0C);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_marble_rec, ground) == 0x14);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_marble_rec, region) == 0x1B);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_marble_rec, trail) == 0x1E);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_marble_rec, sight) == 0x38);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_marble_rec, effect_on) == 0x67);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_marble_rec, shadow) == 0x1C);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_marble_rec, script_5A) == 0x5A);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_marble_rec, anim_aux) == 0x62);
 #if __SIZEOF_POINTER__ == 4 /* the board, where Atari's layout holds */
-SIS_CT_ASSERT(offsetof(struct sis_marble_rec, path) == 0x6E);
-SIS_CT_ASSERT(offsetof(struct sis_marble_rec, path_start) == 0x72);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_marble_rec, path) == 0x6E);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_marble_rec, path_start) == 0x72);
 #endif
 #if __SIZEOF_POINTER__ == 4
-SIS_CT_ASSERT(offsetof(struct sis_marble_rec, bound_lo) == 0x76);
-SIS_CT_ASSERT(offsetof(struct sis_marble_rec, bound_hi) == 0x78);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_marble_rec, bound_lo) == 0x76);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_marble_rec, bound_hi) == 0x78);
 #endif
 SIS_MOB_HEAD_AGREES(sis_marble_rec);
 
@@ -469,8 +479,8 @@ struct sis_drawreq {
     uint8_t tail[4];        /* +$04 -> index word, count word, words */
 };
 
-SIS_CT_ASSERT(offsetof(struct sis_drawreq, tail) == 0x04);
-SIS_CT_ASSERT(sizeof(struct sis_drawreq) == 0x08);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_drawreq, tail) == 0x04);
+SIS_LAYOUT_ASSERT(sizeof(struct sis_drawreq) == 0x08);
 
 /* THE $FFFFFFFF THAT ENDS A DRAWREQ TABLE. It is one long and not a
  * row, so a table of seven rows is sixty bytes and not fifty-six: the
@@ -590,18 +600,18 @@ struct sis_drive_rec {
      * argument here and puts the record in mode 3; $13068's mode 3 arm
      * loads it straight back into script_pc and runs it. */
     sis_ptr script_park SIS_BE; /* +$3A */
-    sis_ptr anim SIS_BE;     /* +$3E  struct sis_frame ** */
+    const struct sis_frame *const *anim SIS_BE;     /* +$3E  struct sis_frame ** */
     /* WHAT WAS DRAWN LAST. $13334 ends by copying anim here, so the two
      * differ exactly while a frame has been chosen and not yet
      * published; opcode 0 seeds it with the rest table at $20C14. */
-    sis_ptr anim_shown SIS_BE; /* +$42 */
+    const struct sis_frame *const *anim_shown SIS_BE; /* +$42 */
     /* THE TWO SEQUENCES A SCRIPT SWITCHES BETWEEN, loaded by opcodes $0C
      * and $0D and selected by the two that start a mode: opcode 2 points
      * anim at +$46 and opcode 1 at +$4A. Each loader also points anim at
      * what it loaded, so a switch takes effect on the frame it is read.
      */
-    sis_ptr anim_a SIS_BE;   /* +$46  opcode $0C's */
-    sis_ptr anim_b SIS_BE;   /* +$4A  opcode $0D's */
+    const struct sis_frame *const *anim_a SIS_BE;   /* +$46  opcode $0C's */
+    const struct sis_frame *const *anim_b SIS_BE;   /* +$4A  opcode $0D's */
     /* WHERE THE RECORD IS ON SCREEN, the same packed pair a player's
      * trail carries: $13334 builds it at $13406 as the column in the
      * high word and the row in the low. Opcode 0 seeds a flavor-3
@@ -630,20 +640,20 @@ struct sis_drive_rec {
     int16_t unk_54 SIS_BE;   /* +$54 */
 } SIS_BE_STRUCT;
 
-SIS_CT_ASSERT(sizeof(struct sis_drive_rec) == 0x56);
-SIS_CT_ASSERT(offsetof(struct sis_drive_rec, pos_x) == 0x0C);
-SIS_CT_ASSERT(offsetof(struct sis_drive_rec, anim) == 0x3E);
+SIS_LAYOUT_ASSERT(sizeof(struct sis_drive_rec) == 0x56);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_drive_rec, pos_x) == 0x0C);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_drive_rec, anim) == 0x3E);
 /* EACH OF THE FIVE, because they were split out of one reserved run and
  * a miscounted filler moves the ones after it while leaving the ones
  * before correct. script_pc is the one to watch: it sits eight bytes
  * before anim, and an res_20 of $15 or $17 would put it where nothing
  * else asserts. */
-SIS_CT_ASSERT(offsetof(struct sis_drive_rec, status) == 0x18);
-SIS_CT_ASSERT(offsetof(struct sis_drive_rec, index) == 0x19);
-SIS_CT_ASSERT(offsetof(struct sis_drive_rec, mode) == 0x1A);
-SIS_CT_ASSERT(offsetof(struct sis_drive_rec, region) == 0x1B);
-SIS_CT_ASSERT(offsetof(struct sis_drive_rec, flavor) == 0x1F);
-SIS_CT_ASSERT(offsetof(struct sis_drive_rec, script_pc) == 0x36);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_drive_rec, status) == 0x18);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_drive_rec, index) == 0x19);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_drive_rec, mode) == 0x1A);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_drive_rec, region) == 0x1B);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_drive_rec, flavor) == 0x1F);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_drive_rec, script_pc) == 0x36);
 /* AND EACH FIELD $12896 SPLIT OUT OF res_20 AND res_42, for the same
  * reason: twenty bytes of those two runs became fourteen fields, and a
  * width wrong anywhere in the middle moves everything after it while the
@@ -651,22 +661,22 @@ SIS_CT_ASSERT(offsetof(struct sis_drive_rec, script_pc) == 0x36);
  * loop tops and all four pointers are each named at an address the ROM
  * writes absolutely, so each of these is a second reference agreeing
  * with the field above it rather than a restatement of it. */
-SIS_CT_ASSERT(offsetof(struct sis_drive_rec, delay) == 0x1C);
-SIS_CT_ASSERT(offsetof(struct sis_drive_rec, draw_as) == 0x1E);
-SIS_CT_ASSERT(offsetof(struct sis_drive_rec, move_tick) == 0x20);
-SIS_CT_ASSERT(offsetof(struct sis_drive_rec, anim_rate) == 0x23);
-SIS_CT_ASSERT(offsetof(struct sis_drive_rec, loop_n) == 0x24);
-SIS_CT_ASSERT(offsetof(struct sis_drive_rec, loop2_n) == 0x25);
-SIS_CT_ASSERT(offsetof(struct sis_drive_rec, draw_col) == 0x26);
-SIS_CT_ASSERT(offsetof(struct sis_drive_rec, loop_at) == 0x2A);
-SIS_CT_ASSERT(offsetof(struct sis_drive_rec, loop2_at) == 0x2E);
-SIS_CT_ASSERT(offsetof(struct sis_drive_rec, script_ret) == 0x32);
-SIS_CT_ASSERT(offsetof(struct sis_drive_rec, script_park) == 0x3A);
-SIS_CT_ASSERT(offsetof(struct sis_drive_rec, anim_shown) == 0x42);
-SIS_CT_ASSERT(offsetof(struct sis_drive_rec, anim_a) == 0x46);
-SIS_CT_ASSERT(offsetof(struct sis_drive_rec, anim_b) == 0x4A);
-SIS_CT_ASSERT(offsetof(struct sis_drive_rec, screen) == 0x4E);
-SIS_CT_ASSERT(offsetof(struct sis_drive_rec, unk_54) == 0x54);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_drive_rec, delay) == 0x1C);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_drive_rec, draw_as) == 0x1E);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_drive_rec, move_tick) == 0x20);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_drive_rec, anim_rate) == 0x23);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_drive_rec, loop_n) == 0x24);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_drive_rec, loop2_n) == 0x25);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_drive_rec, draw_col) == 0x26);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_drive_rec, loop_at) == 0x2A);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_drive_rec, loop2_at) == 0x2E);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_drive_rec, script_ret) == 0x32);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_drive_rec, script_park) == 0x3A);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_drive_rec, anim_shown) == 0x42);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_drive_rec, anim_a) == 0x46);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_drive_rec, anim_b) == 0x4A);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_drive_rec, screen) == 0x4E);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_drive_rec, unk_54) == 0x54);
 SIS_MOB_HEAD_AGREES(sis_drive_rec);
 
 /* Type $04: the four marble munchers, $401302 on a $60 stride. */
@@ -759,23 +769,23 @@ struct sis_actor_rec {
      * sis_extab_t1: $14A72 reads it with `move.w` and $14A78 scales by
      * four. A byte here would read the wrong half. */
     int16_t target SIS_BE;   /* +$56 */
-    sis_ptr anim SIS_BE;     /* +$58  struct sis_frame ** */
+    const struct sis_frame *const *anim SIS_BE;     /* +$58  struct sis_frame ** */
     /* +$5C. WHERE THE SEQUENCE REWINDS TO, and also the second of the
      * two rewind tests: $149A8 compares the advanced pointer against it
      * and $149AE stores it back. */
-    sis_ptr anim_home SIS_BE; /* +$5C */
+    const struct sis_frame *const *anim_home SIS_BE; /* +$5C */
 } SIS_BE_STRUCT;
 
-SIS_CT_ASSERT(offsetof(struct sis_actor_rec, screen) == 0x28);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_actor_rec, screen) == 0x28);
 #if __SIZEOF_POINTER__ == 4
-SIS_CT_ASSERT(sizeof(struct sis_actor_rec) == 0x60);
+SIS_LAYOUT_ASSERT(sizeof(struct sis_actor_rec) == 0x60);
 #endif
-SIS_CT_ASSERT(offsetof(struct sis_actor_rec, status) == 0x18);
-SIS_CT_ASSERT(offsetof(struct sis_actor_rec, pos_x) == 0x0C);
-SIS_CT_ASSERT(offsetof(struct sis_actor_rec, catch_vel_x) == 0x1C);
-SIS_CT_ASSERT(offsetof(struct sis_actor_rec, catch_vel_y) == 0x20);
-SIS_CT_ASSERT(offsetof(struct sis_actor_rec, tick) == 0x24);
-SIS_CT_ASSERT(offsetof(struct sis_actor_rec, phase) == 0x27);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_actor_rec, status) == 0x18);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_actor_rec, pos_x) == 0x0C);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_actor_rec, catch_vel_x) == 0x1C);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_actor_rec, catch_vel_y) == 0x20);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_actor_rec, tick) == 0x24);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_actor_rec, phase) == 0x27);
 /* WHEREVER A POINTER IS FOUR BYTES, which is the board and not the
  * 64-bit host: the two chain members above are real pointers, so every
  * offset from +$4A down is Atari's only where they are the width Atari
@@ -783,13 +793,13 @@ SIS_CT_ASSERT(offsetof(struct sis_actor_rec, phase) == 0x27);
  * stand-in for it, which matters because clang-tidy parses this header
  * with -D__m68k__ and a 64-bit pointer. */
 #if __SIZEOF_POINTER__ == 4
-SIS_CT_ASSERT(offsetof(struct sis_actor_rec, path_at) == 0x4A);
-SIS_CT_ASSERT(offsetof(struct sis_actor_rec, path) == 0x4E);
-SIS_CT_ASSERT(offsetof(struct sis_actor_rec, target) == 0x56);
-SIS_CT_ASSERT(offsetof(struct sis_actor_rec, anim) == 0x58);
-SIS_CT_ASSERT(offsetof(struct sis_actor_rec, anim_home) == 0x5C);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_actor_rec, path_at) == 0x4A);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_actor_rec, path) == 0x4E);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_actor_rec, target) == 0x56);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_actor_rec, anim) == 0x58);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_actor_rec, anim_home) == 0x5C);
 #endif
-SIS_CT_ASSERT(offsetof(struct sis_actor_rec, sight) == 0x2C);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_actor_rec, sight) == 0x2C);
 SIS_MOB_HEAD_AGREES(sis_actor_rec);
 
 /* Type $0E: the seven acid pools, $401482 on a $42 stride. */
@@ -815,8 +825,8 @@ struct sis_acid_node {
     uint8_t pad;            /* +$3 */
 } SIS_BE_STRUCT;
 
-SIS_CT_ASSERT(sizeof(struct sis_acid_node) == 0x4);
-SIS_CT_ASSERT(offsetof(struct sis_acid_node, next) == 0x2);
+SIS_LAYOUT_ASSERT(sizeof(struct sis_acid_node) == 0x4);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_acid_node, next) == 0x2);
 
 struct sis_acid_rec {
     /* +$00 AND +$04, AND THE HEAD'S COMMENT SAYS ONLY THE PLAYER NAMES
@@ -892,34 +902,34 @@ struct sis_acid_rec {
     int16_t band_lo;         /* +$34 */
     int16_t band_hi;         /* +$36 */
     uint8_t res_38[2];       /* +$38..$39 */
-    sis_ptr anim SIS_BE;     /* +$3A  struct sis_frame ** */
+    const struct sis_frame *const *anim SIS_BE;     /* +$3A  struct sis_frame ** */
     /* +$3E. WHERE anim RESTARTS. $17296 copies this into +$3A when the
      * advanced entry is the $FFFFFFFF terminator, so the pair is a
      * cursor and the head it loops back to - the same arrangement
      * sis_marble_rec carries at +$6E and +$72. */
-    sis_ptr anim_start SIS_BE; /* +$3E */
+    const struct sis_frame *const *anim_start SIS_BE; /* +$3E */
 } SIS_BE_STRUCT;
 
-SIS_CT_ASSERT(offsetof(struct sis_acid_rec, pos_x) == 0x0C);
-SIS_CT_ASSERT(offsetof(struct sis_acid_rec, status) == 0x18);
-SIS_CT_ASSERT(offsetof(struct sis_acid_rec, index) == 0x19);
-SIS_CT_ASSERT(offsetof(struct sis_acid_rec, vel_x) == 0x00);
-SIS_CT_ASSERT(offsetof(struct sis_acid_rec, vel_y) == 0x04);
-SIS_CT_ASSERT(offsetof(struct sis_acid_rec, tick) == 0x24);
-SIS_CT_ASSERT(offsetof(struct sis_acid_rec, region) == 0x1B);
-SIS_CT_ASSERT(offsetof(struct sis_acid_rec, anim_limit) == 0x25);
-SIS_CT_ASSERT(offsetof(struct sis_acid_rec, screen) == 0x28);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_acid_rec, pos_x) == 0x0C);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_acid_rec, status) == 0x18);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_acid_rec, index) == 0x19);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_acid_rec, vel_x) == 0x00);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_acid_rec, vel_y) == 0x04);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_acid_rec, tick) == 0x24);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_acid_rec, region) == 0x1B);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_acid_rec, anim_limit) == 0x25);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_acid_rec, screen) == 0x28);
 /* THE CURSOR PAIR IS TWO REAL POINTERS, so every offset at or past +$2C
  * holds on the board and not under a 64-bit host: see the note on
  * sis_actor_rec. */
 #if __SIZEOF_POINTER__ == 4
-SIS_CT_ASSERT(sizeof(struct sis_acid_rec) == 0x42);
-SIS_CT_ASSERT(offsetof(struct sis_acid_rec, anim_start) == 0x3E);
-SIS_CT_ASSERT(offsetof(struct sis_acid_rec, path) == 0x2C);
-SIS_CT_ASSERT(offsetof(struct sis_acid_rec, path_start) == 0x30);
-SIS_CT_ASSERT(offsetof(struct sis_acid_rec, anim) == 0x3A);
-SIS_CT_ASSERT(offsetof(struct sis_acid_rec, band_lo) == 0x34);
-SIS_CT_ASSERT(offsetof(struct sis_acid_rec, band_hi) == 0x36);
+SIS_LAYOUT_ASSERT(sizeof(struct sis_acid_rec) == 0x42);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_acid_rec, anim_start) == 0x3E);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_acid_rec, path) == 0x2C);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_acid_rec, path_start) == 0x30);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_acid_rec, anim) == 0x3A);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_acid_rec, band_lo) == 0x34);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_acid_rec, band_hi) == 0x36);
 #endif
 SIS_MOB_HEAD_AGREES(sis_acid_rec);
 
@@ -956,7 +966,7 @@ struct sis_mini_rec {
      * $19202 clears it at four, which is what paces a Muncher's walk
      * cycle against its movement. $190A8 clears it on a spawn. */
     uint8_t steps;           /* +$1B */
-    sis_ptr anim SIS_BE;     /* +$1C  struct sis_frame ** */
+    const struct sis_frame *const *anim SIS_BE;     /* +$1C  struct sis_frame ** */
     /* +$20, THE PROJECTED SCREEN POSITION, as in the bird record beside
      * it and the actor record at +$28. $199D6 assembles the column into
      * the high word and the row into the low and writes the pair with
@@ -984,28 +994,28 @@ struct sis_mini_rec {
  * $1953E reads only the WHOLE words, which is a difference a slow
  * creature can see: a velocity of $00001234 moves it and still picks
  * the standing frame. */
-SIS_CT_ASSERT(sizeof(struct sis_mini_rec) == 0x28);
-SIS_CT_ASSERT(offsetof(struct sis_mini_rec, vel_y) == 0x04);
-SIS_CT_ASSERT(offsetof(struct sis_mini_rec, pos_x) == 0x0C);
-SIS_CT_ASSERT(offsetof(struct sis_mini_rec, mode) == 0x1A);
-SIS_CT_ASSERT(offsetof(struct sis_mini_rec, anim) == 0x1C);
+SIS_LAYOUT_ASSERT(sizeof(struct sis_mini_rec) == 0x28);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_mini_rec, vel_y) == 0x04);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_mini_rec, pos_x) == 0x0C);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_mini_rec, mode) == 0x1A);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_mini_rec, anim) == 0x1C);
 /* +$18 AND +$25 ARE NAMED FROM TWO READERS EACH, which is why they are
  * named at all: $1912C and $1924E both test +$18 for live and both
  * branch on +$25 against a kind, and $18FFA writes that kind by index.
  * The asserts are here because the two sit on either side of `anim` and
  * a field added between them would move one without moving the other. */
-SIS_CT_ASSERT(offsetof(struct sis_mini_rec, index) == 0x19);
-SIS_CT_ASSERT(offsetof(struct sis_mini_rec, status) == 0x18);
-SIS_CT_ASSERT(offsetof(struct sis_mini_rec, screen) == 0x20);
-SIS_CT_ASSERT(offsetof(struct sis_mini_rec, steps) == 0x1B);
-SIS_CT_ASSERT(offsetof(struct sis_mini_rec, tick) == 0x24);
-SIS_CT_ASSERT(offsetof(struct sis_mini_rec, kind) == 0x25);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_mini_rec, index) == 0x19);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_mini_rec, status) == 0x18);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_mini_rec, screen) == 0x20);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_mini_rec, steps) == 0x1B);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_mini_rec, tick) == 0x24);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_mini_rec, kind) == 0x25);
 /* +$26 IS THE HEADING, from $19976, which sign-extends it, doubles it
  * and indexes two 16-word tables with it. $1969A and $198BC both test
  * it against $10 before anything else, and both mask it to $0F when
  * they turn, so the sixteen headings and that one marker are the whole
  * range it takes. */
-SIS_CT_ASSERT(offsetof(struct sis_mini_rec, facing) == 0x26);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_mini_rec, facing) == 0x26);
 SIS_MOB_HEAD_AGREES(sis_mini_rec);
 
 /* Type $0F: ten records at $4019F8 on a $38 stride, LEVEL 5'S BIRDS.
@@ -1029,7 +1039,7 @@ struct sis_bird_rec {
     uint8_t index;           /* +$19  as in the rest of the family */
     uint8_t mode;            /* +$1A */
     uint8_t unk_1b;          /* +$1B  $19B3A clears it on a spawn */
-    sis_ptr anim SIS_BE;     /* +$1C  $19B44 writes $224CA here */
+    const struct sis_frame *const *anim SIS_BE;     /* +$1C  $19B44 writes $224CA here */
     /* +$20, THE PROJECTED SCREEN POSITION, as in the actor record at
      * +$28: $19EA2 writes the column and the row as two words and
      * $26600 reads the pair back with one `lea $20(a1),a0`. It was
@@ -1050,14 +1060,14 @@ struct sis_bird_rec {
     struct sis_sight_tri sight[3]; /* +$26..$37 */
 } SIS_BE_STRUCT;
 
-SIS_CT_ASSERT(offsetof(struct sis_bird_rec, vel_y) == 0x04);
-SIS_CT_ASSERT(offsetof(struct sis_bird_rec, status) == 0x18);
-SIS_CT_ASSERT(offsetof(struct sis_bird_rec, anim) == 0x1C);
-SIS_CT_ASSERT(offsetof(struct sis_bird_rec, unk_25) == 0x25);
-SIS_CT_ASSERT(sizeof(struct sis_bird_rec) == 0x38);
-SIS_CT_ASSERT(offsetof(struct sis_bird_rec, pos_x) == 0x0C);
-SIS_CT_ASSERT(offsetof(struct sis_bird_rec, mode) == 0x1A);
-SIS_CT_ASSERT(offsetof(struct sis_bird_rec, sight) == 0x26);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_bird_rec, vel_y) == 0x04);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_bird_rec, status) == 0x18);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_bird_rec, anim) == 0x1C);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_bird_rec, unk_25) == 0x25);
+SIS_LAYOUT_ASSERT(sizeof(struct sis_bird_rec) == 0x38);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_bird_rec, pos_x) == 0x0C);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_bird_rec, mode) == 0x1A);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_bird_rec, sight) == 0x26);
 SIS_MOB_HEAD_AGREES(sis_bird_rec);
 
 /* Type $29: thirty-six records at $401650 on a $10 stride, and THE ONLY
@@ -1120,7 +1130,7 @@ struct sis_enemy_rec {
      * list itself, and $18478 points it at $21342 when a countdown
      * expires. So it is a cursor into a list of longs and not a pair of
      * words. */
-    sis_ptr seq SIS_BE;      /* +$08 */
+    const struct sis_frame *const *seq SIS_BE;      /* +$08 */
     /* +$0C, THE PROJECTED SCREEN POSITION, written by $18972 in the
      * packing union sis_screenpos is: a column word and a row word in
      * one long. $1844A reads the ROW back at +$0E to decide which of
@@ -1129,12 +1139,12 @@ struct sis_enemy_rec {
     union sis_screenpos screen; /* +$0C */
 } SIS_BE_STRUCT;
 
-SIS_CT_ASSERT(sizeof(struct sis_enemy_rec) == 0x10);
-SIS_CT_ASSERT(offsetof(struct sis_enemy_rec, delay) == 0x02);
-SIS_CT_ASSERT(offsetof(struct sis_enemy_rec, seq) == 0x08);
-SIS_CT_ASSERT(offsetof(struct sis_enemy_rec, screen) == 0x0C);
-SIS_CT_ASSERT(offsetof(struct sis_enemy_rec, tile_x) == 0x04);
-SIS_CT_ASSERT(offsetof(struct sis_enemy_rec, height) == 0x06);
+SIS_LAYOUT_ASSERT(sizeof(struct sis_enemy_rec) == 0x10);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_enemy_rec, delay) == 0x02);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_enemy_rec, seq) == 0x08);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_enemy_rec, screen) == 0x0C);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_enemy_rec, tile_x) == 0x04);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_enemy_rec, height) == 0x06);
 
 /* Type $2A: the two HUD records at $40098C on a $0C stride. THREE PLAIN
  * WORDS AND NO FIXED POINT: $1B2C8 reads the first at the base with no
@@ -1189,13 +1199,13 @@ struct sis_drift_rec {
     int16_t code SIS_BE;     /* +$08 */
 } SIS_BE_STRUCT;
 
-SIS_CT_ASSERT(sizeof(struct sis_drift_rec) == 10);
-SIS_CT_ASSERT(offsetof(struct sis_drift_rec, row) == 0x02);
-SIS_CT_ASSERT(offsetof(struct sis_drift_rec, code) == 0x08);
+SIS_LAYOUT_ASSERT(sizeof(struct sis_drift_rec) == 10);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_drift_rec, row) == 0x02);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_drift_rec, code) == 0x08);
 
-SIS_CT_ASSERT(sizeof(struct sis_hud_rec) == 0x0C);
-SIS_CT_ASSERT(offsetof(struct sis_hud_rec, z) == 0x04);
-SIS_CT_ASSERT(offsetof(struct sis_hud_rec, screen) == 0x06);
-SIS_CT_ASSERT(offsetof(struct sis_hud_rec, style) == 0x0A);
+SIS_LAYOUT_ASSERT(sizeof(struct sis_hud_rec) == 0x0C);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_hud_rec, z) == 0x04);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_hud_rec, screen) == 0x06);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_hud_rec, style) == 0x0A);
 
 #endif /* SISYPHUS_MOBREC_H */

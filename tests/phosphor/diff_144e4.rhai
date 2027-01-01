@@ -33,6 +33,7 @@ import "mach" as h;
 // patch has to be in the image under test. All four groups below were
 // green against Atari's own code first.
 let m = open_lenient("marblemadness", "build/romset-mod");
+m.load_elf("build/rom3.elf");
 
 // Stage the holder with a zeroed height word, so the
 // derived pair is the shorts shifted by 4.
@@ -202,7 +203,16 @@ let want_kind = [7, 7, 7, 8, 8, 8, 9, 9, 9];
 let want_face = [0x0E, 0x0F, 0x02, 0x08, 0x08, 0x08, 0x00, 0x00, 0x10];
 let want_v0 = [0x0000B340, 0x0000ECC0, 0x0000B340, 0xFFFC0000, 0xFFFC0000, 0xFFFC0000, 0x00040000, 0x00040000, 0x00000000];
 let want_v1 = [0xFFFF4CC0, 0xFFFF9E00, 0x0000B340, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000];
-let want_anim = [0x00021F72, 0x00021F72, 0x00021F72, 0x000219EA, 0x000219EA, 0x000219EA, 0x00021D4E, 0x00021D4E, 0x00021F06];
+// THE NINE MINIS NAME FOUR OF OUR LISTS. These were Atari's $21F72,
+// $219EA, $21D4E and $21F06; the port reads the C arrays, so a cursor
+// into Atari's copy points where nothing looks, and the ELF is what
+// knows where the linker put ours.
+let face7 = m.address(0, "sis_mini_face7");
+let face8_left = m.address(0, "sis_mini_face8_left");
+let face9_right = m.address(0, "sis_mini_face9_right");
+let face9_still = m.address(0, "sis_mini_face9_still");
+let want_anim = [face7, face7, face7, face8_left, face8_left, face8_left,
+                 face9_right, face9_right, face9_still];
 let want_hi = [0x00E8, 0x00A8, 0x0048, 0x0098, 0x00CC, 0x008C, 0x0050, 0x006C, 0x0040];
 for k in 0..9 {
     let s = 0x401890 + k * 0x28;

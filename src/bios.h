@@ -63,9 +63,9 @@ struct bios_desc_rec {
     uint8_t link;     /* +$6  cleared by $2566 */
 } __attribute__((packed)) SIS_BE_STRUCT;
 
-SIS_CT_ASSERT(sizeof(struct bios_desc_rec) == 7);
-SIS_CT_ASSERT(offsetof(struct bios_desc_rec, text) == 2);
-SIS_CT_ASSERT(offsetof(struct bios_desc_rec, link) == 6);
+SIS_LAYOUT_ASSERT(sizeof(struct bios_desc_rec) == 7);
+SIS_LAYOUT_ASSERT(offsetof(struct bios_desc_rec, text) == 2);
+SIS_LAYOUT_ASSERT(offsetof(struct bios_desc_rec, link) == 6);
 
 /* The format selector the cartridge passes to $3874. All three
  * call sites ($286EE, $28E3C, $28EB2) pass 'd'; the b/o/x/X/s

@@ -127,10 +127,10 @@ static void put_pos(uint32_t rec, int16_t x, int16_t y, int16_t z)
  * staging a record at an address no arm visits: the note above, seen
  * from the other side.
  *
- * THE CURSOR STAYS AN IMAGE ADDRESS. `anim` holds a board address and
- * the arms follow it with at_u32 exactly as before, so the frame chain
- * behind the record is staged the way it always was. Only the record
- * itself moved. */
+ * AND THE CURSOR IS AN ARRAY. `anim` held a board address while a frame
+ * was bytes at one; it is a pointer into a list of frame pointers now,
+ * so the chain behind a record is two objects rather than a pointer and
+ * four bytes written into spare image addresses. */
 #define STAGE_POS(arr, i, x, y, z)                                     \
     do {                                                               \
         (arr)[i].pos_x.w.whole = (int16_t)(x);                         \
@@ -138,14 +138,29 @@ static void put_pos(uint32_t rec, int16_t x, int16_t y, int16_t z)
         (arr)[i].ground.w.whole = (int16_t)(z);                        \
     } while (0)
 
-/* Stage a sprite frame: the four signed bytes at +$04 through +$07. */
-static void put_frame(uint32_t at, int8_t dx, int8_t dy, int8_t ex,
-                      int8_t ey)
+/* A FRAME AND THE ONE-ENTRY LIST THAT NAMES IT. The four signed bytes
+ * are still the four signed bytes; what has gone is the pair of spare
+ * image addresses they were written to, because a frame is an object
+ * and a cursor is a pointer into an array of them. */
+static struct sis_frame fixframe;
+static const struct sis_frame *fixlist[1];
+
+static const struct sis_frame *const *stage_frame(int8_t dx, int8_t dy,
+                                                  int8_t ex, int8_t ey)
 {
-    image[at + 4] = (uint8_t)dx;
-    image[at + 5] = (uint8_t)dy;
-    image[at + 6] = (uint8_t)ex;
-    image[at + 7] = (uint8_t)ey;
+    fixframe.off_x = dx;
+    fixframe.off_y = dy;
+    fixframe.ext_x = ex;
+    fixframe.ext_y = ey;
+    fixlist[0] = &fixframe;
+    return fixlist;
+}
+
+/* A CURSOR ON A SCRIPT THAT ENDS AT ONCE. */
+static const struct sis_frame *const *stage_end(void)
+{
+    fixlist[0] = SIS_FRAME_END;
+    return fixlist;
 }
 
 static void check(int ok, const char *what)
@@ -1450,9 +1465,7 @@ static void group_m_mob_box(void)
      * none is 8, so the -1 fallback cannot pass for a frame read. */
     reset(1, 1);
     STAGE_POS(sis_actorrec, 2, 100, 200, 300);
-    sis_actorrec[2].anim = 0x400500;         /* the record's cursor */
-    put_ptr(0x400500, 0, 0x400600);          /* the cursor's frame */
-    put_frame(0x400600, 1, 2, 3, 4);
+    sis_actorrec[2].anim = stage_frame(1, 2, 3, 4);
     e.kind = 0x04;
     e.index = 2;
     sis_mob_box(&e);
@@ -1469,8 +1482,7 @@ static void group_m_mob_box(void)
      * THE KIND'S, which a fallback that overrode all six would lose. */
     reset(1, 1);
     STAGE_POS(sis_actorrec, 0, 100, 200, 300);
-    sis_actorrec[0].anim = 0x400500;
-    put_ptr(0x400500, 0, 0xFFFFFFFFu);
+    sis_actorrec[0].anim = stage_end();
     e.kind = 0x04;
     e.index = 0;
     sis_mob_box(&e);
@@ -1486,9 +1498,7 @@ static void group_m_mob_box(void)
      * passes M5 and fails here. */
     reset(1, 1);
     STAGE_POS(sis_acidrec, 3, 11, 22, 33);
-    sis_acidrec[3].anim = 0x400800;
-    put_ptr(0x400800, 0, 0x400900);
-    put_frame(0x400900, 5, 6, 7, 9);
+    sis_acidrec[3].anim = stage_frame(5, 6, 7, 9);
     e.kind = 0x0E;
     e.index = 3;
     sis_mob_box(&e);
@@ -1502,10 +1512,9 @@ static void group_m_mob_box(void)
      * tile bytes are negative so the scaling cannot be confused with an
      * unsigned read. */
     reset(1, 1);
-    image[SIS_ENEMYREC_ADDR + 5 * 0x10 + 4] = (uint8_t)(int8_t)-3;
-    image[SIS_ENEMYREC_ADDR + 5 * 0x10 + 5] = 7;
-    image[SIS_ENEMYREC_ADDR + 5 * 0x10 + 6] = 0x01;
-    image[SIS_ENEMYREC_ADDR + 5 * 0x10 + 7] = 0x2C;
+    sis_enemyrec[5].tile_x = -3;
+    sis_enemyrec[5].tile_y = 7;
+    sis_enemyrec[5].height = 0x012C;
     e.kind = 0x29;
     e.index = 5;
     sis_mob_box(&e);
@@ -1539,12 +1548,10 @@ static void group_m_mob_box(void)
      * point: $1B33E tests it against 2. */
     reset(1, 1);
     STAGE_POS(sis_minirec, 8, 70, 80, 90);
-    sis_minirec[8].anim = 0x400B00;
-    put_ptr(0x400B00, 0, 0x400C00);
     /* OFF_Y IS 5 AND NOT 2 so that the y low and the z low come out
      * DIFFERENT: with a position of (70,80,90) an offset of 2 makes
      * both 82, and an arm that wrote the height into y would pass. */
-    put_frame(0x400C00, 1, 5, 3, 4);
+    sis_minirec[8].anim = stage_frame(1, 5, 3, 4);
     sis_minirec[8].mode = 2;
     e.kind = 0x08;
     e.index = 8;
@@ -1555,9 +1562,7 @@ static void group_m_mob_box(void)
 
     reset(1, 1);
     STAGE_POS(sis_minirec, 8, 70, 80, 90);
-    sis_minirec[8].anim = 0x400B00;
-    put_ptr(0x400B00, 0, 0x400C00);
-    put_frame(0x400C00, 1, 5, 3, 4);
+    sis_minirec[8].anim = stage_frame(1, 5, 3, 4);
     sis_minirec[8].mode = 1;
     e.kind = 0x08;
     e.index = 8;
@@ -1612,9 +1617,7 @@ static void group_m_mob_box(void)
         for (k = 0; k < 4; k++) {
             reset(1, 1);
             STAGE_POS(sis_driverec, 24, 100, 200, 300);
-            sis_driverec[24].anim = 0x400F00;
-            put_ptr(0x400F00, 0, 0x401000);
-            put_frame(0x401000, 1, 2, 3, 4);
+            sis_driverec[24].anim = stage_frame(1, 2, 3, 4);
             e.kind = drive[k].kind;
             e.index = 24;
             sis_mob_box(&e);
@@ -1633,9 +1636,7 @@ static void group_m_mob_box(void)
      * which is what every other arm does - fails. */
     reset(1, 1);
     STAGE_POS(sis_driverec, 0, 100, 200, 300);
-    sis_driverec[0].anim = 0x400F00;
-    put_ptr(0x400F00, 0, 0x401000);
-    put_frame(0x401000, 1, 2, 3, 4);
+    sis_driverec[0].anim = stage_frame(1, 2, 3, 4);
     e.kind = 0x06;
     e.index = 0;
     sis_mob_box(&e);
@@ -1652,8 +1653,7 @@ static void group_m_mob_box(void)
      * shapes fails this or M6. */
     reset(1, 1);
     STAGE_POS(sis_driverec, 1, 100, 200, 300);
-    sis_driverec[1].anim = 0x400F00;
-    put_ptr(0x400F00, 0, 0xFFFFFFFFu);
+    sis_driverec[1].anim = stage_end();
     e.kind = 0x0B;
     e.index = 1;
     sis_mob_box(&e);
@@ -1815,11 +1815,11 @@ static void group_o_spawn_planter(void)
     r->vel_x.all = 0x11112222u;
     r->vel_y.all = 0x33334444u;
     r->mode = 0x5A;
-    r->script_5A = 0x99999999u;
+    r->script_5A = sis_anim_long;
     sis_rspawn(r, 0x7F);
     check(r->vel_x.all == 0 && r->vel_y.all == 0,
           "O1 an unmatched sub-op still clears both velocities");
-    check(r->mode == 0x5A && r->script_5A == 0x99999999u,
+    check(r->mode == 0x5A && r->script_5A == sis_anim_long,
           "O1 and takes no arm");
     check(n_158ac == 0, "O1 and asks for no sound");
 
@@ -1848,7 +1848,7 @@ static void group_o_spawn_planter(void)
     r->drag = 0x77;
     sis_rspawn(r, 2);
     check(r->anim_tick == 0 && r->anim_rate == 2, "O4 sub-op 2 parks the pair");
-    check(r->script_5A == 0x20FDEu, "O4 and points the script at $20FDE");
+    check(r->script_5A == sis_anim_break, "O4 and points the script at $20FDE");
     check(r->drag == 2 && r->mode == 2, "O4 and sets drag and mode to 2");
     check(n_158ac == 1 && s158ac_saw == 0x38, "O4 and asks for sound $38");
 
@@ -1862,7 +1862,7 @@ static void group_o_spawn_planter(void)
     r->drag = 0x77;
     sis_rspawn(r, 9);
     check(r->anim_tick == 0 && r->anim_rate == 4, "O5 sub-op 9 parks 4, not 2");
-    check(r->script_5A == 0x21062u, "O5 and points the script at $21062");
+    check(r->script_5A == sis_anim_mode9, "O5 and points the script at $21062");
     check(r->mode == 9, "O5 and sets mode 9");
     check(r->drag == 0x77, "O5 and leaves drag alone");
     check(n_158ac == 0, "O5 and asks for no sound");
@@ -1905,7 +1905,7 @@ static void group_o_spawn_planter(void)
     reset(1, 1);
     n_158ac = 0;
     sis_rspawn(r, 0x102);
-    check(r->mode == 2 && r->script_5A == 0x20FDEu,
+    check(r->mode == 2 && r->script_5A == sis_anim_break,
           "O8 $102 takes the sub-op 2 arm");
 
     reset(1, 1);
@@ -2254,18 +2254,18 @@ static void group_r_impact_slot_gate(void)
      * nothing twice. */
     reset(1, 1);
     r->mode = 1;
-    r->script_5A = 0x99999999u;
+    r->script_5A = sis_anim_long;
     n_158ac = 0;
     sis_impact(r, 0);
-    check(r->script_5A == 0x99999999u, "R4 an arrival mode of 1 plants nothing");
+    check(r->script_5A == sis_anim_long, "R4 an arrival mode of 1 plants nothing");
     check(n_158ac == 0, "R4 and asks for no sound");
 
     reset(1, 1);
     r->mode = 0;
-    r->script_5A = 0x99999999u;
+    r->script_5A = sis_anim_long;
     n_158ac = 0;
     sis_impact(r, 0);
-    check(r->script_5A == 0x20FAAu, "R4 and an arrival mode of 0 plants $20FAA");
+    check(r->script_5A == sis_anim_caught, "R4 and an arrival mode of 0 plants $20FAA");
     check(r->anim_tick == 0 && r->anim_rate == 2, "R4 with the rate pair");
     check(n_158ac == 1 && s158ac_saw == 0x39, "R4 and asks for cue $39");
 }
@@ -2322,7 +2322,7 @@ static void group_t_impact_midpoint(void)
     reset(1, 1);
     r->mode = 0;
     sis_impact(r, 63);
-    check(r->script_5A == 0x20FAAu, "T1 a midpoint of 31 is quiet");
+    check(r->script_5A == sis_anim_caught, "T1 a midpoint of 31 is quiet");
 
     reset(1, 1);
     r->mode = 0;
@@ -2339,7 +2339,7 @@ static void group_t_impact_midpoint(void)
     r->drag = 0x40;
     r->countdown = 0xFF;
     sis_impact(r, 0);
-    check(r->script_5A == 0x20FAAu, "T2 the halving floors toward minus infinity");
+    check(r->script_5A == sis_anim_caught, "T2 the halving floors toward minus infinity");
     check(r->drag == 0x40, "T2 and the quiet arm leaves the drag alone");
 
     /* T3: BOTH HALVES OF THE PAIR ARE READ SIGNED. A drag of $80 is
@@ -2350,7 +2350,7 @@ static void group_t_impact_midpoint(void)
     r->drag = 0x80;
     r->countdown = 0x7F;
     sis_impact(r, 0);
-    check(r->script_5A == 0x20FAAu, "T3 the pair is two signed bytes");
+    check(r->script_5A == sis_anim_caught, "T3 the pair is two signed bytes");
 }
 
 static void group_u_impact_loud_arm(void)

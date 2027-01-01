@@ -92,6 +92,9 @@ fn check(m, label, px, py, z, chain, g97e) {
 // every vector below plants into the ROM and reports a port check
 // it never made. See beads project-sisyphus-8mvb.
 let m = open_lenient("marblemadness", "build/romset-mod");
+// THE LISTS THESE CASES NAME ARE CARRIED, so their addresses come
+// from the ELF and not from Atari's ROM.
+m.load_elf("build/rom3.elf");
 
 // THE ARMS GROUP R DECLINES. Same staging, but +0x1E, the mode at
 // +0x1A and the frame cursor are the inputs rather than fixed, and
@@ -250,7 +253,7 @@ flavored(m, "13334-f6-ff", 6, 0xFF, 0, 0x2000C);
 // index by seven and reaches the table's second half.
 flavored(m, "13334-f3-0", 3, 0, 0x2000C, 0x2000C);
 flavored(m, "13334-f3-8", 3, 0, 0x2000C, 0x20014);
-flavored(m, "13334-f3-id0", 3, 0, 0x21192, 0x21192);
-flavored(m, "13334-f3-id8", 3, 0, 0x21192, 0x2119A);
+flavored(m, "13334-f3-id0", 3, 0, m.address(0, "sis_drawreq_21192"), m.address(0, "sis_drawreq_21192"));
+flavored(m, "13334-f3-id8", 3, 0, m.address(0, "sis_drawreq_21192"), m.address(0, "sis_drawreq_21192") + 0x8);
 
 print("13334 ok: 6 projection vectors, 9 arm vectors and 7 flavored");

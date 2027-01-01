@@ -32,9 +32,9 @@ struct sis_hiscore_rec {
     uint8_t pad;       /* +$7, the NUL a copy loop stops on */
 } __attribute__((packed)) SIS_BE_STRUCT;
 
-SIS_CT_ASSERT(sizeof(struct sis_hiscore_rec) == 8);
-SIS_CT_ASSERT(offsetof(struct sis_hiscore_rec, initials) == 4);
-SIS_CT_ASSERT(offsetof(struct sis_hiscore_rec, pad) == 7);
+SIS_LAYOUT_ASSERT(sizeof(struct sis_hiscore_rec) == 8);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_hiscore_rec, initials) == 4);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_hiscore_rec, pad) == 7);
 
 /* $1EEA0, carried by tools/romdata.py: the ten defaults $11AD8 puts
  * back and $11FF8 compares the live table against. Atari's own

@@ -110,6 +110,10 @@ void sis_award(struct sis_player_rec *rec, int32_t award)
     int8_t n = (int8_t)award;
 
     sis_score_add(rec, sis_awarddelta[n]);
+    /* SIS_OFF BECAUSE THE FIELD IS A 32-BIT ADDRESS and the table now
+     * holds real frame pointers: on the board the two are the same
+     * width, and on a host SIS_OFF is what turns a pointer into the
+     * offset the record expects. */
     rec->anim_alt = sis_awardanim[n];
     rec->pulse_slow = 0;
     rec->col_bias = 0;

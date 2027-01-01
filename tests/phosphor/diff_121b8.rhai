@@ -353,9 +353,26 @@ fn stage_case(mm, c) {
 // writes and the bit in sis_ram_3ba but not one of the six arithmetic
 // steps that decide the award itself, so the shift guard, the clamp,
 // the bias and the gate all agreed with a port that got them wrong.
+// THE CURSOR'S FOUR BYTES ARE NOT COMPARED BYTE FOR BYTE, because the
+// list it names MOVED. script_5A at +$5A holds the address of a frame
+// list; $121B8 plants sis_anim_break there, which is at $20FDE in
+// Atari's ROM and at our own address in ROM3, so the two legs hold two
+// addresses for the same list and byte equality would report a port bug
+// where there is only a relocation. The check below asserts the stronger
+// thing: each leg names ITS OWN copy of that list, and nothing else in
+// the record differs at all.
 fn snap(mm, at) {
     let out = [];
-    for i in 0..0xE2 { out.push(mm.read(0, at + i)); }
+    for i in 0..0xE2 {
+        // +$5A THROUGH +$5D IS THE CURSOR, blanked here and compared as
+        // one value below. A rhai fn cannot see a script constant, so
+        // the offset is spelled here and named in the comment above.
+        if (i < 0x5A || i >= 0x5E) && (i < 0xD4 || i >= 0xD8) {
+            out.push(mm.read(0, at + i));
+        } else {
+            out.push(0);
+        }
+    }
     out.push(h::rd32(mm, 0x400684));
     out.push(h::rd32(mm, 0x400688));
     out.push(h::rd32(mm, 0x40068C));
@@ -373,6 +390,11 @@ fn snap(mm, at) {
     // a port that dropped the call.
     for i in 0..26 { out.push(mm.read(0, 0x40066A + i)); }
     for i in 0..32 { out.push(mm.read(0, 0x401C28 + i)); }
+    // THE TWO POINTERS LAST, so the sweep above compares bytes and the
+    // checks below compare each address against the object its own leg
+    // carries: +$5A is the script cursor and +$D4 the award animation.
+    out.push(h::rd32(mm, at + 0x5A));
+    out.push(h::rd32(mm, at + 0xD4));
     out
 }
 
@@ -554,6 +576,31 @@ let cases = [
              [0x10, 4, 0x04700000], [0x14, 4, 0x00010000]], glob: [] },
 ];
 
+// ATARI'S BREAK LIST, AND OURS. Neither address is spelled here: the
+// map knows where Atari put the cell and the ELF knows where the linker
+// put our copy, which are the two objects the two legs plant.
+import "../../build/memmap" as mm;
+let rom_break = mm::at().sis_anim_break;
+let sym = open_lenient("marblemadness", SUB_SET);
+sym.load_elf("build/rom3.elf");
+let our_break = sym.address(0, "sis_anim_break");
+
+// EACH LEG'S AWARD TABLE. Atari's is at the mapped cell and ours is
+// wherever the linker put the carried array; the entries are frame
+// addresses, so the two lists differ entry for entry and agree index
+// for index.
+let stock = open_lenient("marblemadness", STOCK_SET);
+let rom_awards = [];
+let our_awards = [];
+// THE CELL IS sis_awardlong AND OUR ARRAY IS sis_awardanim, which is
+// the one place the two names differ.
+let award_at = mm::at().sis_awardlong;
+let our_award_at = sym.address(0, "sis_awardanim");
+for i in 0..17 {
+    rom_awards.push(h::rd32(stock, award_at + i * 4));
+    our_awards.push(h::rd32(sym, our_award_at + i * 4));
+}
+
 let rom = leg(STOCK_SET, cases);
 let ours = leg(SUB_SET, cases);
 
@@ -564,10 +611,54 @@ for i in 0..cases.len() {
     if a.len() != b.len() {
         throw cases[i].name + ": snapshot lengths differ";
     }
-    for k in 0..a.len() {
+    for k in 0..a.len() - 2 {
         if a[k] != b[k] {
             throw cases[i].name + ": slot " + k + " is $" + a[k].to_hex()
                   + " in the ROM and $" + b[k].to_hex() + " in ours";
+        }
+    }
+    // AND EACH LEG NAMES ITS OWN BREAK LIST. The cursor is the last slot
+    // snap() pushes from the record; a leg that planted nothing, or
+    // planted something else, fails here.
+    let rom_cur = a[a.len() - 2];
+    let our_cur = b[b.len() - 2];
+    if rom_cur == 0 {
+        // AND A CASE THAT PLANTS NOTHING PLANTS NOTHING ON BOTH LEGS.
+        if our_cur != 0 {
+            throw cases[i].name + ": the ROM planted no cursor and we "
+                  + "planted $" + our_cur.to_hex();
+        }
+    } else if rom_cur != rom_break {
+        throw cases[i].name + ": the ROM leg's cursor is $"
+              + rom_cur.to_hex() + ", not Atari's break list";
+    } else if our_cur != our_break {
+        throw cases[i].name + ": our cursor is $" + our_cur.to_hex()
+              + ", not our break list";
+    }
+
+    // AND THE AWARD ANIMATION IS A FRAME FROM EACH LEG'S OWN TABLE. The
+    // index the routine picks is the case's business; what this says is
+    // that neither leg wrote anything that is not in its table, which a
+    // port reaching the wrong array would fail.
+    let rom_anim = a[a.len() - 1];
+    let our_anim = b[b.len() - 1];
+    if (rom_anim == 0) != (our_anim == 0) {
+        throw cases[i].name + ": one leg planted an award animation and "
+              + "the other did not, $" + rom_anim.to_hex() + " and $"
+              + our_anim.to_hex();
+    }
+    if rom_anim != 0 {
+        if rom_awards.index_of(rom_anim) < 0 {
+            throw cases[i].name + ": the ROM leg's award animation $"
+                  + rom_anim.to_hex() + " is not in Atari's table";
+        }
+        if our_awards.index_of(our_anim) < 0 {
+            throw cases[i].name + ": our award animation $"
+                  + our_anim.to_hex() + " is not in our table";
+        }
+        if rom_awards.index_of(rom_anim) != our_awards.index_of(our_anim) {
+            throw cases[i].name + ": the two legs chose different award "
+                  + "entries";
         }
     }
     agreed += 1;

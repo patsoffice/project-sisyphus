@@ -163,6 +163,30 @@ static struct sis_drive_rec *rec_at(uint32_t off)
 /* A live record of the given flavor, with one motion object in the list
  * carrying its (flavor, index) pair and one belonging to another record,
  * so a remove that matched too widely would show. */
+/* THREE CURSORS THAT CAN BE TOLD APART, which is all the made-up
+ * addresses $12345, $300 and $100 ever were: the arms under test carry
+ * a cursor from one field to another and the assertions check which one
+ * arrived. Each names a real frame, because the project pass follows
+ * the cursor it is handed.
+ *
+ * AND A TABLE WITH DRAWREQ'S SHAPE. The flavor-3 arm indexes projcue by
+ * (anim - anim_a) / 2, two cursor entries to a drawreq row, so the
+ * fixture is twice the step count. */
+static const struct sis_frame *cur1[1] = { &sis_driveframes[0] };
+static const struct sis_frame *cur2[1] = { &sis_driveframes[1] };
+static const struct sis_frame *cuetab[2 * SIS_PROJCUE_STEPS];
+
+/* TWENTY-SIX CURSORS THAT DIFFER, one per record and one for the record
+ * past the end. These were $BEEF00 plus the index, distinct for the same
+ * reason: the pass under test replaces each record's cursor and the
+ * assertions check that it reached every one of them. */
+static const struct sis_frame *distinct[26];
+
+/* A CURSOR THAT IS ALREADY AT A TERMINATOR. The poke that used to say
+ * this wrote $FFFFFFFF to image address $100, which is what a cursor
+ * was when it was an address. */
+static const struct sis_frame *ended[1] = { SIS_FRAME_END };
+
 static struct sis_drive_rec *stage(uint32_t off, uint8_t flavor,
                                    uint8_t index)
 {
@@ -419,7 +443,7 @@ int main(void)
             struct sis_drive_rec *r = stage(REC_AT, 9, 3);
 
             put_world(r, pts[k].px, pts[k].py, pts[k].ground);
-            r->anim = 0x12345u;
+            r->anim = cur1;
             sis_drive_project(r);
 
             assert(r->screen.w.col == want_col(pts[k].px, pts[k].py));
@@ -432,7 +456,7 @@ int main(void)
             assert(sis_pub_x == pts[k].px);
             assert(sis_pub_y == pts[k].py);
             /* AND THE FRAME IS NOW THE ONE SHOWN. */
-            assert(r->anim_shown == 0x12345u);
+            assert(r->anim_shown == cur1);
             /* AND NEITHER TAIL RAN, flavor 9 being neither 6 nor 3. */
             assert(n_1d06a == 0);
             assert(n_26b66 == 0);
@@ -467,14 +491,20 @@ int main(void)
             struct sis_drive_rec *r = stage(REC_AT, 9, 3);
 
             put_world(r, 64, 96, 32);
-            r->anim = 0x300u;
+            r->anim = cur2;
             r->draw_as = 1;
             sis_drive_project(r);
             /* sis_draw_frame AT $400970, NOT sis_drawn_frame AT
              * $400978. The stop arm above clears both and the two sit
              * eight bytes apart, so a projection writing the wrong one
              * would leave $12F44's retraction looking at a stale cell. */
-            assert(rd_be32(sis_draw_frame) == 0x300u);
+            /* THROUGH THE SAME DOOR THE ROUTINE WROTE IT. This cell
+             * still holds a long, because upload.c reads it as a
+             * drawreq pointer while drive.c writes a frame cursor into
+             * it: one field, two shapes, which is Atari's own and not
+             * ours to settle here. Typing the cell is what retires the
+             * SIS_OFF. */
+            assert(rd_be32(sis_draw_frame) == SIS_OFF(cur2));
             assert(rd_be32(sis_drawn_frame) == 0);
             assert(rd_be32(sis_draw_rec) == REC_AT);
             assert(r->screen.all == 0);
@@ -491,13 +521,13 @@ int main(void)
                 struct sis_drive_rec *r = stage(REC_AT, 9, 3);
 
                 put_world(r, 64, 96, 32);
-                r->anim = 0x300u;
+                r->anim = cur2;
                 r->draw_as = 2;
                 r->mode = modes[m];
                 sis_drive_project(r);
                 assert(rd_be32(sis_draw_rec) == REC_AT);
                 assert(r->screen.w.col == want_col(64, 96));
-                assert(r->anim_shown == 0x300u);
+                assert(r->anim_shown == cur2);
             }
         }
 
@@ -512,13 +542,13 @@ int main(void)
                 struct sis_drive_rec *r = stage(REC_AT, 9, 3);
 
                 put_world(r, 64, 96, 32);
-                r->anim = 0x300u;
+                r->anim = cur2;
                 r->draw_as = 2;
                 r->mode = modes[m];
                 sis_drive_project(r);
                 assert(rd_be32(sis_draw_rec) == 0);
                 assert(r->screen.w.col == want_col(64, 96));
-                assert(r->anim_shown == 0x300u);
+                assert(r->anim_shown == cur2);
             }
         }
 
@@ -534,8 +564,7 @@ int main(void)
                 struct sis_drive_rec *r = stage(REC_AT, 9, 3);
 
                 put_world(r, 64, 96, 32);
-                r->anim = 0x100u;
-                wr_be32(&image[0x100], 0xFFFFFFFFu);
+                r->anim = ended;
                 r->draw_as = draws[d];
                 r->mode = 1;
                 sis_drive_project(r);
@@ -551,11 +580,10 @@ int main(void)
                 struct sis_drive_rec *r = stage(REC_AT, 9, 3);
 
                 put_world(r, 64, 96, 32);
-                r->anim = 0x100u;
-                wr_be32(&image[0x100], 0xFFFFFFFFu);
+                r->anim = ended;
                 sis_drive_project(r);
                 assert(r->screen.w.col == want_col(64, 96));
-                assert(r->anim_shown == 0x100u);
+                assert(r->anim_shown == ended);
             }
         }
 
@@ -576,7 +604,7 @@ int main(void)
                 struct sis_drive_rec *r = stage(REC_AT, 6, 3);
 
                 put_world(r, 64, 96, 32);
-                r->anim = 0x12345u;
+                r->anim = cur1;
                 r->loop2_n = counts[c].n;
                 sis_drive_project(r);
                 assert(n_1d06a == 1);
@@ -608,8 +636,9 @@ int main(void)
                 struct sis_drive_rec *r = stage(REC_AT, 3, 3);
 
                 put_world(r, 64, 96, 32);
-                r->anim_a = 0x30000u;
-                r->anim = (uint32_t)(0x30000u + i * 8u);
+                cuetab[(size_t)i * 2] = &sis_driveframes[0];
+                r->anim_a = cuetab;
+                r->anim = cuetab + (size_t)i * 2;
                 sis_drive_project(r);
                 assert(n_26b66 == 1);
                 assert(seen_26b66 == (int32_t)(int8_t)sis_projcue[0][i]);
@@ -622,8 +651,13 @@ int main(void)
                 struct sis_drive_rec *r = stage(REC_AT, 3, 3);
 
                 put_world(r, 64, 96, 32);
-                r->anim_a = SIS_OFF(sis_drawreq_21192);
-                r->anim = (uint32_t)(SIS_OFF(sis_drawreq_21192) + i * 8u);
+                /* THE TABLE ITSELF, which the arm recognizes by identity.
+                 * A drawreq row's first long is a frame and its second
+                 * is the request, so a cursor over it steps two entries
+                 * to the row: the cast is that reading, and typing a
+                 * drawreq row as a struct is what would retire it. */
+                r->anim_a = (const struct sis_frame *const *)sis_drawreq_21192;
+                r->anim = r->anim_a + (size_t)i * 2;
                 sis_drive_project(r);
                 assert(n_26b66 == 1);
                 assert(seen_26b66 == (int32_t)(int8_t)sis_projcue[1][i]);
@@ -656,7 +690,7 @@ int main(void)
                 struct sis_drive_rec *r = stage(REC_AT, others[f], 3);
 
                 put_world(r, 64, 96, 32);
-                r->anim = 0x12345u;
+                r->anim = cur1;
                 r->loop2_n = 9;
                 sis_drive_project(r);
                 assert(n_1d06a == 0);
@@ -716,7 +750,7 @@ int main(void)
             sis_driverec[k].mode = 4;
             sis_driverec[k].draw_as = 1;
             sis_driverec[k].flavor = 0;
-            sis_driverec[k].anim = (sis_ptr)(0x00BEEF00u + (uint32_t)k);
+            sis_driverec[k].anim = &distinct[k];
         }
 
         /* THE RECORD AFTER THE LAST, staged the same way: sis_actorrec
@@ -730,7 +764,7 @@ int main(void)
         over->mode = 4;
         over->draw_as = 1;
         over->flavor = 0;
-        over->anim = (sis_ptr)0x00BEEFFFu;
+        over->anim = &distinct[25];
 
         /* P1: TWENTY-FIVE STEPS, ONE RECORD APART. The count and the
          * stride are the whole of the third piece of this routine. */
@@ -740,21 +774,21 @@ int main(void)
         sis_drive_tick();
         assert(n_11ac2 == 0);
         for (k = 0; k < 25; k++) {
-            assert(sis_driverec[k].anim == SIS_OFF(sis_animempty));
+            assert(sis_driverec[k].anim == sis_animempty);
         }
-        assert(over->anim == (sis_ptr)0x00BEEFFFu);
+        assert(over->anim == &distinct[25]);
 
         /* P2: the record pass runs when the count is set, and the
          * steps still run after it. */
         for (k = 0; k < 25; k++) {
-            sis_driverec[k].anim = (sis_ptr)(0x00BEEF00u + (uint32_t)k);
+            sis_driverec[k].anim = &distinct[k];
         }
         n_11ac2 = 0;
         sis_reccount[0] = 1;
         sis_drive_tick();
         assert(n_11ac2 == 1);
         for (k = 0; k < 25; k++) {
-            assert(sis_driverec[k].anim == SIS_OFF(sis_animempty));
+            assert(sis_driverec[k].anim == sis_animempty);
         }
 
         /* P3: and the level gate keeps the plant scan out with the
@@ -762,16 +796,16 @@ int main(void)
          * sis_nslots is left alone here: a scan that ran would read
          * the slots, and nothing in this group stages them. */
         for (k = 0; k < 25; k++) {
-            sis_driverec[k].anim = (sis_ptr)(0x00BEEF00u + (uint32_t)k);
+            sis_driverec[k].anim = &distinct[k];
         }
         sis_reccount[0] = 0;
         sis_level = 2;
         sis_nslots = 0;
         sis_drive_tick();
         for (k = 0; k < 25; k++) {
-            assert(sis_driverec[k].anim == SIS_OFF(sis_animempty));
+            assert(sis_driverec[k].anim == sis_animempty);
         }
-        assert(over->anim == (sis_ptr)0x00BEEFFFu);
+        assert(over->anim == &distinct[25]);
     }
 
     printf("test_drive: ok\n");

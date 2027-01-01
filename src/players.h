@@ -60,9 +60,9 @@ struct sis_oridesc {
     int16_t y;              /* +$4  its row, plus sis_oribias[rise] */
 } SIS_BE_STRUCT;
 
-SIS_CT_ASSERT(sizeof(struct sis_oridesc) == 6);
-SIS_CT_ASSERT(offsetof(struct sis_oridesc, x) == 2);
-SIS_CT_ASSERT(offsetof(struct sis_oridesc, y) == 4);
+SIS_LAYOUT_ASSERT(sizeof(struct sis_oridesc) == 6);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_oridesc, x) == 2);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_oridesc, y) == 4);
 
 struct sis_player_rec {
     union sis_fixed vel_x;   /* +$00  folded into pos_x */
@@ -207,7 +207,7 @@ struct sis_player_rec {
     uint8_t countdown;       /* +$57 */
     uint8_t cls;             /* +$58 */
     uint8_t unk_59;          /* +$59  cleared with cls above level 2 */
-    uint32_t script_5A SIS_BE; /* +$5A */
+    const struct sis_frame *const *script_5A SIS_BE; /* +$5A */
     uint8_t res_5E[1];       /* +$5E */
     /* THE PAIR $25BAE PARKS BESIDE script_5A, written in the same
      * breath as the script pointer above: its sub-op 2 arm clears +$5F
@@ -225,7 +225,7 @@ struct sis_player_rec {
      * $26016 adds four to it when +$66 reaches one, which is every
      * call, and $26050 points it at sis_anim_aux when the main script
      * reaches frame 9. Nothing here reads what it points at. */
-    uint32_t anim_aux SIS_BE; /* +$62 */
+    const struct sis_frame *const *anim_aux SIS_BE; /* +$62 */
     uint8_t anim_aux_tick;   /* +$66 */
     uint8_t effect_on;       /* +$67 */
     /* +$68. A SIGNED NUDGE ON THE COLUMN, read only by $26F3E's last
@@ -363,7 +363,7 @@ struct sis_player_rec {
      * WHAT IT POINTS AT IS NOT DECLARED HERE, because nothing in this
      * tree walks it yet and a struct written from two comparisons would
      * be a guess with field names on it. The port reads one long. */
-    sis_ptr anim SIS_BE;     /* +$CC */
+    const struct sis_frame *const *anim SIS_BE;     /* +$CC */
     uint8_t res_D0[1];       /* +$D0 */
     uint8_t unk_D1;          /* +$D1  cleared with the flags */
     /* A WORD, AND THE INSTRUCTION IS WHAT SAYS SO: $25C6C is
@@ -416,7 +416,7 @@ struct sis_player_rec {
      * three of those hold a pointer TO a frame address and this one
      * holds the frame address. Reading it like its neighbors is a
      * double dereference of a value that was already the answer. */
-    sis_ptr anim_alt SIS_BE; /* +$D4..$D7 */
+    const struct sis_frame *anim_alt SIS_BE; /* +$D4..$D7 */
     uint8_t flag_d8;         /* +$D8 */
     uint8_t res_D9[9];       /* +$D9..$E1 */
 } SIS_BE_STRUCT;
@@ -424,73 +424,73 @@ struct sis_player_rec {
 /* THE OFFSETS, which are what the reserved runs above are for: each
  * assert fails if any gap before it is the wrong length. The stride
  * assert in build/recmap.h closes the last one. */
-SIS_CT_ASSERT(offsetof(struct sis_player_rec, pos_x) == 0x0C);
-SIS_CT_ASSERT(offsetof(struct sis_player_rec, pos_y) == 0x10);
-SIS_CT_ASSERT(offsetof(struct sis_player_rec, ground) == 0x14);
-SIS_CT_ASSERT(offsetof(struct sis_player_rec, status) == 0x18);
-SIS_CT_ASSERT(offsetof(struct sis_player_rec, index) == 0x19);
-SIS_CT_ASSERT(offsetof(struct sis_player_rec, region) == 0x1B);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_player_rec, pos_x) == 0x0C);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_player_rec, pos_y) == 0x10);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_player_rec, ground) == 0x14);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_player_rec, status) == 0x18);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_player_rec, index) == 0x19);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_player_rec, region) == 0x1B);
 /* THE ARRAY'S BASE AND ITS STRIDE, which are two separate facts and
  * both come from $1BA84's scaled index. The base alone would still hold
  * if the entries were words, and a stride that drifted to 2 would put
  * trail[1] at +$22's low half while the base assert stayed green. */
-SIS_CT_ASSERT(offsetof(struct sis_player_rec, trail) == 0x1E);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_player_rec, trail) == 0x1E);
 SIS_CT_ASSERT(sizeof ((struct sis_player_rec *)0)->trail == 12);
 /* BOTH, because splitting a reserved run can put the pair at the right
  * stride and the wrong place: an res_2A of 9 would leave last_tile_y at
  * +$35 with last_tile_x still correct, and $2637A would read a byte of
  * each. */
-SIS_CT_ASSERT(offsetof(struct sis_player_rec, last_tile_x) == 0x32);
-SIS_CT_ASSERT(offsetof(struct sis_player_rec, last_tile_y) == 0x34);
-SIS_CT_ASSERT(offsetof(struct sis_player_rec, support_state) == 0x36);
-SIS_CT_ASSERT(offsetof(struct sis_player_rec, drag) == 0x56);
-SIS_CT_ASSERT(offsetof(struct sis_player_rec, countdown) == 0x57);
-SIS_CT_ASSERT(offsetof(struct sis_player_rec, cls) == 0x58);
-SIS_CT_ASSERT(offsetof(struct sis_player_rec, script_5A) == 0x5A);
-SIS_CT_ASSERT(offsetof(struct sis_player_rec, effect_on) == 0x67);
-SIS_CT_ASSERT(offsetof(struct sis_player_rec, timer) == 0x6A);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_player_rec, last_tile_x) == 0x32);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_player_rec, last_tile_y) == 0x34);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_player_rec, support_state) == 0x36);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_player_rec, drag) == 0x56);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_player_rec, countdown) == 0x57);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_player_rec, cls) == 0x58);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_player_rec, script_5A) == 0x5A);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_player_rec, effect_on) == 0x67);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_player_rec, timer) == 0x6A);
 /* AND THE SIXTHS BYTE IS STILL AT +$6E, which is the composition rather
  * than either side of it: countdown.h puts sixths at the timer's +$4 and
  * this puts the timer at +$6A, and the three writers that store $FF name
  * $6E. Either offset moving breaks this line and neither header's own
  * asserts would notice. */
-SIS_CT_ASSERT(offsetof(struct sis_player_rec, timer)
+SIS_LAYOUT_ASSERT(offsetof(struct sis_player_rec, timer)
                   + offsetof(struct sis_timer, sixths)
               == 0x6E);
-SIS_CT_ASSERT(offsetof(struct sis_player_rec, pulse_slow) == 0x70);
-SIS_CT_ASSERT(offsetof(struct sis_player_rec, ori) == 0xA4);
-SIS_CT_ASSERT(offsetof(struct sis_player_rec, anim) == 0xCC);
-SIS_CT_ASSERT(offsetof(struct sis_player_rec, pulse_fast) == 0x71);
-SIS_CT_ASSERT(offsetof(struct sis_player_rec, unk_CB) == 0xCB);
-SIS_CT_ASSERT(offsetof(struct sis_player_rec, unk_D1) == 0xD1);
-SIS_CT_ASSERT(offsetof(struct sis_player_rec, anim_tick) == 0x5F);
-SIS_CT_ASSERT(offsetof(struct sis_player_rec, anim_rate) == 0x60);
-SIS_CT_ASSERT(offsetof(struct sis_player_rec, anim_aux) == 0x62);
-SIS_CT_ASSERT(offsetof(struct sis_player_rec, anim_aux_tick) == 0x66);
-SIS_CT_ASSERT(offsetof(struct sis_player_rec, losses) == 0xD2);
-SIS_CT_ASSERT(offsetof(struct sis_player_rec, score_acc) == 0xC4);
-SIS_CT_ASSERT(offsetof(struct sis_player_rec, shadow) == 0x1C);
-SIS_CT_ASSERT(offsetof(struct sis_player_rec, respawn_group) == 0x1D);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_player_rec, pulse_slow) == 0x70);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_player_rec, ori) == 0xA4);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_player_rec, anim) == 0xCC);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_player_rec, pulse_fast) == 0x71);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_player_rec, unk_CB) == 0xCB);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_player_rec, unk_D1) == 0xD1);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_player_rec, anim_tick) == 0x5F);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_player_rec, anim_rate) == 0x60);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_player_rec, anim_aux) == 0x62);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_player_rec, anim_aux_tick) == 0x66);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_player_rec, losses) == 0xD2);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_player_rec, score_acc) == 0xC4);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_player_rec, shadow) == 0x1C);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_player_rec, respawn_group) == 0x1D);
 /* $12824's word, now reached through the array. Spelled as the whole
  * path so it pins the entry's internal layout too: `col` and `row`
  * exchanged would move this to +$1E and fail here. */
-SIS_CT_ASSERT(offsetof(struct sis_player_rec, trail) +
+SIS_LAYOUT_ASSERT(offsetof(struct sis_player_rec, trail) +
                   offsetof(union sis_screenpos, w.row) ==
               0x20);
-SIS_CT_ASSERT(offsetof(struct sis_player_rec, rose) == 0x74);
-SIS_CT_ASSERT(offsetof(struct sis_player_rec, ball_dy) == 0xC6);
-SIS_CT_ASSERT(offsetof(struct sis_player_rec, ball_dx) == 0xC7);
-SIS_CT_ASSERT(offsetof(struct sis_player_rec, ball_py) == 0xC8);
-SIS_CT_ASSERT(offsetof(struct sis_player_rec, ball_px) == 0xC9);
-SIS_CT_ASSERT(offsetof(struct sis_player_rec, rose_phase) == 0xCA);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_player_rec, rose) == 0x74);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_player_rec, ball_dy) == 0xC6);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_player_rec, ball_dx) == 0xC7);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_player_rec, ball_py) == 0xC8);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_player_rec, ball_px) == 0xC9);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_player_rec, rose_phase) == 0xCA);
 /* Both subscripts, so a group that lost an entry fails here rather
  * than silently shifting $1C402's stride. */
 SIS_CT_ASSERT(sizeof(((struct sis_player_rec *)0)->rose) == 48);
 SIS_CT_ASSERT(sizeof(((struct sis_player_rec *)0)->rose[0]) == 16);
-SIS_CT_ASSERT(offsetof(struct sis_player_rec, flag_d8) == 0xD8);
-SIS_CT_ASSERT(offsetof(struct sis_player_rec, score) == 0xBC);
-SIS_CT_ASSERT(offsetof(struct sis_player_rec, sight) == 0x38);
-SIS_CT_ASSERT(sizeof(struct sis_player_rec) == 0xE2);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_player_rec, flag_d8) == 0xD8);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_player_rec, score) == 0xBC);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_player_rec, sight) == 0x38);
+SIS_LAYOUT_ASSERT(sizeof(struct sis_player_rec) == 0xE2);
 
 /* THE PLAYER SHARES THE MOB PREFIX, which is how $264AA can read a
  * position out of this record and an actor record with the same two

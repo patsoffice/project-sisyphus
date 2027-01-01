@@ -48,14 +48,19 @@ fn check(m, label, mode, sub, want) {
 // never made. See beads project-sisyphus-8mvb; tools/audit.py keeps it
 // true from here on.
 let m = open_lenient("marblemadness", "build/romset-mod");
+// THE THREE LISTS THIS ROUTINE PLANTS ARE OURS. They were Atari's
+// $21F8A, $21A62 and $21EFE; the cells are carried as C arrays now, so
+// the value the routine writes is our address and the ELF is what knows
+// it.
+m.load_elf("build/rom3.elf");
 
 h::arm_trap(m);
 
 // F0 to F2: the three mode-2 subtypes.
-check(m, "194ba-sub7", 2, 7, 0x21F8A);
-check(m, "194ba-sub8", 2, 8, 0x21A62);
-check(m, "194ba-other", 2, 0, 0x21EFE);
-check(m, "194ba-sub9", 2, 9, 0x21EFE);
+check(m, "194ba-sub7", 2, 7, m.address(0, "sis_mini_anim7"));
+check(m, "194ba-sub8", 2, 8, m.address(0, "sis_mini_anim8"));
+check(m, "194ba-other", 2, 0, m.address(0, "sis_mini_anim9"));
+check(m, "194ba-sub9", 2, 9, m.address(0, "sis_mini_anim9"));
 
 // F3: a negative mode returns before touching anything.
 check(m, "194ba-neg", 0xFF, 7, 0x5A5A5A5A);
@@ -66,6 +71,6 @@ check(m, "194ba-mode3", 3, 7, 0x5A5A5A5A);
 check(m, "194ba-mode7f", 0x7F, 7, 0x5A5A5A5A);
 
 // F5: the subtype is signed too, so $FF is not 7 or 8.
-check(m, "194ba-subneg", 2, 0xFF, 0x21EFE);
+check(m, "194ba-subneg", 2, 0xFF, m.address(0, "sis_mini_anim9"));
 
 print("194ba ok: the mode-2 arm, 9 vectors");

@@ -50,6 +50,13 @@ fn call_19a40(m) {
 // true from here on.
 let m = open_lenient("marblemadness", "build/romset-mod");
 
+// THE LIST THIS ROUTINE PLANTS IS OURS NOW. sis_birdanim is a C array
+// of frame pointers that the linker placed in ROM3, so the cursor the
+// routine writes names OUR copy and not the address Atari's ROM had.
+// The ELF is the only thing that knows where it went.
+m.load_elf("build/rom3.elf");
+let want_link = m.address(0, "sis_birdanim");
+
 h::arm_trap(m);
 
 // Nine busy records with a foreign class, one free.
@@ -98,7 +105,7 @@ if h::rd32(m, REC + 0x10) != 0x01FC0000 {
 if h::rd32(m, REC + 0x14) != 0x3FD80000 {
     throw "plant: want z";
 }
-if h::rd32(m, REC + 0x1C) != 0x000224CA {
+if h::rd32(m, REC + 0x1C) != want_link {
     throw "plant: want link";
 }
 if h::rd32(m, REC + 0x04) != 0xFFFC0000 {

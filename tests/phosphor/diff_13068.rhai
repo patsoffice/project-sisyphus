@@ -55,24 +55,54 @@ m.load_elf("build/rom3.elf");
 // symbol first reports no ELF loaded, which reads like a missing load
 // rather than a misplaced lookup.
 let empty = m.address(0, "sis_animempty");
+// EVERY CURSOR AND EXPECTED VALUE BELOW NAMES OUR ARRAY. These were
+// Atari's addresses; the port reads the C arrays, so a cursor into
+// Atari's copy points where nothing looks.
+let c_driveanim1 = m.address(0, "sis_driveanim1");
+let c_driveanim2 = m.address(0, "sis_driveanim2");
+let c_driveanim3 = m.address(0, "sis_driveanim3");
+// THE CURSORS MUST NAME OUR ARRAYS. These were Atari's addresses
+// $21216, $2127A and $212C6, three drive-animation cursors. The
+// port reads the C arrays, so a cursor into Atari's copy points
+// where nothing looks.
+let drive1 = m.address(0, "sis_driveanim1") + 0x18;
+let drive2 = m.address(0, "sis_driveanim2") + 0x0C;
+let drive3 = m.address(0, "sis_driveanim3") + 0x14;
 
-const TRAP = 0x400160;
-const STK = 0x401280;
-const SLOT = 0x400800;
-const CUR1 = 0x400A00;
-const CUR2 = 0x400A10;
-const C4A = 0x400A20;
-const C46 = 0x400A24;
-const L1 = 0x400A30;
-const L2 = 0x400A34;
-const SCR = 0x400A40;
-const SCR1 = 0x400A50;
-const CUR3 = 0x400A60;
-const CUR4 = 0x400A70;
+// THE MAP KNOWS WHERE THESE CELLS ARE. A row that spells $40045C says
+// nothing about which cell that is, and a cell that moves leaves the row
+// reading whatever took its place; build/memmap.rhai is the CELLS
+// table's own face, so the base is the map's business and the offset is
+// what this file is describing.
+import "../../build/memmap" as mm;
+
+// AND THE FIXTURES BELOW ARE BORROWED, not invented. Every one of them
+// lands inside a mapped cell: $13068 reads neither the marble records
+// nor the second player slot, so this row stages its lists and cursors
+// in those bytes and the routine never notices. Naming the cell is what
+// says WHICH memory is being borrowed, which is the thing a reader of
+// this file needs and a bare $400A30 does not give.
+//
+// sis_marbrec and sis_slots are still raw cells, with no C declaration
+// to take a field name from, so the offsets stay numbers here. When
+// either is recovered these become a record and a field.
+const TRAP = mm::at().sis_slots + 0xE2 + 0x66;
+const STK = mm::at().sis_driverec + 0x7E4;
+const SLOT = mm::at().sis_rlinks + 0x92;
+const CUR1 = mm::at().sis_marbrec + 0x5C;
+const CUR2 = mm::at().sis_marbrec + 0x6C;
+const C4A = mm::at().sis_marbrec + 0x7C;
+const C46 = mm::at().sis_marbrec + 0x80;
+const L1 = mm::at().sis_marbrec + 0x8C;
+const L2 = mm::at().sis_marbrec + 0x90;
+const SCR = mm::at().sis_marbrec + 0x9C;
+const SCR1 = mm::at().sis_marbrec + 0xAC;
+const CUR3 = mm::at().sis_marbrec + 0xBC;
+const CUR4 = mm::at().sis_marbrec + 0xCC;
 
 // Call the $13068 entry with the slot long.
 fn call_13068(m, slot) {
-    h::plant(m, 0x401280, 0x13068, "13068", 30, [slot]);
+    h::plant(m, mm::at().sis_driverec + 0x7E4, 0x13068, "13068", 30, [slot]);
 }
 
 h::arm_trap(m);
@@ -81,19 +111,19 @@ h::arm_trap(m);
 // fold cells, the request plants, and the slot bytes
 // the driver reads.
 fn zero_all(m) {
-    m.poke(0, 0x400456, 0);
-    h::poke32(m, 0x40044A, 0);
-    m.poke(0, 0x400458, 0);
-    h::poke32(m, 0x40044E, 0);
-    m.poke(0, 0x40045A, 0);
-    h::poke32(m, 0x400452, 0);
-    m.poke(0, 0x40075E, 0);
-    h::poke16(m, 0x40045C, 0);
-    h::poke32(m, 0x400970, 0);
-    h::poke32(m, 0x400974, 0);
-    h::poke16(m, 0x40097E, 0x40);
-    m.write_bytes(0, 0x400800, [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
-    m.write_bytes(0, 0x400800 + 80, [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    m.poke(0, mm::at().sis_drive_counts, 0);
+    h::poke32(m, mm::at().sis_drive_cursors, 0);
+    m.poke(0, mm::at().sis_drive_counts + 2, 0);
+    h::poke32(m, mm::at().sis_drive_cursors + 4, 0);
+    m.poke(0, mm::at().sis_drive_counts + 4, 0);
+    h::poke32(m, mm::at().sis_drive_cursors + 8, 0);
+    m.poke(0, mm::at().sis_ram_75e, 0);
+    h::poke16(m, mm::at().sis_ram_45c, 0);
+    h::poke32(m, mm::at().sis_draw_frame, 0);
+    h::poke32(m, mm::at().sis_draw_rec, 0);
+    h::poke16(m, mm::at().sis_camtotal + 2, 0x40);
+    m.write_bytes(0, mm::at().sis_rlinks + 0x92, [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    m.write_bytes(0, mm::at().sis_rlinks + 0x92 + 80, [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
 }
 
 // Dead record returns untouched.
@@ -110,32 +140,32 @@ zero_all(m);
 m.poke(0, SLOT + 0x18, 1);
 m.poke(0, SLOT + 0x1A, 3);
 m.poke(0, SLOT + 0x1F, 3);
-m.poke(0, 0x400456, 1);
-h::poke32(m, 0x40044A, 0x21216);
-m.poke(0, 0x400458, 1);
-h::poke32(m, 0x40044E, 0x2127A);
-m.poke(0, 0x40045A, 1);
-h::poke32(m, 0x400452, 0x212C6);
+m.poke(0, mm::at().sis_drive_counts, 1);
+h::poke32(m, mm::at().sis_drive_cursors, drive1);
+m.poke(0, mm::at().sis_drive_counts + 2, 1);
+h::poke32(m, mm::at().sis_drive_cursors + 4, drive2);
+m.poke(0, mm::at().sis_drive_counts + 4, 1);
+h::poke32(m, mm::at().sis_drive_cursors + 8, drive3);
 h::poke16(m, SCR, 3);
 h::poke16(m, SCR + 2, 9);
 h::poke32(m, SLOT + 0x3A, SCR);
 call_13068(m, SLOT);
-if m.read(0, 0x400456) != 0x11 {
+if m.read(0, mm::at().sis_drive_counts) != 0x11 {
     throw "trio: want c456 11";
 }
-if h::rd32(m, 0x40044A) != 0x2121E {
+if h::rd32(m, mm::at().sis_drive_cursors) != c_driveanim1 + 0x20 {
     throw "trio: want p44a 2121E";
 }
-if m.read(0, 0x400458) != 3 {
+if m.read(0, mm::at().sis_drive_counts + 2) != 3 {
     throw "trio: want c458 3";
 }
-if h::rd32(m, 0x40044E) != 0x2126E {
+if h::rd32(m, mm::at().sis_drive_cursors + 4) != c_driveanim2 {
     throw "trio: want p44e 2126E";
 }
-if m.read(0, 0x40045A) != 3 {
+if m.read(0, mm::at().sis_drive_counts + 4) != 3 {
     throw "trio: want c45a 3";
 }
-if h::rd32(m, 0x400452) != 0x212B2 {
+if h::rd32(m, mm::at().sis_drive_cursors + 8) != c_driveanim3 {
     throw "trio: want p452 212B2";
 }
 if m.read(0, SLOT + 0x1A) != 0 {
@@ -191,10 +221,10 @@ h::poke32(m, SLOT + 0x3E, CUR2);
 h::poke32(m, SLOT + 0x4E, 0xA5A5A5A5);
 h::poke32(m, SLOT + 0x42, 0x5A5A5A5A);
 call_13068(m, SLOT);
-if h::rd32(m, 0x400970) != CUR2 {
+if h::rd32(m, mm::at().sis_draw_frame) != CUR2 {
     throw "req1: want req970";
 }
-if h::rd32(m, 0x400974) != SLOT {
+if h::rd32(m, mm::at().sis_draw_rec) != SLOT {
     throw "req1: want req974";
 }
 if h::rd32(m, SLOT + 0x0C) != 11 {
@@ -222,7 +252,7 @@ m.poke(0, SLOT + 0x22, 0);
 h::poke32(m, CUR1, 3);
 h::poke32(m, SLOT + 0x3E, CUR1);
 call_13068(m, SLOT);
-if h::rd32(m, 0x400970) != CUR1 {
+if h::rd32(m, mm::at().sis_draw_frame) != CUR1 {
     throw "req2: want req970";
 }
 if h::rd32(m, SLOT + 0x4E) != 0x00880094 {
@@ -249,7 +279,7 @@ h::poke32(m, L2, 0xE8);
 h::poke32(m, SLOT + 0x3E, L1);
 h::poke32(m, SLOT + 0x46, L2);
 call_13068(m, SLOT);
-if h::rd16(m, 0x40045C) != 0xFF70 {
+if h::rd16(m, mm::at().sis_ram_45c) != 0xFF70 {
     throw "fold: want w45c FF70";
 }
 if h::rd32(m, SLOT + 0x42) != L1 {
@@ -276,7 +306,7 @@ call_13068(m, SLOT);
 if m.read(0, SLOT + 0x25) != 0x1E {
     throw "flag: want count 1E";
 }
-if m.read(0, 0x40075E) != 1 {
+if m.read(0, mm::at().sis_ram_75e) != 1 {
     throw "flag: want f75e 1";
 }
 if h::rd32(m, SLOT + 0x42) != CUR3 {
@@ -398,17 +428,17 @@ zero_all(m);
 m.poke(0, SLOT + 0x18, 1);
 m.poke(0, SLOT + 0x1A, 5);
 m.poke(0, SLOT + 0x1F, 3);
-m.poke(0, 0x400456, 1);
-h::poke32(m, 0x40044A, 0x21236);
-m.poke(0, 0x400458, 9);
-h::poke32(m, 0x40044E, 0x2127A);
-m.poke(0, 0x40045A, 9);
-h::poke32(m, 0x400452, 0x212C6);
+m.poke(0, mm::at().sis_drive_counts, 1);
+h::poke32(m, mm::at().sis_drive_cursors, c_driveanim1 + 0x38);
+m.poke(0, mm::at().sis_drive_counts + 2, 9);
+h::poke32(m, mm::at().sis_drive_cursors + 4, drive2);
+m.poke(0, mm::at().sis_drive_counts + 4, 9);
+h::poke32(m, mm::at().sis_drive_cursors + 8, drive3);
 call_13068(m, SLOT);
-if h::rd32(m, 0x40044A) != 0x211FE {
+if h::rd32(m, mm::at().sis_drive_cursors) != c_driveanim1 {
     throw "j3: want the forward list back";
 }
-if m.read(0, 0x400456) != 0x20 {
+if m.read(0, mm::at().sis_drive_counts) != 0x20 {
     throw "j3: want c456 20";
 }
 
@@ -417,16 +447,16 @@ if m.read(0, 0x400456) != 0x20 {
 // touched: $1309A's `bne` leaves the whole of the first
 // pair alone, and J3's own second and third counts above
 // are the same test on those two.
-if m.read(0, 0x400458) != 8 {
+if m.read(0, mm::at().sis_drive_counts + 2) != 8 {
     throw "j4: want c458 8";
 }
-if h::rd32(m, 0x40044E) != 0x2127A {
+if h::rd32(m, mm::at().sis_drive_cursors + 4) != drive2 {
     throw "j4: want p44e still";
 }
-if m.read(0, 0x40045A) != 8 {
+if m.read(0, mm::at().sis_drive_counts + 4) != 8 {
     throw "j4: want c45a 8";
 }
-if h::rd32(m, 0x400452) != 0x212C6 {
+if h::rd32(m, mm::at().sis_drive_cursors + 8) != drive3 {
     throw "j4: want p452 still";
 }
 print("pingpong ok");
@@ -441,13 +471,13 @@ zero_all(m);
 m.poke(0, SLOT + 0x18, 1);
 m.poke(0, SLOT + 0x1A, 5);
 m.poke(0, SLOT + 0x1F, 0);
-m.poke(0, 0x400456, 4);
-h::poke32(m, 0x40044A, 0x21202);
+m.poke(0, mm::at().sis_drive_counts, 4);
+h::poke32(m, mm::at().sis_drive_cursors, c_driveanim1 + 0x04);
 call_13068(m, SLOT);
-if m.read(0, 0x400456) != 4 {
+if m.read(0, mm::at().sis_drive_counts) != 4 {
     throw "j5: a flavor other than 3 stepped the trio";
 }
-if h::rd32(m, 0x40044A) != 0x21202 {
+if h::rd32(m, mm::at().sis_drive_cursors) != c_driveanim1 + 0x04 {
     throw "j5: a flavor other than 3 moved the cursor";
 }
 print("trio gate ok");
@@ -529,7 +559,7 @@ if m.read(0, SLOT + 0x22) != 2 {
 if m.read(0, SLOT + 0x25) != 0x1D {
     throw "j8: an unmatured animate counted flavor 6 on";
 }
-if m.read(0, 0x40075E) != 0 {
+if m.read(0, mm::at().sis_ram_75e) != 0 {
     throw "j8: an unmatured animate raised the flag";
 }
 
@@ -551,7 +581,7 @@ call_13068(m, SLOT);
 if m.read(0, SLOT + 0x25) != 0x1D {
     throw "j9: want count 1D";
 }
-if m.read(0, 0x40075E) != 0 {
+if m.read(0, mm::at().sis_ram_75e) != 0 {
     throw "j9: 1D raised the flag";
 }
 print("flavor6 ok");
@@ -595,17 +625,17 @@ zero_all(m);
 m.poke(0, SLOT + 0x18, 1);
 m.poke(0, SLOT + 0x1A, 5);
 m.poke(0, SLOT + 0x1F, 3);
-m.poke(0, 0x400456, 9);
-h::poke32(m, 0x40044A, 0x21202);
-m.poke(0, 0x400458, 1);
-h::poke32(m, 0x40044E, 0x2126E);
-m.poke(0, 0x40045A, 1);
-h::poke32(m, 0x400452, 0x212B2);
+m.poke(0, mm::at().sis_drive_counts, 9);
+h::poke32(m, mm::at().sis_drive_cursors, c_driveanim1 + 0x04);
+m.poke(0, mm::at().sis_drive_counts + 2, 1);
+h::poke32(m, mm::at().sis_drive_cursors + 4, c_driveanim2);
+m.poke(0, mm::at().sis_drive_counts + 4, 1);
+h::poke32(m, mm::at().sis_drive_cursors + 8, c_driveanim3);
 call_13068(m, SLOT);
-if h::rd32(m, 0x40044E) != 0x21272 {
+if h::rd32(m, mm::at().sis_drive_cursors + 4) != c_driveanim2 + 0x04 {
     throw "j11: want p44e at the second entry";
 }
-if h::rd32(m, 0x400452) != 0x212B6 {
+if h::rd32(m, mm::at().sis_drive_cursors + 8) != c_driveanim3 + 0x04 {
     throw "j11: want p452 at the second entry";
 }
 print("flat step ok");
@@ -677,7 +707,7 @@ call_13068(m, SLOT);
 if m.read(0, SLOT + 0x25) != 0x1F {
     throw "j14: want count 1F";
 }
-if m.read(0, 0x40075E) != 0 {
+if m.read(0, mm::at().sis_ram_75e) != 0 {
     throw "j14: 1F raised the flag";
 }
 print("equality ok");
@@ -698,7 +728,7 @@ h::poke32(m, L1, 0x100);
 h::poke32(m, SLOT + 0x3E, L1 + 0x10);
 h::poke32(m, SLOT + 0x46, L1);
 call_13068(m, SLOT);
-if h::rd16(m, 0x40045C) != 0x0120 {
+if h::rd16(m, mm::at().sis_ram_45c) != 0x0120 {
     throw "j15: want w45c 0120";
 }
 print("fold shift ok");
@@ -751,10 +781,10 @@ h::poke16(m, SLOT + 0x1C, 0);
 h::poke32(m, CUR4, 0x33);
 h::poke32(m, SLOT + 0x3E, CUR4);
 call_13068(m, SLOT);
-if h::rd32(m, 0x400970) != 0 {
+if h::rd32(m, mm::at().sis_draw_frame) != 0 {
     throw "j17: draw_as 1 published from the tail";
 }
-if h::rd32(m, 0x400974) != 0 {
+if h::rd32(m, mm::at().sis_draw_rec) != 0 {
     throw "j17: draw_as 1 registered the record";
 }
 print("tail gate ok");

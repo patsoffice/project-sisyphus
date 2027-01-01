@@ -169,9 +169,9 @@ struct sis_sight_ent {
     int16_t value SIS_BE;    /* +$8  appended, or compared under $FFFE */
 } SIS_BE_STRUCT;
 
-SIS_CT_ASSERT(sizeof(struct sis_sight_ent) == 10);
-SIS_CT_ASSERT(offsetof(struct sis_sight_ent, code) == 0x4);
-SIS_CT_ASSERT(offsetof(struct sis_sight_ent, value) == 0x8);
+SIS_LAYOUT_ASSERT(sizeof(struct sis_sight_ent) == 10);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_sight_ent, code) == 0x4);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_sight_ent, value) == 0x8);
 
 /* NULL WHERE A COLUMN HAS NOTHING ON A LEVEL, which is the ROM's
  * zero offset. 113 of the 216 slots are empty. */
@@ -511,8 +511,8 @@ extern const uint8_t sis_crossing_spawn_y[SIS_CROSSING_LEVELS];
  * record is read from the cartridge six bytes at a time and emitted
  * field by field, so a struct that is not six bytes puts every record
  * after the first at the wrong offset. */
-SIS_CT_ASSERT(sizeof(struct sis_crossing) == 6);
-SIS_CT_ASSERT(offsetof(struct sis_crossing, below) == 3);
+SIS_LAYOUT_ASSERT(sizeof(struct sis_crossing) == 6);
+SIS_LAYOUT_ASSERT(offsetof(struct sis_crossing, below) == 3);
 
 /* THE TYPE $29 RECORDS' DELAYS AND SOUNDS.
  *
@@ -629,13 +629,18 @@ SIS_CT_ASSERT(sizeof(sis_rlink_word) == SIS_RLINK_WORD_LEN);
 #define SIS_AWARD_COUNT 17
 
 extern const int16_t sis_awarddelta[SIS_AWARD_COUNT];
-extern const uint32_t sis_awardanim[SIS_AWARD_COUNT];
+extern const struct sis_frame *const sis_awardanim[SIS_AWARD_COUNT];
 
 /* NAME THE EDIT: read either table one entry short, or read the
  * amounts as longs. tools/romdata.py checks the count from the other
  * side, by where the two tables abut. */
 SIS_CT_ASSERT(sizeof(sis_awarddelta) == SIS_AWARD_COUNT * 2);
-SIS_CT_ASSERT(sizeof(sis_awardanim) == SIS_AWARD_COUNT * 4);
+/* THE COUNT, NOT THE BYTE SIZE. The entries are frame pointers now,
+ * four bytes on the board and eight in a host test, so how many
+ * there are is the invariant that holds on both. */
+SIS_CT_ASSERT(
+    sizeof(sis_awardanim) / sizeof(sis_awardanim[0]) == SIS_AWARD_COUNT
+);
 
 /* $23D3A, THE COLUMN EACH SLOT'S SCORE IS PRINTED AT. One byte per
  * slot: $28670 indexes it with $28624's loop counter. Two entries
@@ -747,7 +752,7 @@ struct sis_respawn_pt {
     uint8_t pad;            /* +$3  zero in every entry read */
 };
 
-SIS_CT_ASSERT(sizeof(struct sis_respawn_pt) == 4);
+SIS_LAYOUT_ASSERT(sizeof(struct sis_respawn_pt) == 4);
 
 /* THE SIX LISTS THEMSELVES, which tools/romdata.py has transcribed since
  * before the map had a cell for any of them. DECLARING THEM IS WHAT TOOK
@@ -1004,5 +1009,10 @@ extern const struct sis_spawn_entry sis_acidlist3[1];
 extern const struct sis_spawn_entry sis_acidlist4[1];
 extern const struct sis_spawn_entry sis_acidlist5[5];
 extern const struct sis_spawn_entry *const sis_acidspawn[SIS_ACIDSPAWN_COUNT];
+
+/* A SPRITE GROUP IS ALIGNED TO TWO so a frame can spell the horizontal
+ * flip as `group + 1`: the ROM keeps it in bit 0 of the parts pointer,
+ * and plus one is only the same address when the base is even. */
+#define SIS_ALIGN2 __attribute__((aligned(2)))
 
 #endif

@@ -2216,7 +2216,10 @@ void rom3_1a8d2(sis_ptr frame, int32_t dx, int32_t dy, int32_t attr);
 __attribute__((section(".rom3_shim"))) void
 rom3_1a8d2(sis_ptr frame, int32_t dx, int32_t dy, int32_t attr)
 {
-    sis_mob_emit(frame, dx, dy, attr);
+    /* THE CAST BELONGS HERE AND NOWHERE ELSE. A shim is the 68010 ABI
+     * boundary: the caller is machine code handing over a raw address in
+     * a register, so this is where an address becomes a pointer. */
+    sis_mob_emit(SIS_AS_CONST(struct sis_frame, frame), dx, dy, attr);
 }
 
 /* $26E14: one long at $4(SP), the row shift, whose low word is all that

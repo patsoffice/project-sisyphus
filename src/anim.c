@@ -81,15 +81,18 @@ static int sis_anim_is_slot(const struct sis_player_rec *rec)
 void sis_anim_step(struct sis_player_rec *rec)
 {
     /* $25FD6-$26016. */
+    /* POINTER ARITHMETIC COUNTS ENTRIES. The ROM's `lsr.l #2` divided a
+     * byte difference by four to get the index, and its $80 was 32
+     * entries of four bytes; subtracting one frame pointer from another
+     * gives that index directly. */
     if (rec->mode == 2
-        && rec->script_5A > SIS_ANIM_BREAK_ADDR
-        && rec->script_5A < SIS_ANIM_BREAK_ADDR + 0x80u
-        && (int16_t)(uint16_t)lsr_l(rec->script_5A - SIS_ANIM_BREAK_ADDR, 2)
-           > 9) {
+        && rec->script_5A > sis_anim_break
+        && rec->script_5A < sis_anim_break + 0x20
+        && rec->script_5A - sis_anim_break > 9) {
         rec->anim_aux_tick = (uint8_t)(rec->anim_aux_tick + 1);
         if (rec->anim_aux_tick == 1) {
             rec->anim_aux_tick = 0;
-            rec->anim_aux += 4;
+            rec->anim_aux++;
         }
     }
 
@@ -100,28 +103,26 @@ void sis_anim_step(struct sis_player_rec *rec)
     }
 
     rec->anim_tick = 0;
-    rec->script_5A += 4;
+    rec->script_5A++;
 
     /* $26032. */
-    if (rec->mode == 2
-        && (int16_t)(uint16_t)lsr_l(rec->script_5A - SIS_ANIM_BREAK_ADDR, 2)
-           == 9) {
-        rec->anim_aux = SIS_ANIM_AUX_ADDR;
+    if (rec->mode == 2 && rec->script_5A - sis_anim_break == 9) {
+        rec->anim_aux = sis_anim_aux;
         rec->anim_aux_tick = 0;
         rec->effect_on = 1;
         sis_sound_request(0x5F);
     }
 
     /* $26070. The script ends on a long of all ones. */
-    if (rd_be32(SIS_AT(rec->script_5A)) != 0xFFFFFFFFu) {
+    if (*rec->script_5A != SIS_FRAME_END) {
         return;
     }
 
     if (rec->mode == 1 || rec->mode == 5) {
         rec->anim_tick = 0;
         rec->anim_rate = 2;
-        rec->script_5A = (int8_t)rec->drag > 6 ? SIS_ANIM_LONG_ADDR
-                                              : SIS_ANIM_SHORT_ADDR;
+        rec->script_5A = (int8_t)rec->drag > 6 ? sis_anim_long
+                                              : sis_anim_short;
         return;
     }
 
@@ -134,7 +135,7 @@ void sis_anim_step(struct sis_player_rec *rec)
     if (rec->drag == 0) {
         rec->anim_tick = 0;
         rec->anim_rate = 2;
-        rec->script_5A = SIS_ANIM_SHORT_ADDR;
+        rec->script_5A = sis_anim_short;
         rec->drag = 1;
         return;
     }

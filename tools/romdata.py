@@ -2086,6 +2086,7 @@ def read_sightcol(img):
     return lists, accounted
 
 
+FRAME_SIZE = 12
 DRAWPART_PER_ROW = 12
 STRIP_HEADER_BYTES = 2
 TAIL_HEADER_BYTES = 4
@@ -2476,6 +2477,37 @@ FRAMELIST_CELLS = (
     "sis_anim_22266",
     "sis_anim_2227a",
     "sis_anim_22346",
+    "sis_anim_caught",
+    "sis_anim_long",
+    "sis_anim_short",
+    "sis_anim_break",
+    "sis_anim_mode9",
+    "sis_anim_aux",
+    "sis_enemy_seq",
+    "sis_anim_mode8",
+    "sis_mini_face8_still",
+    "sis_mini_face8_right",
+    "sis_mini_face8_down",
+    "sis_mini_face8_left",
+    "sis_mini_face8_up",
+    "sis_mini_face9_right",
+    "sis_mini_face9_left",
+    "sis_mini_face9_down",
+    "sis_mini_face9_up",
+    "sis_mini_anim9",
+    "sis_mini_face9_still",
+    "sis_mini_face7",
+    "sis_squash_anim7",
+    "sis_mini_anim7",
+    "sis_birdanim",
+    "sis_birdflap",
+    "sis_birdburst",
+    "sis_bird_catch_anim",
+    "sis_driveanim1",
+    "sis_driveanim2",
+    "sis_driveanim3",
+    "sis_mini_anim8",
+    "sis_anim_21ef2",
 )
 FRAMELIST_PER_ROW = 3
 FRAMELIST_TERM = 0xFFFFFFFF
@@ -2505,27 +2537,27 @@ def _is_frame(img, a):
 
 
 def _framelist(img, cell):
-    """One list's entries, checked for being a terminated list of frames."""
-    at = memmap.addr(cell)
-    ents = [be32(img, at + 4 * i) for i in range(memmap.length(cell) // 4)]
-    if not ents or ents[-1] != FRAMELIST_TERM:
-        fail(
-            f"{cell} at ${at:05X} does not end with the $FFFFFFFF "
-            f"terminator, so the cell's length is not the list's: a "
-            f"reader walking it would run past the end"
-        )
-    for i, v in enumerate(ents[:-1]):
-        if v == FRAMELIST_TERM:
-            fail(
-                f"{cell} has the terminator at entry {i} of "
-                f"{len(ents)}, so the cell is longer than the list"
-            )
-        if not _is_frame(img, v):
-            fail(
-                f"{cell} entry {i} is ${v:05X}, whose long at +8 does "
-                f"not point into the sprite groups, so it is not a "
-                f"frame and this cell is not a frame list"
-            )
+    """One frame list: its address and entries.
+
+    NOT EVERY FRAME ARRAY IS TERMINATED. The lists a SCR_FRAMES operand
+    names end with $FFFFFFFF, because the walker steps four bytes at a
+    time and stops on it. Others are plain arrays whose length the
+    reader knows: sis_anim_aux is 45 entries at $215F6 with no
+    terminator, and frame addresses carry straight on past the cell. So
+    the terminator is reported, not required; what IS required is that
+    every entry names a frame, which the caller checks.
+    """
+    at, ln = memmap.addr(cell), memmap.length(cell)
+    ents = [int.from_bytes(img[a : a + 4], "big") for a in range(at, at + ln, 4)]
+    # AN INTERIOR TERMINATOR MEANS A SECOND LIST IN THE SAME CELL, not a
+    # short one: sis_driveanim1 is a forward walk at $211FE and the same
+    # frames back down at $2121E, each with its own terminator. The walk
+    # in tools/romcells.py enters the second as a root of its own, so
+    # both are reached; here the cell is emitted whole and every entry
+    # that is not a terminator still has to be a frame.
+    for v in ents:
+        if v != FRAMELIST_TERM and not _is_frame(img, v):
+            fail(f"{cell} ${at:05X} holds ${v:08X}, which is not a frame")
     return at, ents
 
 
@@ -2553,7 +2585,7 @@ def emit_framelists(img, out, check):
         lines.append(f"const struct sis_frame *const {cell}[{len(ents)}] = {{")
         lines += _packed_rows(
             [
-                "SIS_FRAME_END," if v == FRAMELIST_TERM else f"SIS_FRAME_AT(0x{v:05X}),"
+                "SIS_FRAME_END," if v == FRAMELIST_TERM else _frame_ref(v) + ","
                 for v in ents
             ],
             FRAMELIST_PER_ROW,
@@ -2679,11 +2711,14 @@ def _drawreq_entries(img, cell):
 
 
 def _drawreq_entry(parts, v):
-    """A pointer entry names our part; anything else stays a number."""
+    """A pointer entry names our part or our frame; else it stays a number."""
     if v in parts:
         return f"{parts[v]},"
     if v == DRAWREQ_TERM:
         return "SIS_DRAWREQ_END,"
+    name, _off = _owner(_rom_cells(ctype="struct sis_frame"), v)
+    if name is not None:
+        return f"(const uint8_t *)({_frame_ref(v)}),"
     return f"(const uint8_t *)0x{v:08X}UL,"
 
 
@@ -2732,6 +2767,138 @@ def emit_drawreqs(img, out, check):
         print(
             f"romdata: {len(DRAWREQ_TABLES)} drawreq tables over {total} "
             f"bytes, {named} entries naming a part we carry"
+        )
+    return total
+
+
+FRAME_FIELDS = 8
+FRAME_FLIP = 1
+PART_PREFIX = "sis_mobparts_"
+
+
+def _rom_cells(prefix=None, ctype=None):
+    """Map cells by name prefix or by the romdata ctype they carry."""
+    rows = {r[0]: r[1] for r in memmap.ROMDATA}
+    out = []
+    for name, at, length, kind, *_ in memmap.CELLS:
+        if kind != memmap.ROM:
+            continue
+        if prefix is not None and not name.startswith(prefix):
+            continue
+        if ctype is not None and rows.get(name) != ctype:
+            continue
+        out.append((name, at, length))
+    return sorted(out, key=lambda c: c[1])
+
+
+def _owner(cells, addr):
+    """The cell holding an address, with the offset into it."""
+    for name, at, length in cells:
+        if at <= addr < at + length:
+            return name, addr - at
+    return None, 0
+
+
+def _frame_ref(addr, amp=True):
+    """Our name for the frame at an address."""
+    name, off = _owner(_rom_cells(ctype="struct sis_frame"), addr)
+    if name is None:
+        fail(f"${addr:05X} is a frame in no cell, so nothing can name it")
+    if off % FRAME_SIZE:
+        fail(f"${addr:05X} is {off} into {name}, not on the twelve-byte grid")
+    i = off // FRAME_SIZE
+    return f"&{name}[{i}]" if amp else f"{name} + {i}"
+
+
+def _part_ref(parts):
+    """Our name for a part list, the flip bit spelled as plus one."""
+    base, flip = parts & ~FRAME_FLIP, parts & FRAME_FLIP
+    name, off = _owner(_rom_cells(prefix=PART_PREFIX), base)
+    if name is None:
+        fail(f"a frame names ${parts:08X} as its parts, which is in no cell")
+    off += flip
+    return name if not off else f"{name} + {off}"
+
+
+def emit_mobparts(img, out, check):
+    """The sprite groups, transcribed as the byte runs they are."""
+    cells = _rom_cells(prefix=PART_PREFIX)
+    lines = [
+        "/* GENERATED by tools/romdata.py - do not edit.",
+        " *",
+        " * THE SPRITE GROUPS a frame's parts pointer names. Each leads with",
+        " * a count byte and two offsets and then that many words, and the",
+        " * length is the count byte's to give: romcells' check_animparts",
+        " * walks the region group by group and lands exactly on its end,",
+        " * which is what says the reading is right.",
+        " *",
+        " * ALIGNED TO TWO so that a frame can spell the horizontal flip as",
+        " * `group + 1`. The ROM carries it in bit 0 of the pointer and",
+        " * $1A91E clears it with bclr.l; plus one is the same address and",
+        " * stays a constant expression, which | 1 would not.",
+        " */",
+        '#include "../src/romdata.h"',
+        "",
+    ]
+    total = 0
+    for name, at, length in cells:
+        lines.append(f"/* ${at:05X}, {length} bytes. */")
+        lines.append(f"const uint8_t {name}[{length}] SIS_ALIGN2 = {{")
+        lines += _packed_rows(
+            [f"0x{b:02X}," for b in img[at : at + length]], 12, "    "
+        )
+        lines += ["};", ""]
+        total += length
+    with open(os.path.join(out, "romdata_mobparts.h"), "w", encoding="utf-8") as fh:
+        fh.write("\n".join(lines))
+    if check:
+        print(f"romdata: {len(cells)} sprite groups over {total} bytes")
+    return total
+
+
+def emit_frames(img, out, check):
+    """The animation frames, each naming the group it draws."""
+    cells = _rom_cells(ctype="struct sis_frame")
+    lines = [
+        "/* GENERATED by tools/romdata.py - do not edit.",
+        " *",
+        " * THE ANIMATION FRAMES: eight signed bytes and a pointer to the",
+        " * sprite group, which is what the source we are recovering had.",
+        " * Not an address in a uint32_t: a frame list holds",
+        " * `struct sis_frame *`, so the parts pointer is the one member",
+        " * that was still a number, and a number cannot be relocated.",
+        " *",
+        " * THE FLIP IS `group + 1`. Bit 0 of the pointer carries the",
+        " * horizontal flip rather than address, so plus one names the same",
+        " * byte and remains a constant expression.",
+        " */",
+        '#include "../src/mobrec.h"',
+        '#include "../src/romdata.h"',
+        "",
+    ]
+    total = 0
+    for name, at, length in cells:
+        n = length // FRAME_SIZE
+        lines.append(f"/* ${at:05X}, {n} frames. */")
+        lines.append(f"const struct sis_frame {name}[{n}] = {{")
+        for k in range(n):
+            a = at + k * FRAME_SIZE
+            f = [
+                int.from_bytes(img[a + i : a + i + 1], "big", signed=True)
+                for i in range(FRAME_FIELDS)
+            ]
+            parts = int.from_bytes(img[a + 8 : a + 12], "big")
+            lines.append(
+                "    {" + ", ".join(str(v) for v in f) + ", " + _part_ref(parts) + "},"
+            )
+        lines += ["};", ""]
+        total += length
+    with open(os.path.join(out, "romdata_frames.h"), "w", encoding="utf-8") as fh:
+        fh.write("\n".join(lines))
+    if check:
+        print(
+            f"romdata: {len(cells)} frame cells, {total // FRAME_SIZE} frames "
+            f"over {total} bytes, every parts pointer naming a group we carry"
         )
     return total
 
@@ -6916,9 +7083,9 @@ def emit_award_tables(img, out, check):
         lines.append("    " + row + ",")
     lines.append("};")
     lines.append("")
-    lines.append(f"const uint32_t {AWARD_ANIM_NAME}[{AWARD_COUNT}] = {{")
-    for n in range(0, AWARD_COUNT, 4):
-        row = ", ".join(f"0x{a:05X}u" for a in anims[n : n + 4])
+    lines.append(f"const struct sis_frame *const {AWARD_ANIM_NAME}[{AWARD_COUNT}] = {{")
+    for n in range(0, AWARD_COUNT, 2):
+        row = ", ".join(_frame_ref(a) for a in anims[n : n + 2])
         lines.append("    " + row + ",")
     lines.append("};")
     lines.append("")
@@ -7188,21 +7355,24 @@ def emit_seq_family(img, out, check, fam):
     lines.extend(
         [
             " *",
-            " * The elements are addresses of frames in Atari's data, which is",
-            " * why they are spelled as longs and not as pointers: the frames",
-            " * themselves are not declared yet.",
+            " * THE ELEMENTS ARE FRAME POINTERS. They were spelled as longs",
+            " * while the frames lived only in Atari's data and this note",
+            " * said so: `the frames themselves are not declared yet`. They",
+            " * are declared now, romdata.py carries every one of them, and",
+            " * a long could not be relocated to name ours.",
             " */",
+            '#include "../src/mobrec.h"',
             '#include "../src/romdata.h"',
             "",
         ]
     )
     for name, at, vals in rows:
         lines.append(f"/* ${at:05X}, {len(vals) - 1} frames */")
-        lines.append(f"const uint32_t {name}[{len(vals)}] = {{")
-        for i in range(0, len(vals) - 1, 4):
-            chunk = vals[i : min(i + 4, len(vals) - 1)]
-            lines.append("    " + " ".join(f"0x{v:05X}u," for v in chunk))
-        lines.append("    0xFFFFFFFFu,")
+        lines.append(f"const struct sis_frame *const {name}[{len(vals)}] = {{")
+        for i in range(0, len(vals) - 1, 2):
+            chunk = vals[i : min(i + 2, len(vals) - 1)]
+            lines.append("    " + " ".join(_frame_ref(v) + "," for v in chunk))
+        lines.append("    SIS_FRAME_END,")
         lines.append("};")
         lines.append("")
 
@@ -7271,6 +7441,8 @@ def main():
         emit_framelists,
         emit_drawparts,
         emit_drawreqs,
+        emit_mobparts,
+        emit_frames,
         emit_rectab,
         emit_difftab,
         emit_defscores,

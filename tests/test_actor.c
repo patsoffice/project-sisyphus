@@ -33,7 +33,13 @@
  * in the same way. These do not. */
 
 #define IMAGE_LEN 0x24000
-#define SEQ_AT 0x21000   /* a sequence table of our own */
+/* A SEQUENCE OF OUR OWN, in C. This used to be a spare address with
+ * made-up frame addresses written into the image, because that is
+ * where a list lived. A list is an array of frame pointers now, so the
+ * fixture is one: the frames are real objects, and ending it takes
+ * SIS_FRAME_END rather than a poked long. */
+static struct sis_frame seq_frames[8];
+static const struct sis_frame *seq_list[8];
 #define TGT_AT 0x22000   /* the record the actor chases */
 /* WHAT +$56 READS BEFORE $15670 WRITES IT, which is the zero the image
  * memset leaves. NOT A POISON, and the first attempt at one is why:
@@ -264,10 +270,10 @@ static void stage(uint8_t mode)
     a->rate = 10;
     a->step = 1;
     a->phase = 0;
-    a->anim = SEQ_AT;
-    a->anim_home = SEQ_AT;
+    a->anim = seq_list;
+    a->anim_home = seq_list;
     for (k = 0; k < 8; k++) {
-        wr32(SEQ_AT + (uint32_t)k * 4u, (uint32_t)(0x1000 + k));
+        seq_list[k] = &seq_frames[k];
     }
     /* sis_extab_t1[0] names our target. */
     wr32(SIS_EXTAB_T1_ADDR, TGT_AT);
@@ -378,7 +384,7 @@ int main(void)
         a->rate = 10;
         sis_actor_tick(a);
         assert(a->tick == 4);
-        assert(a->anim == SEQ_AT);
+        assert(a->anim == seq_list);
         assert(n_15460 == 0);
         /* BUT THE SIGHT CALL STILL RUNS: it is outside every block. */
         assert(n_sight == 1);
@@ -397,7 +403,7 @@ int main(void)
         a->step = 1;
         sis_actor_tick(a);
         assert(a->tick == 0);
-        assert(a->anim == SEQ_AT + 4u);
+        assert(a->anim == seq_list + 1);
     }
 
     /* ---- J1b: under the limit with mode 2 DOES step the machine ----- */
@@ -414,7 +420,7 @@ int main(void)
         a->vel_y.all = 0x20000;
         sis_actor_tick(a);
         assert(a->tick == 4);
-        assert(a->anim == SEQ_AT);
+        assert(a->anim == seq_list);
         assert(a->vel_x.all == 0xD0D4u);
         assert(a->vel_y.all == 0x1A1A8u);
         assert(n_15460 == 1);
@@ -430,7 +436,7 @@ int main(void)
         a->step = 1;
         sis_actor_tick(a);
         assert(a->tick == 0);
-        assert(a->anim == SEQ_AT + 4u);
+        assert(a->anim == seq_list + 1);
         /* ENTRY 1 IS NEITHER A TERMINATOR NOR HOME, so no rewind and no
          * call: this is the arm that does nothing but advance. */
         assert(n_15460 == 0);
@@ -448,9 +454,9 @@ int main(void)
         a = actor();
         a->tick = 9;
         a->step = 2;
-        wr32(SEQ_AT + 8u, 0xFFFFFFFFu);
+        seq_list[2] = SIS_FRAME_END;
         sis_actor_tick(a);
-        assert(a->anim == SEQ_AT);
+        assert(a->anim == seq_list);
         assert(n_15460 == 1);
         assert(a->mode == 1);
     }
@@ -462,7 +468,7 @@ int main(void)
         a->tick = 9;
         a->step = 0;
         sis_actor_tick(a);
-        assert(a->anim == SEQ_AT);
+        assert(a->anim == seq_list);
         assert(n_15460 == 1);
     }
 
@@ -472,7 +478,7 @@ int main(void)
         a = actor();
         a->tick = 9;
         a->step = 2;
-        wr32(SEQ_AT + 8u, 0xFFFFFFFFu);
+        seq_list[2] = SIS_FRAME_END;
         a->vel_x.all = 0x10000;
         a->pos_x.all = 0x40000;
         sis_actor_tick(a);
@@ -496,12 +502,12 @@ int main(void)
         a = actor();
         a->tick = 9;
         a->step = -2;
-        a->anim = SEQ_AT + 8u;
-        wr32(SEQ_AT, 0xFFFFFFFFu);
+        a->anim = seq_list + 2;
+        seq_list[0] = SIS_FRAME_END;
         a->vel_x.all = 0x10000;
         a->pos_x.all = 0x40000;
         sis_actor_tick(a);
-        assert(a->anim == SEQ_AT);
+        assert(a->anim == seq_list);
         assert(a->pos_x.all == 0x40000);
 
         /* J5d: AND MODE 3 FOLDS WHERE MODE 7 DOES NOT. */
@@ -509,7 +515,7 @@ int main(void)
         a = actor();
         a->tick = 9;
         a->step = 2;
-        wr32(SEQ_AT + 8u, 0xFFFFFFFFu);
+        seq_list[2] = SIS_FRAME_END;
         a->vel_y.all = 0x10000;
         a->pos_y.all = 0x40000;
         sis_actor_tick(a);
@@ -519,7 +525,7 @@ int main(void)
         a = actor();
         a->tick = 9;
         a->step = 2;
-        wr32(SEQ_AT + 8u, 0xFFFFFFFFu);
+        seq_list[2] = SIS_FRAME_END;
         a->vel_y.all = 0x10000;
         a->pos_y.all = 0x40000;
         sis_actor_tick(a);
@@ -535,7 +541,7 @@ int main(void)
         a->tick = 9;
         a->step = 2;
         a->phase = 0;
-        wr32(SEQ_AT + 8u, 0xFFFFFFFFu);
+        seq_list[2] = SIS_FRAME_END;
         a->vel_y.all = 0x10000;
         a->pos_y.all = 0x40000;
         sis_actor_tick(a);
@@ -1039,8 +1045,8 @@ int main(void)
         assert(n_15460 == 1);
         assert(s->target == 7);         /* and the 0 reaches the tail */
         /* AND THE ANIMATION IS UNTOUCHED: only the first stop rewinds. */
-        assert(s->anim == SEQ_AT);
-        assert(s->anim_home == SEQ_AT);
+        assert(s->anim == seq_list);
+        assert(s->anim_home == seq_list);
 
         /* N5: A NEGATIVE `next` STEPS BACKWARDS, which is why the byte
          * is signed. As an unsigned byte $FF would be 255 stops forward
@@ -1074,8 +1080,8 @@ int main(void)
         tstop(0, 0x03, 0x05, 0x01);     /* cell 3,5 and next 1 */
         s->path_at = PATH;
         sis_actor_state(s);
-        assert(s->anim_home == SIS_OFF(sis_anim_rest));
-        assert(s->anim == SIS_OFF(sis_anim_rest));
+        assert(s->anim_home == sis_anim_rest);
+        assert(s->anim == sis_anim_rest);
         assert(s->vel_x.all == 0);
         assert(s->vel_y.all == 0);
         assert(s->step == 1);
@@ -1096,7 +1102,7 @@ int main(void)
         /* THE ARRAY AND NOT ATARI'S ADDRESS, because the arm compares
          * against our own: staged as a literal this case stops being
          * the one the comment describes and falls to the first arm. */
-        s->anim_home = SIS_OFF(sis_anim_rest);
+        s->anim_home = sis_anim_rest;
         s->vel_x.all = 0x1234;
         s->step = -3;
         tstop(0, 0x03, 0x05, 0x01);
@@ -2039,8 +2045,8 @@ int main(void)
         assert(r->step == 1);
         assert(r->tick == 0u);
         assert(r->rate == 2u);
-        assert(r->anim == SIS_OFF(sis_anim_rest));
-        assert(r->anim_home == SIS_OFF(sis_anim_rest));
+        assert(r->anim == sis_anim_rest);
+        assert(r->anim_home == sis_anim_rest);
         assert(r->screen.all == 0);
         /* AND ALL FIVE SIGHT TRIPLES, not just the first: $14CB2 counts
          * to 5. Clearing one passed every gate until this line. */

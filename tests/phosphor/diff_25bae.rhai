@@ -49,8 +49,6 @@
 
 import "mach" as h;
 
-const ANIM0 = 0x20FDE;
-const SCR062 = 0x21062;
 const SLOT = 0x400900;
 
 fn s8(v) {
@@ -79,7 +77,7 @@ fn stage(m, st) {
 }
 
 // [f18, c5f, p60, p5a, f56, mode, wd2, ran_setup]
-fn model(st, sub) {
+fn model(m, st, sub) {
     let f18 = st[1] & 0xFF;
     let c5f = st[2] & 0xFF;
     let p60 = st[3] & 0xFF;
@@ -93,13 +91,13 @@ fn model(st, sub) {
     if op == 2 {
         c5f = 0;
         p60 = 2;
-        p5a = 0x20FDE;
+        p5a = m.address(0, "sis_anim_break");
         f56 = 2;
         mode = 2;
     } else if op == 9 {
         c5f = 0;
         p60 = 4;
-        p5a = 0x21062;
+        p5a = m.address(0, "sis_anim_mode9");
         mode = 9;
     } else if op == 4 {
         p5a = 0;
@@ -111,7 +109,7 @@ fn model(st, sub) {
 }
 
 fn check(m, label, st, sub) {
-    let want = model(st, sub);
+    let want = model(m, st, sub);
     stage(m, st);
     h::plant(m, 0x401280, 0x25BAE, label, 6, [0x400900, sub]);
 
@@ -146,6 +144,9 @@ fn check(m, label, st, sub) {
 // never made. See beads project-sisyphus-8mvb; tools/audit.py keeps it
 // true from here on.
 let m = open_lenient("marblemadness", "build/romset-mod");
+// THE LISTS THESE CASES NAME ARE CARRIED, so their addresses come
+// from the ELF and not from Atari's ROM.
+m.load_elf("build/rom3.elf");
 
 h::arm_trap(m);
 
@@ -155,12 +156,12 @@ const BASE = [0, 0, 7, 9, 0x1234, 5, 0x11, 0x40];
 let vectors = 0;
 let two = check(m, "25bae-sub2", [0, 0, 7, 9, 0x1234, 5, 0x11, 0x40],
                 2);
-if two[3] != 0x20FDE || two[5] != 2 || two[4] != 2 || two[2] != 2 {
+if two[3] != m.address(0, "sis_anim_break") || two[5] != 2 || two[4] != 2 || two[2] != 2 {
     throw "sub-op 2 left " + two;
 }
 let nine = check(m, "25bae-sub9", [0, 0, 7, 9, 0x1234, 5, 0x11, 0x40],
                  9);
-if nine[3] != 0x21062 || nine[5] != 9 || nine[2] != 4 {
+if nine[3] != m.address(0, "sis_anim_mode9") || nine[5] != 9 || nine[2] != 4 {
     throw "sub-op 9 left " + nine;
 }
 if nine[4] != 5 {
@@ -210,7 +211,7 @@ for sub in [0, 1, 3, 5, 6, 7, 8, 0x0A, 0x7F, 0x80, 0xFF] {
 // as 2 and one whose low byte is 3 does not.
 let w = check(m, "25bae-wide2",
               [0, 0, 7, 9, 0x1234, 5, 0x11, 0x40], 0x11223302);
-if w[3] != 0x20FDE {
+if w[3] != m.address(0, "sis_anim_break") {
     throw "a long sub-op of $11223302 did not act as 2";
 }
 let w2 = check(m, "25bae-wide3",

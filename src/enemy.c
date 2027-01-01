@@ -355,8 +355,9 @@ void sis_enemy_tick(void)
 
         if (e->delay < 0) {
             if (e->delay == -1) {
-                e->seq += 4u;
-                if (at_u32(e->seq) == 0xFFFFFFFFu) {
+                /* One ENTRY on, not four bytes on. */
+                e->seq++;
+                if (*e->seq == SIS_FRAME_END) {
                     sis_mob_remove(0x29, (int32_t)(int16_t)e->index);
                     if (e->index < SIS_ENEMY_DELAY_IDS) {
                         e->delay = (int16_t)sis_enemy_delay[1][e->index];
@@ -369,7 +370,7 @@ void sis_enemy_tick(void)
         } else {
             e->delay = (int16_t)(e->delay - 1);
             if (e->delay < 1) {
-                e->seq = SIS_ENEMY_SEQ_ADDR;
+                e->seq = sis_enemy_seq;
                 e->delay = -1;
                 sis_mob_add(0x29, (int32_t)(int16_t)e->index);
                 /* TWO COMPARES AND NOT A DIVIDE. $184F0 and $184FA

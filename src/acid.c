@@ -103,7 +103,7 @@ int32_t sis_acid_touch(struct sis_player_rec *rec)
 
     for (i = 0; i != 7; i++) {
         struct sis_acid_rec *p = &sis_acidrec[i];
-        uint32_t frame;
+        const struct sis_frame *frame;
         int16_t ox;
         int16_t oy;
         int16_t ex;
@@ -119,14 +119,14 @@ int32_t sis_acid_touch(struct sis_player_rec *rec)
         }
 
         /* $1761A-$17646. */
-        frame = rd_be32(SIS_AT(p->anim));
-        if (frame == 0xFFFFFFFFu) {
+        frame = *p->anim;
+        if (frame == SIS_FRAME_END) {
             ox = -2;
             oy = -2;
             ex = 12;
             ey = 12;
         } else {
-            const struct sis_frame *f = SIS_AS_CONST(struct sis_frame, frame);
+            const struct sis_frame *f = frame;
 
             /* THE FOUR WIDENING CASTS ARE WRITTEN OUT, for the reason
              * sis_publish_enemy gives: clang-tidy's
@@ -211,17 +211,17 @@ int32_t sis_acid_touch(struct sis_player_rec *rec)
 void sis_acid_pull(struct sis_player_rec *rec)
 {
     struct sis_acid_rec *p = &sis_acidrec[(int16_t)(int8_t)rec->cls];
-    uint32_t frame = rd_be32(SIS_AT(p->anim));
+    const struct sis_frame *frame = *p->anim;
     int16_t ox, oy, ex, ey;
     int16_t cx, cy, x, y, dx, dy;
 
-    if (frame == 0xFFFFFFFFu) {
+    if (frame == SIS_FRAME_END) {
         ox = -2;
         oy = -2;
         ex = 12;
         ey = 12;
     } else {
-        const struct sis_frame *f = SIS_AS_CONST(struct sis_frame, frame);
+        const struct sis_frame *f = frame;
 
         ox = (int16_t)f->off_x;
         oy = (int16_t)f->off_y;
@@ -351,13 +351,13 @@ void sis_acid_move(struct sis_acid_rec *rec)
     }
 
     if (sy > 0) {
-        rec->anim_start = SIS_OFF(sis_acidseq_ypos);
+        rec->anim_start = sis_acidseq_ypos;
     } else if (sy < 0) {
-        rec->anim_start = SIS_OFF(sis_acidseq_yneg);
+        rec->anim_start = sis_acidseq_yneg;
     } else if (sx > 0) {
-        rec->anim_start = SIS_OFF(sis_acidseq_xpos);
+        rec->anim_start = sis_acidseq_xpos;
     } else {
-        rec->anim_start = SIS_OFF(sis_acidseq_rest);
+        rec->anim_start = sis_acidseq_rest;
     }
 
     /* The step goes in the high word, and it is NEGATIVE half the time,
@@ -643,8 +643,8 @@ void sis_acid_step(struct sis_acid_rec *rec)
         if ((int8_t)rec->anim_limit > 2) {
             rec->anim_limit = 1u;
         }
-        rec->anim += (sis_ptr)sizeof(uint32_t);
-        if (rd_be32(SIS_AS_CONST(uint8_t, rec->anim)) == 0xFFFFFFFFu) {
+        rec->anim++;
+        if (*rec->anim == SIS_FRAME_END) {
             rec->anim = rec->anim_start;
             rec->pos_x.all += rec->vel_x.all;
             rec->pos_y.all += rec->vel_y.all;

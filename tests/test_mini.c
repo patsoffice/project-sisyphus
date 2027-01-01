@@ -51,7 +51,11 @@ static int32_t cue[8];
  * BEFORE handing the record over, and the dispatch plants a sequence
  * only for mode 2, so a port that called the fold first would reach the
  * mode 0 arm, plant nothing, and read as no fold at all. */
-#define FOLD_SENTINEL 0xABCDu
+/* A CURSOR NO ARM PLANTS, which is what $ABCD was: the fold pass
+ * replaces a record's cursor and this is how a record it has not
+ * reached is told from one it has. */
+static const struct sis_frame *unplanted[1];
+#define FOLD_SENTINEL unplanted
 
 static void park_sequences(void)
 {
@@ -543,7 +547,7 @@ int main(void)
 
         /* R2: THE KIND PICKS THE SPLAT AND THE CUE. A 9 gets $21EFE and
          * cue $5C. */
-        assert(sis_minirec[4].anim == 0x21EFEu);
+        assert(sis_minirec[4].anim == sis_mini_anim9);
         assert(n_cue == 1 && cue[0] == 0x5C);
 
         /* R3: THE PLAYER GETS THREE SECONDS AND 500 POINTS, through the
@@ -557,7 +561,7 @@ int main(void)
         /* R4: A 7 GETS THE OTHER PAIR. */
         p = stage(7, 1, 1);
         sis_mini_squash(p);
-        assert(sis_minirec[4].anim == 0x21F7Au);
+        assert(sis_minirec[4].anim == sis_squash_anim7);
         assert(n_cue == 1 && cue[0] == 0x5B);
 
         /* R5: AND AN 8 GETS A CUE AND THE FOLD'S OWN FRAME. The squash
@@ -569,7 +573,7 @@ int main(void)
          * squash a splat of its own for 8 fails here. */
         p = stage(8, 1, 1);
         sis_mini_squash(p);
-        assert(sis_minirec[4].anim == 0x21A62u);
+        assert(sis_minirec[4].anim == sis_mini_anim8);
         assert(n_cue == 1 && cue[0] == 0x5A);
 
         /* R6: AND THE FOLD SAW MODE 2 ON EVERY ONE OF THEM. The squash
@@ -608,7 +612,7 @@ int main(void)
          * chase would have chosen a heading and planted a different
          * frame. */
         assert(t->vel_y.all == 0);
-        assert(t->anim == 0x21F06u);
+        assert(t->anim == sis_mini_face9_still);
         assert(n_folded() == 1);
 
         /* S2: MODE 1 RUNS A DIFFERENT HEAD AND THE SAME TAIL. The head
@@ -632,19 +636,22 @@ int main(void)
          * stub left the velocity the row had written. */
         assert(t->facing == 0x10);
         assert(t->vel_x.all == 0 && t->vel_y.all == 0);
-        assert(t->anim == 0x2194Eu);
+        assert(t->anim == sis_mini_face8_still);
         assert(n_folded() == 1);
 
         /* S3: MODE 2 PLANTS BY KIND AND CALLS NOTHING. A 7 and an 8 get
          * their own sequences and every other kind gets $21EFE, which
          * is why a 9 and a 3 land in the same place. */
         {
+            /* THE ARRAYS THEMSELVES, not their addresses. A pointer is a
+             * constant a static initializer accepts; SIS_OFF is not, and
+             * the two raw literals here were Atari's $21F8A and $21A62. */
             static const struct {
                 uint8_t kind;
-                uint32_t want;
+                const struct sis_frame *const *want;
             } bykind[] = {
-                { 7, 0x21F8Au }, { 8, 0x21A62u },
-                { 9, 0x21EFEu }, { 3, 0x21EFEu },
+                { 7, sis_mini_anim7 }, { 8, sis_mini_anim8 },
+                { 9, sis_mini_anim9 }, { 3, sis_mini_anim9 },
             };
             unsigned k;
 
@@ -861,12 +868,12 @@ int main(void)
                 uint8_t kind;
                 int32_t vx;
                 int32_t vy;
-                uint32_t want;
+                const struct sis_frame *const *want;
             } diag[] = {
-                { 8,  0x10000,  0x10000, 0x219B2u },
-                { 8,  0x10000, -0x10000, 0x21A32u },
-                { 8, -0x10000,  0x10000, 0x219B2u },
-                { 9, -0x10000, -0x10000, 0x21EB6u },
+                { 8,  0x10000,  0x10000, sis_mini_face8_down },
+                { 8,  0x10000, -0x10000, sis_mini_face8_up },
+                { 8, -0x10000,  0x10000, sis_mini_face8_down },
+                { 9, -0x10000, -0x10000, sis_mini_face9_up },
             };
             unsigned k;
 
@@ -886,12 +893,14 @@ int main(void)
             static const struct {
                 uint8_t kind;
                 int32_t vx;
-                uint32_t want;
+                const struct sis_frame *const *want;
             } axis[] = {
-                { 8,  0x10000, 0x2197Au }, { 8, -0x10000, 0x219EAu },
-                { 8,        0, 0x2194Eu },
-                { 9,  0x10000, 0x21D4Eu }, { 9, -0x10000, 0x21DC6u },
-                { 9,        0, 0x21F06u },
+                { 8,  0x10000, sis_mini_face8_right },
+                { 8, -0x10000, sis_mini_face8_left },
+                { 8,        0, sis_mini_face8_still },
+                { 9,  0x10000, sis_mini_face9_right },
+                { 9, -0x10000, sis_mini_face9_left },
+                { 9,        0, sis_mini_face9_still },
             };
             unsigned k;
 
@@ -912,7 +921,7 @@ int main(void)
         t->vel_x.all = 0x0000FFFFu;
         t->vel_y.all = 0x00001234u;
         sis_mini_face(t);
-        assert(t->anim == 0x2194Eu);
+        assert(t->anim == sis_mini_face8_still);
 
         /* AND A NEGATIVE FRACTION IS STILL A ZERO WHOLE. $FFFF8000 is
          * minus a half, whose whole word is -1 and which DOES face up,
@@ -921,7 +930,7 @@ int main(void)
         (void)stage(8, 0, 0);
         t->vel_y.all = 0xFFFF8000u;
         sis_mini_face(t);
-        assert(t->anim == 0x21A32u);
+        assert(t->anim == sis_mini_face8_up);
 
         /* U4: A KIND 7 TAKES ONE FRAME WHATEVER IT IS DOING. $19576 is
          * reached before any velocity test, so the four rows differ in
@@ -941,7 +950,7 @@ int main(void)
                 t->vel_x.all = (uint32_t)any[k].vx;
                 t->vel_y.all = (uint32_t)any[k].vy;
                 sis_mini_face(t);
-                assert(t->anim == 0x21F72u);
+                assert(t->anim == sis_mini_face7);
             }
         }
 

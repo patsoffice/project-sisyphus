@@ -49,8 +49,16 @@ h::arm_trap(m);
 // Live award words: t2 idx 3 is 1000, t3 idx 3 is 140202.
 // The queue index table is ROM with work-RAM records: entry 5
 // points into the $4001DC record block, read live.
-let t2v = h::rd16(m, 0x23CD4 + 6);
-let t3v = h::rd32(m, 0x23CF6 + 12);
+// BOTH AWARD TABLES ARE OURS. $23CD4 and $23CF6 are Atari's; this row
+// read its expected values out of them, which is predicting our
+// routine's output from the data it no longer reads. sis_awarddelta
+// and sis_awardanim are C arrays the linker placed in ROM3, so the
+// delta's words agree wherever they are read and the animation's
+// POINTER does not: it names our frame, at our address. Reading both
+// from the ELF is the same question asked of the right object.
+m.load_elf("build/rom3.elf");
+let t2v = h::rd16(m, m.address(0, "sis_awarddelta") + 6);
+let t3v = h::rd32(m, m.address(0, "sis_awardanim") + 12);
 let rec5 = h::rd32(m, 0x1F0E2 + 20);
 print("t2v=" + t2v + " t3v=" + t3v + " rec5=" + rec5);
 
