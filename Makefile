@@ -1235,6 +1235,26 @@ check-slapstic: $(ROMSET_GAME) $(ROMSET_STOCK) tools/slapcensus.py
 	python3 tools/slapcensus.py --stock $(ROMSET_STOCK) \
 		--ours $(ROMSET_GAME) --out $(BUILD)/slapcensus
 
+# DOES THE CARTRIDGE FILL WHAT OUR OWN C FILLS ELSEWHERE? No other check
+# asks, and that is not an oversight that costs nothing: check-phosphor's
+# pattern rule takes ROMSET_STOCK and ROMSET_MOD as its prerequisites, so
+# build/romset is loaded by exactly one script in the whole set,
+# ab_ram.rhai, which diffs against STOCK behind a percentage floor and
+# calls a cell we never fill a worklist rather than a fault.
+#
+# This runs the cartridge beside romset-stock and fails on any byte the
+# real machine filled that ours left zero. STOCK AND NOT ROMSET_MOD, even
+# though mod runs the same C and lands within two frames: mod exists only
+# while the ROM3 sockets do, and a gate that retires with them is a gate
+# that stops asking. The verdict is blank-versus-filled rather than
+# equality, which is what lets Atari's own timing stand in for ours.
+#
+# It is its own target rather than a PHOSPHOR_CHECKS row because it needs
+# ROMSET_GAME, and that pattern rule cannot ask for it.
+.PHONY: check-cartdata
+check-cartdata: $(ROMSET_GAME) $(ROMSET_STOCK) tests/phosphor/cart_data.rhai
+	$(PHOSPHOR_SCRIPT) run tests/phosphor/cart_data.rhai
+
 # WHAT ONE NAME OR ADDRESS ALREADY IS, from every registry at once.
 # SEVEN PLACES ANSWER "is this recovered?" - CELLS, ROMDATA,
 # PORTED_ROMDATA, CONVERTED, NO_ROW, romdata.py's address constants and
@@ -1326,7 +1346,7 @@ GATE_TARGETS = all check check-snapshot check-effects check-grid \
                check-desc check-invariants check-scriptdata check-spans \
                audit analyze lint-c \
                lint-python check-phosphor check-sub check-cycles \
-               check-cycles-planted check-slapstic check-tree
+               check-cycles-planted check-slapstic check-cartdata check-tree
 
 .PHONY: gate
 gate:
