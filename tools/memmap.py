@@ -15169,6 +15169,7 @@ PORTED_ROMDATA = {
     "sis_bonusfig4": ("sis_bonusfig4", "transcribed"),
     "sis_accesstab_idx": ("sis_accesstab_idx", "transcribed"),
     "sis_accesstab_fixed": ("sis_accesstab_fixed", "transcribed"),
+    "sis_level_dir": ("sis_level_dir", "transcribed"),
     "sis_startlevel": ("sis_startlevel", "transcribed"),
     "sis_rowbound": ("sis_rowbound", "transcribed"),
     "sis_roundcue": ("sis_roundcue", "transcribed"),

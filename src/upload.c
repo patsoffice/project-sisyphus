@@ -187,9 +187,8 @@ void sis_upload(void)
              * last long is fetched with `movea.l ($2BE14),A0` rather
              * than by index, so this path reads level 6's tables
              * whatever level is running. */
-            const struct sis_level_header *const lvl6 =
-                SIS_AS_CONST(struct sis_level_header,
-                             at_u32(SIS_LEVEL_DIR_ADDR + 5u * 4u));
+            const struct sis_level_header *const lvl6 = SIS_AS_CONST(
+                struct sis_level_header, sis_level_dir[SIS_LEVEL_DIR_COUNT - 1]);
             /* $13544: the index is the low word of the strip's own
              * ADDRESS, taken from the register rather than read
              * through it. */

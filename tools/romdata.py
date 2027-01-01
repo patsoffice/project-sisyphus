@@ -107,6 +107,13 @@ SCROLL_MARGIN_EXPECT = (16, 48)
 # key emits whatever sits at the address and calls it Atari's, so a
 # cell moved by two bytes yields a plausible table and nothing says so.
 # Every other emitter in this file carries one for that reason.
+# ADDRESSES READ BETTER IN HEX, and only these. The other uint32_t
+# flat tables hold cue NUMBERS and level indices, where hex would be
+# worse, so the choice is per table rather than per type.
+HEX_TABLES = {
+    "sis_level_dir",
+}
+
 FLAT_TABLES = (
     ("sis_spawnrgn0", (0, 5, 255), "level 0's regions, shared by both slots"),
     ("sis_spawnrgn1", (0, 1, 2, 3, 4, 6, 10, 11, 255), "level 1's, shared"),
@@ -130,6 +137,11 @@ FLAT_TABLES = (
     ),
     ("sis_accesstab_idx", (0, 1, 1, 1, 1, 1), "one word per level"),
     ("sis_accesstab_fixed", (1, 2, 2, 3, 3, 0), "the second of that pair"),
+    (
+        "sis_level_dir",
+        (0x2BEE2, 0x2C54C, 0x2CD9E, 0x2D648, 0x2DE1E, 0x2E790),
+        "one struct sis_level_header address per race",
+    ),
     ("sis_startlevel", (0,), "the level a cold start runs"),
     ("sis_rowbound", (72, 168), "the respawn band's two screen rows"),
     ("sis_roundcue", (8, 10, 12, 14, 20, 24), "one sound cue per level"),
@@ -1128,7 +1140,11 @@ def emit_flat(img, out, check):
         blurb = next(b for n, _, b in FLAT_TABLES if n == name)
         lines.append(f"/* ${at:05X}: {blurb}. */")
         lines.append(f"const {ctype} {name}[{count}] = {{")
-        lines.append("    " + ", ".join(f"{v:d}" for v in have) + ",")
+        if name in HEX_TABLES:
+            vals = ", ".join(f"0x{v:05X}u" for v in have)
+        else:
+            vals = ", ".join(f"{v:d}" for v in have)
+        lines.append("    " + vals + ",")
         lines.append("};")
         lines.append("")
 
