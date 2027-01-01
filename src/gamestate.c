@@ -323,7 +323,7 @@ void sis_game_step(void)
             sis_sound_request(0x63);
         }
 
-        sis_level = (uint16_t)(int16_t)(int8_t)at_b(SIS_STARTLEVEL_ADDR);
+        sis_level = (uint16_t)(int16_t)sis_startlevel[0];
         sis_game_start();
         sis_level_enter();
         sis_round_start();

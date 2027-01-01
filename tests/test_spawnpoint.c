@@ -49,6 +49,23 @@
 static uint8_t tl0[6][64];
 static uint8_t tl1[6][64];
 
+/* AND THE ROW BOUNDS, now that they are carried too. These are THIS
+ * FILE'S, wide enough that a staged row passes through, which is what
+ * the two pokes into the image used to buy. Atari's own 72 and 168 are
+ * checked by tools/romdata.py against its answer key, and the geometry
+ * they make is what diff_17934.rhai drives on the board.
+ *
+ * WIDE IS NOT AN ACCIDENT HERE. $17C8A's fallback window is ABSOLUTE,
+ * 8 to 232, so on Atari's bounds it swallows the whole band and a
+ * candidate the band rejects is picked up by the fallback instead.
+ * Every rejection case below would then assert the fallback's answer
+ * rather than the band's, and the band's edges would stop being
+ * observable through sis_respawn_x at all. */
+#define ROWBOUND_LO 0x0010
+#define ROWBOUND_HI 0x0400
+
+const int16_t sis_rowbound[SIS_ROWBOUND_COUNT] = { ROWBOUND_LO, ROWBOUND_HI };
+
 const uint8_t *const sis_spawnattr0[6] = {
     tl0[0], tl0[1], tl0[2], tl0[3], tl0[4], tl0[5],
 };
@@ -156,12 +173,6 @@ static void wr32(uint32_t at, uint32_t v)
     image[at + 3] = (uint8_t)v;
 }
 
-static void wr16(uint32_t at, uint16_t v)
-{
-    image[at] = (uint8_t)(v >> 8);
-    image[at + 1] = (uint8_t)v;
-}
-
 static struct sis_player_rec *slot(void)
 {
     return (struct sis_player_rec *)(void *)&image[0x20000];
@@ -248,10 +259,6 @@ static void stage(uint16_t level, uint8_t index, uint8_t mate_region,
     n_prox = 0;
     prox_radius = -1;
     prox_self = NULL;
-
-    /* The band's clamp: wide enough that a staged row passes through. */
-    wr16(SIS_ROWBOUND_ADDR, 0x0010);
-    wr16(SIS_ROWBOUND_ADDR + 2, 0x0400);
 
     /* The extent table names our two slots, each at ITS OWN index, so
      * the mate sits where `1 - index` reaches. Staging it the other way
@@ -424,14 +431,12 @@ int main(void)
          * built, so a mate far below the board still centers the band at
          * the bound. Without the clamp the band would be around $4000
          * and the candidate at $200 would miss it. */
-        one_candidate(0, 0x4000, 0x200);
-        wr16(SIS_ROWBOUND_ADDR + 2, 0x0200);
+        one_candidate(0, 0x4000, ROWBOUND_HI);
         sis_respawn_pick(slot());
         assert(sis_respawn_x == 4);
 
         /* And from below. */
-        one_candidate(0, -0x400, 0x200);
-        wr16(SIS_ROWBOUND_ADDR, 0x0200);
+        one_candidate(0, -0x400, ROWBOUND_LO);
         sis_respawn_pick(slot());
         assert(sis_respawn_x == 4);
 
@@ -439,9 +444,7 @@ int main(void)
          * is negative, so it clamps UP to the low bound rather than down
          * to the high one, and the band lands at $200 instead of at
          * $7FFF where an unsigned reading would put it. */
-        one_candidate(0, (int16_t)0x8000, 0x200);
-        wr16(SIS_ROWBOUND_ADDR, 0x0200);
-        wr16(SIS_ROWBOUND_ADDR + 2, 0x0400);
+        one_candidate(0, (int16_t)0x8000, ROWBOUND_LO);
         sis_respawn_pick(slot());
         assert(sis_respawn_x == 4);
 
@@ -449,11 +452,9 @@ int main(void)
          * which is the one thing a port could have the wrong way round
          * and still clamp: with them swapped a row between them clamps
          * to the wrong end. */
-        one_candidate(0, 0x300, 0x200);
-        wr16(SIS_ROWBOUND_ADDR, 0x0200);
-        wr16(SIS_ROWBOUND_ADDR + 2, 0x0210);
+        one_candidate(0, 0x300, 0x300);
         sis_respawn_pick(slot());
-        assert(sis_respawn_x == 4); /* clamped DOWN to $210, band reaches $200 */
+        assert(sis_respawn_x == 4); /* inside both, so the row stands */
 
         /* AND A ROW ALREADY INSIDE THE BOUNDS IS LEFT ALONE, which the
          * arms above cannot show because each of them clamps. */

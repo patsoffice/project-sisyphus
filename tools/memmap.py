@@ -14597,6 +14597,25 @@ ROMDATA = [
         "level 0.",
     ),
     (
+        "sis_startlevel",
+        "int8_t",
+        1,
+        "ONE SIGNED BYTE, which is the whole cell: $110C4's move.b is "
+        "its only xref, and the cell's own note says why naming the "
+        "words after it would be a guess at a table nothing indexes. A "
+        "count of one rather than a bare scalar because that is the "
+        "shape this registry holds, and the reader spells the [0].",
+    ),
+    (
+        "sis_rowbound",
+        "int16_t",
+        2,
+        "The two screen rows a respawn band may be centered on, 72 and "
+        "168, read as a PAIR by every one of the six sites: $17992 and "
+        "$1797C compare against one each and $17934 clamps between "
+        "them. The different pair at $1F1D4 is not in this cell.",
+    ),
+    (
         "sis_roundcue",
         "uint32_t",
         6,
@@ -15150,6 +15169,8 @@ PORTED_ROMDATA = {
     "sis_bonusfig4": ("sis_bonusfig4", "transcribed"),
     "sis_accesstab_idx": ("sis_accesstab_idx", "transcribed"),
     "sis_accesstab_fixed": ("sis_accesstab_fixed", "transcribed"),
+    "sis_startlevel": ("sis_startlevel", "transcribed"),
+    "sis_rowbound": ("sis_rowbound", "transcribed"),
     "sis_roundcue": ("sis_roundcue", "transcribed"),
     "sis_levelcue": ("sis_levelcue", "transcribed"),
     "sis_bonusrow": ("sis_bonusrow", "transcribed"),

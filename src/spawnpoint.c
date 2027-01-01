@@ -166,10 +166,10 @@ void sis_respawn_pick(const struct sis_player_rec *rec)
                        + (uint32_t)((1 - (int32_t)(int8_t)rec->index) * 4))));
 
     hi = (int16_t)mate->trail[0].w.row;
-    if (hi > (int16_t)rd_be16(SIS_AT(SIS_ROWBOUND_ADDR + 2))) {
-        hi = (int16_t)rd_be16(SIS_AT(SIS_ROWBOUND_ADDR + 2));
-    } else if (hi < (int16_t)rd_be16(SIS_AT(SIS_ROWBOUND_ADDR))) {
-        hi = (int16_t)rd_be16(SIS_AT(SIS_ROWBOUND_ADDR));
+    if (hi > sis_rowbound[1]) {
+        hi = sis_rowbound[1];
+    } else if (hi < sis_rowbound[0]) {
+        hi = sis_rowbound[0];
     }
 
     if (sis_level == 4) {

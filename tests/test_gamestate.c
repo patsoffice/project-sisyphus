@@ -472,13 +472,15 @@ int main(void)
         sis_game_step();
         assert(arg_of("cue", 2) == 0x63);
 
-        /* A NEGATIVE START BYTE, which the genuine ROM does not hold
-           and the ext.w at $110CA would still sign-extend. */
-        reset(5);
-        sis_nslots = 2u;
-        at_put16(SIS_STARTLEVEL_ADDR, 0xFF00u);
-        sis_game_step();
-        assert(sis_level == 0xFFFFu);
+        /* RETIRED: A NEGATIVE START BYTE. This staged $FF at
+           SIS_STARTLEVEL_ADDR and checked that $110CA's ext.w carried
+           the sign, and its own note said the genuine ROM does not hold
+           that value. sis_startlevel is now a declared const int8_t, so
+           the poke reaches nothing and the sign extension is the type's:
+           the width is pinned by the cell's ROMDATA row, which
+           tools/romdata.py checks against the cartridge, and a port that
+           read it unsigned would have to change the declaration to do
+           so. There is no vector left for a test to hold. */
     }
 
     /* ---- N: state 6 clears down and hands back to state 2. ---- */

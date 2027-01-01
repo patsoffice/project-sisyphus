@@ -26,8 +26,8 @@
 #define RAMP4 sis_scroll_ramp[4]
 
 /* The two bases, 72 up and 168 down, and the two widenings, 16 and 48. */
-#define BASE_UP   ((int16_t)at_u16(SIS_ROWBOUND_ADDR))
-#define BASE_DOWN ((int16_t)at_u16(SIS_ROWBOUND_ADDR + 2u))
+#define BASE_UP   (sis_rowbound[0])
+#define BASE_DOWN (sis_rowbound[1])
 #define MARGIN_S  (sis_scroll_margin[0])
 #define MARGIN_L  (sis_scroll_margin[1])
 
