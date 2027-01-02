@@ -198,14 +198,21 @@ void sis_rom_1b4(int32_t rank, uint32_t rec)
  * COUNTING THE CALLS IS NOT NEEDED TO SEE THE EXCLUSIVITY. With both
  * entries blank, an exclusive pair defaults rank 0 and stops, so
  * n_scores is 1; a sequential pair defaults both and it is 2. */
-#define HITAB 0x401D00u
-#define HIENT(rank) (HITAB + 30u + (uint32_t)(rank) * 5u)
+/* THE OPERATOR BLOCK THE BIOS CHASES, as an object of the fixture's
+ * own rather than a slice of the image at an invented address.
+ * sis_bios_hictl is a pointer cell, so the block can simply be a
+ * block: nothing here has to agree with a number. */
+static uint8_t hiblock[0x80];
 
 static void stage_score(int rank, uint32_t value)
 {
-    *SIS_AT(HIENT(rank)) = (uint8_t)(value >> 16);
-    *SIS_AT(HIENT(rank) + 1u) = (uint8_t)(value >> 8);
-    *SIS_AT(HIENT(rank) + 2u) = (uint8_t)value;
+    /* $41FE through $4220: five bytes to an entry, the table starting
+     * 30 in, and the score is three bytes most significant first. */
+    uint8_t *e = hiblock + 30u + (size_t)(unsigned int)rank * 5u;
+
+    e[0] = (uint8_t)(value >> 16);
+    e[1] = (uint8_t)(value >> 8);
+    e[2] = (uint8_t)value;
 }
 
 /* The state the body reads, staged from one place so each group says
@@ -261,6 +268,7 @@ static void reset(int8_t fault, uint16_t snd)
     sis_snd_timer = 0x5A5A;
     sis_attract_jingle[0] = 0x5Au;
     sis_coinmode = 0x5A5A;
+    memset(&sis_bios_hirec, 0x5A, sizeof sis_bios_hirec);
     memset(&sis_boot_blits, 0, sizeof sis_boot_blits);
     memset(&sis_boot_vmode, 0, sizeof sis_boot_vmode);
 
@@ -287,8 +295,8 @@ static void reset(int8_t fault, uint16_t snd)
     sis_master = 0x5A5A;
     /* Both high-score entries blank, which is the live board's state
      * and the path that reaches sis_scores_default(0). */
-    memset(image + HITAB, 0, 0x80);
-    at_put32(SIS_BIOS_HICTL_ADDR, HITAB);
+    memset(hiblock, 0, sizeof hiblock);
+    sis_bios_hictl = hiblock;
 }
 
 static const char *logs(void)
@@ -315,7 +323,10 @@ int main(void)
         assert(sis_heartbeat[0] == 0x5Du);
         assert(sis_heartbeat[1] == 0x5Au);
 
-        /* A1: the prologue's cells, each seeded $5A by reset(). */
+        /* A1: the prologue's cells, each seeded $5A by reset(). The two
+         * scroll registers are HARDWARE, $800000 and $820000, which is
+         * why they are reached through the membus and the cells around
+         * them are not: there is no C object behind a register. */
         assert(sis_yscroll == 0u);
         assert(sis_yscroll_live == 0u);
         assert(at_u16(SIS_VREG_XSCROLL_ADDR) == 0u);
@@ -598,7 +609,7 @@ int main(void)
         sis_boot_init();
         assert(n_scores == 1u);
         assert(scores_rank[0] == 4);
-        assert(at_u32(SIS_BIOS_HIREC_ADDR) == 0u);
+        assert(sis_bios_hirec.score == 0u);
 
         /* I2: both occupied, so nothing is defaulted at all. */
         reset(-1, 0);
@@ -606,7 +617,7 @@ int main(void)
         stage_score(4, 0x222222u);
         sis_boot_init();
         assert(n_scores == 0u);
-        assert(at_u32(SIS_BIOS_HIREC_ADDR) == 0x222222u);
+        assert(sis_bios_hirec.score == 0x222222u);
         assert(cue_arg == 0x61);
     }
 

@@ -142,22 +142,26 @@ void bios_stage_blit(struct bios_blit *stage, uint32_t entry, uint32_t desc,
 static struct sis_hiscore_rec hi_table[HI_ENTRIES];
 static int32_t hi_asked[MAX_PRINTS];
 static int n_hi;
-static uint32_t hi_ctl;
-static uint32_t hi_rec;
-
-uint32_t bios_hiscore(uint32_t ctl, uint32_t rec, int32_t index)
+struct sis_hiscore_rec *bios_hiscore(uint8_t *const *ctl,
+                                    struct sis_hiscore_rec *rec,
+                                    int32_t index)
 {
     assert(n_hi < MAX_PRINTS);
     hi_asked[n_hi] = index;
     n_hi++;
-    hi_ctl = ctl;
-    hi_rec = rec;
+    /* THE PORT HANDS OVER THE CELL AND THE RECORD, not buffers of its
+     * own. The two recorders this replaced were written and never
+     * asserted, which made them a check that could not fail; these
+     * fire on every call and catch a caller that passed anything
+     * else. */
+    assert(ctl == &sis_bios_hictl);
+    assert(rec == &sis_bios_hirec);
     if ((uint32_t)index > 9u)
-        return 0;
+        return NULL;
     /* INTO THE CELL, as $4220 and $426C do: one buffer, overwritten by
      * every call, which is why the routine has to read each entry out
      * before asking for the next. */
-    sis_bios_hirec = hi_table[index];
+    *rec = hi_table[index];
     return rec;
 }
 

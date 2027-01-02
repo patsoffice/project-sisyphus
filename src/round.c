@@ -69,7 +69,7 @@ struct bios_blit sis_round_blits;
  * sis_bios_stamp - the accounting flag byte is $401F81, which the BIOS
  * overlays on the high score record's unwritten pad. */
 static const struct bios_state sis_round_bios = {
-    SIS_BIOS_HICTL_ADDR,          /* $401FFC */
+    &sis_bios_hictl,              /* $401FFC */
     SIS_BIOS_CREDITS_ADDR + 3u,   /* $401FF7, spent first */
     SIS_BIOS_CREDITS_ADDR + 1u,   /* $401FF5, spent after it */
     SIS_BIOS_TICKS_ADDR,          /* $401FF8 */

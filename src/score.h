@@ -30,7 +30,7 @@ struct sis_hiscore_rec {
     uint32_t score;    /* +$0 */
     char initials[3];  /* +$4 */
     uint8_t pad;       /* +$7, the NUL a copy loop stops on */
-} __attribute__((packed)) SIS_BE_STRUCT;
+} __attribute__((aligned(2))) SIS_BE_STRUCT;
 
 SIS_LAYOUT_ASSERT(sizeof(struct sis_hiscore_rec) == 8);
 SIS_LAYOUT_ASSERT(offsetof(struct sis_hiscore_rec, initials) == 4);

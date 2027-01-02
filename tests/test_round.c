@@ -362,7 +362,7 @@ int32_t bios_classify(const struct bios_state *s)
     /* The slice the port built has to name the real cells: a field
      * pointing somewhere else would still answer, so this is where a
      * wrong address is caught. */
-    assert(s->ctl == SIS_BIOS_HICTL_ADDR);
+    assert(s->ctl == &sis_bios_hictl);
     assert(s->cred == SIS_BIOS_CREDITS_ADDR + 3u);
     assert(s->spare == SIS_BIOS_CREDITS_ADDR + 1u);
     assert(s->ticks == SIS_BIOS_TICKS_ADDR);
@@ -376,7 +376,7 @@ static int32_t spend_asked;
 int32_t bios_spend(const struct bios_state *s, int32_t n)
 {
     tr('D');
-    assert(s->ctl == SIS_BIOS_HICTL_ADDR);
+    assert(s->ctl == &sis_bios_hictl);
     spend_asked = n;
     return spend_answer;
 }

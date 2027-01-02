@@ -176,8 +176,8 @@ void sis_boot_init(void)
     uint8_t i;
     int32_t credits;
     int32_t option;
-    uint32_t blank;
     uint8_t rec[8];
+    const struct sis_hiscore_rec *blank;
 
     sis_yscroll = 0;
     sis_yscroll_live = 0;
@@ -339,12 +339,19 @@ void sis_boot_init(void)
     /* $148E6, and the two checks are EXCLUSIVE: $14900 branches past
      * the second pair, so only an occupied rank 0 is ever followed by a
      * look at rank 4. */
-    blank = bios_hiscore(SIS_BIOS_HICTL_ADDR, SIS_BIOS_HIREC_ADDR, 0);
-    if (at_u32(blank) == 0u) {
+    /* THE ANSWER IS READ THROUGH, not the cell: $148EE is `movea.l
+     * D0,A0` then `tst.l (A0)`, so the score comes back through the
+     * returned pointer and an absolute read here is a different
+     * instruction. src/score.c reads the cell instead because ITS
+     * caller wants the record after the call. That comment called the
+     * answer board-only; with the answer a real pointer on both sides
+     * it no longer is. */
+    blank = bios_hiscore(&sis_bios_hictl, &sis_bios_hirec, 0);
+    if (blank->score == 0u) {
         sis_scores_default(0);
     } else {
-        blank = bios_hiscore(SIS_BIOS_HICTL_ADDR, SIS_BIOS_HIREC_ADDR, 4);
-        if (at_u32(blank) == 0u) {
+        blank = bios_hiscore(&sis_bios_hictl, &sis_bios_hirec, 4);
+        if (blank->score == 0u) {
             sis_scores_default(4);
         }
     }

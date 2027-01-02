@@ -18,6 +18,7 @@
 /* On the cartridge the staged services call the real BIOS through
  * its jump table; on the host they only keep the record. */
 #include "biosabi.h"
+#include "score.h"   /* struct sis_hiscore_rec, the record $41C8 fills */
 
 #ifndef __m68k__
 /* THE MODEL'S OWN WORKINGS, host-only now that bios_fmt_dec calls
@@ -345,11 +346,11 @@ SIS_PLACE(".text.setup")
  * other setup leaves. */
 int32_t bios_classify(const struct bios_state *s)
 {
-    uint32_t rec = at_u32(s->ctl);
+    const uint8_t *rec = *s->ctl;
     /* $3F4C and $3F54: the pair is read as bytes, and $3F56 takes
      * the one's complement of the second before $3F58 compares. */
-    uint8_t v = at_b(rec + 0x0Au);
-    uint8_t chk = (uint8_t)~at_b(rec + 0x0Bu);
+    uint8_t v = rec[0x0A];
+    uint8_t chk = (uint8_t)~rec[0x0B];
 
     if (v != chk)
         v = 0;
@@ -496,8 +497,9 @@ void bios_vinit(const struct bios_vinit *t)
 
 
 SIS_PLACE(".text.setup")
-uint32_t bios_hiscore(uint32_t ctl, uint32_t rec,
-                      int32_t index)
+struct sis_hiscore_rec *bios_hiscore(uint8_t *const *block,
+                                    struct sis_hiscore_rec *rec,
+                                    int32_t index)
 {
 #ifdef __m68k__
     /* IT REPLACES THE MODEL, as $112's does: $41C8 does the whole job
@@ -507,26 +509,29 @@ uint32_t bios_hiscore(uint32_t ctl, uint32_t rec,
      * and bios_perform hands D0 back untouched. */
     const uint32_t args[1] = { (uint32_t)index };
 
-    (void)ctl;
+    (void)block;
     (void)rec;
-    return bios_perform(BIOS_THUNK_41C8, 1u, args);
+    return (struct sis_hiscore_rec *)(uintptr_t)
+        bios_perform(BIOS_THUNK_41C8, 1u, args);
 #else
-    uint32_t base;
-    uint32_t e;
+    const uint8_t *e;
     uint16_t packed;
     int i;
 
     /* $41E4 is a cmpl with a bcc, so the bound is UNSIGNED and a
      * negative index fails it. */
     if ((uint32_t)index > 9u)
-        return 0;
-    base = at_u32(ctl) + 30u;
-    e = base + (uint32_t)index * 5u;
+        return NULL;
+    /* $41EE chases the long AT the cell, which is why the argument
+     * is the cell and not the block: on the board it has to stay a
+     * compile-time constant, since the ROM passes only the index
+     * and the BIOS holds both addresses itself. */
+    e = *block + 30u + (size_t)(uint32_t)index * 5u;
     /* $41FE through $4220: three bytes, most significant first. */
-    at_put32(rec, ((uint32_t)at_b(e) << 16) | ((uint32_t)at_b(e + 1u) << 8) | at_b(e + 2u));
+    rec->score = ((uint32_t)e[0] << 16) | ((uint32_t)e[1] << 8) | e[2];
     /* $422C: the initials are one base-40 value across the last
      * two bytes, high byte first. */
-    packed = (uint16_t)(((uint16_t)at_b(e + 3u) << 8) | at_b(e + 4u));
+    packed = (uint16_t)(((uint16_t)e[3] << 8) | e[4]);
     for (i = 2; i >= 0; i--) {
         uint16_t digit = (uint16_t)(packed % 40u);
 
@@ -537,7 +542,7 @@ uint32_t bios_hiscore(uint32_t ctl, uint32_t rec,
             digit = (uint16_t)(digit + 64u);
         else
             digit = (uint16_t)(digit + 21u);
-        *SIS_AT(rec + 4u + (uint32_t)i) = (uint8_t)digit;
+        rec->initials[i] = (char)digit;
         packed = (uint16_t)(packed / 40u);
     }
     return rec;
@@ -771,7 +776,7 @@ SIS_PLACE(".text.setup")
 int32_t bios_counter(const struct bios_counter *c,
                      int32_t n)
 {
-    uint32_t ctl;
+    const uint8_t *ctl;
     uint32_t off;
     uint32_t fmt;
     uint32_t idx;
@@ -787,25 +792,25 @@ int32_t bios_counter(const struct bios_counter *c,
     if ((uint32_t)n > 13u)
         return -1;
 
-    ctl = at_u32(c->ctl);
+    ctl = *c->ctl;
     d0 = at_b(c->tab + (uint32_t)n * 2u);
     off = (uint32_t)(d0 & 0x1Fu);
     fmt = (uint32_t)(d0 & 0xE0u);
     idx = at_b(c->tab + (uint32_t)n * 2u + 1u);
-    v = at_b(ctl + off);
+    v = ctl[off];
 
     /* The BTST chain tests the MASKED byte, so these are bits 7,
      * 6 and 5 of (byte & $E0). */
     if ((fmt & 0x80u) != 0u)
-        v = (v << 8) | at_b(ctl + off + 1u);
+        v = (v << 8) | ctl[off + 1u];
     else if ((fmt & 0x40u) != 0u)
-        v = (v << 4) | (uint32_t)(at_b(ctl + off + 1u) >> 4);
+        v = (v << 4) | (uint32_t)(ctl[off + 1u] >> 4);
     else if ((fmt & 0x20u) != 0u)
-        v = ((v & 0x0Fu) << 8) + at_b(ctl + off + 1u);
+        v = ((v & 0x0Fu) << 8) + ctl[off + 1u];
 
     /* $0041A0: an index below $40 appends one byte from ctl+$14. */
     if (idx < 0x40u)
-        v = (v << 8) | at_b(ctl + 0x14u + idx);
+        v = (v << 8) | ctl[0x14u + idx];
 
     /* $0041B4: counter $B alone shifts back down, leaving the data
      * half of its value and dropping the check byte. */

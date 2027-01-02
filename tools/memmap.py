@@ -10303,6 +10303,12 @@ CELL_VARS = {
     # SIS_AS_CONST at SIS_DEFSCORES_ADDR. Same for sis_troublemakers,
     # which is a whole descriptor in ROM.
     "sis_bios_hirec": ("rec", "struct sis_hiscore_rec"),
+    # THE LONG THE BIOS CHASES for the operator block, so a pointer
+    # and not a number. bios_classify, bios_counter and bios_hiscore
+    # all chase it; typing the cell without typing those three
+    # fields would leave the chase reading the image on a host while
+    # the cell itself lives elsewhere.
+    "sis_bios_hictl": ("ptr", "uint8_t"),
     "sis_deadman_stall": ("i8",),
     "sis_slip": ("u8",),
     # An ADDRESS held as a long, compared against SP and replaced by it,
@@ -16424,8 +16430,8 @@ ACCESSORS = (
 
 AT_BUDGET = {
     "src/attract.c": 3,
-    "src/bios.c": 98,
-    "src/boot.c": 4,
+    "src/bios.c": 81,
+    "src/boot.c": 2,
     "src/coinage.c": 5,
     "src/countdown.c": 2,
     "src/diag.c": 34,
@@ -16453,7 +16459,7 @@ AT_BUDGET = {
     "src/trackball.c": 1,
     "src/upload.c": 17,
     "tests/test_attract.c": 8,
-    "tests/test_boot.c": 10,
+    "tests/test_boot.c": 4,
     "tests/test_countdown.c": 2,
     "tests/test_palette.c": 4,
     "tests/test_playerstate.c": 2,

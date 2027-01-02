@@ -361,7 +361,9 @@ static int n_286b0;
 /* $11FF8's two calls, which score.c reaches and this file does not
  * test: a recorder each, so the link closes and a call that arrived
  * here by accident would be visible. */
-uint32_t bios_hiscore(uint32_t ctl, uint32_t rec, int32_t index)
+struct sis_hiscore_rec *bios_hiscore(uint8_t *const *ctl,
+                                    struct sis_hiscore_rec *rec,
+                                    int32_t index)
 {
     (void)ctl;
     (void)index;

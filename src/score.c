@@ -431,8 +431,7 @@ void sis_scores_show(int32_t inserted)
          * answers 0 instead - which neither loop here can produce. A
          * host has no memory behind a cart RAM address, so reading the
          * answer would work on the board alone. */
-        bios_hiscore(SIS_BIOS_HICTL_ADDR, SIS_BIOS_HIREC_ADDR,
-                     (int32_t)i);
+        (void)bios_hiscore(&sis_bios_hictl, &sis_bios_hirec, (int32_t)i);
 
         for (k = 0; k != 3; k = (int8_t)(k + 1)) {
             if (sis_bios_hirec.initials[k] != defs[i].initials[k])
@@ -463,7 +462,7 @@ void sis_scores_show(int32_t inserted)
         uint8_t *out;
         const char *from = sis_bios_hirec.initials;
 
-        bios_hiscore(SIS_BIOS_HICTL_ADDR, SIS_BIOS_HIREC_ADDR, which);
+        (void)bios_hiscore(&sis_bios_hictl, &sis_bios_hirec, which);
         out = SIS_AT(sis_textdesc.text);
 
         /* $120EC: rank ten takes the space the "10" needs. */

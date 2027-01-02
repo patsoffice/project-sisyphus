@@ -207,7 +207,7 @@ void bios_stage_sound(struct sis_2b50_call *stage, uint32_t a,
  * in its own image; on the board they are the $401Fxx cells
  * named against each one. */
 struct bios_state {
-    uint32_t ctl;    /* $401FFC, the long chased for the +$0A/+$0B pair */
+    uint8_t **ctl;   /* &$401FFC: the CELL, whose long is the block */
     uint32_t cred;   /* $401FF7, the byte spent first */
     uint32_t spare;  /* $401FF5, the byte spent after it */
     uint32_t ticks;  /* $401FF8, the running tick count */
@@ -354,7 +354,9 @@ void bios_vinit(const struct bios_vinit *t);
  * UNSIGNED, so a negative index is far past it rather than short.
  *
  * On the board `ctl` is $401FFC and `rec` is $401F7A. */
-uint32_t bios_hiscore(uint32_t ctl, uint32_t rec,
+struct sis_hiscore_rec;
+struct sis_hiscore_rec *bios_hiscore(uint8_t *const *block,
+                                     struct sis_hiscore_rec *rec,
                       int32_t index);
 
 /* The BIOS slice the entry helpers share, $401F44 on the board.
@@ -632,7 +634,7 @@ int32_t bios_register(const struct bios_reg *r,
  * the config byte $1006F. Each is a field so a host fixture can
  * place them in its own image. */
 struct bios_counter {
-    uint32_t ctl;  /* $401FFC, the long chased for the block */
+    uint8_t **ctl; /* &$401FFC: the CELL, whose long is the block */
     uint32_t tab;  /* $795A, two descriptor bytes per counter */
     uint32_t cfg;  /* $1006F, what counter $D answers */
 };
