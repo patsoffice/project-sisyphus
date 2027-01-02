@@ -77,9 +77,14 @@ void sis_paltest_screen(void)
                     SIS_OFF(sis_pressstart_desc), 0x2000u);
 
     /* $1A2C6: both cells arrive through BIOS pointers at $1D8 and
-     * $1DC, which hold these two addresses rather than code. */
-    at_put16(SIS_SCROLL_ARMED_ADDR, 0u);
-    at_put16(SIS_SCROLL_STEP_ADDR, 0u);
+     * $1DC, which hold these two addresses rather than code. Named
+     * rather than addressed, because src/framescroll.c reads
+     * sis_scroll_armed[0] and on a host that is not the byte an image
+     * write lands on. The at_put16 was also a WORD over a one-byte
+     * cell, so it cleared sis_scroll_step next door by reaching past
+     * the end of this one. */
+    sis_scroll_armed[0] = 0u;
+    sis_scroll_step[0] = 0u;
 
     /* $1A2D8: one frame, sampled before the stack is cleaned. */
     tick = at_u32_live(SIS_BIOS_TICKS_ADDR);
@@ -161,8 +166,8 @@ void sis_obscure_screen(void)
     bios_stage_blit(&obscure_prompt, BIOS_BLIT_WORDS,
                     SIS_OFF(sis_pressstart_desc), 0x2000u);
 
-    at_put16(SIS_SCROLL_STEP_ADDR, 0u);
-    at_put16(SIS_SCROLL_ARMED_ADDR, 0u);
+    sis_scroll_step[0] = 0u;
+    sis_scroll_armed[0] = 0u;
 
     for (;;) {
         uint32_t tick;

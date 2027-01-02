@@ -124,11 +124,11 @@ void sis_attract_step(void)
             sis_lvlpal_load(0);
             sis_palette_push(0x13);
 
-            at_put16(SIS_YSCROLL_ADDR, 0u);
-            at_put16(SIS_YSCROLL_LIVE_ADDR, 0u);
-            *SIS_AT(SIS_SCROLL_ARMED_ADDR) = 0u;
-            *SIS_AT(SIS_ROW_REQUEST_ADDR) = 0u;
-            *SIS_AT(SIS_SCROLL_STEP_ADDR) = 0u;
+            sis_yscroll = 0u;
+            sis_yscroll_live = 0u;
+            sis_scroll_armed[0] = 0u;
+            sis_row_request[0] = 0u;
+            sis_scroll_step[0] = 0u;
 
             sis_frame_wait();
             sis_attract_spawn(3, -2);
