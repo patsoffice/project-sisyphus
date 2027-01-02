@@ -72,8 +72,8 @@ FRAMEPACED_RE = re.compile(rf"^\s*\$({NAME}) frame-paced: ")
 
 # A ROW WHOSE ROUTINE IS NOT IN THE IMAGE. Distinct from retired and
 # unreachable, which are statements about the routine; this is a
-# statement about the BUILD. Most rows are in this state while the ports
-# sit in old-ports/, and each leaves it when its routine is rewritten.
+# statement about the BUILD. Most rows are in this state while their
+# routine is still unwritten, and each leaves it when the routine lands.
 #
 # It is counted and named rather than passed over, so "did not run" never
 # reads as "agreed". A routine that stops being substituted without its
@@ -126,10 +126,7 @@ def report_sub(expect, logs):
                 notsub.append("$" + name)
     tail = ""
     if notsub:
-        tail += (
-            f"; {len(notsub)} not substituted, their ports being in "
-            "old-ports/ until each is rewritten"
-        )
+        tail += f"; {len(notsub)} not substituted, their routines unwritten"
     if retired:
         tail += (
             # NOT "under drift" ANY MORE. Drift was every retirement's
@@ -174,7 +171,7 @@ def report_effects(expect, logs):
                 seen.append("$" + name)
                 print(f"  ${name} ok: {m.group(2)} probes agree")
             elif s and s.group(1).upper() == name:
-                # The routine is in old-ports/ and nothing substitutes
+                # The routine is not written yet and nothing substitutes
                 # it, so there is nothing to compare. Counted as
                 # reported, contributing no probes.
                 notsub.append("$" + name)
@@ -182,10 +179,7 @@ def report_effects(expect, logs):
                 print(line)
     tail = ""
     if notsub:
-        tail = (
-            f"; {len(notsub)} not substituted, their ports being in "
-            "old-ports/ until each is rewritten"
-        )
+        tail = f"; {len(notsub)} not substituted, their routines unwritten"
     return seen + notsub, (
         f"effect oracle ok: {len(seen)} routines ({shown(seen)}), {total} "
         "probes, agreeing on every write to RAM below the stack, to cart "
@@ -234,8 +228,8 @@ def report_cycles(expect, logs):
                 seen.append("$" + name)
                 print(line)
             elif s and s.group(1).upper() == name:
-                # Same treatment, different reason: the routine is in
-                # old-ports/ and nothing substitutes it, so there is no
+                # Same treatment, different reason: the routine is not
+                # written yet and nothing substitutes it, so there is no
                 # port to cost. Counted as reported, contributes no
                 # ratio, and the skip line it printed is already on
                 # stdout from the script itself.
