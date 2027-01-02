@@ -2027,7 +2027,7 @@ CELLS = [
         "NAMED FROM THE HARDWARE, NOT FROM OUR OWN NOTES. "
         "machines/src/atari/system1/board.rs in the emulator decodes "
         "$80_0000 to xscroll and $82_0000 to yscroll; the transcription "
-        "in old-ports/board.c had the pair the other way round, carrying "
+        "in our retired board.c had the pair the other way round, carrying "
         "$400002 as `.hscroll`, which is the staging cell for THIS "
         "register's neighbor. Board-fixed either way.",
     ),
@@ -2922,8 +2922,8 @@ CELLS = [
         "byte of whichever table entry the search settled on. It is the "
         "region's SEED and not the region, which is the distinction "
         "$1365C draws by overwriting +$1B on every crossing while "
-        "nothing writes here again. old-ports/records.h calls the field "
-        "spawn_attr, as this note did. `.g472` in the wiring.",
+        "nothing writes here again. The retired records.h called the "
+        "field spawn_attr, as this note did. `.g472` in the wiring.",
     ),
     (
         "sis_scroll_margin",
@@ -8462,7 +8462,7 @@ CELLS = [
         "latch arm.\n"
         "THE AXIS IS THE HARDWARE'S. See sis_vreg_xscroll: the value "
         "ends up in $82_0000, which the emulator decodes as yscroll, and "
-        "old-ports/board.c had the pair inverted.",
+        "our retired board.c had the pair inverted.",
     ),
     (
         "sis_yscroll_live",
@@ -9843,16 +9843,6 @@ def check_passes():
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 SRC = os.path.join(ROOT, "src")
 TESTS = os.path.join(ROOT, "tests")
-# old-ports/ counts as source FOR CITATIONS ONLY. The ports moved there
-# and took their address notes with them, and an address is no less
-# documented for the documenting file having stopped building: $23C's
-# note is still slots.c's, wherever slots.c now sits. Reading src/ alone
-# would call a true address undocumented, which is the exact failure the
-# comment below was written against.
-#
-# This does NOT make it a place to write new notes. A cell a rewritten
-# routine uses is documented in src/, next to the code that uses it.
-OLD_PORTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "old-ports")
 
 # The phosphor scripts, which read this map as a rhai object map.
 SCRIPT_DIR = os.path.join(
@@ -9879,17 +9869,15 @@ def check_bios():
     """
     import re
 
-    # EVERY source, not just bios.h and crt0.S. $23C is documented
-    # where it is used - src/slots.c's note on $158AC - and a check that
-    # only reads two files would call a true address undocumented.
+    # EVERY src/ source, not just bios.h and crt0.S. An address is
+    # documented where it is USED - $23C's note is src/romcall.h's, on
+    # the sound latch it reaches - and a check that reads two files
+    # would call a true address undocumented.
     text = ""
-    for root in (SRC, OLD_PORTS):
-        if not os.path.isdir(root):
-            continue
-        for name in sorted(os.listdir(root)):
-            if name.endswith((".c", ".h", ".S")):
-                with open(os.path.join(root, name), encoding="utf-8") as fh:
-                    text += fh.read()
+    for name in sorted(os.listdir(SRC)):
+        if name.endswith((".c", ".h", ".S")):
+            with open(os.path.join(SRC, name), encoding="utf-8") as fh:
+                text += fh.read()
 
     seen = set()
     entries = [(n, a) for n, a, _ in BIOS_ROM]
@@ -10025,9 +10013,9 @@ TYPE_TAG_MAX = 0xFF
 # the port: a variable and an `at_u16(ADDR)` are different storage on a
 # host, so every reader of a cell had to convert in one commit or they
 # would disagree. For `sis_nslots` that was ~15 call sites, SEVEN wiring
-# fields passing its address, and ~12 fixtures. With the ports moved to
-# old-ports/ a converting cell has NO readers left, so the atomic change
-# is free. This is the cheapest this conversion will ever be.
+# fields passing its address, and ~12 fixtures. With the ports retired
+# a converting cell has NO readers left, so the atomic change is free.
+# This is the cheapest this conversion will ever be.
 #
 # The host gets real storage too, defined in memmap.c with the type, so
 # there is one object and not an image offset beside an object. Byte
@@ -10534,9 +10522,9 @@ def pointer_width_guard(struct, body):
 
 # WHICH RECORD KINDS STILL HAVE A C STRUCT, and so can have their
 # stride checked against the compiler's sizeof. Every other kind's
-# struct is in old-ports/records.h, retired with the ports that read
-# it: naming one here that is not declared in src/ does not weaken a
-# check, it stops the generated header compiling.
+# struct went with the retired records.h and the ports that read it:
+# naming one here that is not declared in src/ does not weaken a check,
+# it stops the generated header compiling.
 #
 # A KIND IS ADDED WHEN A ROUTINE THAT READS IT LANDS, not before. The
 # tower this replaces declared twenty-two, seventeen of which no live
@@ -10575,8 +10563,8 @@ LIVE_RECORD_STRUCTS = frozenset(
 # EMPTY, AND THE SEVEN THAT WERE HERE ARE GONE WITH THEIR TARGETS. Each
 # bridged a count this table generates to a hand-written #define of the
 # same number in src/records.h, so that neither could move alone. That
-# file went to old-ports/ with the ports, taking all seven defines, so
-# every bridge outlived the thing it was bridging to at once.
+# file was retired with the ports, taking all seven defines, so every
+# bridge outlived the thing it was bridging to at once.
 #
 # IT IS NOT DELETED, because an entry added here still earns the check
 # below: a future kind may well arrive with a count spelled twice.
@@ -16330,10 +16318,10 @@ def check_legacy_counts():
     hint of why; this catches it where the message can say what
     happened.
 
-    EVERY src/*.h, NOT records.h. It read that one file, which is in
-    old-ports/ now, and an unguarded open() of it crashed the generator
-    rather than reporting anything. Where a count is written by hand is
-    not a fact this check needs to know.
+    EVERY src/*.h, NOT records.h. It read that one file, which was
+    retired with the ports, and an unguarded open() of it crashed the
+    generator rather than reporting anything. Where a count is written
+    by hand is not a fact this check needs to know.
     """
     import re
 
@@ -16953,8 +16941,8 @@ def emit_recmap(path):
         # arithmetic, which are two authorities and two files.
         # ONLY FOR A KIND THAT STILL HAS A STRUCT. The twenty-two record
         # types used to live in src/records.h; seventeen had no caller
-        # left once the ports moved to old-ports/, and the whole tower
-        # went with them. A sizeof against a struct nobody declares does
+        # left once the ports were retired, and the whole tower went
+        # with them. A sizeof against a struct nobody declares does
         # not fail, it fails to COMPILE, which is a different thing and
         # takes the generated header down with it.
         if struct in LIVE_RECORD_STRUCTS:
@@ -16965,9 +16953,9 @@ def emit_recmap(path):
                 )
             )
         else:
-            lines.append(f" /* No sizeof assert: struct {struct} is in old-ports/")
-            lines.append("  * records.h, retired with the ports. The kind earns one")
-            lines.append("  * back when it enters ROM3 and is declared again. */")
+            lines.append(f" /* No sizeof assert: struct {struct} went with the")
+            lines.append("  * retired records.h. The kind earns one back when it")
+            lines.append("  * enters ROM3 and is declared again. */")
         # THE CELL AS A C ARRAY OF ITS OWN RECORD, which is what Atari
         # wrote: their routines take no arguments because the arrays were
         # named globals the linker placed, so a port that reads
