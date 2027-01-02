@@ -16557,7 +16557,7 @@ def check_at_budget():
     )
     compare_budget(
         AT_BUDGET,
-        budget_counts(pattern, skip={"src/membus.h"}),
+        budget_counts(pattern, skip=frozenset({"src/membus.h"})),
         "membus accessor calls",
         ACCESSOR_NOTE,
     )
