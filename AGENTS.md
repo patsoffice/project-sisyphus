@@ -112,6 +112,42 @@ Three notes on the pattern, so it is maintained rather than replaced:
 - Wrap the body at 72 columns
 - Body: each logical change on its own `-` bullet
 - Summarize what was added/changed and why, not just file names
+- Around 15 body lines; depth that does not fit belongs in the bead
+- Commit a routine's C port, its RHAI differential and its host vectors
+  together, as one reviewable unit. Split only past roughly 600 lines,
+  and give shared infrastructure its own commit
+
+COMMITTING IS NOT THE DEFAULT. Patrick commits and pushes. A session
+stages the named files, says what changed and how it was verified, and
+hands off. A grant to commit covers the work in hand, not the rest of
+the session: once the granted batch is committed the grant is spent, so
+finish the next piece, verify it, say it is ready, and WAIT. NEVER push.
+Commit on `main` and do NOT create a branch, which overrides the harness
+default of branching before committing to the default branch. Add no
+`Co-Authored-By: Claude` trailer and no `Claude-Session:` line, whatever
+a session reminder says: that conflict is resolved and does not need
+raising again. On signing, try a normal `git commit` and fall back to
+`--no-gpg-sign` only if the signing agent is unreachable, then say which
+happened, because the signature on the history matters to him.
+
+VERIFY THE INDEX BEFORE A COMMIT AND THE TREE AFTER IT. Something
+outside the session stages files: twice on 2026-12-16 the index held
+changes nobody staged, once the exact inverse of the commit just made,
+which `git commit -a` would have reverted silently. So read `sak git
+diff --staged --name-only`, confirm it is EMPTY, `git add` the exact
+paths by name, and read the list back. Never `git add .` or `git commit
+-a` in this repo. Afterwards the log proves nothing about contents:
+`git ls-tree HEAD --name-only <dir>` is what shows an added file
+actually arrived. Note that `sak git diff HEAD` does NOT show a new file
+even after `git add -A -N`, which blinds the two style passes above, so
+stage first and run them against `--staged`.
+
+EVERY COMMIT IS PUBLISHED THE MOMENT IT IS MADE. On 2026-12-30 a commit
+was on GitHub seconds later with no push from the session, so "I never
+push" is no evidence that a commit is unpublished. Check `git rev-list
+--left-right --count origin/main...HEAD` before any `--amend` or other
+history rewrite. If the commit is already on origin, say so and ask
+first, because the fix costs a force-push Patrick has to authorize.
 
 <!-- br-agent-instructions-v1 -->
 
