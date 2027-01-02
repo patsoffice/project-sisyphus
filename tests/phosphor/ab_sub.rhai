@@ -221,7 +221,7 @@ fn rebase_spans(m, r) {
 }
 
 // A spec opts in with a trailing "rebase": [arg, 4, off, "rebase"] for
-// `before` and `outputs`, [addr, 4, "rebase"] for `after`.
+// `before` and `outputs`, [addr, 4, "rebase"] for `inputs` and `after`.
 fn spec_rebases(spec) {
     spec.len() > 0 && spec[spec.len() - 1] == "rebase"
 }
@@ -325,7 +325,17 @@ fn record(set, r, shim, elf, calls, warmup, label, spans) {
         let k = 0;
         while k < r.nargs { args.push(rd(m, sp + 4 + k * 4, 4)); k += 1; }
         let reads = [];
-        for spec in r.inputs { reads.push(rd(m, spec[0], spec[1])); }
+        for spec in r.inputs {
+            // AN INPUT CAN BE A CURSOR TOO, and $13EE6 reads
+            // sis_drawn_frame as one. Same opt-in as `before` and
+            // `after`; without it the row compared Atari's $16658
+            // against our own copy and called 60 of 60 calls different.
+            if spec_rebases(spec) {
+                reads.push(rebase_val(spans, rd(m, spec[0], spec[1])));
+            } else {
+                reads.push(rd(m, spec[0], spec[1]));
+            }
+        }
         // `before` is `outputs` read on the way IN: a region at one of
         // the arguments, in the state the routine found it. A routine
         // that MUTATES a record it is handed cannot be compared without
