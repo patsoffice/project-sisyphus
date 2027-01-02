@@ -19,10 +19,13 @@
  *   column, and the test below says that in the form a reader can check
  *   against the 3x3 table rather than against 528 group words.
  *
- * THE STREAM AND THE LEVEL RECORD ARE STAGED IN THE HOST IMAGE. On the
- * host SIS_AT(a) is sis_host_image + a, so a test that reaches a real
- * address has to own the image; without it ASan takes the first read of
- * $400474. */
+ * THE STRIP RECORD AND THE LEVEL HEADER ARE C OBJECTS. The painter
+ * takes the record by pointer and reaches the header through sis_lvlrec,
+ * so neither needs an address at all. Only the stream TABLE and the
+ * stream bytes are staged in the host image, because $1AE3E dereferences
+ * the header's +$20 AS AN ADDRESS: on the host SIS_AT(a) is
+ * sis_host_image + a, so a test that reaches a real address has to own
+ * the image. */
 
 #include <assert.h>
 #include <stdint.h>
@@ -43,11 +46,16 @@ static uint8_t image[IMAGE_LEN];
 extern uint8_t *sis_host_image;
 
 /* Above the group block, which runs from SIS_DRIVEREC_ADDR for 528
- * groups: the board fixture had to move for the same reason. */
-#define REC_ADDR 0x401C80u
-#define LVL_ADDR 0x401D00u
+ * groups: the board fixture had to move for the same reason. Only the
+ * stream table and the stream itself still need one, because the painter
+ * reads both through the header's +$20 pointer. */
 #define TAB_ADDR 0x401D40u
 #define STREAM_ADDR 0x401D80u
+
+/* The two the painter takes as OBJECTS. Zeroed per stage() call, which is
+ * what the whole-image clear used to do for them. */
+static struct sis_strip_rec rec;
+static struct sis_level_header lvl;
 
 /* sis_terrain_build's OWN CALLEES, stubbed. The file holds both
  * routines and the linker wants both sets of symbols, but none of these
@@ -87,37 +95,43 @@ static struct sis_tilegroup *group(int32_t diag, int32_t srow)
                 [diag * SIS_TCLASS_GROUPS + srow];
 }
 
-/* Stage one strip and paint it. The record's six fields are written as
- * bytes, which is what they are: writing word 0 as 0x1307 would hide
- * the point that col0 is signed and row0 is not. */
+/* Stage one strip and paint it. The record's fields are written BY NAME:
+ * the struct already says col0 is signed and row0 is not, which is the
+ * point the old byte-at-a-time staging was making by hand. */
 static void stage(int8_t col0, uint8_t row0, int8_t cspan, uint8_t rspan,
                   int16_t base, int8_t top, uint8_t dir,
                   const uint8_t *stream, uint32_t n)
 {
-    uint32_t i;
+    uint8_t *dst;
 
     memset(image, 0, sizeof image);
     sis_host_image = image;
 
-    SIS_AT(REC_ADDR)[0] = (uint8_t)col0;
-    SIS_AT(REC_ADDR)[1] = row0;
-    SIS_AT(REC_ADDR)[2] = (uint8_t)cspan;
-    SIS_AT(REC_ADDR)[3] = rspan;
-    at_put16(REC_ADDR + 4u, (uint16_t)base);
-    SIS_AT(REC_ADDR)[6] = (uint8_t)top;
-    SIS_AT(REC_ADDR)[7] = dir;
+    memset(&rec, 0, sizeof rec);
+    rec.col0 = col0;
+    rec.row0 = row0;
+    rec.cspan = cspan;
+    rec.rspan = rspan;
+    /* The painter reads this field with rd_be16, so write it with the
+     * pair's other half rather than a two-byte poke. */
+    wr_be16(rec.base, (uint16_t)base);
+    rec.top = top;
+    rec.dir = dir;
 
     /* sis_lvlrec IS A LINKED VARIABLE, not an image read: rom3.ld puts
      * it at $400474 on the board, and on the host it is a plain pointer
-     * in build/memmap.c. Writing $400474 in the image leaves it null,
-     * which UBSan reports as a member access through one. */
-    sis_lvlrec = (struct sis_level_header *)(void *)SIS_AT(LVL_ADDR);
-    at_put32(LVL_ADDR + 0x20u, TAB_ADDR);
+     * in build/memmap.c. So point it at a real header and set the one
+     * field this path reads, instead of staging a header in the image. */
+    memset(&lvl, 0, sizeof lvl);
+    lvl.streams_ptr = TAB_ADDR;
+    sis_lvlrec = &lvl;
+
+    /* The table and the stream DO stay in the image: $1AE3E reads the
+     * +$20 entry as an address and dereferences it. */
     at_put32(TAB_ADDR, STREAM_ADDR);
-    for (i = 0; i < n; i++) {
-        SIS_AT(STREAM_ADDR)[i] = stream[i];
-    }
-    SIS_AT(STREAM_ADDR)[n] = 0x80u;
+    dst = SIS_AT(STREAM_ADDR);
+    memcpy(dst, stream, n);
+    dst[n] = 0x80u;
 }
 
 int main(void)
@@ -138,9 +152,7 @@ int main(void)
             s[i] = (uint8_t)(i + 1);
         }
         stage(0, 0, 4, 4, 0, 0, 0, s, 16);
-        sis_strip_paint((const struct sis_strip_rec *)(const void *)
-                            SIS_AT(REC_ADDR),
-                        0, 4, 24, 1);
+        sis_strip_paint(&rec, 0, 4, 24, 1);
 
         /* (0,0) is the first column AND the first row: corner 2 alone,
          * and the first sample. diag 0, srow 0 + 4 - 0 = 4. */
@@ -212,16 +224,12 @@ int main(void)
     /* ---- B: the sample, the base and the negate bit -------------- */
     {
         stage(0, 0, 1, 1, 100, 0, 0, one, 1);
-        sis_strip_paint((const struct sis_strip_rec *)(const void *)
-                            SIS_AT(REC_ADDR),
-                        0, 4, 24, 1);
+        sis_strip_paint(&rec, 0, 4, 24, 1);
         assert(group(0, 4)->corner[2] == 107);
 
         /* Bit 3 of dir subtracts the sample from the base instead. */
         stage(0, 0, 1, 1, 100, 0, 8, one, 1);
-        sis_strip_paint((const struct sis_strip_rec *)(const void *)
-                            SIS_AT(REC_ADDR),
-                        0, 4, 24, 1);
+        sis_strip_paint(&rec, 0, 4, 24, 1);
         assert(group(0, 4)->corner[2] == 93);
 
         /* A NEGATIVE SAMPLE, which is the half the host reaches more
@@ -232,9 +240,7 @@ int main(void)
             const uint8_t neg[1] = { 0xFF };
 
             stage(0, 0, 1, 1, 100, 0, 0, neg, 1);
-            sis_strip_paint((const struct sis_strip_rec *)(const void *)
-                                SIS_AT(REC_ADDR),
-                            0, 4, 24, 1);
+            sis_strip_paint(&rec, 0, 4, 24, 1);
             assert(group(0, 4)->corner[2] == 99);
         }
     }
@@ -243,9 +249,7 @@ int main(void)
     {
         /* A clear visibility bit paints nothing. */
         stage(0, 0, 4, 4, 0, 0, 0, one, 1);
-        sis_strip_paint((const struct sis_strip_rec *)(const void *)
-                            SIS_AT(REC_ADDR),
-                        0, 4, 24, 0);
+        sis_strip_paint(&rec, 0, 4, 24, 0);
         assert(group(0, 4)->corner[2] == 0);
 
         /* ONLY ITS LOW WORD IS READ. $1AE24 is a `tst.w` on the low half
@@ -253,16 +257,12 @@ int main(void)
          * board vector can stage that: the caller builds the argument
          * from one bit. */
         stage(0, 0, 4, 4, 0, 0, 0, one, 1);
-        sis_strip_paint((const struct sis_strip_rec *)(const void *)
-                            SIS_AT(REC_ADDR),
-                        0, 4, 24, 0x10000);
+        sis_strip_paint(&rec, 0, 4, 24, 0x10000);
         assert(group(0, 4)->corner[2] == 0);
 
         /* And a span of zero paints nothing with the bit SET. */
         stage(0, 0, 0, 4, 0, 0, 0, one, 1);
-        sis_strip_paint((const struct sis_strip_rec *)(const void *)
-                            SIS_AT(REC_ADDR),
-                        0, 4, 24, 1);
+        sis_strip_paint(&rec, 0, 4, 24, 1);
         assert(group(0, 4)->corner[2] == 0);
     }
 
@@ -274,9 +274,7 @@ int main(void)
         const uint8_t two[2] = { 11, 22 };
 
         stage(0, 0, 4, 1, 0, 0, 0, two, 2);
-        sis_strip_paint((const struct sis_strip_rec *)(const void *)
-                            SIS_AT(REC_ADDR),
-                        0, 4, 24, 1);
+        sis_strip_paint(&rec, 0, 4, 24, 1);
         /* (0,0) first and last row, first column: corner 2, sample 11.
          * (1,0) and (2,0) interior columns on a single-row strip are
          * first AND last row, so they take corner 2 as well. */

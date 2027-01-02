@@ -16445,7 +16445,7 @@ AT_BUDGET = {
     "tests/test_proxwalk.c": 1,
     "tests/test_round.c": 18,
     "tests/test_setup.c": 5,
-    "tests/test_strip.c": 22,
+    "tests/test_strip.c": 4,
 }
 
 
