@@ -1,3 +1,46 @@
+### The Shape of the Port
+
+THIS IS RECOVERED C SOURCE, NOT A MEMORY PATCHER. Atari's programmers wrote C in
+1984 and the prologues prove it, so every `FUN_` is a real function and its state
+lived in typed globals the linker placed. A port that reaches that state with
+`at_u32($400408)` has transcribed the compiler's output instead of recovering the
+source.
+
+- **A cell is a C object.** Give it a type in `CELL_VARS` and reach it by name:
+  `sis_dispq = sis_dispq_buf`, not `at_put32(SIS_DISPQ_ADDR, ...)`; `rec->flavor`,
+  not `rec + 0x1F`; `sis_slots[s].h.status`, not `at_b(base + s * 0xE2 + 0x18)`.
+- **The compiler answers for the machine.** A pointer cell is `uint8_t *`, read
+  with `*p` and compared with `p > &buf[3]`. Never write
+  `#if __SIZEOF_POINTER__ == 4`, an integer standing in for a pointer, or a struct
+  reshaped so its `sizeof` matches a cell length on two targets. When a
+  declaration seems to need a width conditional, the declaration is wrong, not the
+  target. A `volatile` for a cell an interrupt touches is a C fact about sharing,
+  not about width, and is fine.
+- **Match Atari's call signature, and where the ROM reads a global, read the
+  global.** A parameter carrying an address the ROM loads as an immediate is a
+  context struct in disguise, and it threads through every ancestor the routine
+  gains.
+- **Host tests name the objects too.** On the board `SIS_AT(addr)` and a cell's
+  name are the same bytes; on a host they are separate storage, so a test that
+  pokes the image tests nothing the port reads. When a test and the port
+  disagree, both move toward the type.
+- **Convert a cell in one commit.** A representation cannot change in half; the
+  compiler finds the stragglers.
+- **No defensive fallback in code that emits or runs a check.** Give every case
+  its own arm and let an unexpected one `fail()`. A default covering a shape you
+  did not expect is how a check stops checking and says nothing.
+
+TWO REAL EXCEPTIONS, both narrow. A hardware register is an address and not a
+cell, so it is reached as one; say so in a comment beside it. And where a
+ROUTINE's access width differs from its cell's type, an explicit `at_put16` is
+the faithful spelling, so read the instruction before converting.
+
+THE COUNTS ARE RATCHETED, NOT HOPED FOR. `tools/memmap.py` fails the build when
+any file's membus accessor calls or `__SIZEOF_POINTER__` conditionals go UP, and
+equally when they go down and the number was not lowered with them. `make audit`
+does the same for surplus parameters through `tools/romargs.py --check`. Every
+existing call is grandfathered debt and the only honest direction is down.
+
 ### Writing Style
 
 Applies to everything written here: code comments, doc comments, Markdown under
