@@ -84,9 +84,9 @@ int32_t sis_timer_tick(struct sis_timer *t)
 static void pulse_seize(const struct sis_player_rec *rec)
 {
     if (rec->index != 0u) {
-        at_put16(SIS_PALETTE_ADDR + 0x1Eu, 0xAF00u);
+        sis_palette[15] = 0xAF00u;
     } else {
-        at_put16(SIS_PALETTE_ADDR + 0x16u, 0xF00Fu);
+        sis_palette[11] = 0xF00Fu;
     }
 }
 

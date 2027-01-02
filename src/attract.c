@@ -193,15 +193,15 @@ void sis_attract_palettes(void)
     uint8_t i;
 
     for (i = 0; i != SIS_SCENEPAL_BANKS; i++) {
-        uint32_t at = SIS_PALETTE_ADDR + SIS_SCENEPAL_AT
-                      + (uint32_t)i * SIS_SCENEPAL_STRIDE;
+        uint16_t *const at = &sis_palette[SIS_SCENEPAL_AT
+                                         + (uint32_t)i * SIS_SCENEPAL_STRIDE];
         const uint16_t *set = sis_scenepal[i][sis_rand(2) != 0 ? 1 : 0];
         uint8_t w;
 
-        at_put16(at, SIS_SCENEPAL_FIXED0);
-        at_put16(at + 2u, SIS_SCENEPAL_FIXED1);
+        at[0] = SIS_SCENEPAL_FIXED0;
+        at[1] = SIS_SCENEPAL_FIXED1;
         for (w = 0; w != SIS_SCENEPAL_WORDS; w++) {
-            at_put16(at + 4u + (uint32_t)w * 2u, set[w]);
+            at[2u + w] = set[w];
         }
     }
 }

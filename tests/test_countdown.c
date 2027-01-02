@@ -252,9 +252,9 @@ static void group_h_stale_pointer(void)
     /* Slot 1 is index 0 here, both records having been zeroed, so the
      * expiry painted palette word 11 rather than 15. */
     check("H and the expiry painted word 11", 0xF00F,
-          (int32_t)at_u16(SIS_PALETTE_ADDR + 0x16u));
+          (int32_t)sis_palette[11]);
     check("H and left word 15 alone", 0,
-          (int32_t)at_u16(SIS_PALETTE_ADDR + 0x1Eu));
+          (int32_t)sis_palette[15]);
 }
 
 int main(void)

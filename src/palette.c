@@ -184,7 +184,7 @@ void sis_palette_drain(void)
     for (;;) {
         uint8_t *cur = sis_dispq;
         const struct sis_palpatch *rec;
-        const uint32_t *dsts;
+        uint16_t *const *dsts;
         int16_t count;
         int16_t i;
 
@@ -218,7 +218,7 @@ void sis_palette_drain(void)
 
         /* SIGNED, as `bge`: a negative count copies nothing. */
         for (i = 0; i < count; i++) {
-            at_put16(dsts[i], rec->word[i]);
+            *dsts[i] = rec->word[i];
         }
     }
 }
@@ -270,12 +270,22 @@ void sis_pulse_slow_step(void)
         if (rec->pulse_slow != 0xFFu && rec->flag_d8 == 0u) {
             const uint16_t *tab =
                 rec->index != 0u ? sis_pulsetab1 : sis_pulsetab0;
-            const uint32_t dst =
-                rec->index != 0u ? SIS_PALETTE_ADDR + 0x0Eu
-                                 : SIS_PALETTE_ADDR + 0x06u;
+            /* TWO POINTERS AND NOT TWO ADDRESSES, which costs bytes
+             * here and is still right. $26C38 forms the destination as
+             * `move.l #$B0000E,D0` then `movea.l D0,A0`, and a
+             * uint32_t pair matched that instruction for instruction;
+             * this emits `lea sis_palette+$E,A2` instead and the two
+             * pulse steps grew 18 bytes between them. The cell cannot
+             * be half typed: src/countdown.c seizes these same colors
+             * by name, so an address here would write the image while
+             * its neighbour wrote the array, and on a host those are
+             * different storage. Measured net on the whole image is
+             * +12 bytes, since sis_palette_clear went the other way. */
+            uint16_t *const dst =
+                rec->index != 0u ? &sis_palette[7] : &sis_palette[3];
             const int32_t word = (int32_t)(int8_t)rec->pulse_slow >> 2;
 
-            at_put16(dst, tab[word]);
+            *dst = tab[word];
 
             rec->pulse_slow++;
             if ((int8_t)rec->pulse_slow > 0x3F) {
@@ -328,12 +338,11 @@ void sis_pulse_fast_step(void)
         if (rec->pulse_fast != 0xFFu) {
             const uint16_t *tab =
                 rec->index != 0u ? sis_pulsetab3 : sis_pulsetab2;
-            const uint32_t dst =
-                rec->index != 0u ? SIS_PALETTE_ADDR + 0x1Eu
-                                 : SIS_PALETTE_ADDR + 0x16u;
+            uint16_t *const dst =
+                rec->index != 0u ? &sis_palette[15] : &sis_palette[11];
             const int32_t word = (int32_t)(int8_t)rec->pulse_fast >> 1;
 
-            at_put16(dst, tab[word]);
+            *dst = tab[word];
 
             rec->pulse_fast++;
             if ((int8_t)rec->pulse_fast > 0x1F) {
@@ -363,12 +372,17 @@ void sis_pulse_fast_step(void)
  * them in whatever order the library likes. */
 void sis_palette_clear(void)
 {
-    SIS_REG(uint32_t, a, "a0") = SIS_PALETTE_ADDR;
+    /* THE `void *` HOP IS NOT DECORATION, for the reason src/membus.h
+     * gives at SIS_AT: color RAM is an array of words, and casting that
+     * straight to a long cursor raises -Wcast-align, which this build
+     * treats as an error. $B00000 is long-aligned in fact; the hop is
+     * how that is said to a compiler that cannot see the address. */
+    SIS_REG(uint32_t *, a, "a0") = (uint32_t *)(void *)sis_palette;
     SIS_REG(uint16_t, n, "d0") = (uint16_t)(SIS_PALETTE_LEN / 4u);
 
     do {
-        at_put32(a, 0);
-        a += 4u;
+        *a = 0;
+        a++;
         n--;
     } while (n != 0u);
 }
@@ -413,13 +427,13 @@ void sis_palette_clear(void)
 void sis_paltab_load(void)
 {
     SIS_REG(const uint16_t *, src, "a0") = sis_paltab;
-    SIS_REG(uint32_t, dst, "a1") = SIS_PALETTE_ADDR;
+    SIS_REG(uint16_t *, dst, "a1") = sis_palette;
     SIS_REG(uint8_t, n, "d0") = 0;
 
     do {
-        at_put16(dst, *src);
+        *dst = *src;
         src++;
-        dst += 2u;
+        dst++;
         n++;
     } while (n != 0x20u);
 }

@@ -81,7 +81,7 @@ extern const uint16_t sis_paltab[32];
 /* $20840, the 67 color RAM addresses $26B88's records write through.
  * A record's byte 1 picks where its own list starts in here, so the
  * lists are runs of this one table. */
-extern const uint32_t sis_dsttab[67];
+extern uint16_t *const sis_dsttab[67];
 
 /* $26B88's patch records, the run just below the table below.
  *

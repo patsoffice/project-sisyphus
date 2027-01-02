@@ -10384,6 +10384,11 @@ CELL_VARS = {
     # generated assert compares it against the row's own length rather
     # than restating it, which is what caught this when the row moved.
     "sis_playfield": ("arr", "uint16_t", "0x2000 / 2"),
+    # COLOR RAM IS MEMORY AND NOT A REGISTER, so it is typed for the
+    # same reason sis_playfield above is: $121B0 clears it and every
+    # reader takes back what was written. 512 longs in the map's
+    # length, which is 1024 colors of one word each.
+    "sis_palette": ("arr", "uint16_t", "SIS_PALETTE_LEN / 2"),
     # TWO POINTERS, which is what the cell is: $1A470 writes the first
     # entry's address and the last's, and $1ABD4 binary-searches
     # between them. The height walker reads only [0], as the base of
@@ -16429,11 +16434,9 @@ ACCESSORS = (
 
 
 AT_BUDGET = {
-    "src/attract.c": 3,
     "src/bios.c": 81,
     "src/boot.c": 2,
     "src/coinage.c": 5,
-    "src/countdown.c": 2,
     "src/diag.c": 34,
     "src/display_alpha.c": 1,
     "src/display_mob.c": 1,
@@ -16446,11 +16449,11 @@ AT_BUDGET = {
     "src/level.h": 1,
     "src/mobrec.h": 1,
     "src/pace.c": 7,
-    "src/palette.c": 7,
+    "src/palette.c": 2,
     "src/rlink.c": 1,
     "src/rom3.c": 3,
     "src/romcall.h": 1,
-    "src/score.c": 22,
+    "src/score.c": 4,
     "src/script.c": 6,
     "src/selftest.c": 2,
     "src/slapstic.c": 4,
@@ -16458,10 +16461,7 @@ AT_BUDGET = {
     "src/text.c": 9,
     "src/trackball.c": 1,
     "src/upload.c": 17,
-    "tests/test_attract.c": 8,
     "tests/test_boot.c": 4,
-    "tests/test_countdown.c": 2,
-    "tests/test_palette.c": 4,
     "tests/test_playerstate.c": 2,
     "tests/test_proxwalk.c": 1,
     "tests/test_setup.c": 5,

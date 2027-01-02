@@ -30,6 +30,7 @@
 #include "speed.h"    /* struct sis_chase_step, for the two scripts */
 #include "mobrec.h"   /* struct sis_waypoint, for the nine chains */
 #include "palette.h"  /* struct sis_palpatch, for $26B88's patch records */
+#include "recmap.h"   /* sis_palette, which sis_dsttab points into */
 #include "scriptdata.h" /* struct sis_spawn_entry, for the acid lists */
 
 /* One array of respawn points per level, terminated by a tile_x of

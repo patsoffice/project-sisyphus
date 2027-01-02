@@ -503,17 +503,17 @@ struct bios_blit sis_bonus_blit;
  * and 7, $26C78 walks the fast one into 11 and 15. The panel seizes
  * the fast pair here exactly as $28AF2 does in countdown.c, which is
  * the same two stores with the same two values. */
-#define BONUS_PAL_MARBLE0 0x00u  /* word 0 */
-#define BONUS_PAL_SLOW_A 0x06u   /* word 3, the slow pulse's first */
-#define BONUS_PAL_MARBLE1 0x08u  /* word 4 */
-#define BONUS_PAL_SLOW_B 0x0Eu   /* word 7, its second */
-#define BONUS_PAL_MARBLE2 0x10u  /* word 8 */
-#define BONUS_PAL_TEXT_A 0x12u   /* word 9 */
-#define BONUS_PAL_FAST_A 0x16u   /* word 11, the fast pulse's first */
-#define BONUS_PAL_MARBLE3 0x18u  /* word 12 */
-#define BONUS_PAL_TEXT_B 0x1Au   /* word 13 */
-#define BONUS_PAL_FAST_B 0x1Eu   /* word 15, its second */
-#define BONUS_PAL_TRIM 0x3Au     /* word 29 */
+#define BONUS_PAL_MARBLE0 0u  /* $00 on the bus */
+#define BONUS_PAL_SLOW_A 3u  /* $06 on the bus, the slow pulse's first */
+#define BONUS_PAL_MARBLE1 4u  /* $08 on the bus */
+#define BONUS_PAL_SLOW_B 7u  /* $0E on the bus, its second */
+#define BONUS_PAL_MARBLE2 8u  /* $10 on the bus */
+#define BONUS_PAL_TEXT_A 9u  /* $12 on the bus */
+#define BONUS_PAL_FAST_A 11u  /* $16 on the bus, the fast pulse's first */
+#define BONUS_PAL_MARBLE3 12u  /* $18 on the bus */
+#define BONUS_PAL_TEXT_B 13u  /* $1A on the bus */
+#define BONUS_PAL_FAST_B 15u  /* $1E on the bus, its second */
+#define BONUS_PAL_TRIM 29u  /* $3A on the bus */
 
 /* $118D2, tagged for tools/audit.py (FUN_000118d2).
  *
@@ -570,15 +570,15 @@ void sis_bonus_show(void)
     int16_t race;
     int8_t i;
 
-    at_put16(SIS_PALETTE_ADDR + BONUS_PAL_MARBLE0, 0);
-    at_put16(SIS_PALETTE_ADDR + BONUS_PAL_MARBLE1, 0);
-    at_put16(SIS_PALETTE_ADDR + BONUS_PAL_TRIM, 0);
-    at_put16(SIS_PALETTE_ADDR + BONUS_PAL_MARBLE2, 0);
-    at_put16(SIS_PALETTE_ADDR + BONUS_PAL_MARBLE3, 0);
-    at_put16(SIS_PALETTE_ADDR + BONUS_PAL_TEXT_A, 0xAFFFu);
-    at_put16(SIS_PALETTE_ADDR + BONUS_PAL_TEXT_B, 0xAFFFu);
-    at_put16(SIS_PALETTE_ADDR + BONUS_PAL_FAST_A, 0xF00Fu);
-    at_put16(SIS_PALETTE_ADDR + BONUS_PAL_FAST_B, 0xAF00u);
+    sis_palette[BONUS_PAL_MARBLE0] = 0;
+    sis_palette[BONUS_PAL_MARBLE1] = 0;
+    sis_palette[BONUS_PAL_TRIM] = 0;
+    sis_palette[BONUS_PAL_MARBLE2] = 0;
+    sis_palette[BONUS_PAL_MARBLE3] = 0;
+    sis_palette[BONUS_PAL_TEXT_A] = 0xAFFFu;
+    sis_palette[BONUS_PAL_TEXT_B] = 0xAFFFu;
+    sis_palette[BONUS_PAL_FAST_A] = 0xF00Fu;
+    sis_palette[BONUS_PAL_FAST_B] = 0xAF00u;
 
     for (i = 0; (int16_t)i != count; i = (int8_t)(i + 1), p++) {
         int16_t secs;
@@ -640,13 +640,13 @@ void sis_bonus_show(void)
         sis_score_add(p, paid[(int16_t)i]);
     }
 
-    at_put16(SIS_PALETTE_ADDR + BONUS_PAL_MARBLE0, 0xAFFFu);
-    at_put16(SIS_PALETTE_ADDR + BONUS_PAL_MARBLE1, 0xAFFFu);
-    at_put16(SIS_PALETTE_ADDR + BONUS_PAL_TRIM, 0xAFFFu);
-    at_put16(SIS_PALETTE_ADDR + BONUS_PAL_SLOW_A, 0xF00Fu);
-    at_put16(SIS_PALETTE_ADDR + BONUS_PAL_SLOW_B, 0xAF00u);
-    at_put16(SIS_PALETTE_ADDR + BONUS_PAL_MARBLE2, 0xAFFFu);
-    at_put16(SIS_PALETTE_ADDR + BONUS_PAL_MARBLE3, 0xAFFFu);
-    at_put16(SIS_PALETTE_ADDR + BONUS_PAL_TEXT_A, 0);
-    at_put16(SIS_PALETTE_ADDR + BONUS_PAL_TEXT_B, 0);
+    sis_palette[BONUS_PAL_MARBLE0] = 0xAFFFu;
+    sis_palette[BONUS_PAL_MARBLE1] = 0xAFFFu;
+    sis_palette[BONUS_PAL_TRIM] = 0xAFFFu;
+    sis_palette[BONUS_PAL_SLOW_A] = 0xF00Fu;
+    sis_palette[BONUS_PAL_SLOW_B] = 0xAF00u;
+    sis_palette[BONUS_PAL_MARBLE2] = 0xAFFFu;
+    sis_palette[BONUS_PAL_MARBLE3] = 0xAFFFu;
+    sis_palette[BONUS_PAL_TEXT_A] = 0;
+    sis_palette[BONUS_PAL_TEXT_B] = 0;
 }

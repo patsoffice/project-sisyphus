@@ -106,8 +106,8 @@ static int painted(void)
     int n = 0;
 
     for (i = 0; i != SIS_SCENEPAL_BANKS; i++)
-        if (at_u16(SIS_PALETTE_ADDR + SIS_SCENEPAL_AT
-                   + (uint32_t)i * SIS_SCENEPAL_STRIDE)
+        if (sis_palette[SIS_SCENEPAL_AT
+                        + (uint32_t)i * SIS_SCENEPAL_STRIDE]
             == SIS_SCENEPAL_FIXED0)
             n++;
     return n;
@@ -136,7 +136,7 @@ static void reset(void)
     memset(seen_bound, 0, sizeof seen_bound);
     memset(forced, 0, sizeof forced);
     n_log = 0;
-    memset(SIS_AT(SIS_PALETTE_ADDR), 0, SIS_PALETTE_LEN);
+    memset(sis_palette, 0, sizeof sis_palette);
 }
 
 /* WHAT THE COLD BOOT SEES, which is the only way to say it ran
@@ -575,21 +575,21 @@ int main(void)
         }
         sis_attract_palettes();
         for (i = 0; i != SIS_SCENEPAL_BANKS; i++) {
-            uint32_t at = SIS_PALETTE_ADDR + SIS_SCENEPAL_AT
-                          + (uint32_t)i * SIS_SCENEPAL_STRIDE;
+            const uint16_t *at = &sis_palette[SIS_SCENEPAL_AT
+                                             + (uint32_t)i
+                                                   * SIS_SCENEPAL_STRIDE];
 
-            assert(at_u16(at) == SIS_SCENEPAL_FIXED0);
-            assert(at_u16(at + 2u) == SIS_SCENEPAL_FIXED1);
+            assert(at[0] == SIS_SCENEPAL_FIXED0);
+            assert(at[1] == SIS_SCENEPAL_FIXED1);
             for (w = 0; w != SIS_SCENEPAL_WORDS; w++)
-                assert(at_u16(at + 4u + (uint32_t)w * 2u)
-                       == sis_scenepal[i][0][w]);
+                assert(at[2 + w] == sis_scenepal[i][0][w]);
         }
 
         /* G2: AND THE STRIDE LEAVES THE GAP ALONE. $26D3C steps by $16
          * past the ten bytes written, so the eleventh byte of a bank is
          * untouched: a port writing the five words contiguously across
          * banks would fill this. */
-        assert(at_u16(SIS_PALETTE_ADDR + SIS_SCENEPAL_AT + 10u) == 0);
+        assert(sis_palette[SIS_SCENEPAL_AT + 5u] == 0);
 
         /* G3: ONE FLIP PER BANK, in bank order. Forcing the flip for
          * bank 2 alone takes that bank's SECOND set and leaves its
@@ -605,13 +605,13 @@ int main(void)
         sis_attract_palettes();
         assert(n_rand == SIS_SCENEPAL_BANKS);
         for (i = 0; i != SIS_SCENEPAL_BANKS; i++) {
-            uint32_t at = SIS_PALETTE_ADDR + SIS_SCENEPAL_AT
-                          + (uint32_t)i * SIS_SCENEPAL_STRIDE;
+            const uint16_t *at = &sis_palette[SIS_SCENEPAL_AT
+                                             + (uint32_t)i
+                                                   * SIS_SCENEPAL_STRIDE];
             int v = i == 2 ? 1 : 0;
 
             for (w = 0; w != SIS_SCENEPAL_WORDS; w++)
-                assert(at_u16(at + 4u + (uint32_t)w * 2u)
-                       == sis_scenepal[i][v][w]);
+                assert(at[2 + w] == sis_scenepal[i][v][w]);
         }
 
         /* G4: THE FLIP IS INVISIBLE ON BANKS 0 AND 1 and visible on the
@@ -639,7 +639,7 @@ int main(void)
          * boundary rather than at $202 would write. */
         reset();
         sis_attract_palettes();
-        assert(at_u16(SIS_PALETTE_ADDR + SIS_SCENEPAL_AT - 2u) == 0);
+        assert(sis_palette[SIS_SCENEPAL_AT - 1u] == 0);
     }
 
     printf("test_attract: ok\n");

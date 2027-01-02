@@ -225,7 +225,7 @@ int main(void)
 
         memset(sis_dispq_buf, 0, sizeof sis_dispq_buf);
         for (i = 0; i <= r0->count; i++) {
-            at_put16(sis_dsttab[i], 0x0000u);
+            *sis_dsttab[i] = 0x0000u;
         }
 
         sis_dispq_buf[0] = 0x00;                     /* set 0 */
@@ -237,9 +237,9 @@ int main(void)
          * and the destination one past it does not. A port that wrote
          * a fixed number of words fails the second half. */
         for (i = 0; i < r0->count; i++) {
-            assert(at_u16(sis_dsttab[i]) == r0->word[i]);
+            assert(*sis_dsttab[i] == r0->word[i]);
         }
-        assert(at_u16(sis_dsttab[r0->count]) == 0x0000u);
+        assert(*sis_dsttab[r0->count] == 0x0000u);
 
         /* And the queue drained ALL THE WAY, not one entry of two. */
         assert(sis_dispq == sis_dispq_buf);
@@ -252,7 +252,7 @@ int main(void)
         sis_palette_drain();
 
         for (i = 0; i < r1->count; i++) {
-            assert(at_u16(sis_dsttab[i]) == r1->word[i]);
+            assert(*sis_dsttab[i] == r1->word[i]);
         }
     }
 

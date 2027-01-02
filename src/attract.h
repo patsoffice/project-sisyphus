@@ -99,8 +99,11 @@ void sis_attract_spawn(int32_t count, int32_t kind);
  * than three numbers in the C: $26CFE's `movea.l #$00B00202` is the
  * first color, $26D3C's `moveq #$16` plus the ten bytes written is the
  * stride, and $26D2E and $26D32 are the two fixed words. */
-#define SIS_SCENEPAL_AT 0x202u
-#define SIS_SCENEPAL_STRIDE 0x20u
+/* IN COLORS, because sis_palette is an array of them: $26D28's first
+ * color is word $101 and $26D3C's `moveq #$16` plus the ten bytes
+ * written is $10 words. */
+#define SIS_SCENEPAL_AT 0x101u
+#define SIS_SCENEPAL_STRIDE 0x10u
 #define SIS_SCENEPAL_FIXED0 0xAFFFu
 #define SIS_SCENEPAL_FIXED1 0xCFC0u
 
@@ -108,8 +111,8 @@ void sis_attract_spawn(int32_t count, int32_t kind);
  * available on an address this file spells out: the last word written
  * is at $202 + 7 * $20 + 8, and SIS_PALETTE_LEN is the hardware's. */
 SIS_CT_ASSERT(SIS_SCENEPAL_AT + (SIS_SCENEPAL_BANKS - 1) * SIS_SCENEPAL_STRIDE
-                  + (2 + SIS_SCENEPAL_WORDS) * 2
-              <= SIS_PALETTE_LEN);
+                  + 2 + SIS_SCENEPAL_WORDS
+              <= SIS_PALETTE_LEN / 2);
 
 /* $26CFA. No arguments and no answer: it reaches the color RAM and the
  * table by address, and the random by call. */
