@@ -988,6 +988,33 @@ $(ROM3_BIN): $(ROM3_ELF)
 # together say how much of the port one substitution actually proves.
 rom3: $(ROM3_BIN)
 	@m68k-none-elf-size $(ROM3_ELF)
+
+# THE IMAGE'S HASH IS A TARGET, so it cannot be read off a failed build.
+# Hashing build/rom3.bin by hand is a trap: when a PREREQUISITE fails to
+# compile, this binary's recipe never runs, nothing is half-written, and
+# the file on disk is the last SUCCESSFUL build's - complete, current
+# looking and wrong. .DELETE_ON_ERROR cannot help, because make only
+# deletes a target whose own recipe died. Asking make for the hash makes
+# the build a prerequisite of the answer: a broken tree prints nothing
+# and exits nonzero. Proving a refactor byte-identical (AGENTS.md, and
+# the only thing that lets the emulator gates be skipped) is what this is
+# for, so it must not be the step that reports a stale success.
+.PHONY: rom3-sha
+rom3-sha: $(ROM3_BIN)
+	@sak hash sha256 $<
+
+# `make rom3-same SHA=<sha256>` for the other half of that proof: it
+# fails loudly rather than leaving the comparison to an eye.
+.PHONY: rom3-same
+rom3-same: $(ROM3_BIN)
+	@test -n "$(SHA)" || { echo "rom3-same: pass SHA=<sha256 of the reference image>"; exit 2; }
+	@got=`sak hash sha256 $< | awk '{print $$1}'`; \
+	if [ "$$got" = "$(SHA)" ]; then \
+		echo "rom3-same: IDENTICAL $$got"; \
+	else \
+		echo "rom3-same: DIFFERS"; echo "  built    $$got"; echo "  expected $(SHA)"; \
+		exit 1; \
+	fi
 	@printf 'rom3: %s substituted, %s in the closure\n' \
 		"$$(m68k-none-elf-nm $(ROM3_ELF) | grep -c ' [Tt] rom3_[0-9a-f][0-9a-f]*$$')" \
 		"$$(m68k-none-elf-nm $(ROM3_ELF) | grep -c ' [Tt] sis_')"
