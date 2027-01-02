@@ -544,7 +544,7 @@ int main(void)
         assert(sis_ram_75e[0] == 1);
         assert(rd_be32(sis_draw_frame) == 0);
         /* $10578: the queue head points at its own first byte. */
-        assert(at_u32(SIS_DISPQ_ADDR) == SIS_DISPQ_ADDR + 4u);
+        assert(sis_dispq == sis_dispq_buf);
         /* $10AC0: sixty seconds flat, and no banner or offer. */
         assert(sis_slots[0].timer.secs == 0x3C);
         assert(req_find('R', SIS_OFF(&sis_roundbanner[0])) < 0);

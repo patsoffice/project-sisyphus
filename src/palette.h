@@ -4,10 +4,10 @@
  * Copyright (C) 2026.
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
- * ONE CELL, TWO ROUTINES. sis_dispq at $400408 is a cursor LONG and the
- * four bytes above it; the push writes at the cursor and advances, and
- * the drain walks back down to the floor and writes the palette set each
- * byte names. build/memmap.h carries the cell and its note.
+ * A CURSOR AND FOUR BYTES, TWO ROUTINES. uint8_t *sis_dispq at $400408
+ * walks uint8_t sis_dispq_buf[4] just below it; the push writes at the
+ * cursor and advances, and the drain walks back down to the buffer's
+ * first byte and writes the palette set each byte names.
  */
 #ifndef SISYPHUS_PALETTE_H
 #define SISYPHUS_PALETTE_H

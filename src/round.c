@@ -141,7 +141,7 @@ void sis_round_start(void)
     wr_be32(sis_draw_frame, 0);
     /* $10578 points the display queue's head at its own first byte,
      * which is how src/boot.c spells an empty queue too. */
-    at_put32(SIS_DISPQ_ADDR, SIS_DISPQ_ADDR + 4u);
+    sis_dispq = sis_dispq_buf;
     sis_ram_75e[0] = 1;
     sis_planter_gate[0] = 0;
     sis_ram_45c = 0;

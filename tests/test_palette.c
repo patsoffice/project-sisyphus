@@ -27,16 +27,18 @@
  * drain writes there: a short image segfaults instead of asserting.
  * Sized and allocated the way tests/test_attract.c does it. */
 #define IMAGE_LEN (SIS_PALETTE_ADDR + SIS_PALETTE_LEN)
-#define FLOOR (SIS_DISPQ_ADDR + 4u)
-#define CAP (SIS_DISPQ_ADDR + 7u)
+#define CAP (&sis_dispq_buf[3])
 
 static uint8_t *image;
 
-/* Stage a cursor and clear the queue, then push one value. */
-static void push(uint32_t cursor, int16_t set)
+/* Stage a cursor and clear the queue, then push one value. THE QUEUE IS
+ * A C OBJECT: uint8_t *sis_dispq walking uint8_t sis_dispq_buf[4], so
+ * the fixture assigns the pointer rather than poking the cell's address
+ * in the image, which is not the storage the port reads. */
+static void push(uint8_t *cursor, int16_t set)
 {
-    memset(&image[SIS_DISPQ_ADDR], 0, 24);
-    at_put32(SIS_DISPQ_ADDR, cursor);
+    memset(sis_dispq_buf, 0, sizeof sis_dispq_buf);
+    sis_dispq = cursor;
     sis_palette_push(set);
 }
 
@@ -47,54 +49,51 @@ int main(void)
     sis_host_image = image;
 
     /* A: A CURSOR INSIDE THE QUEUE WRITES THERE AND ADVANCES ONE. */
-    push(FLOOR, 0x11);
-    assert(at_b(FLOOR) == 0x11u);
-    assert(at_u32(SIS_DISPQ_ADDR) == FLOOR + 1u);
+    push(sis_dispq_buf, 0x11);
+    assert(sis_dispq_buf[0] == 0x11u);
+    assert(sis_dispq == &sis_dispq_buf[1]);
 
-    push(FLOOR + 1u, 0x22);
-    assert(at_b(FLOOR + 1u) == 0x22u);
-    assert(at_u32(SIS_DISPQ_ADDR) == FLOOR + 2u);
+    push(&sis_dispq_buf[1], 0x22);
+    assert(sis_dispq_buf[1] == 0x22u);
+    assert(sis_dispq == &sis_dispq_buf[2]);
 
     /* B: THE LAST CELL BEFORE THE CAP STILL ADVANCES TO IT. */
-    push(FLOOR + 2u, 0x33);
-    assert(at_b(FLOOR + 2u) == 0x33u);
-    assert(at_u32(SIS_DISPQ_ADDR) == CAP);
+    push(&sis_dispq_buf[2], 0x33);
+    assert(sis_dispq_buf[2] == 0x33u);
+    assert(sis_dispq == CAP);
 
     /* C: AT THE CAP THE WRITE HAPPENS AND THE CURSOR HOLDS. This is the
      * push whose byte nothing ever reads: $26B88 pops the byte BELOW the
      * cursor, so a cursor parked at the cap never yields $40040F. */
     push(CAP, 0x44);
-    assert(at_b(CAP) == 0x44u);
-    assert(at_u32(SIS_DISPQ_ADDR) == CAP);
+    assert(sis_dispq_buf[3] == 0x44u);
+    assert(sis_dispq == CAP);
 
-    /* D: PAST THE CAP, THE CURSOR IS PULLED BACK TO IT, and the byte
-     * still lands where the cursor pointed. */
-    push(CAP + 1u, 0x55);
-    assert(at_b(CAP + 1u) == 0x55u);
-    assert(at_u32(SIS_DISPQ_ADDR) == CAP);
-
-    /* E: THE CLAMP IS AN UPPER BOUND ONLY. A cursor below the queue
-     * advances normally rather than being pushed up to the floor.
-     * $400404 is below the cursor long itself, so the write does not
-     * tread on the pointer it came from. */
-    push(SIS_DISPQ_ADDR - 4u, 0x66);
-    assert(at_b(SIS_DISPQ_ADDR - 4u) == 0x66u);
-    assert(at_u32(SIS_DISPQ_ADDR) == SIS_DISPQ_ADDR - 3u);
+    /* A CURSOR OUTSIDE THE QUEUE IS THE BOARD ROW'S, NOT THIS TEST'S.
+     * tests/phosphor/diff_26b66.rhai stages both against the real ROM:
+     * Q3 "26b66-past" puts the cursor at $400410 and watches it pulled
+     * back to $40040F, and Q4 "26b66-below" puts it at $400404 and
+     * watches it advance to $400405 rather than being pushed up to the
+     * queue. Here the cursor is a uint8_t * into a four-byte object, so
+     * those two can only be written as a write past the end and a
+     * compare against an unrelated object - undefined both, and the
+     * first is what ASan exists to catch. They were a second copy of
+     * Q3 and Q4 when this test poked the image instead. */
 
     /* F: THE ARGUMENT IS A WORD AND ONLY ITS LOW BYTE IS STORED. The ROM
      * reads `move.w (0x6,SP)` and then stores `move.b`, so $1234 leaves
      * $34 behind and nothing at all above it. */
-    push(FLOOR, 0x1234);
-    assert(at_b(FLOOR) == 0x34u);
-    assert(at_b(FLOOR + 1u) == 0x00u);
-    assert(at_u32(SIS_DISPQ_ADDR) == FLOOR + 1u);
+    push(sis_dispq_buf, 0x1234);
+    assert(sis_dispq_buf[0] == 0x34u);
+    assert(sis_dispq_buf[1] == 0x00u);
+    assert(sis_dispq == &sis_dispq_buf[1]);
 
     /* G: AND A HIGH BYTE GOES THROUGH WHOLE, which is what keeps F from
      * passing on a port that masked the value rather than truncating
      * it. */
-    push(FLOOR, (int16_t)0x00FF);
-    assert(at_b(FLOOR) == 0xFFu);
-    assert(at_u32(SIS_DISPQ_ADDR) == FLOOR + 1u);
+    push(sis_dispq_buf, (int16_t)0x00FF);
+    assert(sis_dispq_buf[0] == 0xFFu);
+    assert(sis_dispq == &sis_dispq_buf[1]);
 
     /* H: THE QUEUE FILLS THREE DEEP AND THEN SATURATES, which is the
      * sequence the game actually produces: four pushes from an empty
@@ -105,18 +104,18 @@ int main(void)
      * the LAST thing pushed and the three below it are the first three.
      * A port that grew the queue instead would leave $11 $22 $33 $44 and
      * a cursor past the cap. */
-    memset(&image[SIS_DISPQ_ADDR], 0, 24);
-    at_put32(SIS_DISPQ_ADDR, FLOOR);
+    memset(sis_dispq_buf, 0, sizeof sis_dispq_buf);
+    sis_dispq = sis_dispq_buf;
     sis_palette_push(0x11);
     sis_palette_push(0x22);
     sis_palette_push(0x33);
     sis_palette_push(0x44);
     sis_palette_push(0x55);
-    assert(at_b(FLOOR) == 0x11u);
-    assert(at_b(FLOOR + 1u) == 0x22u);
-    assert(at_b(FLOOR + 2u) == 0x33u);
-    assert(at_b(CAP) == 0x55u);
-    assert(at_u32(SIS_DISPQ_ADDR) == CAP);
+    assert(sis_dispq_buf[0] == 0x11u);
+    assert(sis_dispq_buf[1] == 0x22u);
+    assert(sis_dispq_buf[2] == 0x33u);
+    assert(sis_dispq_buf[3] == 0x55u);
+    assert(sis_dispq == CAP);
 
     /* ---- E: $26D4E, AND THE TWO THINGS THE BOARD ROW CANNOT REACH ---
      *
@@ -140,17 +139,17 @@ int main(void)
     {
         sis_palcyc_pre = 127;
         sis_palcyc_phase = 2;
-        memset(&image[SIS_DISPQ_ADDR], 0, 24);
-        at_put32(SIS_DISPQ_ADDR, FLOOR);
+        memset(sis_dispq_buf, 0, sizeof sis_dispq_buf);
+        sis_dispq = sis_dispq_buf;
         sis_palette_cycle();
         assert(sis_palcyc_pre == -128);
         assert(sis_palcyc_phase == 2);
-        assert(at_b(FLOOR) == 0u);
+        assert(sis_dispq_buf[0] == 0u);
 
         /* And from there the cycle is off until something reseeds it. */
         sis_palette_cycle();
         assert(sis_palcyc_pre == -128);
-        assert(at_b(FLOOR) == 0u);
+        assert(sis_dispq_buf[0] == 0u);
     }
 
     {
@@ -162,15 +161,15 @@ int main(void)
         for (step = 0; step < 6; step++) {
             int call;
 
-            memset(&image[SIS_DISPQ_ADDR], 0, 24);
-            at_put32(SIS_DISPQ_ADDR, FLOOR);
+            memset(sis_dispq_buf, 0, sizeof sis_dispq_buf);
+            sis_dispq = sis_dispq_buf;
             /* Six calls that do nothing, then the seventh. */
             for (call = 0; call < 6; call++) {
                 sis_palette_cycle();
-                assert(at_b(FLOOR) == 0u);
+                assert(sis_dispq_buf[0] == 0u);
             }
             sis_palette_cycle();
-            assert(at_b(FLOOR) == want[step]);
+            assert(sis_dispq_buf[0] == want[step]);
         }
         /* FORTY-TWO CALLS RETURN IT WHERE IT STARTED, which is the
          * claim neither counter makes on its own. */
@@ -224,14 +223,14 @@ int main(void)
         assert(r0->count == r1->count);
         assert(r0->word[0] != r1->word[0]);
 
-        memset(&image[SIS_DISPQ_ADDR], 0, 24);
+        memset(sis_dispq_buf, 0, sizeof sis_dispq_buf);
         for (i = 0; i <= r0->count; i++) {
             at_put16(sis_dsttab[i], 0x0000u);
         }
 
-        at_putb(SIS_DISPQ_ADDR + 4u, 0x00);          /* set 0 */
-        at_putb(SIS_DISPQ_ADDR + 5u, 0x00);          /* set 0 again */
-        at_put32(SIS_DISPQ_ADDR, SIS_DISPQ_ADDR + 6u);
+        sis_dispq_buf[0] = 0x00;                     /* set 0 */
+        sis_dispq_buf[1] = 0x00;                     /* set 0 again */
+        sis_dispq = &sis_dispq_buf[2];
         sis_palette_drain();
 
         /* THE COUNT BOUNDS THE LOOP: every word of the record lands,
@@ -243,13 +242,13 @@ int main(void)
         assert(at_u16(sis_dsttab[r0->count]) == 0x0000u);
 
         /* And the queue drained ALL THE WAY, not one entry of two. */
-        assert(at_u32(SIS_DISPQ_ADDR) == SIS_DISPQ_ADDR + 4u);
+        assert(sis_dispq == sis_dispq_buf);
 
         /* A SET THAT IS NOT ZERO, which is what says the popped byte
          * picks the entry at all. A port that ignored the byte and
          * always took sis_rectab[0] agrees with every case above. */
-        at_putb(SIS_DISPQ_ADDR + 4u, 0x01);          /* set 1 */
-        at_put32(SIS_DISPQ_ADDR, SIS_DISPQ_ADDR + 5u);
+        sis_dispq_buf[0] = 0x01;                     /* set 1 */
+        sis_dispq = &sis_dispq_buf[1];
         sis_palette_drain();
 
         for (i = 0; i < r1->count; i++) {

@@ -12,11 +12,9 @@
 #include "players.h" /* struct sis_player_rec, for the pulse cursor */
 #include "recmap.h"  /* the typed cells: the cycle's counters, sis_slots */
 
-/* THE QUEUE'S GEOMETRY, as the cell's own note in build/memmap.h spells
- * it: eight bytes at $400408, a cursor long at +0 and the four queued
- * bytes at +4. The cap the push clamps to is the LAST of those four. */
-#define SIS_DISPQ_FLOOR (SIS_DISPQ_ADDR + 4u)
-#define SIS_DISPQ_CAP (SIS_DISPQ_ADDR + 7u)
+/* THE QUEUE IS A CURSOR AND FOUR BYTES: uint8_t *sis_dispq walking
+ * uint8_t sis_dispq_buf[4]. The cap it clamps to is the last of them. */
+#define SIS_DISPQ_CAP (&sis_dispq_buf[3])
 
 /* $26B66, tagged for tools/audit.py (FUN_00026b66).
  *
@@ -24,13 +22,12 @@
  * the cursor advances one, and a cursor past the last queued byte is
  * pulled back to it.
  *
- * THE CURSOR IS AN ADDRESS AND THIS GOES THROUGH THE MEMBUS FOR IT. The
- * cell holds a pointer into its own four bytes, so a port reading
- * sis_dispq as a C array would have to convert that pointer back into an
- * index, and on a host the conversion is not the identity: the cell is a
- * real variable rather than a window into the image. at_u32 and at_putb
- * keep the arithmetic in the address space the stored pointer belongs
- * to, which is also the one the differential pokes.
+ * THE CURSOR IS A POINTER, so it is declared as one and dereferenced as
+ * one. This used to read the cell with at_u32 and write through it with
+ * at_putb, on the argument that a C array would need the stored pointer
+ * converted back into an index. It does not: sis_dispq IS the pointer,
+ * so `*p`, `p++` and `p > &sis_dispq_buf[3]` are the whole of it and the
+ * compiler answers for the width on whichever target it is building.
  *
  * THE CLEAR AT $26B72 IS A LOCK, not dead code, and it is the reason
  * this is not three lines. $26B88, the drain, opens with `tst.l` on this
@@ -58,18 +55,19 @@
  * $40040E: the byte at $40040F is written by every push past the third
  * and read by nothing. Three deep, with a dead letter box on top.
  *
- * THE CLAMP IS AN UNSIGNED COMPARE. $26B7A is `bls`, not `ble`, which
- * this routine's differential described as "a signed pointer compare"
- * for as long as it has existed. No vector can tell the two apart: they
- * differ only for a cursor with the high bit set, and the push writes
- * through the cursor before the compare, so reaching the disagreement
- * means writing to $80000000 first. */
+ * THE CLAMP IS AN UNSIGNED COMPARE, which is simply what `p > &buf[3]`
+ * is: pointers are unsigned. $26B7A being `bls` rather than `ble` was
+ * read as a quirk to preserve for as long as the cursor was spelled as
+ * an integer here. No vector can tell the two apart anyway: they differ
+ * only for a cursor with the high bit set, and the push writes through
+ * the cursor before the compare, so reaching the disagreement means
+ * writing to $80000000 first. */
 void sis_palette_push(int16_t set)
 {
-    sis_ptr p = at_u32(SIS_DISPQ_ADDR);
+    uint8_t *p = sis_dispq;
 
-    at_put32_live(SIS_DISPQ_ADDR, 0u);
-    at_putb(p, (uint8_t)set);
+    sis_dispq = NULL;
+    *p = (uint8_t)set;
     p++;
     /* AND THE LAST STORE IS LIVE TOO, FOR A SECOND REASON. With a plain
      * at_put32 here, GCC used the cell as the merge point for the clamp:
@@ -80,7 +78,7 @@ void sis_palette_push(int16_t set)
      * cursor of $400410 visible to a drain that the ROM never shows it:
      * the drain would walk one byte further down than the queue holds.
      * A volatile store cannot be duplicated, which settles it. */
-    at_put32_live(SIS_DISPQ_ADDR, p > SIS_DISPQ_CAP ? SIS_DISPQ_CAP : p);
+    sis_dispq = p > SIS_DISPQ_CAP ? SIS_DISPQ_CAP : p;
 }
 
 /* $26D4E, tagged for tools/audit.py (FUN_00026d4e).
@@ -179,12 +177,12 @@ void sis_palette_cycle(void)
  * ROM's way because an id is a byte and nothing clamps it. */
 void sis_palette_drain(void)
 {
-    if (at_u32(SIS_DISPQ_ADDR) == 0u) {
+    if (sis_dispq == NULL) {
         return;
     }
 
     for (;;) {
-        sis_ptr cur = at_u32(SIS_DISPQ_ADDR);
+        uint8_t *cur = sis_dispq;
         const struct sis_palpatch *rec;
         const uint32_t *dsts;
         int16_t count;
@@ -192,17 +190,17 @@ void sis_palette_drain(void)
 
         /* UNSIGNED, as `bcc`: the drain stops when the floor is at or
          * above the cursor. */
-        if (SIS_DISPQ_FLOOR >= cur) {
+        if (sis_dispq_buf >= cur) {
             return;
         }
 
         cur--;
-        at_put32(SIS_DISPQ_ADDR, cur);
+        sis_dispq = cur;
 
         /* The set number, as a word index: sign-extended, then shifted
          * two AS A WORD. */
         {
-            const int16_t set = (int16_t)(int8_t)at_b(cur);
+            const int16_t set = (int16_t)(int8_t)*cur;
             const int16_t off = (int16_t)((uint16_t)set << 2);
 
             rec = sis_rectab[off / 4];

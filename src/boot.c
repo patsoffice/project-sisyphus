@@ -220,7 +220,7 @@ void sis_boot_init(void)
     sis_attract_jingle[0] = 0;
     /* $14758 points the cursor at the first queued byte, which is
      * src/palette.c's SIS_DISPQ_FLOOR: the queue starts empty. */
-    at_put32(SIS_DISPQ_ADDR, SIS_DISPQ_ADDR + 4u);
+    sis_dispq = sis_dispq_buf;
 
     sis_irq_unmask();
     sis_heartbeat[0]++;

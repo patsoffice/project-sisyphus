@@ -8782,17 +8782,30 @@ CELLS = [
     (
         "sis_dispq",
         0x400408,
-        8,
+        4,
         RAM,
-        "The display queue $26B66 pushes into: a cursor LONG at 0, the "
-        "four bytes it fills at 4, and the last of those - $40040F - as "
-        "the cap it clamps to. One run, because those three addresses "
-        "are one structure: the cursor walks the bytes and stops at "
-        "their end. src/board.c spelled them as three unrelated macros "
-        "(B_F408, B_F40C, B_QCAP) and src/board_rsp.c as two raw "
-        "literals, so the relationship was nowhere. $400408 is also one "
-        "of the cells `make ramaudit` reports under two names - .qc in "
-        "one context and .sp in another.",
+        "THE DISPLAY QUEUE'S CURSOR, a char * into sis_dispq_buf just "
+        "below. $26B66 writes where it points and advances; $26B88 "
+        "walks back down to the buffer's first byte and stops. A zero "
+        "is the push's lock, which the drain's opening `tst.l` reads as "
+        "nothing to do. It was one eight-byte run with the buffer, "
+        "which put the relationship in this note; it is two C "
+        "declarations now and the relationship is the pointer. "
+        "src/board.c spelled them as three unrelated macros (B_F408, "
+        "B_F40C, B_QCAP) and src/board_rsp.c as two raw literals, so "
+        "the relationship was nowhere at all. $400408 is also one of "
+        "the cells `make ramaudit` reports under two names - .qc in one "
+        "context and .sp in another.",
+    ),
+    (
+        "sis_dispq_buf",
+        0x40040C,
+        4,
+        RAM,
+        "THE FOUR BYTES sis_dispq WALKS, one palette set number each. "
+        "$26B7A clamps the cursor to the LAST of them, $40040F, so a "
+        "fifth push overwrites the fourth rather than running past the "
+        "end.",
     ),
     (
         "sis_scorex",
@@ -10233,6 +10246,9 @@ CELL_VARS = {
     # $262DA tests it against $FF rather than against -1.
     "sis_respawn_attr": ("u8",),
     "sis_lvlrec": ("ptr", "struct sis_level_header"),
+    # The queue cursor. A char * in Atari's source and a char * here,
+    # volatile because the drain runs from an interrupt: see "vptr".
+    "sis_dispq": ("vptr", "uint8_t"),
     # A WORD, AND THE ACCESS WIDTH AGREES WITH THE CELL for once:
     # $1166 clears it with `clr.w`, $14238 writes `move.w D1,(A4)`,
     # $14486 accumulates with `add.w D0,(A4)` and $141FC tests it
@@ -10394,6 +10410,14 @@ def cell_var_decl(cell, spec):
         return f"int{kind[1:]}_t {cell}"
     if kind == "ptr":
         return f"{spec[1]} *{cell}"
+    if kind == "vptr":
+        # A POINTER AN INTERRUPT ALSO TOUCHES. sis_dispq is the one:
+        # $26B66 blanks it, writes through it and puts it back, and the
+        # drain's opening `tst.l` reads the blank as nothing to do. Plain,
+        # the compiler drops the blanking store as dead - measured, the
+        # push came out with no `clr.l` at all - and a drain arriving
+        # mid-update would walk a cursor that is being changed.
+        return f"{spec[1]} *volatile {cell}"
     if kind == "rec":
         # ONE record, not an array of one. The length assert below is
         # the same claim an `arr` row makes and catches the same edit:
@@ -10432,7 +10456,7 @@ def emit_cell_vars(lines):
     lines.append(" */")
     for cell in sorted(CELL_VARS):
         spec = CELL_VARS[cell]
-        if spec[0] == "ptr":
+        if spec[0] == "ptr" or spec[0] == "vptr":
             lines.append(f"/* {cell} HOLDS an address: the variable IS the pointer. */")
         lines.append(f"extern {cell_var_decl(cell, spec)};")
         if spec[0] == "arr":
@@ -10459,7 +10483,7 @@ def emit_cell_vars(lines):
                 lines.append(
                     f"SIS_LAYOUT_ASSERT({cell.upper()}_LEN % sizeof({spec[1]}) == 0);"
                 )
-        elif spec[0] != "ptr":
+        elif spec[0] != "ptr" and spec[0] != "vptr":
             # A SCALAR MUST COVER ITS CELL EXACTLY. NAME THE EDIT THAT
             # MAKES THIS FAIL: give sis_pub_x the kind "i32" and it
             # fires, because $400690 is two bytes and the variable would

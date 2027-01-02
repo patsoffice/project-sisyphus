@@ -351,7 +351,7 @@ int main(void)
         assert(sis_snd_timer == 0);
 
         /* A4: the queue cursor points at the first queued byte. */
-        assert(at_u32(SIS_DISPQ_ADDR) == SIS_DISPQ_ADDR + 4u);
+        assert(sis_dispq == sis_dispq_buf);
 
         /* A5: the master word is NOT cleared on this path. $1477E is
          * inside the block the negative code skips. */
