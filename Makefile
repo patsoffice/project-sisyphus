@@ -182,16 +182,14 @@ MEMMAP = $(MEMMAP_H) $(MEMMAP_RECMAP_H) $(MEMMAP_LD) \
 # a header or the script changed, so re-keying a differential onto a
 # retired cell was checked only by accident.
 #
-# AND check_bios READS .c AND .S, in src/ and in old-ports/, to prove
-# every BIOS address is documented where it is used. Listing only the
-# headers left that one reading a stale src/ as well: moving the last
-# mention of a slot out of a .c went unreported until a header changed.
+# AND check_bios READS .c AND .S, not only the headers, to prove every
+# BIOS address is documented where it is used. Listing only the headers
+# left that one reading a stale src/: moving the last mention of a slot
+# out of a .c went unreported until a header changed.
 # A wildcard is cheap and the alternative is a check that runs on
 # yesterday's tree.
 MEMMAP_CHECK_SRC = $(wildcard src/*.h) $(wildcard src/*.c) \
-                   $(wildcard src/*.S) $(wildcard tests/phosphor/*.rhai) \
-                   $(wildcard old-ports/*.h) $(wildcard old-ports/*.c) \
-                   $(wildcard old-ports/*.S)
+                   $(wildcard src/*.S) $(wildcard tests/phosphor/*.rhai)
 
 $(MEMMAP) &: tools/memmap.py $(MEMMAP_CHECK_SRC) | $(BUILD)
 	python3 tools/memmap.py --outdir $(BUILD)
@@ -459,9 +457,9 @@ endef
 # set the tick from a helper thread, hence -pthread.
 # Each test is its own run-% target so `make -j` can build and run
 # them concurrently instead of serializing the recipe.
-# ONE, and it came back with its routine. The rest moved to
-# old-ports/tests/ with the ports they exercised, because they tested
-# the transcription: a fixture staged a byte image at addresses it
+# ONE, and it came back with its routine. The rest were retired with
+# the ports they exercised, because they tested the transcription: a
+# fixture staged a byte image at addresses it
 # chose, which is how four slot records at $100 came to assert about
 # sis_olist and a tile pair at $604 guarded a marker nothing overwrote.
 # See sections 10 to 13 of docs/cleanup-intent.md.
@@ -500,9 +498,9 @@ $(BUILD)/test_%: tests/test_%.c $$(test_$$*_SRCS) $(HOSTGEN) | $(BUILD)
 
 check: $(MEMMAP_C) $(addprefix run-,$(TESTS))
 ifeq ($(strip $(TESTS)),)
-	@echo "check: NO HOST TESTS TO RUN, so this is not a pass. They moved"
-	@echo "check: to old-ports/tests/ with the ports they exercised. A"
-	@echo "check: rewritten routine brings one back, written against"
+	@echo "check: NO HOST TESTS TO RUN, so this is not a pass. They were"
+	@echo "check: retired with the ports they exercised. A rewritten"
+	@echo "check: routine brings one back, written against"
 	@echo "check: variables rather than a staged byte image."
 endif
 
@@ -883,14 +881,13 @@ probe: $(ROMSET_STOCK) $(ROMSET_MOD)
 # Whole translation units, trimmed by --gc-sections to the closure of
 # the shims: adding a file here costs only what the shims reach in it.
 # EMPTY OF ROUTINES ON PURPOSE. The 111 substituted routines and the
-# rom3.c shims that were their entries moved to old-ports/, so this
-# image carries none of them and the patched romset is Atari's own code.
+# rom3.c shims that were their entries were retired, so this image
+# carries none of them and the patched romset is Atari's own code.
 # That is a VALID configuration and the baseline the rewrite starts
 # from: the game runs entirely on the ROM, and a routine coming back
 # moves the substituted count off zero with its own oracle row.
 #
-# A returning routine adds itself here along with its shim. See
-# old-ports/README.md for what is in there and the rule for reading it.
+# A returning routine adds itself here along with its shim.
 ROM3_SRCS = src/rom3.c src/tile.c src/upload.c src/roll.c src/framescroll.c src/attractseq.c src/drivetab.c src/mathops.c src/setup.c src/acid.c src/actor.c src/anim.c src/attract.c src/enemy.c src/birds.c src/hud.c \
 	src/marble.c \
 	src/sight.c src/shadow.c src/display_mob.c src/display_list.c \
@@ -1710,7 +1707,7 @@ timeline:
 # a reader to ignore a failure. `make coverage` died on a traceback for
 # a tests/oracle directory that no longer exists, and wirecheck audited
 # src/board.c, src/board_rsp.c, src/boardsight.c and src/boardrespawn.c,
-# all four of which moved to old-ports/ in 8afed6e. Context structs were
+# all four of which were retired in 8afed6e. Context structs were
 # what it checked for drift, and typed globals replaced them, so its
 # subject is gone and not merely relocated.
 #
