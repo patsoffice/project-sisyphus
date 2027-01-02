@@ -9840,7 +9840,9 @@ def check_passes():
         )
 
 
-SRC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src")
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+SRC = os.path.join(ROOT, "src")
+TESTS = os.path.join(ROOT, "tests")
 # old-ports/ counts as source FOR CITATIONS ONLY. The ports moved there
 # and took their address notes with them, and an address is no less
 # documented for the documenting file having stopped building: $23C's
@@ -16358,6 +16360,233 @@ def check_legacy_counts():
             )
 
 
+# ---------------------------------------------------------------------
+# THE RATCHET. Two habits this port is being cleaned of, counted per file
+# so the cleanup cannot go backwards.
+#
+# WHY A COUNT AND NOT A BAN. There were 443 accessor calls and 9
+# width guards when this went in, on 2027-01-01. A ban fails on the
+# first run and would have to be
+# switched off, which is how a rule becomes decoration. A count ships
+# now: every existing call is grandfathered and not one more can be
+# added.
+#
+# BOTH DIRECTIONS FAIL, which is what makes it a ratchet rather than a
+# ceiling. Over the number means a call was added. UNDER it means a
+# cleanup landed and the number was not lowered - that failure is the
+# point, because a budget left at its old value leaves room for a new
+# call to slip in under it, and the number it prints is the commit's
+# receipt.
+#
+# A NUMBER MAY ONLY GO DOWN. Raising one is the edit this table exists
+# to make visible, so a reviewer who sees one go up should ask why.
+ACCESSOR_NOTE = (
+    "reach the cell by the C name the map declares for it - a CELL_VARS "
+    "row gives it a type, and build/recmap.h declares it - rather than by "
+    "its address through the membus. On a host build the image and the "
+    "named cell are DIFFERENT STORAGE, so a port that addresses a cell in "
+    "one file and names it in another has two halves that cannot see each "
+    "other, and a host test that pokes the image tests nothing. If this "
+    "one really is a hardware address - a register, not a cell - say so "
+    "in a comment beside it and raise the number deliberately"
+)
+
+WIDTH_NOTE = (
+    "model the C, not the hardware: declare the pointer and dereference "
+    "it, and let the compiler answer for the width on whichever target it "
+    "builds for. A struct whose sizeof has to be guarded to match a cell "
+    "length is the wrong declaration, not the wrong target - split it "
+    "into the globals Atari's source really had, which need no guard. "
+    "There is no version of this that earns a higher number"
+)
+
+ACCESSORS = (
+    "SIS_AT",
+    "at_b",
+    "at_b_live",
+    "at_put16",
+    "at_put32",
+    "at_put32_live",
+    "at_putb",
+    "at_rd16_io",
+    "at_s16",
+    "at_u16",
+    "at_u32",
+    "at_u32_live",
+)
+
+
+AT_BUDGET = {
+    "src/attract.c": 3,
+    "src/attractseq.c": 21,
+    "src/bios.c": 105,
+    "src/boot.c": 9,
+    "src/coinage.c": 5,
+    "src/countdown.c": 2,
+    "src/diag.c": 34,
+    "src/display_alpha.c": 1,
+    "src/display_mob.c": 1,
+    "src/display_tiles.c": 35,
+    "src/framescroll.c": 17,
+    "src/gameover.c": 2,
+    "src/heightfield.c": 2,
+    "src/initials.c": 21,
+    "src/input.c": 1,
+    "src/level.h": 1,
+    "src/mobrec.h": 1,
+    "src/pace.c": 7,
+    "src/palette.c": 7,
+    "src/rlink.c": 1,
+    "src/rom3.c": 3,
+    "src/romcall.h": 1,
+    "src/round.c": 2,
+    "src/score.c": 22,
+    "src/script.c": 6,
+    "src/selftest.c": 2,
+    "src/slapstic.c": 4,
+    "src/sysctl.c": 8,
+    "src/text.c": 10,
+    "src/trackball.c": 1,
+    "src/upload.c": 17,
+    "tests/test_attract.c": 8,
+    "tests/test_boot.c": 12,
+    "tests/test_countdown.c": 2,
+    "tests/test_credits.c": 17,
+    "tests/test_palette.c": 4,
+    "tests/test_playerstate.c": 2,
+    "tests/test_proxwalk.c": 1,
+    "tests/test_round.c": 18,
+    "tests/test_setup.c": 5,
+    "tests/test_strip.c": 22,
+}
+
+
+WIDTH_BUDGET = {
+    "src/mobrec.h": 7,
+    "src/romabi.h": 1,
+    "src/scriptdata.h": 1,
+}
+
+
+def budget_counts(pattern, skip=frozenset()):
+    """{path: count} for every src/ and tests/ C file `pattern` hits.
+
+    tests/phosphor is walked past deliberately: those are .rhai, and
+    check_carried_rhai_pokes already answers for them.
+    """
+    found = {}
+    for sub in (SRC, TESTS):
+        for dirpath, dirnames, filenames in os.walk(sub):
+            dirnames[:] = [d for d in dirnames if d != "phosphor"]
+            for fn in sorted(filenames):
+                if not fn.endswith((".c", ".h")):
+                    continue
+                full = os.path.join(dirpath, fn)
+                rel = os.path.relpath(full, ROOT).replace(os.sep, "/")
+                if rel in skip:
+                    continue
+                with open(full, encoding="utf-8") as fh:
+                    n = len(pattern.findall(fh.read()))
+                if n:
+                    found[rel] = n
+    return found
+
+
+def compare_budget(table, found, label, note):
+    """That `found` matches `table` exactly, and say which way it went.
+
+    `note` carries its own advice for going over, because the two
+    budgets excuse different things: an accessor call may genuinely be a
+    hardware address, and a width guard never is.
+    """
+    for rel in sorted(set(table) | set(found)):
+        want = table.get(rel, 0)
+        got = found.get(rel, 0)
+        if got == want:
+            continue
+        if got > want:
+            fail(f"{rel} has {got} {label}, up from {want}: {note}")
+        fail(
+            f"{rel} has {got} {label}, down from {want} - lower the "
+            f"number to {got} in tools/memmap.py. The cleanup is the good "
+            f"news; the stale budget would leave {want - got} slot(s) for "
+            f"a new one to slip into"
+        )
+
+
+def check_at_budget():
+    """That no file gained a membus accessor call.
+
+    WHAT THE COUNT IS FOR. The port reaches some cells by address and
+    others by name, and the address half is the half being retired. Which
+    file holds how many is not interesting; that no file holds MORE than
+    it did is.
+
+    THE ACCESSOR LIST IS CHECKED AGAINST src/membus.h, because a count is
+    dodged by spelling. A thirteenth accessor defined there and left out
+    of ACCESSORS would be invisible to every budget below, so its absence
+    fails here instead.
+
+    NAME THE EDIT THAT MAKES IT FAIL: put `at_u32(SIS_DISPQ_ADDR)` back
+    into src/palette.c, or define `at_u64` in src/membus.h without adding
+    it to ACCESSORS.
+    """
+    import re
+
+    with open(os.path.join(SRC, "membus.h"), encoding="utf-8") as fh:
+        body = fh.read()
+    defined = set(re.findall(r"^\s*#\s*define\s+(at_\w+|SIS_AT)\s*\(", body, re.M))
+    defined |= set(
+        re.findall(r"^(?:static\s+)?(?:inline\s+)?[\w \*]+?\b(at_\w+)\s*\(", body, re.M)
+    )
+    missing = sorted(defined - set(ACCESSORS))
+    if missing:
+        fail(
+            f"src/membus.h defines {', '.join(missing)}, which ACCESSORS "
+            f"does not list, so AT_BUDGET counts none of its call sites - "
+            f"add the name"
+        )
+    gone = sorted(set(ACCESSORS) - defined)
+    if gone:
+        fail(
+            f"ACCESSORS lists {', '.join(gone)}, which src/membus.h no "
+            f"longer defines - drop the name"
+        )
+    pattern = re.compile(
+        r"\b(" + "|".join(sorted(ACCESSORS, key=len, reverse=True)) + r")\s*\("
+    )
+    compare_budget(
+        AT_BUDGET,
+        budget_counts(pattern, skip={"src/membus.h"}),
+        "membus accessor calls",
+        ACCESSOR_NOTE,
+    )
+
+
+def check_width_budget():
+    """That no file gained a pointer-width conditional.
+
+    NINE, IN THREE FILES, and the only reason this is a budget rather
+    than a flat zero. Each one exists so a struct holding a real pointer
+    can assert its layout on the board and say nothing on a host, which
+    is a question that should not be asked: the declaration is either
+    the one Atari's programmer wrote or it is not, and the compiler
+    answers for the width either way.
+
+    NAME THE EDIT THAT MAKES IT FAIL: wrap a new SIS_LAYOUT_ASSERT in
+    `#if __SIZEOF_POINTER__ == 4`, or add a record to
+    POINTER_BEARING_RECORDS, which emits one.
+    """
+    import re
+
+    compare_budget(
+        WIDTH_BUDGET,
+        budget_counts(re.compile(r"__SIZEOF_POINTER__")),
+        "pointer-width conditionals",
+        WIDTH_NOTE,
+    )
+
+
 def wrap(note, prefix):
     """The note as comment lines, wrapped near 70 columns."""
     out = []
@@ -17110,6 +17339,8 @@ def main():
     check_pointer_table_rhai()
     check_seq_lists()
     check_legacy_counts()
+    check_at_budget()
+    check_width_budget()
     os.makedirs(args.outdir, exist_ok=True)
     emit_header(os.path.join(args.outdir, "memmap.h"))
     # .h RATHER THAN .inc, and not as a matter of taste. The oracle
