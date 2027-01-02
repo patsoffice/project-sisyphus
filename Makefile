@@ -188,8 +188,19 @@ MEMMAP = $(MEMMAP_H) $(MEMMAP_RECMAP_H) $(MEMMAP_LD) \
 # out of a .c went unreported until a header changed.
 # A wildcard is cheap and the alternative is a check that runs on
 # yesterday's tree.
+#
+# AND THE HOST TESTS, for the fourth instance of the same bug.
+# check_carried_host_tests reads tests/*.c for a carried cell reached by
+# address - three tests did it and none of them noticed - and
+# check_at_budget counts the accessor calls in them. With only src/ here
+# both ran against whatever tests/ held the last time a src/ file or the
+# script changed, so an at_put32 added to a host test was checked when
+# something unrelated happened to touch memmap.py. A budget whose whole
+# claim is that a count cannot go up unnoticed could be raised in tests/
+# without a word.
 MEMMAP_CHECK_SRC = $(wildcard src/*.h) $(wildcard src/*.c) \
-                   $(wildcard src/*.S) $(wildcard tests/phosphor/*.rhai)
+                   $(wildcard src/*.S) $(wildcard tests/*.h) \
+                   $(wildcard tests/*.c) $(wildcard tests/phosphor/*.rhai)
 
 $(MEMMAP) &: tools/memmap.py $(MEMMAP_CHECK_SRC) | $(BUILD)
 	python3 tools/memmap.py --outdir $(BUILD)
