@@ -10233,6 +10233,16 @@ CELL_VARS = {
     # $262DA tests it against $FF rather than against -1.
     "sis_respawn_attr": ("u8",),
     "sis_lvlrec": ("ptr", "struct sis_level_header"),
+    # THE CELL HOLDS A RECORD'S ADDRESS, which $1337C writes with
+    # `move.l A0,(abs)` and $13466 reads back with `movea.l`, so the
+    # variable is the pointer. It was uint8_t[4] and the port spelled
+    # it two ways: src/drive.c wrote the NAME through wr_be32 while
+    # framescroll.c and upload.c read the IMAGE through
+    # at_u32(SIS_DRAW_REC_ADDR). On the board both reach $400974; on a
+    # host the array and the image are different bytes, so drive.c's
+    # publication was invisible to the two routines that consume it,
+    # and a host test could only ever exercise one side.
+    "sis_draw_rec": ("ptr", "struct sis_drive_rec"),
     "sis_chasecur": ("ptr", "struct sis_chase_step"),
     "sis_chasetimer": ("u16",),
     # A CURSOR INTO A RECORD, so the pointee is the emitted word and not

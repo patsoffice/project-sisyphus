@@ -409,7 +409,7 @@ static void reset(void)
     sis_scroll_step[0] = 0;
     memset(sis_heartbeat, 0, sizeof sis_heartbeat);
     memset(sis_draw_frame, 0, sizeof sis_draw_frame);
-    memset(sis_draw_rec, 0, sizeof sis_draw_rec);
+    sis_draw_rec = NULL;
     memset(sis_drawn_frame, 0, sizeof sis_drawn_frame);
     sis_reccount[0] = 0;
     sis_score_request[0] = 0;

@@ -112,7 +112,7 @@ void sis_upload(void)
 
     /* $13466. */
     sis_bank_read((int32_t)(int16_t)at_u16(SIS_ACCESS_FIXED_ARG_ADDR));
-    rec = SIS_AS_CONST(struct sis_drive_rec, at_u32(SIS_DRAW_REC_ADDR));
+    rec = sis_draw_rec;
 
     /* $13472: only draw_as 1 paints. */
     if (rec->draw_as == 1u) {

@@ -137,7 +137,7 @@ void sis_round_start(void)
      * the named cell are different storage, and the two files have to
      * agree on which. */
     wr_be32(sis_drawn_frame, 0);
-    wr_be32(sis_draw_rec, 0);
+    sis_draw_rec = NULL;
     wr_be32(sis_draw_frame, 0);
     /* $10578 points the display queue's head at its own first byte,
      * which is how src/boot.c spells an empty queue too. */

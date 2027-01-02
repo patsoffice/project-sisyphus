@@ -196,7 +196,7 @@ static struct sis_drive_rec *stage(uint32_t off, uint8_t flavor,
     sis_host_image = image;
     memset(sis_olist, 0, sizeof(sis_olist));
     memset(sis_dlist, 0xFF, sizeof(sis_dlist));
-    wr_be32(sis_draw_rec, 0);
+    sis_draw_rec = NULL;
     wr_be32(sis_draw_frame, 0);
     wr_be32(sis_drawn_frame, 0);
     /* THE PUBLISHED PAIR AND THE SCROLL, which $13334 writes and reads
@@ -289,7 +289,7 @@ int main(void)
 
         /* I2: AND IT TOUCHES NOTHING OUTSIDE THE RECORD. No cell, no
          * list: the whole of sub-op 0 is three stores. */
-        assert(rd_be32(sis_draw_rec) == 0);
+        assert(sis_draw_rec == NULL);
         assert(sis_reccount[0] == 5);
         assert(listed(6, 3));
     }
@@ -339,13 +339,13 @@ int main(void)
     {
         struct sis_drive_rec *r = stage(REC_AT, 6, 3);
 
-        wr_be32(sis_draw_rec, SIS_OFF(r));
+        sis_draw_rec = r;
         wr_be32(sis_drawn_frame, 0x00013FAA);
         sis_drive_op(r, 1, 0);
 
         /* L1: ITS OWN REQUEST GOES. Both cells, and sis_drawn_frame as
          * well as the record pointer. */
-        assert(rd_be32(sis_draw_rec) == 0);
+        assert(sis_draw_rec == NULL);
         assert(rd_be32(sis_drawn_frame) == 0);
 
         /* L2: ANOTHER RECORD'S REQUEST STAYS. This is the asymmetry the
@@ -354,10 +354,10 @@ int main(void)
          * still running, and nothing in RAM would say which call did
          * it. */
         r = stage(REC_AT, 6, 3);
-        wr_be32(sis_draw_rec, SIS_OFF(rec_at(OTHER_AT)));
+        sis_draw_rec = rec_at(OTHER_AT);
         wr_be32(sis_drawn_frame, 0x00013FAA);
         sis_drive_op(r, 1, 0);
-        assert(rd_be32(sis_draw_rec) == SIS_OFF(rec_at(OTHER_AT)));
+        assert(sis_draw_rec == rec_at(OTHER_AT));
         assert(rd_be32(sis_drawn_frame) == 0x00013FAAu);
     }
 
@@ -506,7 +506,7 @@ int main(void)
              * SIS_OFF. */
             assert(rd_be32(sis_draw_frame) == SIS_OFF(cur2));
             assert(rd_be32(sis_drawn_frame) == 0);
-            assert(rd_be32(sis_draw_rec) == REC_AT);
+            assert(sis_draw_rec == rec_at(REC_AT));
             assert(r->screen.all == 0);
             assert(r->anim_shown == 0);
         }
@@ -525,7 +525,7 @@ int main(void)
                 r->draw_as = 2;
                 r->mode = modes[m];
                 sis_drive_project(r);
-                assert(rd_be32(sis_draw_rec) == REC_AT);
+                assert(sis_draw_rec == rec_at(REC_AT));
                 assert(r->screen.w.col == want_col(64, 96));
                 assert(r->anim_shown == cur2);
             }
@@ -546,7 +546,7 @@ int main(void)
                 r->draw_as = 2;
                 r->mode = modes[m];
                 sis_drive_project(r);
-                assert(rd_be32(sis_draw_rec) == 0);
+                assert(sis_draw_rec == NULL);
                 assert(r->screen.w.col == want_col(64, 96));
                 assert(r->anim_shown == cur2);
             }
@@ -568,7 +568,7 @@ int main(void)
                 r->draw_as = draws[d];
                 r->mode = 1;
                 sis_drive_project(r);
-                assert(rd_be32(sis_draw_rec) == 0);
+                assert(sis_draw_rec == NULL);
                 assert(r->screen.all == 0);
                 assert(r->anim_shown == 0);
                 assert(sis_pub_x == 0);

@@ -79,9 +79,9 @@ void sis_drive_op(struct sis_drive_rec *rec, int32_t op, int32_t arg)
     if (sub != 1)
         return;
 
-    if (SIS_OFF(rec) == rd_be32(sis_draw_rec)) {
+    if (rec == sis_draw_rec) {
         wr_be32(sis_drawn_frame, 0);
-        wr_be32(sis_draw_rec, 0);
+        sis_draw_rec = NULL;
     }
     rec->status = 0;
     rec->mode = 0;
@@ -145,7 +145,7 @@ void sis_drive_project(struct sis_drive_rec *rec)
             /* The cell holds a cursor; writing one needs no byte
              * order, only the pointer. */
             wr_be32(sis_draw_frame, SIS_OFF(rec->anim));
-            wr_be32(sis_draw_rec, SIS_OFF(rec));
+            sis_draw_rec = rec;
             if (rec->draw_as != 2u) {
                 return;
             }

@@ -67,11 +67,10 @@ static int16_t row_index(int16_t span)
  * COPY arm below is the one the game takes. */
 static void paint_overlay(int16_t span)
 {
-    const uint32_t rec = at_u32(SIS_DRAW_REC_ADDR);
-    const uint8_t kind = at_b(rec + 0x1Fu);
-    const uint32_t dest = SIS_TILEROW_ADDR
-                          + (uint32_t)(int32_t)((int16_t)at_u16(rec + 0x26u)
-                                                * 2);
+    const struct sis_drive_rec *const rec = sis_draw_rec;
+    const uint8_t kind = rec->flavor;
+    const uint32_t dest =
+        SIS_TILEROW_ADDR + (uint32_t)(int32_t)(rec->draw_col * 2);
     uint32_t src = at_u32(at_u32(SIS_DRAWN_FRAME_ADDR));
     int16_t count;
     int16_t limit;
@@ -90,7 +89,7 @@ static void paint_overlay(int16_t span)
      * overlay's own row rather than the level's: $13F5A takes the span
      * off the record's +$28 first. */
     {
-        const int16_t own = (int16_t)(span - (int16_t)at_u16(rec + 0x28u));
+        const int16_t own = (int16_t)(span - rec->draw_rowoff);
 
         if ((int16_t)(own - 1) < 0) {
             return;
