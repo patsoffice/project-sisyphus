@@ -71,7 +71,7 @@ static void paint_overlay(int16_t span)
     const uint8_t kind = rec->flavor;
     const uint32_t dest =
         SIS_TILEROW_ADDR + (uint32_t)(int32_t)(rec->draw_col * 2);
-    uint32_t src = at_u32(at_u32(SIS_DRAWN_FRAME_ADDR));
+    uint32_t src = at_u32(rd_be32(sis_drawn_frame));
     int16_t count;
     int16_t limit;
     int16_t idx;
@@ -173,7 +173,7 @@ static void paint_row(void)
                         SIS_OFF(sis_tile_pens)
                         + at_b(hdr->pensrc_ptr + (uint32_t)idx));
 
-        if (at_u32(SIS_DRAWN_FRAME_ADDR) != 0u) {
+        if (rd_be32(sis_drawn_frame) != 0u) {
             paint_overlay(span);
         }
 

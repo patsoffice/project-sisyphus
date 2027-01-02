@@ -105,10 +105,10 @@ void sis_upload(void)
     int painted = 0;
 
     /* $13456. */
-    if (at_u32(SIS_DRAW_FRAME_ADDR) == 0u) {
+    if (rd_be32(sis_draw_frame) == 0u) {
         return;
     }
-    fr = SIS_AS_CONST(struct sis_drawreq, at_u32(SIS_DRAW_FRAME_ADDR));
+    fr = SIS_AS_CONST(struct sis_drawreq, rd_be32(sis_draw_frame));
 
     /* $13466. */
     sis_bank_read((int32_t)(int16_t)at_u16(SIS_ACCESS_FIXED_ARG_ADDR));
@@ -243,7 +243,7 @@ void sis_upload(void)
 
         /* $1360A: the frame last actually drawn, which outlives the
          * request and is written only on the painting path. */
-        at_put32(SIS_DRAWN_FRAME_ADDR, at_u32(SIS_DRAW_FRAME_ADDR));
+        wr_be32(sis_drawn_frame, rd_be32(sis_draw_frame));
     }
 
     /* $13610: the tail runs on every path that got this far. */
@@ -269,7 +269,7 @@ void sis_upload(void)
     }
 
     /* $13642. */
-    at_put32(SIS_DRAW_FRAME_ADDR, 0);
+    wr_be32(sis_draw_frame, 0);
     /* $1364E: the restore, off the OTHER bank cell. */
     sis_bank_read((int32_t)(int16_t)at_u16(SIS_ACCESS_IDX_ARG_ADDR));
 }
