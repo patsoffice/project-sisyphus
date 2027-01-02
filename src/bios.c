@@ -751,15 +751,15 @@ int32_t bios_register(const struct bios_reg *r,
 
     for (i = 0; i < 4u; i++) {
         /* $2A4E tests for NON-ZERO, so any value busies a slot. */
-        if (at_b(r->flags + i) != 0) {
+        if (r->flags[i] != 0) {
             continue;
         }
-        at_put32(r->tab + i * 4u, desc);
-        *SIS_AT(r->flags + i) = 2;
-        at_put16(r->attr + i * 2u, attr);
-        at_put16(r->dest + i * 2u, dst);
-        *SIS_AT(r->live + i) = 1;
-        at_put16(r->zero + i * 2u, 0);
+        r->tab[i] = desc;
+        r->flags[i] = 2;
+        r->attr[i] = attr;
+        r->dest[i] = dst;
+        r->live[i] = 1;
+        r->zero[i] = 0;
         return 1;
     }
     /* $2AB4: a full table answers 0, with the blit already made. */

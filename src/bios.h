@@ -561,16 +561,19 @@ void bios_stage_audit(struct bios_audit *stage,
  * when all four are taken. $2A4E tests the flag byte for NON-ZERO,
  * so any value busies a slot and not only the 2 this writes.
  *
- * On the board the six tables are at $401F04, $401F1C, $401F14,
- * $401F20, $401F28 and $401F30. Each is a field so a host fixture
- * can place the slice in its own image. */
+ * EACH FIELD IS THE TABLE, not its address. The six are typed cells
+ * ($401F04, $401F1C, $401F14, $401F20, $401F28, $401F30), so on the
+ * board these are absolute symbols at those addresses and on a host
+ * they are the same storage the port and its vectors both name. The
+ * indirection stays so a fixture can still hand over four slots of
+ * its own. */
 struct bios_reg {
-    uint32_t tab;    /* $401F04, four longs: the descriptor */
-    uint32_t flags;  /* $401F1C, four bytes: 2 when taken */
-    uint32_t dest;   /* $401F14, four words: the destination */
-    uint32_t attr;   /* $401F20, four words: the attribute */
-    uint32_t zero;   /* $401F28, four words, cleared */
-    uint32_t live;   /* $401F30, four bytes, set to 1 */
+    uint32_t *tab;   /* four longs: the descriptor */
+    uint8_t *flags;  /* four bytes: 2 when taken */
+    uint16_t *dest;  /* four words: the destination */
+    uint16_t *attr;  /* four words: the attribute */
+    uint16_t *zero;  /* four words, cleared */
+    uint8_t *live;   /* four bytes, set to 1 */
 };
 
 /* Same split as bios_stage_blit above, and for the same reason. */

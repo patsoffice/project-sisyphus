@@ -33,12 +33,12 @@ struct bios_blit sis_boot_blits;
 /* The six tables $2A24 registers into, named from the map exactly as
  * src/credits.c names them. Read only by bios_register's host arm. */
 static const struct bios_reg sis_boot_reg = {
-    SIS_BLITSLOT_ADDR,
-    SIS_BLITFLAG_ADDR,
-    SIS_BLITDEST_ADDR,
-    SIS_BLITATTR_ADDR,
-    SIS_BLITZERO_ADDR,
-    SIS_BLITLIVE_ADDR
+    sis_blitslot,
+    sis_blitflag,
+    sis_blitdest,
+    sis_blitattr,
+    sis_blitzero,
+    sis_blitlive
 };
 
 /* THE SLICE IS THE MOTHERBOARD'S, at a fixed address, so it is a map

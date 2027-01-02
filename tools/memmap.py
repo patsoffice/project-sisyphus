@@ -10076,6 +10076,17 @@ CELL_VARS = {
     # record: the five are a space, three glyphs and a terminator, built
     # one `move.b` at a time through the pointer at sis_coindesc + 2.
     "sis_coinstr": ("arr", "uint8_t", 18),
+    # THE SIX REGISTRATION TABLES, which the map calls one record
+    # split six ways. Four entries each, and the widths are the
+    # map's own lengths: $10 over four longs, 8 over four words,
+    # 4 over four bytes. Only the host arm of bios_register writes
+    # them; on the cartridge $2A24 does the registration itself.
+    "sis_blitslot": ("arr", "uint32_t", 4),
+    "sis_blitdest": ("arr", "uint16_t", 4),
+    "sis_blitflag": ("arr", "uint8_t", 4),
+    "sis_blitattr": ("arr", "uint16_t", 4),
+    "sis_blitzero": ("arr", "uint16_t", 4),
+    "sis_blitlive": ("arr", "uint8_t", 4),
     "sis_printdesc": ("rec", "struct bios_desc_rec"),
     # THE LAST OF THE FOUR TO BECOME A RECORD. sis_coindesc and
     # sis_textdesc were typed when their routines were ported and this
@@ -16413,7 +16424,7 @@ ACCESSORS = (
 
 AT_BUDGET = {
     "src/attract.c": 3,
-    "src/bios.c": 105,
+    "src/bios.c": 98,
     "src/boot.c": 4,
     "src/coinage.c": 5,
     "src/countdown.c": 2,
@@ -16444,7 +16455,6 @@ AT_BUDGET = {
     "tests/test_attract.c": 8,
     "tests/test_boot.c": 10,
     "tests/test_countdown.c": 2,
-    "tests/test_credits.c": 17,
     "tests/test_palette.c": 4,
     "tests/test_playerstate.c": 2,
     "tests/test_proxwalk.c": 1,

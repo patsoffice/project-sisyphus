@@ -220,7 +220,12 @@ static void reset(int8_t fault, uint16_t snd)
     memset(image, 0x5A, WORK_LEN);
     at_put16(SIS_VREG_XSCROLL_ADDR, 0x5A5Au);
     at_put16(SIS_VREG_YSCROLL_ADDR, 0x5A5Au);
-    memset(image + SIS_BLITSLOT_ADDR, 0, 0x40);
+    memset(sis_blitslot, 0, sizeof sis_blitslot);
+    memset(sis_blitflag, 0, sizeof sis_blitflag);
+    memset(sis_blitdest, 0, sizeof sis_blitdest);
+    memset(sis_blitattr, 0, sizeof sis_blitattr);
+    memset(sis_blitzero, 0, sizeof sis_blitzero);
+    memset(sis_blitlive, 0, sizeof sis_blitlive);
 
     /* A NAMED CELL IS NOT IN THE IMAGE ON A HOST, which is the whole
      * reason this block exists beside the memset above. build/memmap.c

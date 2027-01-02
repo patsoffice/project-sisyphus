@@ -30,12 +30,12 @@ struct bios_blit sis_credit_blits;
  * does both halves itself and this struct goes unread, which is why it
  * costs nothing to name them properly. */
 static const struct bios_reg sis_credit_reg = {
-    SIS_BLITSLOT_ADDR,
-    SIS_BLITFLAG_ADDR,
-    SIS_BLITDEST_ADDR,
-    SIS_BLITATTR_ADDR,
-    SIS_BLITZERO_ADDR,
-    SIS_BLITLIVE_ADDR
+    sis_blitslot,
+    sis_blitflag,
+    sis_blitdest,
+    sis_blitattr,
+    sis_blitzero,
+    sis_blitlive
 };
 
 /* $11654, tagged for tools/audit.py (FUN_00011654).

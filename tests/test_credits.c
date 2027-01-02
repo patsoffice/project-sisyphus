@@ -16,8 +16,8 @@
 #include "recmap.h"
 #include "textdesc.h"
 
-/* The address space, so SIS_AT reaches the descriptor table and the six
- * registration tables bios_register models into. */
+/* The address space, for the descriptor table. The six registration
+ * tables are typed cells and are cleared by name in reset(). */
 #define IMAGE_LEN 0x402000
 static uint8_t image[IMAGE_LEN];
 extern uint8_t *sis_host_image;
@@ -39,7 +39,12 @@ void sis_frame_hold(int32_t frames)
 static void reset(int16_t page, int16_t timer)
 {
     sis_host_image = image;
-    memset(image + SIS_BLITSLOT_ADDR, 0, 0x40);
+    memset(sis_blitslot, 0, sizeof sis_blitslot);
+    memset(sis_blitflag, 0, sizeof sis_blitflag);
+    memset(sis_blitdest, 0, sizeof sis_blitdest);
+    memset(sis_blitattr, 0, sizeof sis_blitattr);
+    memset(sis_blitzero, 0, sizeof sis_blitzero);
+    memset(sis_blitlive, 0, sizeof sis_blitlive);
     memset(&sis_credit_blits, 0, sizeof sis_credit_blits);
     n_hold = 0;
     sis_attract_page = page;
@@ -144,20 +149,20 @@ int main(void)
          * leave two slots free and fail here. */
         reset(0, -1);
         sis_credits_page();
-        assert(at_b(SIS_BLITFLAG_ADDR + 0) == 2u);
-        assert(at_b(SIS_BLITFLAG_ADDR + 1) == 2u);
-        assert(at_b(SIS_BLITFLAG_ADDR + 2) == 2u);
-        assert(at_b(SIS_BLITFLAG_ADDR + 3) == 0u);
+        assert(sis_blitflag[0] == 2u);
+        assert(sis_blitflag[1] == 2u);
+        assert(sis_blitflag[2] == 2u);
+        assert(sis_blitflag[3] == 0u);
         /* D1: and the three descriptors are the first group's, in
          * order. */
-        assert(at_u32(SIS_BLITSLOT_ADDR + 0) == SIS_OFF(&sis_push12start[0]));
-        assert(at_u32(SIS_BLITSLOT_ADDR + 4) == SIS_OFF(&sis_push12start[1]));
-        assert(at_u32(SIS_BLITSLOT_ADDR + 8) == SIS_OFF(&sis_push12start[2]));
+        assert(sis_blitslot[0] == SIS_OFF(&sis_push12start[0]));
+        assert(sis_blitslot[1] == SIS_OFF(&sis_push12start[1]));
+        assert(sis_blitslot[2] == SIS_OFF(&sis_push12start[2]));
         /* D2: with the unbiased destinations and the one attribute. */
-        assert(at_u16(SIS_BLITDEST_ADDR + 0) == 0x3800u);
-        assert(at_u16(SIS_BLITDEST_ADDR + 2) == 0x3000u);
-        assert(at_u16(SIS_BLITDEST_ADDR + 4) == 0x3C00u);
-        assert(at_u16(SIS_BLITATTR_ADDR + 0) == 0x1Eu);
+        assert(sis_blitdest[0] == 0x3800u);
+        assert(sis_blitdest[1] == 0x3000u);
+        assert(sis_blitdest[2] == 0x3C00u);
+        assert(sis_blitattr[0] == 0x1Eu);
     }
     {
         /* D3: THE BIAS MOVES THE DESTINATIONS, by $2000 each, which is
@@ -165,17 +170,17 @@ int main(void)
          * header. */
         reset(2, -1);
         sis_credits_page();
-        assert(at_u16(SIS_BLITDEST_ADDR + 0) == 0x1800u);
-        assert(at_u16(SIS_BLITDEST_ADDR + 2) == 0x1000u);
-        assert(at_u16(SIS_BLITDEST_ADDR + 4) == 0x1C00u);
+        assert(sis_blitdest[0] == 0x1800u);
+        assert(sis_blitdest[1] == 0x1000u);
+        assert(sis_blitdest[2] == 0x1C00u);
     }
     {
         /* D4: the second group's descriptors are a different three. */
         reset(0, 0x0C);
         sis_credits_page();
-        assert(at_u32(SIS_BLITSLOT_ADDR + 0) == SIS_OFF(&sis_push1start[0]));
-        assert(at_u32(SIS_BLITSLOT_ADDR + 4) == SIS_OFF(&sis_push1start[1]));
-        assert(at_u32(SIS_BLITSLOT_ADDR + 8) == SIS_OFF(&sis_push1start[2]));
+        assert(sis_blitslot[0] == SIS_OFF(&sis_push1start[0]));
+        assert(sis_blitslot[1] == SIS_OFF(&sis_push1start[1]));
+        assert(sis_blitslot[2] == SIS_OFF(&sis_push1start[2]));
     }
 
     printf("test_credits: ok\n");
