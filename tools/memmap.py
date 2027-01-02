@@ -16413,7 +16413,6 @@ ACCESSORS = (
 
 AT_BUDGET = {
     "src/attract.c": 3,
-    "src/attractseq.c": 4,
     "src/bios.c": 105,
     "src/boot.c": 4,
     "src/coinage.c": 5,

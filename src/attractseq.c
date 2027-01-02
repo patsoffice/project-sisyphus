@@ -134,14 +134,14 @@ void sis_attract_step(void)
             sis_title_stamp();
             sis_chasetimer = 300u;
 
-            if (*SIS_AT(SIS_ATTRACT_JINGLE_ADDR) != 0u) {
+            if (sis_attract_jingle[0] != 0u) {
                 const int16_t pick = sis_rand(3);
 
                 /* Entries 6 to 9, which is the $18 the ROM adds:
                  * four cues past the per-race six, picked at
                  * random. */
                 sis_sound_request((int32_t)sis_levelcue[6 + pick]);
-                *SIS_AT(SIS_ATTRACT_JINGLE_ADDR) = 0u;
+                sis_attract_jingle[0] = 0u;
             }
             break;
         }
@@ -155,14 +155,14 @@ void sis_attract_step(void)
             sis_chasetimer = 200u;
 
             if ((sis_ram_3dc & 0x4000u) != 0u) {
-                *SIS_AT(SIS_ATTRACT_JINGLE_ADDR) = 1u;
+                sis_attract_jingle[0] = 1u;
             }
             break;
         }
 
         /* State 0. */
         sis_sound_request(1);
-        *SIS_AT(SIS_ATTRACT_COUNT_ADDR) = 0u;
+        sis_attract_count[0] = 0u;
         sis_screen_blank();
 
         sis_ram_3e4 = (uint8_t)(sis_ram_3e4 + 1u);
