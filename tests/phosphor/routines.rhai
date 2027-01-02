@@ -4453,9 +4453,18 @@ fn routines(AT, LEN) {
            reads them and a differently-phased record would answer
            differently without the port being wrong */
         "before": [[0, 2, 0x1A], [0, 2, 0x1C]],
+        /* +$3E AND +$46 HOLD CURSORS INTO CARRIED DATA, so both legs
+           compare them as <cell>+<offset> rather than as addresses.
+           Mode 3 and 4 point a record at sis_animempty to give it
+           nothing to draw, and flavor $27 takes sis_drawreq_16658;
+           Atari's copies are at $20C14 and $16658, ours wherever the
+           link puts them, so without this the row reported 27 of 60
+           calls differing on the addresses alone. */
         "outputs": [[0, 2, 0x1A], [0, 2, 0x1C], [0, 4, 0x20],
-                    [0, 4, 0x3E], [0, 4, 0x46]],
+                    [0, 4, 0x3E, "rebase"], [0, 4, 0x46, "rebase"]],
         "after": [],
+        "rebase": ["sis_animempty", "sis_drawreq_16658",
+                   "sis_drawreq_24e2a"],
         // First fire is frame 371, from the census.
         "warmup": 365,
         "answer": false
@@ -4977,10 +4986,19 @@ fn routines(AT, LEN) {
         // so a `port` row would fail on "never reached".
         "watch": "sis_frame_scroll",
         "nargs": 0,
+        /* sis_drawn_frame HOLDS A CURSOR INTO CARRIED DATA, so it is
+           compared as <cell>+<offset>. 7a79261 turned 43 raw cartridge
+           addresses in the script stream into named arrays, all of them
+           landing in a record's +$3E, which is where this cell's value
+           comes from: the control reads Atari's $16658 and we read our
+           own copy. sis_draw_rec above needs none of this - a record
+           address is RAM and the same on both legs. */
         "inputs": [[AT.sis_level, 2], [AT.sis_nslots, 2],
                    [AT.sis_lvlrec, 4], [AT.sis_draw_rec, 4],
-                   [AT.sis_drawn_frame, 4]],
+                   [AT.sis_drawn_frame, 4, "rebase"]],
         "outputs": [],
+        "rebase": ["sis_animempty", "sis_drawreq_16658",
+                   "sis_drawreq_24e2a"],
         // EVERY CELL THE ROUTINE DECIDES, and the row buffer the two
         // halves share. sis_camtotal and sis_yscroll are the camera,
         // the four scroll bytes are the decision, and sis_tilerow is
