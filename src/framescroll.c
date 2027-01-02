@@ -234,7 +234,7 @@ static int16_t owed(void)
 {
     const int up = (sis_scroll_dir[0] == 1u);
 
-    if (at_u16(SIS_SCROLL_PENDING_ADDR) == 0u) {
+    if (sis_scroll_pending == 0u) {
         const uint8_t st = sis_scroll_step[0];
         int16_t v;
 
@@ -255,9 +255,9 @@ static int16_t owed(void)
         } else {
             v = BASE_DOWN;
         }
-        at_put16(SIS_SCROLL_PENDING_ADDR, (uint16_t)v);
+        sis_scroll_pending = (uint16_t)v;
     }
-    return (int16_t)at_u16(SIS_SCROLL_PENDING_ADDR);
+    return (int16_t)sis_scroll_pending;
 }
 
 /* $13EE6 (FUN_00013ee6): one frame of the scroll, decided and painted.
@@ -299,7 +299,7 @@ void sis_frame_scroll(void)
     if (acc == seed) {
         acc = owed();
     } else {
-        at_put16(SIS_SCROLL_PENDING_ADDR, 0u);
+        sis_scroll_pending = 0u;
     }
 
     dir = 0u;
@@ -359,16 +359,14 @@ void sis_frame_scroll(void)
     if ((int32_t)row != sis_camtotal) {
         sis_scroll_cross(sis_camtotal, (int32_t)row);
         sis_camtotal = (int32_t)row;
-        if (at_u16(SIS_SCROLL_PENDING_ADDR) != 0u) {
+        if (sis_scroll_pending != 0u) {
             /* The owed distance is paid down by the step just taken. */
             if (sis_scroll_dir[0] == 1u) {
-                at_put16(SIS_SCROLL_PENDING_ADDR,
-                         (uint16_t)(sis_scroll_step[0]
-                                    + at_u16(SIS_SCROLL_PENDING_ADDR)));
+                sis_scroll_pending =
+                    (uint16_t)(sis_scroll_step[0] + sis_scroll_pending);
             } else {
-                at_put16(SIS_SCROLL_PENDING_ADDR,
-                         (uint16_t)(at_u16(SIS_SCROLL_PENDING_ADDR)
-                                    - sis_scroll_step[0]));
+                sis_scroll_pending =
+                    (uint16_t)(sis_scroll_pending - sis_scroll_step[0]);
             }
         }
         sis_scroll_armed[0] = 1u;

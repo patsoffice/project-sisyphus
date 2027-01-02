@@ -10233,6 +10233,15 @@ CELL_VARS = {
     # $262DA tests it against $FF rather than against -1.
     "sis_respawn_attr": ("u8",),
     "sis_lvlrec": ("ptr", "struct sis_level_header"),
+    # A WORD, AND THE ACCESS WIDTH AGREES WITH THE CELL for once:
+    # $1166 clears it with `clr.w`, $14238 writes `move.w D1,(A4)`,
+    # $14486 accumulates with `add.w D0,(A4)` and $141FC tests it
+    # with `tst.w`. $40000D has no xrefs of its own, so there is no
+    # pad here of the kind $400009 is beside sis_scroll_armed.
+    # UNSIGNED because nothing proves otherwise: the branches after
+    # those reads are `bne` and `bra`, which carry no sign, and the
+    # values are sis_rowbound's 72 and 168 widened by 16.
+    "sis_scroll_pending": ("u16",),
     # THE CELL HOLDS A RECORD'S ADDRESS, which $1337C writes with
     # `move.l A0,(abs)` and $13466 reads back with `movea.l`, so the
     # variable is the pointer. It was uint8_t[4] and the port spelled
