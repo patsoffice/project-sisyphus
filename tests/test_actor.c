@@ -95,7 +95,7 @@ extern uint8_t *sis_host_image;
  * and one needing it to run stages a 4, whose whole arm is a mode write
  * and this call. */
 static int n_15460;
-static uint32_t seen_15460[8];
+static const struct sis_actor_rec *seen_15460[8];
 
 /* $15460 IS sis_actor_sequence NOW, and this stays a stub for a reason
  * worth naming: the real one RESETS the cursor and the tick on its way
@@ -108,7 +108,7 @@ static uint32_t seen_15460[8];
 void sis_actor_sequence(struct sis_actor_rec *rec)
 {
     if (n_15460 < 8) {
-        seen_15460[n_15460] = SIS_OFF(rec);
+        seen_15460[n_15460] = rec;
     }
     n_15460++;
 }
@@ -159,7 +159,7 @@ static int n_cue;
 static int32_t cue[4];
 static int n_15884;
 static int n_rspawn;
-static uint32_t rspawn_rec;
+static const struct sis_player_rec *rspawn_rec;
 static int32_t rspawn_op;
 
 /* $158AC ANSWERS NOW, and the answer is what $117B2's coin
@@ -182,7 +182,7 @@ void sis_15884(void)
 /* cppcheck-suppress constParameterPointer */
 void sis_rspawn(struct sis_player_rec *rec, int32_t subop)
 {
-    rspawn_rec = SIS_OFF(rec);
+    rspawn_rec = rec;
     rspawn_op = subop;
     n_rspawn++;
 }
@@ -419,7 +419,7 @@ int main(void)
         assert(a->vel_x.all == 0xD0D4u);
         assert(a->vel_y.all == 0x1A1A8u);
         assert(n_15460 == 1);
-        assert(seen_15460[0] == SIS_OFF(a));
+        assert(seen_15460[0] == a);
     }
 
     /* ---- J2: the limit clears the counter and advances the pointer -- */
@@ -1006,7 +1006,7 @@ int main(void)
         sis_actor_state(s);
         assert(s->mode == 1);
         assert(n_15460 == 1);
-        assert(seen_15460[0] == SIS_OFF(s));
+        assert(seen_15460[0] == s);
         assert(s->target == TGT_POISON);
 
         /* N3: THE WALK WITH NEITHER STOP MATCHED forwards and stops.
@@ -1349,7 +1349,7 @@ int main(void)
         assert(n_15884 == 1);
         assert(t->countdown == 0x65);
         assert(n_rspawn == 1);
-        assert(rspawn_rec == SIS_OFF(t));
+        assert(rspawn_rec == t);
         assert(rspawn_op == 4);
         assert(s->path_at == PATH + 1);
         assert(n_15460 == 1);

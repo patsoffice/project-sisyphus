@@ -131,9 +131,19 @@ void sis_award(struct sis_player_rec *rec, int32_t award)
 static struct sis_player_rec *reset(uint16_t level, uint8_t attr)
 {
     struct sis_player_rec *r = &sis_slots[0];
+    unsigned i;
 
-    memset(sis_slots, 0, sizeof(sis_slots));
-    memset(sis_driverec, 0, sizeof(sis_driverec));
+    /* THESE ARE STRUCTS, so the fixture assigns them. A byte fill says
+     * nothing about which field a case depends on, and it gives a field
+     * added later a silent zero rather than a compile error at the one
+     * place that should have named it. */
+    for (i = 0; i < SIS_SLOTS_COUNT; i++) {
+        sis_slots[i] = (struct sis_player_rec){0};
+    }
+    for (i = 0; i < SIS_DRIVEREC_COUNT; i++) {
+        sis_driverec[i] = (struct sis_drive_rec){0};
+    }
+    *r = (struct sis_player_rec){.region = attr};
     sis_level = level;
     sis_snd_once = 0;
     sis_snd_delay = 0;
@@ -141,8 +151,9 @@ static struct sis_player_rec *reset(uint16_t level, uint8_t attr)
     n_186ac = 0;
     n_12896 = 0;
     saw_12896 = NULL;
-    memset(snd, 0, sizeof snd);
-    r->region = attr;
+    for (i = 0; i < sizeof snd / sizeof snd[0]; i++) {
+        snd[i] = 0;
+    }
     return r;
 }
 

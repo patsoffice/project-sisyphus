@@ -82,14 +82,14 @@ void sis_mob_remove(int32_t type, int32_t index)
  * and what number it asks for. tests/test_score.c holds the award's
  * own groups. */
 static int n_285b0;
-static uint32_t b0_rec[MAX_CALLS];
+static const struct sis_player_rec *b0_rec[MAX_CALLS];
 static int32_t b0_seq[MAX_CALLS];
 
 /* cppcheck-suppress constParameterPointer */
 void sis_award(struct sis_player_rec *rec, int32_t award)
 {
     assert(n_285b0 < MAX_CALLS);
-    b0_rec[n_285b0] = SIS_OFF(rec);
+    b0_rec[n_285b0] = rec;
     b0_seq[n_285b0] = award;
     n_285b0++;
 }
@@ -806,8 +806,8 @@ int main(void)
         sis_slots[1].status = 5;
         sis_marble_despawn(&sis_marbrec[0], 1, 0);
         assert(n_285b0 == 2);
-        assert(b0_rec[0] == SIS_OFF(&sis_slots[0]));
-        assert(b0_rec[1] == SIS_OFF(&sis_slots[1]));
+        assert(b0_rec[0] == &sis_slots[0]);
+        assert(b0_rec[1] == &sis_slots[1]);
         assert(b0_seq[0] == 3);
         assert(b0_seq[1] == 3);
         assert(sis_marbrec[0].status == 1);
@@ -822,7 +822,7 @@ int main(void)
         sis_slots[1].status = 3;
         sis_marble_despawn(&sis_marbrec[0], 1, 0);
         assert(n_285b0 == 1);
-        assert(b0_rec[0] == SIS_OFF(&sis_slots[1]));
+        assert(b0_rec[0] == &sis_slots[1]);
 
         reset();
         sis_nslots = 2;
@@ -840,7 +840,7 @@ int main(void)
         sis_slots[1].status = 1;
         sis_marble_despawn(&sis_marbrec[0], 1, 0);
         assert(n_285b0 == 1);
-        assert(b0_rec[0] == SIS_OFF(&sis_slots[0]));
+        assert(b0_rec[0] == &sis_slots[0]);
 
         /* AND A COUNT OF ZERO WALKS NOTHING: the ROM tests before the
          * body, so an empty count is not one pass. */

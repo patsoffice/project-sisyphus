@@ -66,14 +66,14 @@ void sis_mob_remove(int32_t type, int32_t index)
 
 static int n_rspawn;
 static int32_t sub_op[MAX_CALLS];
-static uint32_t sub_rec[MAX_CALLS];
+static const struct sis_player_rec *sub_rec[MAX_CALLS];
 
 /* cppcheck-suppress constParameterPointer */
 void sis_rspawn(struct sis_player_rec *rec, int32_t subop)
 {
     assert(n_rspawn < MAX_CALLS);
     sub_op[n_rspawn] = subop;
-    sub_rec[n_rspawn] = SIS_OFF(rec);
+    sub_rec[n_rspawn] = rec;
     n_rspawn++;
 }
 
@@ -400,7 +400,7 @@ int main(void)
         assert(n_15884 == 1);
         assert(n_rspawn == 1);
         assert(sub_op[0] == 2);
-        assert(sub_rec[0] == SIS_OFF(r));
+        assert(sub_rec[0] == r);
         assert(r->drag == 1);
         /* AND IT DOES NOT GO ON to the third stage's work. */
         assert(r->effect_on == 0);
