@@ -386,7 +386,7 @@ and answer
 
 That block is a two-routine run kept for its shape. The current summary
 reads 37 routines and 1,413 calls, plus three tallies the example
-predates: rows whose port is still in `old-ports/`, rows retired as not
+predates: rows whose routine is not written yet, rows retired as not
 ab-testable with the reason in the row, and rows whose routine stopped
 being reachable once its caller landed.
 
@@ -618,7 +618,7 @@ different reason. `check-oracle` **does not exist**: the Makefile
 retired it rather than stubbing it, because a target that prints
 and passes is worse than no target. `coverage` and `wirecheck`
 were removed on 2026-12-31 for the mirror of that reason: both
-failed by design once the ports moved to `old-ports/`, and
+failed by design once the ports were retired, and
 `wirecheck.py` went with its target, having audited four
 `src/board*.c` files that no longer exist. `tools/coverage.py`
 stays: `audit` runs it with `--ports-only`. Keeping dead names
@@ -784,7 +784,7 @@ tree**, and that is a correction rather than a widening. It used
 to start from addresses a port in `src/` already claimed and
 require a prototype for the name it found, which was right while
 every routine was pre-converted and waiting to be wired in. Both
-sets emptied when the ports moved to `old-ports/`, so the tool
+sets emptied when the ports were retired, so the tool
 reported "0 substitutable candidates" for a whole session: not
 "nothing is worth doing" but "this is measuring the wrong thing
 now". It reports 72 today, 13 of them closing more boundaries
@@ -946,7 +946,7 @@ it as what it is, and expect it to go stale, a playthrough saying
 nothing about the commits that follow it.
 
 **THIS REPLACED A COUNT OF "219 of 221 ROM routines ported (99.1%)".**
-That was true of a different port, the one now in `old-ports/`, which
+That was true of a different port, the one since retired, which
 was abandoned rather than finished: it had accumulated context structs
 of addresses, `mem` bases and byte blobs where fields belonged, and
 writing each routine again from the ROM turned out cheaper than

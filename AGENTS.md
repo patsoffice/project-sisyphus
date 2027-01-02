@@ -243,8 +243,8 @@ target that prints and passes is worse than none, so a command
 copied from here with that name in it dies on "No rule to make
 target". The `coverage` and `wirecheck` targets are gone for
 the same reason, removed on 2026-12-31: both failed by design
-after the ports moved to `old-ports/`, and a target that fails
-by design teaches a reader to ignore a failure.
+once the ports were retired, and a target that fails by design
+teaches a reader to ignore a failure.
 `tools/coverage.py` itself stays, because `audit` runs it with
 `--ports-only` for the duplicate-port check and
 `tools/candidates.py` imports it.
@@ -382,23 +382,25 @@ Replaying a `.phmi` recording and reading
 `exceptions(0, true, N)` for anything whose kind is not
 "interrupt" names the faulting PC directly.
 
-### old-ports (this repo's own transcription)
+### old-ports (this repo's own transcription, removed)
 
-`old-ports/` holds the 28 ports, 25 headers and 30 host tests that used
+`old-ports/` held the 28 ports, 25 headers and 30 host tests that used
 to be `src/` and `tests/`, with the 111 shims that entered them. Nothing
-there builds, and because every glob in the Makefile, the linters and
-`tools/audit.py` names `src/` and `tests/`, it left all of them by
-moving rather than by an exclusion list.
+there built, and it was removed on 2027-01-01, once its last reader was
+gone: `tools/memmap.py` read it for address citations and no longer
+needs to, every BIOS address it sourced being cited under `src/` as
+well. THE TREE IS STILL IN HISTORY. `git log --diff-filter=D --
+old-ports/` names the commit that removed it, and `git show
+<sha>^:old-ports/board.c` reads a file out of it, which is what to do
+when a note in `src/` cites one by name.
 
-**CITE FREELY, RE-VERIFY CHEAPLY, NEVER CARRY THE SHAPE OVER.** This is
-NOT the `reference/` rule below, and the difference matters in both
-directions. Outside material may never be quoted or ported from at all.
-This is our own work: its addresses, offsets, record layouts and
-reachability notes were earned here and are the right place to start a
-rewrite, so read it first rather than last.
+**A CITED FACT IS RE-VERIFIED AGAINST THE ROM**, never trusted because a
+note repeats it. Some names in there were wrong: `state_addr` was read
+as a game state for months when `$400394` is the level, zero based.
 
-What may not come across is the SHAPE. A ROUTINE IS WRITTEN FROM THE
-ROM, NEVER BY EDITING THE COPY IN `old-ports/`. Improving a
+NEVER CARRY THE SHAPE OVER. A ROUTINE IS WRITTEN FROM THE ROM, NEVER BY
+EDITING AN OLD TRANSCRIPTION, whether it is read out of history or
+quoted in a note. Improving a
 transcription is how these arrive: a bare address passed as an integer,
 a `mem` base plus an offset, a byte blob where a wide field belongs, a
 context struct carrying addresses, a shift standing in for structure, a
@@ -411,9 +413,8 @@ described: cleaning that port up was abandoned because starting over
 from the ROM was cheaper than fixing it. The measurements it carried are
 in `docs/codegen-measurements.md`.
 
-Verify before a cited fact enters new code. Some names in there are
-wrong: `state_addr` was read as a game state for months when `$400394`
-is the level, zero based. See `old-ports/README.md`.
+Its own `README.md` went with it, and said what is now two paragraphs up:
+read a cited fact as a lead, and confirm it against the ROM.
 
 ### External references
 
