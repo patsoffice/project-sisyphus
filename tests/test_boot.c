@@ -229,10 +229,10 @@ static void reset(int8_t fault, uint16_t snd)
      * same: sentinelling the image alone left the scroll bytes at a BSS zero
      * and an assertion against $5A failing for the right reason.
      *
-     * The two spellings in the port follow its neighbors rather than
-     * being mixed by accident: sis_dispq and sis_ram_3dc are reached by
-     * ADDRESS because src/palette.c and src/attractseq.c reach them
-     * that way, and everything else is reached by name. */
+     * EVERY CELL THIS BLOCK SENTINELS IS REACHED BY NAME. sis_dispq and
+     * sis_ram_3dc used to be the two exceptions, reached by address
+     * because their neighbors in src/palette.c and src/attractseq.c were;
+     * both are typed variables now and sentinelled here like the rest. */
     memset(&sis_slots[0], 0x5A, sizeof sis_slots);
     memset(&sis_marbrec[0], 0x5A, sizeof sis_marbrec);
     memset(&sis_countdown, 0x5A, sizeof sis_countdown);
@@ -241,6 +241,7 @@ static void reset(int8_t fault, uint16_t snd)
     memset(sis_scroll_armed, 0x5A, sizeof sis_scroll_armed);
     memset(sis_scroll_step, 0x5A, sizeof sis_scroll_step);
     memset(sis_heartbeat, 0x5A, sizeof sis_heartbeat);
+    sis_ram_3dc = 0x5A5Au;
     sis_yscroll = 0x5A5Au;
     sis_yscroll_live = 0x5A5Au;
     sis_nslots = 0x5A5Au;
@@ -551,7 +552,7 @@ int main(void)
         reset(-1, 0);
         counter_answer[0x0C] = 0x6002;
         sis_boot_init();
-        assert(at_u16(SIS_RAM_3DC_ADDR) == 0x6002u);
+        assert(sis_ram_3dc == 0x6002u);
         assert(n_wrote == 0u);
         assert(n_insert == 0u);
 
@@ -560,7 +561,7 @@ int main(void)
         reset(-1, 0);
         counter_answer[0x0C] = 0x8123;
         sis_boot_init();
-        assert(at_u16(SIS_RAM_3DC_ADDR) == 0x0123u);
+        assert(sis_ram_3dc == 0x0123u);
         assert(n_wrote == 1u);
         assert(wrote_counter[0] == 0x0C);
         assert(wrote_counter[1] == 0x0123);

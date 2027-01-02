@@ -10086,6 +10086,13 @@ CELL_VARS = {
     "sis_printbuf": ("arr", "uint8_t", 36),
     "sis_textbuf": ("arr", "uint8_t", 18),
     "sis_blitbuf": ("arr", "uint8_t", 18),
+    # A WORD, and never compared: $1489E writes it with move.w and
+    # $1097E reads it with one. Unsigned because every reader MASKS it
+    # ($4000, $8000, $3000, 7) rather than branching on its sign, which
+    # is the test the two i16 cells below meet and this one does not.
+    # $104DA reads its HIGH BYTE as a byte, which is an access width,
+    # not a second type: the port spells that one with a shift.
+    "sis_ram_3dc": ("u16",),
     # Both words are compared with signed branches; see their cells.
     "sis_attract_page": ("i16",),
     "sis_coinmode": ("i16",),
@@ -16406,9 +16413,9 @@ ACCESSORS = (
 
 AT_BUDGET = {
     "src/attract.c": 3,
-    "src/attractseq.c": 21,
+    "src/attractseq.c": 20,
     "src/bios.c": 105,
-    "src/boot.c": 9,
+    "src/boot.c": 4,
     "src/coinage.c": 5,
     "src/countdown.c": 2,
     "src/diag.c": 34,
@@ -16427,7 +16434,6 @@ AT_BUDGET = {
     "src/rlink.c": 1,
     "src/rom3.c": 3,
     "src/romcall.h": 1,
-    "src/round.c": 2,
     "src/score.c": 22,
     "src/script.c": 6,
     "src/selftest.c": 2,
@@ -16437,13 +16443,12 @@ AT_BUDGET = {
     "src/trackball.c": 1,
     "src/upload.c": 17,
     "tests/test_attract.c": 8,
-    "tests/test_boot.c": 12,
+    "tests/test_boot.c": 10,
     "tests/test_countdown.c": 2,
     "tests/test_credits.c": 17,
     "tests/test_palette.c": 4,
     "tests/test_playerstate.c": 2,
     "tests/test_proxwalk.c": 1,
-    "tests/test_round.c": 18,
     "tests/test_setup.c": 5,
     "tests/test_strip.c": 4,
 }

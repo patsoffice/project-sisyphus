@@ -698,7 +698,7 @@ int main(void)
     {
         reset();
         two_players(2);
-        at_put16(SIS_RAM_3DC_ADDR, 3);
+        sis_ram_3dc = 3;
 
         sis_round_start();
 
@@ -722,12 +722,29 @@ int main(void)
         assert(holds[n_hold - 1] == 0x3C - sis_bonustab[3][2]);
     }
 
+    /* G2: AND THE MASK IS THREE BITS WIDE. Option 3 above cannot say so:
+     * 3 survives `& 7` and `& 3` alike, so a port masking with two bits
+     * passes every assertion in G. Option 5 separates them, because
+     * sis_bonusrow folds 5 back to row 2 while `5 & 3` would read row 1,
+     * and those rows differ at level 2 (35 against 40). */
+    {
+        reset();
+        two_players(2);
+        sis_ram_3dc = 5;
+
+        sis_round_start();
+
+        assert(n_glyph >= 1);
+        assert(glyphs[0].value == sis_bonustab[2][2]);
+        assert(sis_slots[0].timer.secs == sis_bonustab[2][2]);
+    }
+
     /* H: A DEAD SLOT IS NOT PAID. A status of 3 is what a continue
      * leaves and is not 1. */
     {
         reset();
         two_players(2);
-        at_put16(SIS_RAM_3DC_ADDR, 0);
+        sis_ram_3dc = 0;
         sis_slots[1].status = 3;
 
         sis_round_start();
@@ -744,7 +761,7 @@ int main(void)
         two_players(3);
         sis_ram_3e0[0] = 2;
         sis_ram_3a4[0] = 1;
-        at_put16(SIS_RAM_3DC_ADDR, 0);
+        sis_ram_3dc = 0;
 
         sis_round_start();
 
@@ -764,7 +781,7 @@ int main(void)
         two_players(3);
         sis_ram_3e0[0] = 2;
         sis_ram_3a4[0] = 0;
-        at_put16(SIS_RAM_3DC_ADDR, 0);
+        sis_ram_3dc = 0;
 
         sis_round_start();
 
@@ -777,7 +794,7 @@ int main(void)
         two_players(3);
         sis_ram_3e0[0] = 2;
         sis_ram_3a4[0] = 0xFF;
-        at_put16(SIS_RAM_3DC_ADDR, 0);
+        sis_ram_3dc = 0;
 
         sis_round_start();
 
@@ -789,7 +806,7 @@ int main(void)
         two_players(3);
         sis_ram_3e0[0] = 1;
         sis_ram_3a4[0] = 0;
-        at_put16(SIS_RAM_3DC_ADDR, 0);
+        sis_ram_3dc = 0;
 
         sis_round_start();
 
@@ -849,7 +866,7 @@ int main(void)
         sis_slots[1].status = 0;
         sis_slots[0].timer.secs = 42;
         sis_ram_398[0] = 1;
-        at_put16(SIS_RAM_3DC_ADDR, 0);
+        sis_ram_3dc = 0;
         price_answer = 1;
         spend_answer = 0;
         wait_budget = 5;
@@ -891,7 +908,7 @@ int main(void)
         sis_slots[1].status = 0;
         sis_slots[0].timer.secs = 120;   /* over the cap */
         sis_ram_398[0] = 1;
-        at_put16(SIS_RAM_3DC_ADDR, 0);
+        sis_ram_3dc = 0;
         price_answer = 2;
         spend_answer = 1;
         wait_budget = 40;
@@ -926,7 +943,7 @@ int main(void)
         two_players(2);
         sis_slots[1].status = 0;
         sis_ram_398[0] = 1;
-        at_put16(SIS_RAM_3DC_ADDR, 0);
+        sis_ram_3dc = 0;
         price_answer = 1;
         spend_answer = 1;    /* would buy, if it were ever asked */
         wait_budget = 40;
@@ -948,7 +965,7 @@ int main(void)
         two_players(2);
         sis_slots[1].status = 0;
         sis_ram_398[0] = 1;
-        at_put16(SIS_RAM_3DC_ADDR, 0);
+        sis_ram_3dc = 0;
         price_answer = 1;
         spend_answer = 1;
         wait_budget = 40;
@@ -967,7 +984,7 @@ int main(void)
         two_players(2);
         sis_slots[1].status = 0;
         sis_ram_398[0] = 1;
-        at_put16(SIS_RAM_3DC_ADDR, 0x1000);
+        sis_ram_3dc = 0x1000;
         price_answer = 3;
         spend_answer = 1;
         wait_budget = 40;
@@ -983,7 +1000,7 @@ int main(void)
         two_players(2);
         sis_slots[1].status = 0;
         sis_ram_398[0] = 1;
-        at_put16(SIS_RAM_3DC_ADDR, 0x3000);
+        sis_ram_3dc = 0x3000;
         price_answer = 3;
         spend_answer = 1;
         wait_budget = 40;
@@ -1002,7 +1019,7 @@ int main(void)
         two_players(2);
         sis_slots[1].status = 0;
         sis_ram_398[0] = 1;
-        at_put16(SIS_RAM_3DC_ADDR, 0);
+        sis_ram_3dc = 0;
         price_answer = 1;
         spend_answer = 0;
         sis_snd_timer = 12;       /* one whole credit: affordable */
@@ -1020,7 +1037,7 @@ int main(void)
         two_players(2);
         sis_slots[1].status = 0;
         sis_ram_398[0] = 1;
-        at_put16(SIS_RAM_3DC_ADDR, 0);
+        sis_ram_3dc = 0;
         price_answer = 1;
         spend_answer = 0;
         sis_snd_timer = 0;
@@ -1037,7 +1054,7 @@ int main(void)
         two_players(2);
         sis_slots[1].status = 0;
         sis_ram_398[0] = 1;
-        at_put16(SIS_RAM_3DC_ADDR, 0);
+        sis_ram_3dc = 0;
         price_answer = 4;
         spend_answer = 0;
         sis_snd_timer = 0;
@@ -1056,7 +1073,7 @@ int main(void)
         two_players(2);
         sis_slots[1].status = 0;
         sis_ram_398[0] = 1;
-        at_put16(SIS_RAM_3DC_ADDR, 0);
+        sis_ram_3dc = 0;
         price_answer = 4;
         spend_answer = 0;
         sis_snd_timer = -1;
@@ -1075,7 +1092,7 @@ int main(void)
         sis_slots[0].status = 0;
         sis_slots[1].timer.secs = 55;
         sis_ram_398[0] = 1;
-        at_put16(SIS_RAM_3DC_ADDR, 0);
+        sis_ram_3dc = 0;
         price_answer = 1;
         spend_answer = 0;
         wait_budget = 3;
@@ -1119,7 +1136,7 @@ int main(void)
         sis_slots[0].timer.secs = 31;
         sis_slots[1].timer.secs = 77;
         sis_ram_398[0] = 1;
-        at_put16(SIS_RAM_3DC_ADDR, 0);
+        sis_ram_3dc = 0;
         price_answer = 1;
         spend_answer = 0;
         wait_budget = 3;

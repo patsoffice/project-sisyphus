@@ -327,7 +327,7 @@ void sis_round_start(void)
          * level indexes that row. The option word is SIGN-EXTENDED
          * before the mask, which costs nothing and is what the ROM
          * does. */
-        row = sis_bonusrow[(int32_t)at_s16(SIS_RAM_3DC_ADDR) & 7];
+        row = sis_bonusrow[(int32_t)(int16_t)sis_ram_3dc & 7];
         bonus = sis_bonustab[row][sis_level];
 
         sis_glyph_print((int32_t)(int16_t)bonus, 0, 0x1D, 9, 2, 0x3400);
@@ -465,7 +465,7 @@ void sis_round_start(void)
             /* $10D08. ONE OPTION SETTING HALVES THE PRICE, rounded UP:
              * the ROM sign-extends the word, adds one and shifts right
              * arithmetically, so a price of 3 becomes 2. */
-            if ((at_u16(SIS_RAM_3DC_ADDR) & 0x3000u) == 0x1000u) {
+            if ((sis_ram_3dc & 0x3000u) == 0x1000u) {
                 cost = (int16_t)(((int32_t)cost + 1) >> 1);
             }
 

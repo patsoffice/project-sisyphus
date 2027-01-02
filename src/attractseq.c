@@ -156,7 +156,7 @@ void sis_attract_step(void)
                             SIS_OFF(&sis_creditdesc[1]), 0x3400u);
             at_put16(SIS_CHASETIMER_ADDR, 200u);
 
-            if ((at_s16(SIS_RAM_3DC_ADDR) & 0x4000) != 0) {
+            if ((sis_ram_3dc & 0x4000u) != 0u) {
                 *SIS_AT(SIS_ATTRACT_JINGLE_ADDR) = 1u;
             }
             break;

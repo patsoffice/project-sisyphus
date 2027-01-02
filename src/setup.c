@@ -713,7 +713,8 @@ void sis_game_start(void)
     sis_ram_3e0[0] = 0;
     sis_ram_010 = 0;
     sis_ram_3e8[0] = 1;
-    sis_ram_398[0] = (uint8_t)(sis_ram_3dc[0] & 0x30u);
+    /* $104DA reads the WORD's high byte with a move.b and masks $30. */
+    sis_ram_398[0] = (uint8_t)((sis_ram_3dc >> 8) & 0x30u);
     sis_ram_654[0] = 0;
     sis_ram_654[2] = 0;
     sis_ram_654[4] = 0;

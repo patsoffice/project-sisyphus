@@ -323,13 +323,12 @@ void sis_boot_init(void)
     sis_heartbeat[0]++;
 
     option = sis_rom_1a8(0x0C);
-    at_put16(SIS_RAM_3DC_ADDR, (uint16_t)option);
+    sis_ram_3dc = (uint16_t)option;
     /* $148A4 reads the cell back, sign-extends the word and tests bit
      * 15 of the long, which is bit 15 of the word either way. */
-    if ((at_u16(SIS_RAM_3DC_ADDR) & 0x8000u) != 0u) {
-        at_put16(SIS_RAM_3DC_ADDR,
-                 (uint16_t)(at_u16(SIS_RAM_3DC_ADDR) & 0x7FFFu));
-        sis_rom_1c0(0x0C, (int32_t)at_s16(SIS_RAM_3DC_ADDR));
+    if ((sis_ram_3dc & 0x8000u) != 0u) {
+        sis_ram_3dc = (uint16_t)(sis_ram_3dc & 0x7FFFu);
+        sis_rom_1c0(0x0C, (int32_t)(int16_t)sis_ram_3dc);
         rec[0] = 0;
         rec[1] = 0;
         rec[2] = 0;
