@@ -11,6 +11,7 @@
 #include "cpuops.h"
 #include "membus.h"
 #include "memmap.h"
+#include "recmap.h"  /* sis_nslots, the $28412 compare */
 #include "romcall.h"
 #include "text.h"
 
@@ -191,7 +192,7 @@ void sis_border_draw(void)
     }
 
     /* $28412: a word compare picks the run and its column table. */
-    if (at_u16(SIS_NSLOTS_ADDR) == 1u) {
+    if (sis_nslots == 1u) {
         cols = sis_bordercol1;
         n = 12u;
     } else {

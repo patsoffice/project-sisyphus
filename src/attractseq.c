@@ -97,25 +97,23 @@ void sis_attract_step(void)
     /* The prologue: seven zero longs to the audit routine, then the
      * palette cycle's pre-state. */
     bios_stage_audit(&attract_audit, no_args);
-    *SIS_AT(SIS_PALCYC_PRE_ADDR) = 0xFFu;
+    sis_palcyc_pre = -1;
 
     for (;;) {
-        const int16_t state = at_s16(SIS_ATTRACT_PAGE_ADDR);
+        const int16_t state = sis_attract_page;
 
-        /* THE NEGATIVE BOUND STAYS, and cppcheck is wrong about it:
-         * it models at_s16 as never answering below zero, where the
-         * function reads an int16_t out of work RAM and $11498 is a
-         * `blt` that Atari put there. Deleting the test to quiet the
-         * linter would delete an arm the differential has a vector
-         * for, and a teeth run that dropped this very condition was
-         * caught by it. */
-        /* cppcheck-suppress knownConditionTrueFalse */
+        /* THE NEGATIVE BOUND STAYS: $11498 is a `blt` that Atari put
+         * there, and a teeth run that dropped this very condition was
+         * caught by it. The cppcheck suppression this used to carry
+         * went with the accessor: the linter modeled at_s16 as never
+         * answering below zero, and sis_attract_page is an int16_t it
+         * reads correctly. */
         if (state < 0 || state > 3) {
             break;
         }
 
         if (state == 1) {
-            at_put16(SIS_CHASETIMER_ADDR, 1u);
+            sis_chasetimer = 1u;
             break;
         }
 
@@ -134,7 +132,7 @@ void sis_attract_step(void)
             sis_attract_spawn(3, -2);
             sis_scores_show(-1);
             sis_title_stamp();
-            at_put16(SIS_CHASETIMER_ADDR, 300u);
+            sis_chasetimer = 300u;
 
             if (*SIS_AT(SIS_ATTRACT_JINGLE_ADDR) != 0u) {
                 const int16_t pick = sis_rand(3);
@@ -154,7 +152,7 @@ void sis_attract_step(void)
                             SIS_OFF(&sis_creditdesc[0]), 0x3000u);
             bios_stage_blit(&credits_b, BIOS_BLIT_WORDS,
                             SIS_OFF(&sis_creditdesc[1]), 0x3400u);
-            at_put16(SIS_CHASETIMER_ADDR, 200u);
+            sis_chasetimer = 200u;
 
             if ((sis_ram_3dc & 0x4000u) != 0u) {
                 *SIS_AT(SIS_ATTRACT_JINGLE_ADDR) = 1u;
@@ -167,9 +165,9 @@ void sis_attract_step(void)
         *SIS_AT(SIS_ATTRACT_COUNT_ADDR) = 0u;
         sis_screen_blank();
 
-        *SIS_AT(SIS_RAM_3E4_ADDR) = (uint8_t)(*SIS_AT(SIS_RAM_3E4_ADDR) + 1u);
+        sis_ram_3e4 = (uint8_t)(sis_ram_3e4 + 1u);
 
-        if ((int8_t)*SIS_AT(SIS_RAM_3E4_ADDR) > 7) {
+        if ((int8_t)sis_ram_3e4 > 7) {
             uint8_t i = 0;
 
             /* THREE BYTES AND NOT FOUR, high to low. $1464A writes the
@@ -186,25 +184,27 @@ void sis_attract_step(void)
                 i++;
             } while (i != 2u);
 
-            at_put16(SIS_ATTRACT_PAGE_ADDR, 3u);
-            *SIS_AT(SIS_RAM_3E4_ADDR) = 0u;
+            sis_attract_page = 3;
+            sis_ram_3e4 = 0u;
             continue;
         }
 
-        at_put16(SIS_CHASETIMER_ADDR, 0u);
-        at_put16(SIS_LEVEL_ADDR, (uint16_t)(at_u16(SIS_LEVEL_ADDR) ^ 1u));
+        sis_chasetimer = 0u;
+        sis_level = (uint16_t)(sis_level ^ 1u);
         /* THE CURSOR IS A TYPED VARIABLE and the table is a C array,
          * so this is one assignment. The cast drops const the way
          * sis_roll_chase's own advance does: sis_chasecur is declared
          * non-const by the record map and the scripts are in ROM. */
+        /* $11524 sign-extends the level with an `ext.l` before scaling
+         * it, so the cast is the instruction and not a convenience. */
         sis_chasecur = (struct sis_chase_step *)
-            sis_chasetab[at_s16(SIS_LEVEL_ADDR)];
-        at_put16(SIS_NSLOTS_ADDR, 1u);
+            sis_chasetab[(int32_t)(int16_t)sis_level];
+        sis_nslots = 1u;
 
         sis_game_start();
         sis_level_enter();
 
-        if (at_s16(SIS_MASTER_ADDR) == 1) {
+        if (sis_master == 1) {
             sis_round_start();
         }
         break;

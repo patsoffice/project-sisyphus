@@ -16413,7 +16413,7 @@ ACCESSORS = (
 
 AT_BUDGET = {
     "src/attract.c": 3,
-    "src/attractseq.c": 20,
+    "src/attractseq.c": 4,
     "src/bios.c": 105,
     "src/boot.c": 4,
     "src/coinage.c": 5,
@@ -16439,7 +16439,7 @@ AT_BUDGET = {
     "src/selftest.c": 2,
     "src/slapstic.c": 4,
     "src/sysctl.c": 8,
-    "src/text.c": 10,
+    "src/text.c": 9,
     "src/trackball.c": 1,
     "src/upload.c": 17,
     "tests/test_attract.c": 8,
